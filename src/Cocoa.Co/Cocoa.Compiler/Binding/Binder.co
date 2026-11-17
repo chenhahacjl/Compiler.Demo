@@ -3555,8 +3555,18 @@ let k = node.Kind()
                 }
 
                 // 函数值局部变量：let f = Add 后 f(...) 是间接调用，不报 "Function doesn't exist"。
-                let callValType = fi < 0 ? LocalTypeOrParamOf(callee) : ""
-                let isFuncValue = callValType.Length > 4 ? callValType.StartsWith("fn:") : false
+                var callValType = ""
+                if fi < 0
+                {
+                    callValType = LocalTypeOrParamOf(callee)
+                }
+
+                var isFuncValue = false
+                if callValType.Length > 4
+                {
+                    isFuncValue = callValType.StartsWith("fn:")
+                }
+
                 if fi < 0 && !isFuncValue && !IsPrimitiveTypeName(callee)
                 {
                     ReportErrorWithCode("Function '" + callee + "' doesn't exist.", "COC1002")
