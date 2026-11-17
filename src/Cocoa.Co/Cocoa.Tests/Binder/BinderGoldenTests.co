@@ -105,7 +105,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol0Expected(): string
         {
-            return "function Main(): int\nmain: Main"
+            return "function Main(): i32\nmain: Main"
         }
 
         private static function Symbol1Corpus(): string
@@ -115,7 +115,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol1Expected(): string
         {
-            return "function Add(a: int, b: int): int\nfunction Main(): int\nmain: Main"
+            return "function Add(a: i32, b: i32): i32\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol2Corpus(): string
@@ -125,7 +125,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol2Expected(): string
         {
-            return "function Main(): int\nvar g: int\nvar s: string\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
+            return "function Main(): i32\nvar g: i32\nvar s: string\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
         }
 
         private static function Symbol3Corpus(): string
@@ -135,7 +135,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol3Expected(): string
         {
-            return "function Main(): int\nvar n: int\nvar d: double\nvar t: string\nvar f: bool\nvar c: char\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
+            return "function Main(): i32\nvar n: i32\nvar d: f64\nvar t: string\nvar f: bool\nvar c: char\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
         }
 
         private static function Symbol4Corpus(): string
@@ -145,7 +145,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol4Expected(): string
         {
-            return "function Log(msg: string): void\nfunction Main(): int\nmain: Main"
+            return "function Log(msg: string): void\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol5Corpus(): string
@@ -155,7 +155,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol5Expected(): string
         {
-            return "function Sum(values: int[]): int\nfunction Main(): int\nmain: Main"
+            return "function Sum(values: i32[]): i32\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol6Corpus(): string
@@ -165,7 +165,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol6Expected(): string
         {
-            return "function TryParse(s: string, v: int): bool\nfunction Main(): int\nmain: Main"
+            return "function TryParse(s: string, v: i32): bool\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol7Corpus(): string
@@ -175,7 +175,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol7Expected(): string
         {
-            return "function Run(): int\nmain: <none>"
+            return "function Run(): i32\nmain: <none>"
         }
 
         private static function Symbol8Corpus(): string
@@ -185,7 +185,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol8Expected(): string
         {
-            return "function Main(): int\nvar x: int\nvar y: double\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
+            return "function Main(): i32\nvar x: i32\nvar y: f64\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
         }
 
         private static function Symbol9Corpus(): string
@@ -195,7 +195,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol9Expected(): string
         {
-            return "function Main(): int\nvar flag: bool\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
+            return "function Main(): i32\nvar flag: bool\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
         }
 
         private static function Symbol10Corpus(): string
@@ -205,7 +205,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol10Expected(): string
         {
-            return "function F(v: byte, r: float): ulong\nfunction Main(): int\nmain: Main"
+            return "function F(v: u8, r: f32): u64\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol11Corpus(): string
@@ -215,7 +215,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol11Expected(): string
         {
-            return "function Main(): int\n  local x: int\n  local y: int\nmain: Main"
+            return "function Main(): i32\n  local x: i32\n  local y: i32\nmain: Main"
         }
 
         private static function Symbol12Corpus(): string
@@ -225,7 +225,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol12Expected(): string
         {
-            return "function F(): int\n  local t: int\nfunction Main(): int\nmain: Main"
+            return "function F(): i32\n  local t: i32\nfunction Main(): i32\nmain: Main"
         }
 
         private static function Symbol13Corpus(): string
@@ -235,7 +235,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol13Expected(): string
         {
-            return "function Main(): int\n  local d: double\n  local s: string\n  local c: char\n  local b: bool\n  local n: int\nmain: Main"
+            return "function Main(): i32\n  local d: f64\n  local s: string\n  local c: char\n  local b: bool\n  local n: i32\nmain: Main"
         }
 
         private static function Symbol14Corpus(): string
@@ -245,7 +245,7 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function Symbol14Expected(): string
         {
-            return "function Sum(a: int, b: int): int\nfunction Main(): int\nvar g: int\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
+            return "function Sum(a: i32, b: i32): i32\nfunction Main(): i32\nvar g: i32\nmain: Main\nerror: Cannot declare main function when global statements are used.\nerror: Cannot declare main function when global statements are used."
         }
 
         private static function Invalid0Corpus(): string
