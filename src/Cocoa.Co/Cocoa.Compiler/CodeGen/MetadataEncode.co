@@ -168,6 +168,44 @@ namespace Cocoa.CodeGen
                 return "13" + CompressedHex(n)
             }
 
+            if HasPrefix(desc, "genericinst:")
+            {
+                // genericinst:<defRow>|<arg1>|<arg2>...（| 分隔；defRow=1 → objRef/TypeRef tag1）
+                // 编码：GENERICINST(0x15) + CLASS(0x12) + CodedHex(defRow:1) + argc + 递归实参。
+                // 对齐 C# MetadataBuilder.EncodeType GENERICINST 分支（Func`/Action` 实例化）。
+                let body = After(desc, 12)
+                let bar = body.IndexOf("|")
+                let defRow = bar >= 0 ? Substr(body, 0, bar) : body
+                var h = "1512" + CodedHex(defRow + ":1")
+                // argc = '|' 个数
+                var argc = 0
+                var k = 0
+                while k < body.Length
+                {
+                    if i32(body[k]) == 124
+                    {
+                        argc = argc + 1
+                    }
+
+                    k = k + 1
+                }
+
+                h = h + CompressedHex(argc)
+                // 逐实参递归
+                var pos = 0
+                var rest = bar >= 0 ? Substr(body, bar + 1, body.Length - bar - 1) : ""
+                while rest.Length > 0
+                {
+                    let nb = rest.IndexOf("|")
+                    let argDesc = nb >= 0 ? Substr(rest, 0, nb) : rest
+                    h = h + EncodeTypeHex(argDesc)
+                    rest = nb >= 0 ? Substr(rest, nb + 1, rest.Length - nb - 1) : ""
+                    pos = pos + 1
+                }
+
+                return h
+            }
+
             if HasPrefix(desc, "szarray:")
             {
                 return "1d" + EncodeTypeHex(After(desc, 8))

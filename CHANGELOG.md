@@ -33,6 +33,13 @@
 
 ---
 
+### 编译器功能迁移：genericinst 类型编码（缺口 #4 前置）✅
+- `MetadataEncode.EncodeTypeHex` 加 `genericinst:<defRow>|<arg1>|...` 分支：`0x15`(GENERICINST) + `0x12`(CLASS) + `CodedHex(defRow:1)` + `CompressedHex(argc)` + 递归实参；用 `|` 分隔避免与 `class:1:1` 的 `:` 冲突。
+- `MetadataSignatureDifferentialTests` FieldCases 加 genericinst 用例 + ToIlType 分支（IlType.GenericInstance）——C# 期望 `06151205020802` 与 .co 输出逐字节一致。
+- 8/8 验证（差分 + 四轨 + 接口/异常探针）。后续：DelegateShape（Func`/Action` 实例化）→ parser/Binder/IlEmitter 函数类型链。
+
+---
+
 ### 编译器功能迁移：TypeSpec 表（缺口 #4 前置）✅
 - `IlMetadataBuilder.co` 加 TypeSpec 表（0x1B）：字段 `_typeSpecSig` + 构造参数；valid bit 27（0x08000000）；行数按表号升序（StandAloneSig 后、Assembly 前）；行体单列 Signature blob（GetOrAddBlob）。
 - MemberRef Parent coded 支持 tag=4（TypeSpec 父）：新增 `memberRefParentTag` 参数，空时默认 tag=1（TypeRef）。

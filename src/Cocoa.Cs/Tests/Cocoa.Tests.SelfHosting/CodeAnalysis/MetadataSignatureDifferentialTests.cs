@@ -48,7 +48,7 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             new[] { "f32", "u8", "i8", "u64", "r8" },
         };
 
-        private static readonly string[] FieldCases = { "i32", "string", "class:1:1" };
+        private static readonly string[] FieldCases = { "i32", "string", "class:1:1", "genericinst:1|i32|bool" };
 
         private static readonly string[] PropertyCases = { "string", "i32" };
 
@@ -146,6 +146,20 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             if (desc.StartsWith("var:", StringComparison.Ordinal))
             {
                 return IlType.GenericVar(int.Parse(desc.Substring(4)));
+            }
+
+            if (desc.StartsWith("genericinst:", StringComparison.Ordinal))
+            {
+                // genericinst:<defRow>|<arg1>|<arg2>...（| 分隔避免与 class:1:1 的 : 冲突）
+                var parts = desc.Substring("genericinst:".Length).Split('|');
+                var def = parts[0] == "1" ? objRef : debugRef;
+                var args = new List<IlType>();
+                for (var g = 1; g < parts.Length; g++)
+                {
+                    args.Add(ToIlType(parts[g], objRef, debugRef));
+                }
+
+                return IlType.GenericInstance(def, args);
             }
 
             if (desc.StartsWith("class:", StringComparison.Ordinal))
