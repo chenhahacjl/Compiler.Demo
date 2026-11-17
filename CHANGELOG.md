@@ -33,6 +33,14 @@
 
 ---
 
+### 编译器功能迁移：is/as 表达式全链（缺口 #9）✅
+- `Binder`：BuildBound 保留 IsExpression/AsExpression 节点（左操作数递归 bound）。
+- `IlEmitter`：加 SetUserTypeDefTokens（类名→TypeDef token，IlDriver 用 ci+3 行号构造）；is → `expr + isinst T + ldnull + cgt.un`、as → `expr + isinst T`；无需新 ECMA 表。
+- **验证**：`IsAsProbe` 端到端 exit=42（`Doc is Doc` / `Doc as Doc`）；ilverify 0 errors；差分/四轨/全部探针 33/34（唯一失败已知基线）。
+- **范围**：最小形态=引用类型 is/as（用户类 TypeDef）；值类型/string 装箱 TypeRef、绑定期静态折叠为二期。
+
+---
+
 ### 编译器功能迁移：out/ref 参数全链（缺口 #9 首项）✅
 - `FunctionSymbol` 加 _paramIsOut/_paramIsRef + AddParameterByRef + ParamIsByRef(i)。
 - `Binder`：BindFunction/BindClassMethod/BindClassConstructor 读 Parameter 的 OutKeyword/RefKeyword modifier 传入符号；加 GetFunctionParamIsByRef。

@@ -3294,6 +3294,26 @@ _localCount = 0
                 return t
             }
 
+            if k == "IsExpression" || k == "AsExpression"
+            {
+                // is/as：保留节点（左操作数递归 bound，op + 目标类型 token 原样）
+                let ia = Node.MakeCompound(k)
+                if node.ChildCount() > 0
+                {
+                    let leftBuilt = BuildBound(node.Child(0))
+                    ia.Add(leftBuilt != null ? leftBuilt : node.Child(0))
+                }
+
+                var j = 1
+                while j < node.ChildCount()
+                {
+                    ia.Add(node.Child(j))
+                    j = j + 1
+                }
+
+                return ia
+            }
+
             return null
         }
 

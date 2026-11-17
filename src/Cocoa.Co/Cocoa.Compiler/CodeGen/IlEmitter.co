@@ -77,6 +77,8 @@ private field _pendingCount: i32
         private field _classFieldTokens: i32[]
         private field _classCtorNames: string[]
         private field _classCtorTokens: i32[]
+        private field _userTypeDefNames: string[]
+        private field _userTypeDefTokens: i32[]
         private field _classEntriesCount: i32
         private field _varTypes: string[]
         private field _varTypeCount: i32
@@ -151,6 +153,8 @@ private field _pendingCount: i32
             _classFieldTokens = new i32[0]
             _classCtorNames = new string[0]
             _classCtorTokens = new i32[0]
+            _userTypeDefNames = new string[0]
+            _userTypeDefTokens = new i32[0]
             _classEntriesCount = 0
             _varTypes = new string[0]
             _varTypeCount = 0
@@ -245,6 +249,29 @@ private field _pendingCount: i32
         {
             _classCtorNames = names
             _classCtorTokens = tokens
+        }
+
+        /// <summary>用户类型 TypeDef token 表（is/as 的 isinst 目标用）。</summary>
+        public function SetUserTypeDefTokens(names: string[], tokens: i32[], count: i32): void
+        {
+            _userTypeDefNames = names
+            _userTypeDefTokens = tokens
+        }
+
+        private function UserTypeDefToken(name: string): i32
+        {
+            var i = 0
+            while i < _userTypeDefNames.Length
+            {
+                if _userTypeDefNames[i] == name
+                {
+                    return _userTypeDefTokens[i]
+                }
+
+                i = i + 1
+            }
+
+            return -1
         }
 
         /// <summary>每函数参数/局部类型表：前 paramCount 项=参数，其后=局部（按发射槽序）；thisslot0。</summary>
@@ -2847,6 +2874,25 @@ private field _pendingCount: i32
             else if k == "ThisExpression"
             {
                 _assembler.EmitOperand("Ldarg", 12, 0, -1)
+            }
+            else if k == "IsExpression" || k == "AsExpression"
+            {
+                // is → expr + isinst T + ldnull + cgt.un；as → expr + isinst T
+                EmitExpression(expr.Child(0))
+                let targetName = expr.Child(2).Text()
+                let typeTok = UserTypeDefToken(targetName)
+                if typeTok < 0
+                {
+                    _error = "Unresolved is/as type: " + targetName
+                    return
+                }
+
+                _assembler.EmitOperand("Isinst", 8, typeTok, -1)
+                if k == "IsExpression"
+                {
+                    _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                    _assembler.EmitOperand("Cgt_Un", 0, 0, -1)
+                }
             }
             else if k == "ObjectCreationExpression"
             {
