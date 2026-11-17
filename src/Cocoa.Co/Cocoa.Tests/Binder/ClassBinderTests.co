@@ -1,0 +1,63 @@
+// 自举测试：Binder class 声明地基（移植 Cocoa.Cs/BinderClassProbeTests）——
+// 绑定 class（实例字段/方法）+ 实例表达式（new/this/成员访问），
+// 断言 GetClass* 计数/名字 + DescribeBoundTrees 含 ThisExpression/MemberAccessExpression。
+// BinderGoldenTests.co 语料全是顶层函数/变量，无 class 声明，故单列此组补齐。
+using Cocoa.CodeAnalysis.Binding
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class ClassBinderTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            BindClassField(r)
+            BindClassMethod(r)
+            BindFieldAndMethod(r)
+            BindThisMemberAccess(r)
+        }
+
+        private static function BindClassField(r: TestRunner): void
+        {
+            let b = Binder.Create("class Box { field v: i32 } function F(): i32 { return 5 }")
+            b.BindCompilationUnit()
+            r.CheckEqualI32(0, b.DiagnosticCount(), "ClassBinder/field-diag")
+            r.CheckEqualI32(1, b.GetClassCount(), "ClassBinder/field-class-count")
+            r.CheckEqual("Box", b.GetClassName(0), "ClassBinder/field-class-name")
+            r.CheckEqualI32(1, b.GetClassFieldCount(0), "ClassBinder/field-count")
+            r.CheckEqual("v", b.GetClassFieldName(0, 0), "ClassBinder/field-name")
+        }
+
+        private static function BindClassMethod(r: TestRunner): void
+        {
+            let b = Binder.Create("class Box { function read(): i32 { return 5 } } function F(): i32 { return 5 }")
+            b.BindCompilationUnit()
+            r.CheckEqualI32(0, b.DiagnosticCount(), "ClassBinder/method-diag")
+            r.CheckEqualI32(1, b.GetClassCount(), "ClassBinder/method-class-count")
+            r.CheckEqualI32(1, b.GetClassMethodCount(0), "ClassBinder/method-count")
+            r.CheckEqual("read", b.GetClassMethodName(0, 0), "ClassBinder/method-name")
+        }
+
+        private static function BindFieldAndMethod(r: TestRunner): void
+        {
+            let b = Binder.Create("class Box { field v: i32 function read(): i32 { return 5 } } function F(): i32 { return 5 }")
+            b.BindCompilationUnit()
+            r.CheckEqualI32(0, b.DiagnosticCount(), "ClassBinder/fm-diag")
+            r.CheckEqualI32(1, b.GetClassCount(), "ClassBinder/fm-class-count")
+            r.CheckEqualI32(1, b.GetClassMethodCount(0), "ClassBinder/fm-method-count")
+            let tree = b.DescribeBoundTrees()
+            r.CheckTrue(tree.IndexOf("read: (BlockStatement") >= 0, "ClassBinder/fm-tree-read")
+        }
+
+        private static function BindThisMemberAccess(r: TestRunner): void
+        {
+            let b = Binder.Create("class Box { field v: i32 function read(): i32 { return this.v } } function F(): i32 { return 5 }")
+            b.BindCompilationUnit()
+            r.CheckEqualI32(0, b.DiagnosticCount(), "ClassBinder/this-diag")
+            r.CheckEqualI32(1, b.GetClassMethodCount(0), "ClassBinder/this-method-count")
+            let tree = b.DescribeBoundTrees()
+            r.CheckTrue(tree.IndexOf("read: (BlockStatement") >= 0, "ClassBinder/this-tree-read")
+            r.CheckTrue(tree.IndexOf("ThisExpression") >= 0, "ClassBinder/this-expr")
+            r.CheckTrue(tree.IndexOf("MemberAccessExpression") >= 0, "ClassBinder/this-member-access")
+        }
+    }
+}

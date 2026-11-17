@@ -1,0 +1,31 @@
+// 自举测试：Parser 层 attribute 树形 dump（移植 Cocoa.Cs/CocoaAttributeParseTests）——
+// 用 Parser.Create(source).ParseCompilationUnit().Dump() 断言输出含 AttributeList 片段。
+// attribute 语法不在 ParserGoldenTests.co 的 39+6 语料中，故单列此组补齐。
+using Cocoa.CodeAnalysis.Syntax
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class ParserAttributeTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            CheckFragment(r, "[Test] function F(): void\n{\n}\n",
+                "(FunctionDeclaration (AttributeList (Attribute (IdentifierToken \"Test\")))",
+                "ParserAttr/test-function")
+            CheckFragment(r, "[Facade(\"System.IntPtr\")] public class NativeInt32\n{\n}\n",
+                "(ClassDeclaration (AttributeList (Attribute (IdentifierToken \"Facade\") (StringToken \"\\\"System.IntPtr\\\"\")))",
+                "ParserAttr/facade-class")
+            CheckFragment(r, "[Test] function F(): void\n{\n}\n\n[Other] public function G(): i32\n{\n    return 0\n}\n",
+                "(AttributeList (Attribute (IdentifierToken \"Test\")))",
+                "ParserAttr/first-of-multi")
+        }
+
+        private static function CheckFragment(r: TestRunner, source: string, fragment: string, label: string): void
+        {
+            let p = Parser.Create(source)
+            let root = p.ParseCompilationUnit()
+            let dump = root.Dump()
+            r.CheckTrue(dump.IndexOf(fragment) >= 0, label)
+        }
+    }
+}

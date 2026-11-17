@@ -29,6 +29,7 @@
 - **基线修复**（`3bf8d5d7`）：`BinderGoldenTests.co` 15 个 `Symbol*Expected()` golden 串类型名同步为 Cocoa 规范名（`int`→`i32`/`double`→`f64`/`byte`→`u8`/`float`→`f32`/`ulong`→`u64`）——C# 轨 `918aab32` 改名后 `.co` 期望串未同步，双轨长期 FAIL:15 → FAIL:0。
 - **迁移策略（保留 C# 原件）**：把 C# SelfHosting 测试逐一移植为 `.co` 测试组，但**保留原 C# 测试文件**作为 C# 轨独立基准/回退（用户 2026-11-17 定调"迁移不要删原来的"）。`/selfhost diff` 类差分测试天然是 oracle 交叉验证，全部保留。
 - **已移植覆盖（C# 原件保留）**：`LexerPerformanceTests`（1 Fact）→ `LexerPerfTests.co` RunPerf + native perf 门禁；`MiniLexerTests`（6 Fact）→ `LexerSurfaceTests.co`（语料逐字同）+ 三轨；`CocoaAttributeBindTests`（2 InlineData）→ `AttributeFrameworkTests.co` CheckTestMarker/WithArgs；差分测试（11 类）全部保留作 oracle。
+- **补齐 4 组 .co 测试**（C# 原件保留）：`FunctionReferenceTests.co`（方法组赋值 → CocoaFunctionReferenceProbe）、`ParserAttributeTests.co`（Parser 层 attribute dump → CocoaAttributeParseTests）、`ClassBinderTests.co`（class 字段/方法/this 成员绑定 → BinderClassProbeTests）、`CtorTests.co`（带参 ctor 功能级 → CtorParamProbe，反射级签名断言仍由 C# 原件保留）。均已在 `Main.co` 注册，四轨全绿。
 - **IL 后端轨增强**：`CocoaCoSelfHostedTests` 新增 `CocoaTests_SourceCompiled_Il_ExitZero`——把整个 `.co` 测试套件经 C# 轨 `Compilation.Emit` 发射为 IL、CLR 原生执行 Main、断言 `FAIL:0`（与 `Corpus_EmitAndRun_FastSelfHost` 同构），补齐 Evaluator/Native 之外的第三条后端轨，使 `.co` 套件覆盖 IL 发射器，解锁有 IL 覆盖需求的 C# 类迁移退休。
 - **修复 IL 轨暴露的 C# 轨 `IlEmitter` bug**：整数→string 转换的装箱类型映射漏了 `Int32`/`UInt8`（错误落到默认 `System.UInt64`），使 `string(-5)` 在 IL 后端得到 `18446744073709551611`（u64 的 -5）；补全映射（`Int32`→`System.Int32`、`UInt8`→`System.Byte`）。四轨全绿（Evaluator/Native/IL/Perf）+ `IlEmitterDifferentialTests` 通过。
 

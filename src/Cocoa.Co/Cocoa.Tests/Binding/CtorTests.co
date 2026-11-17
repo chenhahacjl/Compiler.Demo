@@ -1,0 +1,34 @@
+// 自举测试：带参实例构造器（移植 Cocoa.Cs/CtorParamProbe 的功能级覆盖）——
+// newobj → 真实 ctor 行 → 字段初始化 → 方法读取。
+// 注：C# 原件的反射级 ctor 参数签名断言（Int32, String）无法在 .co 内表达，
+// 此处以功能等价断言（字段初始化 + 返回值）覆盖，原件保留作签名级基准。
+using Cocoa.CodeAnalysis.Binding
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class CtorBox
+    {
+        private field _v: i32
+        private field _len: i32
+
+        public constructor(a: i32, s: string)
+        {
+            _v = a
+            _len = s.Length
+        }
+
+        public function Total(): i32
+        {
+            return _v + _len
+        }
+    }
+
+    class CtorTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            let box = new CtorBox(7, "abc")
+            r.CheckEqualI32(10, box.Total(), "Ctor/with-params-init")
+        }
+    }
+}

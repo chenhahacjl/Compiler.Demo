@@ -1,0 +1,26 @@
+// 自举测试：方法组/函数引用（移植 Cocoa.Cs/CocoaFunctionReferenceProbe）——
+// `let f = Add` 把函数名作为值绑定，`f(41)` 间接调用，断言返回值 42。
+// 四轨运行（Evaluator/Native/IL/Perf 中的前三轨）验证 co 编译器对函数引用的支持。
+using Cocoa.CodeAnalysis.Syntax
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class FunctionReferenceTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            r.CheckEqualI32(42, AddViaRef(), "FuncRef/method-group-call")
+        }
+
+        private static function Add(a: i32): i32
+        {
+            return a + 1
+        }
+
+        private static function AddViaRef(): i32
+        {
+            let f = Add
+            return f(41)
+        }
+    }
+}
