@@ -33,6 +33,13 @@
 
 ---
 
+### 编译器功能迁移：属性读写最小闭环（缺口 #9）✅
+- `Binder` BindClassDeclaration 加 PropertyDeclaration 分支：自动属性合成与属性同名的后备字段（读/写降级为 ldfld/stfld）。
+- **验证**：`PropertyProbe` 端到端 exit=42（`b.Value = 42; return b.Value`）；ilverify 0 errors；差分/四轨/全部探针 34/35（唯一失败已知基线）。
+- **限制**：最小形态=降级为字段，属性不作为元数据存在（反射无 PropertyInfo）；PropertyMap(0x15)/Property(0x17)/MethodSemantics(0x18) 三表 + get_/set_ 访问器方法为二期（反射保真）。
+
+---
+
 ### 编译器功能迁移：is/as 表达式全链（缺口 #9）✅
 - `Binder`：BuildBound 保留 IsExpression/AsExpression 节点（左操作数递归 bound）。
 - `IlEmitter`：加 SetUserTypeDefTokens（类名→TypeDef token，IlDriver 用 ci+3 行号构造）；is → `expr + isinst T + ldnull + cgt.un`、as → `expr + isinst T`；无需新 ECMA 表。

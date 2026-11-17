@@ -588,6 +588,36 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     BindClassConstructor(child, classIndex)
                 }
+                else if k == "PropertyDeclaration"
+                {
+                    // 自动属性最小形态：合成与属性同名的后备字段（读/写降级为 ldfld/stfld）。
+                    // 属性元数据（PropertyMap/Property/MethodSemantics 三表）为二期。
+                    let propName = FieldNameOf(child)
+                    let propType = FieldTypeOf(child)
+                    if propName.Length > 0
+                    {
+                        let fidx = _classFieldOffsets[classIndex] + _classFieldCounts[classIndex]
+                        if fidx >= _classFieldNames.Length
+                        {
+                            var fg = new string[_classFieldNames.Length * 2]
+                            var ft = new string[_classFieldTypes.Length * 2]
+                            var q = 0
+                            while q < fidx
+                            {
+                                fg[q] = _classFieldNames[q]
+                                ft[q] = _classFieldTypes[q]
+                                q = q + 1
+                            }
+
+                            _classFieldNames = fg
+                            _classFieldTypes = ft
+                        }
+
+                        _classFieldNames[fidx] = propName
+                        _classFieldTypes[fidx] = propType
+                        _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
+                    }
+                }
 
                 i = i + 1
             }
