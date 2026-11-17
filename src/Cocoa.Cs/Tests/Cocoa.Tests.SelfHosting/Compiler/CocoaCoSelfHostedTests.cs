@@ -44,6 +44,22 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("FAIL: 0", output.Replace("\0", "").Replace("\r\n", "\n"));
         }
 
+        /// <summary>
+        /// IL 后端轨：把整个 .co 测试套件经 C# 轨 IlEmitter（Compilation.Emit）发射为可运行 IL，
+        /// 由 CLR 原生执行 Main → 断言 FAIL:0。补上 Evaluator/Native 之外的第三条后端轨，
+        /// 使 .co 套件自身验证 IL 发射器正确性（解锁依赖 IL 覆盖的 C# 类迁移退休）。
+        /// 与 Corpus_EmitAndRun_FastSelfHost 同构：Emit → runtimeconfig → dotnet 子进程。
+        /// </summary>
+        [Fact]
+        public void CocoaTests_SourceCompiled_Il_ExitZero()
+        {
+            var (compileErrors, output, exitValue) = RunSelfHostedIl(null);
+
+            Assert.True(compileErrors.Count == 0, "IL-COCOMPILE-ERROR: " + string.Join(" | ", compileErrors));
+            Assert.True(exitValue == 0, $"自举测试 IL exe 退出码 {exitValue}（≠0）。\n输出:\n{output}");
+            Assert.Contains("FAIL: 0", output.Replace("\0", "").Replace("\r\n", "\n"));
+        }
+
         [Fact]
         public void CocoaTests_Native_Perf_WithinBudget()
         {
@@ -147,6 +163,54 @@ namespace Cocoa.Tests.SelfHosting.Compiler
 
             var output = stdout.Replace("\0", "").Replace("\r\n", "\n").TrimEnd('\n');
             return (new List<string>(), output, process.ExitCode, stopwatch.Elapsed);
+        }
+
+        private static (List<string> CompileErrors, string Output, int ExitValue) RunSelfHostedIl(string[]? args)
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "cocoa-selftest-il", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var dllPath = Path.Combine(dir, "CocoaTests.dll");
+
+            var compilation = Compilation.Create("Main", References(), BuildTrees().ToArray());
+            var diagnostics = compilation.Emit("CocoaTests", dllPath, IlTarget.Default, emitLibrary: false);
+            if (diagnostics.HasErrors())
+            {
+                return (diagnostics.Select(d => d.Message).ToList(), "", -1);
+            }
+
+            // Emit 不写 runtimeconfig.json；用当前运行时版本（与 Corpus_EmitAndRun_FastSelfHost 同构）
+            File.WriteAllText(
+                Path.Combine(dir, "CocoaTests.runtimeconfig.json"),
+                "{\n  \"runtimeOptions\": {\n    \"tfm\": \"net9.0\",\n    \"framework\": {\n      \"name\": \"Microsoft.NETCore.App\",\n      \"version\": \"" + Environment.Version.ToString() + "\"\n    }\n  }\n}\n");
+
+            var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = dir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add(dllPath);
+            if (args != null)
+            {
+                foreach (var a in args)
+                {
+                    psi.ArgumentList.Add(a);
+                }
+            }
+
+            using var process = System.Diagnostics.Process.Start(psi)!;
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit(120000);
+
+            var output = stdout.Replace("\0", "").Replace("\r\n", "\n").TrimEnd('\n');
+            if (stderr.Length > 0 && process.ExitCode != 0)
+            {
+                output += "\nSTDERR: " + stderr.Trim();
+            }
+
+            return (new List<string>(), output, process.ExitCode);
         }
 
         private static string RepoRoot()

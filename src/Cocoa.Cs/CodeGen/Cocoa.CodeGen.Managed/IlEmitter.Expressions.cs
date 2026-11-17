@@ -469,9 +469,14 @@ namespace Cocoa.CodeGen.Managed
             if ((node.Expression.Type.IsInteger && node.Expression.Type != TypeSymbol.Boolean) &&
                 !node.Expression.Type.IsPlaceholder128 && node.Type == TypeSymbol.String)
             {
+                // 补全整数→string 的装箱类型映射：此前漏了 Int32/UInt8，二者错误落到默认
+                // 「System.UInt64」，使 string(-5) 在 IL 后端得到 18446744073709551611（u64 的 -5）。
+                // Int64 已在上面单独分支处理；此处覆盖其余全部 IsInteger 类型。
                 var boxedName = node.Expression.Type == TypeSymbol.Int8 ? "System.SByte"
+                    : node.Expression.Type == TypeSymbol.UInt8 ? "System.Byte"
                     : node.Expression.Type == TypeSymbol.Int16 ? "System.Int16"
                     : node.Expression.Type == TypeSymbol.UInt16 ? "System.UInt16"
+                    : node.Expression.Type == TypeSymbol.Int32 ? "System.Int32"
                     : node.Expression.Type == TypeSymbol.UInt32 ? "System.UInt32"
                     : "System.UInt64";
                 il.Emit(IlOpCodeTable.Get("Box"), _framework.RequireType(boxedName));

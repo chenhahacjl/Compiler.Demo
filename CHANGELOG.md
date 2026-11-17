@@ -29,6 +29,8 @@
 - **基线修复**（`3bf8d5d7`）：`BinderGoldenTests.co` 15 个 `Symbol*Expected()` golden 串类型名同步为 Cocoa 规范名（`int`→`i32`/`double`→`f64`/`byte`→`u8`/`float`→`f32`/`ulong`→`u64`）——C# 轨 `918aab32` 改名后 `.co` 期望串未同步，双轨长期 FAIL:15 → FAIL:0。
 - **首个迁移退休**：删除 `Cocoa.Tests.SelfHosting/CodeAnalysis/LexerPerformanceTests.cs`（1 Fact）。功能由 `.co` 侧 `LexerPerfTests.co` `RunPerf()`（100k 行/500k token）+ `CocoaCoSelfHostedTests.CocoaTests_Native_Perf_WithinBudget`（native exe 计时 <5s，粒度更严）完整覆盖；删除后双轨 3/3 通过、`dotnet build` 0 warning/0 error。
 - 策略：差分测试（`*DifferentialTests`）保留作 C# oracle 交叉验证，优先退休已被 golden 完全覆盖的非差分类（待迁 29 类）。
+- **IL 后端轨增强**：`CocoaCoSelfHostedTests` 新增 `CocoaTests_SourceCompiled_Il_ExitZero`——把整个 `.co` 测试套件经 C# 轨 `Compilation.Emit` 发射为 IL、CLR 原生执行 Main、断言 `FAIL:0`（与 `Corpus_EmitAndRun_FastSelfHost` 同构），补齐 Evaluator/Native 之外的第三条后端轨，使 `.co` 套件覆盖 IL 发射器，解锁有 IL 覆盖需求的 C# 类迁移退休。
+- **修复 IL 轨暴露的 C# 轨 `IlEmitter` bug**：整数→string 转换的装箱类型映射漏了 `Int32`/`UInt8`（错误落到默认 `System.UInt64`），使 `string(-5)` 在 IL 后端得到 `18446744073709551611`（u64 的 -5）；补全映射（`Int32`→`System.Int32`、`UInt8`→`System.Byte`）。四轨全绿（Evaluator/Native/IL/Perf）+ `IlEmitterDifferentialTests` 通过。
 
 ---
 
