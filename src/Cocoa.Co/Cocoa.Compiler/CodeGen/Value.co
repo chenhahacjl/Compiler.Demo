@@ -8,12 +8,14 @@ namespace Cocoa.CodeGen
         private field _kind: string
         private field _text: string
         private field _inner: Value
+        private field _bits: i64
 
         public constructor()
         {
             _kind = "null"
             _text = ""
             _inner = null
+            _bits = 0
         }
 
         public static function Int(v: i32): Value
@@ -29,6 +31,9 @@ namespace Cocoa.CodeGen
             var x = new Value()
             x._kind = "double"
             x._text = EvaluatorRuntime.DoubleToString(v)
+            // 位模式随值携带：常量折叠后的发射走 Ldc_R8 位模式，不依赖文本→double 的往返
+            // （ToString 受当前区域设置影响，,' 小数点会破坏解析）。
+            x._bits = NumericLiteral.BitsOfDouble(v)
             return x
         }
 
@@ -78,6 +83,12 @@ namespace Cocoa.CodeGen
         public function Inner(): Value
         {
             return _inner
+        }
+
+        /// <summary>double 值的 IEEE-754 位模式（非 double 值返回 0）。</summary>
+        public function Bits(): i64
+        {
+            return _bits
         }
 
         public function IsReturn(): bool

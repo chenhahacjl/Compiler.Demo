@@ -874,6 +874,8 @@ namespace Cocoa.CodeGen
                 emitter.SetCurrentClassFields(new string[0], new i32[0], new string[0], 0)
             }
 
+            // 返回类型：return 值按返回槽整形（`function F(): i64 { return 5 }` → ldc.i4 5 + conv.i8）
+            emitter.SetReturnType(binder.GetFunctionReturnType(fn))
             emitter.EmitFunction(asm, binder.GetFunctionBody(fn), paramNames, paramCount)
             if emitter.Error().Length > 0
             {

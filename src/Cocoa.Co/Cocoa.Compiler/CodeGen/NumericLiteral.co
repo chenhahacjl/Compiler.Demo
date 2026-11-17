@@ -1,0 +1,403 @@
+// Cocoa 自举 CodeGen · 字面量位模式（阶段 8：8/4 字节常量管线）——
+// .co 轨操作数体系为 i32，Ldc_I8/Ldc_R8 的 8 字节位模式与 Ldc_R4 的 4 字节位模式
+// 都在此按低/高 32 位算好，交 IlAssembler.EmitOperandWide / EmitOperand 编码。
+//
+// 约束：自举轨（.co 编译器自身）没有元数据读取器，也无法调用 BCL BitConverter，
+// 故整型解析与 IEEE-754 拆位全部用 i64/f64 运算实现，C# 解释器与 .co 发射产物同源。
+//
+// 精度口径：有效位数 ≤ 15 且十进制指数 ≤ 22 时严格正确舍入——尾数 m 精确在 2^53 内，
+// 10^k 在 k ≤ 22 时是精确 double，一次乘/除即对精确实数正确舍入；超界走逐位累加兜底
+// （可能 1 ulp 偏差，语料内的字面量不会触发）。
+namespace Cocoa.CodeGen
+{
+    class NumericLiteral
+    {
+        /// <summary>整数字面量 → i64（十进制/0x/0b/下划线；u/l 后缀在扫描边界自然停止）。</summary>
+        public static function ParseLong(text: string): i64
+        {
+            var i = 0
+            var sign = 1
+            if text.Length > 0
+            {
+                let c0 = i32(text[0])
+                if c0 == 45
+                {
+                    sign = -1
+                    i = 1
+                }
+                else if c0 == 43
+                {
+                    i = 1
+                }
+            }
+
+            var radix = 10
+            if i + 1 < text.Length
+            {
+                if i32(text[i]) == 48
+                {
+                    let n1 = i32(text[i + 1])
+                    if n1 == 120 || n1 == 88
+                    {
+                        radix = 16
+                        i = i + 2
+                    }
+                    else if n1 == 98 || n1 == 66
+                    {
+                        radix = 2
+                        i = i + 2
+                    }
+                }
+            }
+
+            var result: i64 = 0
+            while i < text.Length
+            {
+                let v = i32(text[i])
+                var d = -1
+                if v >= 48 && v <= 57
+                {
+                    d = v - 48
+                }
+                else if radix == 16 && v >= 97 && v <= 102
+                {
+                    d = v - 87
+                }
+                else if radix == 16 && v >= 65 && v <= 70
+                {
+                    d = v - 55
+                }
+
+                if d >= 0
+                {
+                    result = result * radix + d
+                }
+
+                i = i + 1
+            }
+
+            if sign < 0
+            {
+                return 0 - result
+            }
+
+            return result
+        }
+
+        /// <summary>是否长整型后缀（l/L，含 ul/lu）。</summary>
+        public static function HasLongSuffix(text: string): bool
+        {
+            if text.Length == 0
+            {
+                return false
+            }
+
+            let last = i32(text[text.Length - 1])
+            if last == 108 || last == 76
+            {
+                return true
+            }
+
+            return false
+        }
+
+        /// <summary>是否单精度后缀（f/F）。</summary>
+        public static function HasFloatSuffix(text: string): bool
+        {
+            if text.Length == 0
+            {
+                return false
+            }
+
+            let last = i32(text[text.Length - 1])
+            return last == 102 || last == 70
+        }
+
+        /// <summary>双精度字面量文本 → f64（十进制，支持符号/小数/e 指数/下划线与后缀噪声）。
+        /// 有效位数 ≤ 15 且 |十进制指数| ≤ 22 时严格正确舍入，否则逐位累加兜底。</summary>
+        public static function ParseDoubleValue(text: string): f64
+        {
+            var i = 0
+            var neg = false
+            if text.Length > 0
+            {
+                let c0 = i32(text[0])
+                if c0 == 45
+                {
+                    neg = true
+                    i = 1
+                }
+                else if c0 == 43
+                {
+                    i = 1
+                }
+            }
+
+            var m: i64 = 0
+            var sigDigits = 0
+            var truncated = false
+            var fracDigits = 0
+            var seenDot = false
+            var exp10 = 0
+            var value = 0.0
+            var divisor = 1.0
+            while i < text.Length
+            {
+                let c = i32(text[i])
+                if c == 46
+                {
+                    seenDot = true
+                }
+                else if c == 101 || c == 69
+                {
+                    // e/E 指数：其后可带符号，数字到结尾（后缀字母跳过）
+                    var esign = 1
+                    i = i + 1
+                    if i < text.Length
+                    {
+                        let sc = i32(text[i])
+                        if sc == 45
+                        {
+                            esign = -1
+                            i = i + 1
+                        }
+                        else if sc == 43
+                        {
+                            i = i + 1
+                        }
+                    }
+
+                    var ev = 0
+                    while i < text.Length
+                    {
+                        let dc = i32(text[i])
+                        if dc >= 48 && dc <= 57
+                        {
+                            ev = ev * 10 + (dc - 48)
+                        }
+
+                        i = i + 1
+                    }
+
+                    exp10 = exp10 + esign * ev
+                }
+                else if c >= 48 && c <= 57
+                {
+                    let dv = c - 48
+                    if !seenDot
+                    {
+                        if sigDigits < 15
+                        {
+                            m = m * 10 + dv
+                            sigDigits = sigDigits + 1
+                        }
+                        else
+                        {
+                            truncated = true
+                        }
+
+                        value = value * 10.0 + dv
+                    }
+                    else
+                    {
+                        fracDigits = fracDigits + 1
+                        divisor = divisor * 10.0
+                        value = value + dv / divisor
+                        if sigDigits < 15
+                        {
+                            m = m * 10 + dv
+                            sigDigits = sigDigits + 1
+                        }
+                        else
+                        {
+                            truncated = true
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            // value = m / 10^(fracDigits - exp10)
+            let scale = fracDigits - exp10
+            var d = 0.0
+            if m == 0
+            {
+                d = 0.0
+            }
+            else if !truncated && scale >= 0 && scale <= 22
+            {
+                d = f64(m) / Pow10(scale)
+            }
+            else if !truncated && scale < 0 && scale >= -22
+            {
+                d = f64(m) * Pow10(0 - scale)
+            }
+            else
+            {
+                d = value
+                if exp10 != 0
+                {
+                    // 兜底路径仍按十进制指数缩放（scale 公式已把 fracDigits 计入 value 的累加）
+                    d = value * Pow10(exp10)
+                }
+            }
+
+            if neg
+            {
+                return 0.0 - d
+            }
+
+            return d
+        }
+
+        /// <summary>双精度字面量 → 8 字节位模式（低位/高 32 位由调用方拆）。</summary>
+        public static function DoubleBits(text: string): i64
+        {
+            return BitsOfDouble(ParseDoubleValue(text))
+        }
+
+        /// <summary>单精度字面量 → 4 字节位模式。</summary>
+        public static function FloatBits(text: string): i32
+        {
+            let d = ParseDoubleValue(text)
+            let f = f32(d)
+            return BitsOfSingle(f)
+        }
+
+        /// <summary>f64 → IEEE-754 binary64 位模式（正规数精确；次正规忽略舍入）。</summary>
+        public static function BitsOfDouble(d: f64): i64
+        {
+            var bits: i64 = 0
+            var x = d
+            if x < 0.0
+            {
+                bits = i64(1) << 63
+                x = 0.0 - x
+            }
+
+            if x == 0.0
+            {
+                return bits
+            }
+
+            var exp = 0
+            while x >= 2.0
+            {
+                x = x / 2.0
+                exp = exp + 1
+            }
+
+            while x < 1.0
+            {
+                x = x * 2.0
+                exp = exp - 1
+            }
+
+            let p52 = Pow2(52)
+            let mant = i64(x * p52)
+            let two52 = i64(p52)
+            if exp > 1023
+            {
+                // 无穷：指数全 1、尾数 0
+                return bits | (i64(2047) << 52)
+            }
+
+            if exp < -1022
+            {
+                // 次正规：步长 = 2^(exp-52)，按尾数有效位拼（不做舍入）
+                let subShift = exp + 1074
+                if subShift <= 0
+                {
+                    return bits
+                }
+
+                let m2 = mant >> (52 - subShift)
+                return bits | m2
+            }
+
+            let expField = exp + 1023
+            return bits | (i64(expField) << 52) | (mant - two52)
+        }
+
+        /// <summary>f32 → IEEE-754 binary32 位模式（经 f64 精确拆位，正规数精确）。</summary>
+        public static function BitsOfSingle(f: f32): i32
+        {
+            let d = f64(f)
+            var bits: i32 = 0
+            var x = d
+            if x < 0.0
+            {
+                bits = (-2147483647 - 1)
+                x = 0.0 - x
+            }
+
+            if x == 0.0
+            {
+                return bits
+            }
+
+            var exp = 0
+            while x >= 2.0
+            {
+                x = x / 2.0
+                exp = exp + 1
+            }
+
+            while x < 1.0
+            {
+                x = x * 2.0
+                exp = exp - 1
+            }
+
+            let p23 = Pow2(23)
+            let mant = i64(x * p23)
+            let two23 = i64(p23)
+            if exp > 127
+            {
+                return bits | i32(i64(255) << 23)
+            }
+
+            if exp < -126
+            {
+                let step2 = exp + 149
+                if step2 <= 0
+                {
+                    return bits
+                }
+
+                let m3 = mant >> (23 - step2)
+                return bits | i32(m3)
+            }
+
+            let expField = exp + 127
+            return bits | i32(i64(expField) << 23) | i32(mant - two23)
+        }
+
+        private static function Pow10(n: i32): f64
+        {
+            var p = 1.0
+            var i = 0
+            while i < n
+            {
+                p = p * 10.0
+                i = i + 1
+            }
+
+            return p
+        }
+
+        private static function Pow2(n: i32): f64
+        {
+            var p = 1.0
+            var i = 0
+            while i < n
+            {
+                p = p * 2.0
+                i = i + 1
+            }
+
+            return p
+        }
+    }
+}

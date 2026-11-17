@@ -47,6 +47,17 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             "function F(n: i32): i32\n{\n    let c = true\n    if c\n    {\n        return 1\n    }\n    return 0\n}\n",
             "function Main(): i32\n{\n    if 1 < 2\n    {\n        return 7\n    }\n    return 8\n}\n",
             "function Main(): i32\n{\n    let a = 10\n    let b = 4\n    return a / b\n}\n",
+            // 阶段 8 增量：8/4 字节常量管线（i64/f64/f32 字面量与目标类型整形）。
+            // 覆盖：i64 返回（超 i32 字面量 / 窄字面量按返回槽整形）、i64 形参与局部、
+            // f64 局部与折叠负号、f32 后缀字面量。
+            "function F(): i64\n{\n    return 0x140000000\n}\n",
+            "function F(): i64\n{\n    return 5\n}\n",
+            "function F(x: i64): i64\n{\n    return x\n}\n",
+            "function Main(): i32\n{\n    let a: i64 = 5\n    return i32(a)\n}\n",
+            "function ComputeD(): f64\n{\n    let d: f64 = 2.5\n    return d\n}\n",
+            "function ComputeN(): f64\n{\n    return -1.0\n}\n",
+            "function ComputeT(): f64\n{\n    return 10.0\n}\n",
+            "function ComputeF(): f32\n{\n    let f: f32 = 1.5f\n    return f\n}\n",
         };
 
         [Fact]
@@ -287,6 +298,23 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                 "        let asm = new Cocoa.CodeGen.IlAssembler()\n" +
                 "        let em = new Cocoa.CodeGen.IlEmitter()\n" +
                 "        em.SetMethods(tn, tv, tr)\n" +
+                "        var pcount = b.GetFunctionParamCount(i)\n" +
+                "        var lcount = b.GetFunctionLocalCount(i)\n" +
+                "        var vt = new string[pcount + lcount]\n" +
+                "        var pv = 0\n" +
+                "        while pv < pcount\n" +
+                "        {\n" +
+                "            vt[pv] = b.GetFunctionParamType(i, pv)\n" +
+                "            pv = pv + 1\n" +
+                "        }\n" +
+                "        var lv = 0\n" +
+                "        while lv < lcount\n" +
+                "        {\n" +
+                "            vt[pcount + lv] = b.GetFunctionLocalType(i, lv)\n" +
+                "            lv = lv + 1\n" +
+                "        }\n" +
+                "        em.SetVarTypes(vt, vt.Length)\n" +
+                "        em.SetReturnType(b.GetFunctionReturnType(i))\n" +
                 "        var pn = new string[16]\n" +
                 "        var pc = b.GetFunctionParamCount(i)\n" +
                 "        var j = 0\n" +
