@@ -173,6 +173,10 @@ namespace Cocoa.CodeGen
             let usesException = binder.HasExceptionCatch()
             if usesException { typeRefCount = typeRefCount + 1 }
             let exceptionTypeRow = typeRefCount
+            // 函数值：Func`2<int,int> 定义 TypeRef（i32(i32) 最小形态），追加在 Exception 之后。
+            let usesFuncValue = binder.HasFunctionValue()
+            if usesFuncValue { typeRefCount = typeRefCount + 1 }
+            let funcTypeRow = typeRefCount
             var stringTypeRow = 2
             if hasConsole { stringTypeRow = stringTypeRow + 1 }
             stringTypeRow = stringTypeRow + 1
@@ -457,6 +461,14 @@ namespace Cocoa.CodeGen
             if usesException
             {
                 emitter.SetExceptionTypeToken(0x01000000 + exceptionTypeRow)
+            }
+            if usesFuncValue
+            {
+                // 函数值 token：Func`2 .ctor/Invoke MemberRef 行 = 基础 MemberRef 数（func 之前）+ 0/1。
+                // 必须与下方 memberRefCount 计算（1 + bclCount + class?1 + convert?1）一致。
+                var baseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0)
+                emitter.SetFunctionValueTokens(0x0A000000 + baseMr + 1, 0x0A000000 + baseMr + 2)
+                emitter.SetFuncTypeDefRow(funcTypeRow)
             }
             if totalClassMethods > 0
             {
@@ -762,14 +774,32 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
+            if usesFuncValue
+            {
+                // System.Func`2：函数值的委托定义 TypeRef（最小形态 i32(i32)）。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System"
+                typeRefName[typeRow] = "Func`2"
+                typeRow = typeRow + 1
+            }
+
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
             // + [Object::.ctor（末行，类存在时）；BclToken 行序不受影响]
             var memberRefCount = 1 + bclCount[0]
             if classCount > 0 { memberRefCount = memberRefCount + 1 }
             if usesConvert[0] { memberRefCount = memberRefCount + 1 }
+            // 函数值：Func`2<int,int> 的 .ctor(object,nint) + Invoke(i32):i32（Parent=TypeSpec tag=4）
+            if usesFuncValue { memberRefCount = memberRefCount + 2 }
             var memberRefParent = new i32[memberRefCount]
             var memberRefName = new string[memberRefCount]
             var memberRefSig = new string[memberRefCount]
+            var memberRefParentTag = new i32[memberRefCount]
+            var tagInit = 0
+            while tagInit < memberRefCount
+            {
+                memberRefParentTag[tagInit] = 1 // 默认 TypeRef；函数值 MemberRef 下方改 4
+                tagInit = tagInit + 1
+            }
             memberRefParent[0] = 2
             memberRefName[0] = ".ctor"
             var boolParams = new string[2]
@@ -800,6 +830,35 @@ namespace Cocoa.CodeGen
                 memberRefParent[convertMemberRow] = convertTypeRow
                 memberRefName[convertMemberRow] = "ToString"
                 memberRefSig[convertMemberRow] = MetadataEncode.EncodeMethodSignatureHex("string", objP, 1, true)
+            }
+
+            // 函数值 token 供 emitter 发射（ldftn + newobj .ctor / callvirt Invoke）
+            var funcCtorToken = 0
+            var funcInvokeToken = 0
+            var funcSpecHex = ""
+            if usesFuncValue
+            {
+                let fCtorRow = memberRefCount - 2
+                let fInvokeRow = memberRefCount - 1
+                // TypeSpec: GENERICINST CLASS Func`2<Int32,Int32>
+                funcSpecHex = "1512" + MetadataEncode.CompressedHex(funcTypeRow * 4 + 1) + "020808"
+                // .ctor(object, native int) / Invoke(i32):i32，Parent = TypeSpec row 1（tag=4）
+                var ctorP = new string[2]
+                ctorP[0] = "object"
+                ctorP[1] = "nint"
+                memberRefParent[fCtorRow] = 1
+                memberRefParentTag[fCtorRow] = 4
+                memberRefName[fCtorRow] = ".ctor"
+                memberRefSig[fCtorRow] = MetadataEncode.EncodeMethodSignatureHex("void", ctorP, 2, false)
+                // Invoke 用开放泛型签名（对齐 csc）：Func`2<T,R> 的 Invoke(T):R → Invoke(!0):!1。
+                var invokeP = new string[1]
+                invokeP[0] = "var:0"
+                memberRefParent[fInvokeRow] = 1
+                memberRefParentTag[fInvokeRow] = 4
+                memberRefName[fInvokeRow] = "Invoke"
+                memberRefSig[fInvokeRow] = MetadataEncode.EncodeMethodSignatureHex("var:1", invokeP, 1, false)
+                funcCtorToken = 0x0A000000 + fCtorRow + 1
+                funcInvokeToken = 0x0A000000 + fInvokeRow + 1
             }
 
             // #US 堆：种子 0 + 各字符串 Utf16Blob
@@ -845,7 +904,7 @@ namespace Cocoa.CodeGen
 
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
-                memberRefParent, memberRefName, memberRefSig, emptyInts,
+                memberRefParent, memberRefName, memberRefSig, memberRefParentTag,
                 mNames, mSigs, mRvas, mParamCounts, mFlags,
                 asmRefNames, asmRefMajor, asmRefMinor, asmRefBuild, asmRefRev, asmRefFlags, asmRefPk, asmRefCulture,
                 1, emptyInts, emptyInts, new string[0],
@@ -853,7 +912,8 @@ namespace Cocoa.CodeGen
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
                 userTypeNames, userTypeFieldLists, userTypeMethodLists,
-                userTypeIsInterface, ifaceImplClass, ifaceImplInterface, new string[0])
+                userTypeIsInterface, ifaceImplClass, ifaceImplInterface,
+                usesFuncValue ? new string[] { funcSpecHex } : new string[0])
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()
@@ -1064,9 +1124,15 @@ namespace Cocoa.CodeGen
                 var lq = 0
                 while lq < localCount
                 {
-                    if lq < binderLocalCount
+                    let rawLocalType = lq < binderLocalCount ? binder.GetFunctionLocalType(fn, lq) : ""
+                    if rawLocalType.Length > 3 && rawLocalType.StartsWith("fn:")
                     {
-                        localDescs[lq] = LocalTypeForSig(binder, binder.GetFunctionLocalType(fn, lq))
+                        // 函数值局部 → Func`2<P,R> 的 genericinst localSig（ilverify 类型精度）
+                        localDescs[lq] = emitter.FnTypeToGenericinst(rawLocalType)
+                    }
+                    else if lq < binderLocalCount
+                    {
+                        localDescs[lq] = LocalTypeForSig(binder, rawLocalType)
                     }
                     else
                     {

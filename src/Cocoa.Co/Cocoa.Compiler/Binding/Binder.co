@@ -74,6 +74,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classInterfaceTotal: i32
         // 异常处理：程序是否含 catch 子句（决定是否追加 System.Exception TypeRef）
         private field _hasCatch: bool
+        // 函数值：程序是否使用方法组赋值（决定是否注册 Func`/Action` DelegateShape token）
+        private field _hasFunctionValue: bool
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
 
@@ -124,6 +126,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classInterfaceCounts = new i32[8]
             b._classInterfaceTotal = 0
             b._hasCatch = false
+            b._hasFunctionValue = false
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
@@ -1463,6 +1466,30 @@ _localCount = 0
                     fci2 = fci2 + 1
                 }
 
+                // 函数值：裸标识符命中函数名 → 构造 fn:<ret>:<param...> 类型标记
+                // （方法组赋值 let f = Add 的第一步；调用点据此识别间接调用）。
+                let fi = IndexOfString(_functionNames, _functionCount, vn)
+                if fi >= 0
+                {
+                    _hasFunctionValue = true
+                    let fn = _functions[fi]
+                    var ft = "fn:" + fn.ReturnType()
+                    var pi = 0
+                    while pi < fn.ParamCount()
+                    {
+                        if fn.ParamName(pi) == "this"
+                        {
+                            pi = pi + 1
+                            continue
+                        }
+
+                        ft = ft + ":" + fn.ParamType(pi)
+                        pi = pi + 1
+                    }
+
+                    return ft
+                }
+
                 return "?"
             }
 
@@ -2221,6 +2248,11 @@ _localCount = 0
         public function HasExceptionCatch(): bool
         {
             return _hasCatch
+        }
+
+        public function HasFunctionValue(): bool
+        {
+            return _hasFunctionValue
         }
 
         public function GetClassCount(): i32
@@ -3522,7 +3554,10 @@ let k = node.Kind()
                     fi = IndexOfString(_functionNames, _functionCount, callee)
                 }
 
-                if fi < 0 && !IsPrimitiveTypeName(callee)
+                // 函数值局部变量：let f = Add 后 f(...) 是间接调用，不报 "Function doesn't exist"。
+                let callValType = fi < 0 ? LocalTypeOrParamOf(callee) : ""
+                let isFuncValue = callValType.Length > 4 ? callValType.StartsWith("fn:") : false
+                if fi < 0 && !isFuncValue && !IsPrimitiveTypeName(callee)
                 {
                     ReportErrorWithCode("Function '" + callee + "' doesn't exist.", "COC1002")
                 }

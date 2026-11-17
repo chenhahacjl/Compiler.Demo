@@ -196,7 +196,8 @@ namespace Cocoa.CodeGen
                 name == "Ldarg_0" || name == "Ldarg_1" || name == "Ldarg_2" || name == "Ldarg_3" ||
                 name == "Ldloc_0" || name == "Ldloc_1" || name == "Ldloc_2" || name == "Ldloc_3" ||
                 name == "Ldnull" || name == "Newarr" || name == "Ldarga" || name == "Ldloca" ||
-                name == "Ldarga_S" || name == "Ldloca_S" || name == "Ldarg_S" || name == "Ldloc_S"
+                name == "Ldarga_S" || name == "Ldloca_S" || name == "Ldarg_S" || name == "Ldloc_S" ||
+                name == "Ldftn"
             {
                 return 1
             }

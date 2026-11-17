@@ -33,6 +33,16 @@
 
 ---
 
+### 编译器功能迁移：函数值/方法组赋值全链（缺口 #4 核心）✅
+- 最小形态 `i32(i32)`（Func`2<int,int>）方法组赋值 `let f = Add; f(41)` 全链打通。
+- **Binder**：InferTypeOfExpression 对函数名返回 `fn:Ret:Param...` 标记 + HasFunctionValue 标志；CallExpression 检查识别函数值局部变量（不报 Function doesn't exist）。
+- **IlDriver**：Func`2 TypeRef + TypeSpec（genericinst）+ .ctor(object,nint)/Invoke(!0):!1 MemberRef（Parent tag=4）注册；localSig 对 fn: 局部转 genericinst（ilverify 类型精度）。
+- **IlEmitter**：方法组赋值 → `ldnull + ldftn + newobj Func::.ctor`；函数值间接调用 → `ldloc receiver + callvirt Invoke`；Ldftn StackDelta=+1。
+- **验证**：`FunctionValueProbe` 端到端 exit=42 + ilverify 0 errors；差分/四轨/接口/异常 31/32（唯一失败已知基线）。
+- **限制**：仅 `i32(i32)` 最小形态；void 返回（Action）、多参数、实例方法组、lambda 闭包待扩展。
+
+---
+
 ### 编译器功能迁移：genericinst 类型编码（缺口 #4 前置）✅
 - `MetadataEncode.EncodeTypeHex` 加 `genericinst:<defRow>|<arg1>|...` 分支：`0x15`(GENERICINST) + `0x12`(CLASS) + `CodedHex(defRow:1)` + `CompressedHex(argc)` + 递归实参；用 `|` 分隔避免与 `class:1:1` 的 `:` 冲突。
 - `MetadataSignatureDifferentialTests` FieldCases 加 genericinst 用例 + ToIlType 分支（IlType.GenericInstance）——C# 期望 `06151205020802` 与 .co 输出逐字节一致。

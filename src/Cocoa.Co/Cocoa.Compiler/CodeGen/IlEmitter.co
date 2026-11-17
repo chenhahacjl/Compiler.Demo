@@ -87,6 +87,9 @@ private field _pendingCount: i32
         private field _boxInt32Token: i32
         private field _boxDoubleToken: i32
         private field _exceptionTypeToken: i32
+        private field _funcCtorToken: i32
+        private field _funcInvokeToken: i32
+        private field _funcTypeDefRow: i32
         private field _curReturnType: string
 
         public constructor()
@@ -264,6 +267,34 @@ private field _pendingCount: i32
         public function SetExceptionTypeToken(token: i32): void
         {
             _exceptionTypeToken = token
+        }
+
+        /// <summary>函数值：Func`2&lt;int,int&gt; 的 .ctor / Invoke MemberRef token。</summary>
+        public function SetFunctionValueTokens(ctor: i32, invoke: i32): void
+        {
+            _funcCtorToken = ctor
+            _funcInvokeToken = invoke
+        }
+
+        public function SetFuncTypeDefRow(row: i32): void
+        {
+            _funcTypeDefRow = row
+        }
+
+        /// <summary>把 fn:Ret:Param... 类型标记转成 localSig 用的 genericinst 描述。</summary>
+        public function FnTypeToGenericinst(desc: string): string
+        {
+            // fn:Ret:P1:P2... → genericinst:<row>|P1|P2|...|Ret（Func`2 实参序=参数+返回）
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return "genericinst:" + string(_funcTypeDefRow) + "|" + body
+            }
+
+            let ret = body.substring(0, bar)
+            let pList = body.substring(bar + 1, body.Length - bar - 1)
+            return "genericinst:" + string(_funcTypeDefRow) + "|" + pList + "|" + ret
         }
 
         public function SetStringConvert(convertToken: i32, boxInt32Token: i32, boxDoubleToken: i32): void
@@ -1032,6 +1063,13 @@ private field _pendingCount: i32
         public function LocalCount(): i32
         {
             return _localCount
+        }
+
+        /// <summary>第 slot 个局部量的类型描述（供 IlDriver 生成 localSig；函数值为 fn: 开头）。</summary>
+        public function LocalTypeDesc(slot: i32): string
+        {
+            let idx = _paramCount + slot
+            return idx < _varTypeCount ? _varTypes[idx] : ""
         }
 
         public function LocalName(index: i32): string
@@ -2287,6 +2325,20 @@ private field _pendingCount: i32
                             _assembler.EmitOperand("Ldarg", 12, 0, -1)
                             _assembler.EmitOperand("Ldfld", 9, _curFieldTokens[fldIdx], -1)
                         }
+                        else
+                        {
+                            // 方法组赋值：let f = Add → ldftn Add; newobj Func`2::.ctor
+                            let mi = MethodIndex(name)
+                            if mi >= 0
+                            {
+                                // Func`2::.ctor(object target, native int method)：静态方法的 target 为 null。
+                                _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                                let ftn = _assembler.EmitOperand("Ldftn", 7, _methodTokens[mi], -1)
+                                _assembler.SetCallDelta(ftn, 1)
+                                let no = _assembler.EmitOperand("Newobj", 7, _funcCtorToken, -1)
+                                _assembler.SetCallDelta(no, -1)
+                            }
+                        }
                     }
                 }
             }
@@ -2506,6 +2558,16 @@ private field _pendingCount: i32
                     // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
                     // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
                     let index = MethodIndex(expr.Child(0).Text())
+                    // 函数值间接调用：callvirt Invoke 需要 receiver（delegate 对象）在参数之前入栈。
+                    if index < 0 && curIdx < 0 && VarTypeOf(expr.Child(0).Text()).StartsWith("fn:")
+                    {
+                        let fli = LocalIndex(expr.Child(0).Text())
+                        if fli >= 0
+                        {
+                            _assembler.EmitOperand("Ldloc", 12, fli, -1)
+                        }
+                    }
+
                     var i = 1
                     var argIdx = 0
                     while i < expr.ChildCount()
@@ -2550,6 +2612,14 @@ private field _pendingCount: i32
                             let idx2 = _assembler.EmitOperand("Call", 7, _curClassTokens[curIdx], -1)
                             _assembler.SetCallDelta(idx2, (returnsV ? 1 : 0) - (expr.ChildCount() - 1))
                         }
+                    }
+                    else if VarTypeOf(expr.Child(0).Text()).StartsWith("fn:")
+                    {
+                        // 函数值间接调用：栈顶已有 delegate 对象（let f = Add 时构造），
+                        // 参数已在上方循环发射；直接 callvirt Func`2::Invoke。
+                        let invIdx = _assembler.EmitOperand("Callvirt", 7, _funcInvokeToken, -1)
+                        let argN = expr.ChildCount() - 1
+                        _assembler.SetCallDelta(invIdx, 1 - (argN + 1))
                     }
                     else
                     {
