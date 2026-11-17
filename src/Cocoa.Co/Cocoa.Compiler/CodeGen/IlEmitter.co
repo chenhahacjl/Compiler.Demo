@@ -2167,6 +2167,25 @@ private field _pendingCount: i32
             }
         }
 
+        /// <summary>byref 实参：发变量地址（最小形态=局部变量 ldloca；形参 ldarga）。</summary>
+        private function EmitByRefArgument(node: Node): void
+        {
+            let name = VarNameOf(node)
+            let li = LocalIndex(name)
+            if li >= 0
+            {
+                _assembler.EmitOperand("Ldloca", 12, li, -1)
+                return
+            }
+
+            let pi = ParamIndex(name)
+            if pi >= 0
+            {
+                _assembler.EmitOperand("Ldarga", 12, pi, -1)
+                return
+            }
+        }
+
         /// <summary>发射 BlockStatement 内的各条语句（跳过 token）。</summary>
         private function EmitBlockChildren(block: Node): void
         {
@@ -2309,6 +2328,12 @@ private field _pendingCount: i32
                 if isParam >= 0
                 {
                     _assembler.EmitOperand("Ldarg", 12, isParam, -1)
+                    // byref 形参读：栈上是地址 → Ldind_I4 取值（最小形态 i32）
+                    let ptype = VarTypeOf(name)
+                    if ptype.Length > 6 && ptype.StartsWith("byref:")
+                    {
+                        _assembler.EmitOperand("Ldind_I4", 0, 0, -1)
+                    }
                 }
                 else
                 {
@@ -2437,9 +2462,24 @@ private field _pendingCount: i32
                     let tgtPidx2 = tgtName2.Length > 0 ? ParamIndex(tgtName2) : -1
                     if tgtPidx2 >= 0
                     {
-                        EmitExpressionAs(expr.Child(1), VarTypeOf(tgtName2))
-                        _assembler.EmitOperand("Dup", 0, 0, -1)
-                        _assembler.EmitOperand("Starg", 12, tgtPidx2, -1)
+                        let ptype2 = VarTypeOf(tgtName2)
+                        if ptype2.Length > 6 && ptype2.StartsWith("byref:")
+                        {
+                            // byref 形参写：值 → 临时 → ldarg(地址) + ldloc(值) + stind + 留值
+                            EmitExpressionAs(expr.Child(1), ptype2)
+                            let tmpSlot = AllocLocal("$byref_tmp")
+                            _assembler.EmitOperand("Stloc", 12, tmpSlot, -1)
+                            _assembler.EmitOperand("Ldarg", 12, tgtPidx2, -1)
+                            _assembler.EmitOperand("Ldloc", 12, tmpSlot, -1)
+                            _assembler.EmitOperand("Stind_I4", 0, 0, -1)
+                            _assembler.EmitOperand("Ldloc", 12, tmpSlot, -1)
+                        }
+                        else
+                        {
+                            EmitExpressionAs(expr.Child(1), ptype2)
+                            _assembler.EmitOperand("Dup", 0, 0, -1)
+                            _assembler.EmitOperand("Starg", 12, tgtPidx2, -1)
+                        }
                     }
                     else
                     {
@@ -2574,15 +2614,18 @@ private field _pendingCount: i32
                     {
                         if !expr.Child(i).IsToken()
                         {
-                            EmitExpression(expr.Child(i))
-                            let at = ExprTypeOf(expr.Child(i))
-                            if index >= 0
+                            let ptype = index >= 0 ? MethodParamTypeAt(index, argIdx)
+                                : (curIdx >= 0 ? CurClassParamTypeAt(curIdx, argIdx) : "")
+                            if ptype.Length > 6 && ptype.StartsWith("byref:")
                             {
-                                CoerceOnStack(at, MethodParamTypeAt(index, argIdx))
+                                // byref 实参：发地址而非值（最小形态支持局部变量）
+                                EmitByRefArgument(expr.Child(i))
                             }
-                            else if curIdx >= 0
+                            else
                             {
-                                CoerceOnStack(at, CurClassParamTypeAt(curIdx, argIdx))
+                                EmitExpression(expr.Child(i))
+                                let at = ExprTypeOf(expr.Child(i))
+                                CoerceOnStack(at, ptype)
                             }
 
                             argIdx = argIdx + 1

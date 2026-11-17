@@ -615,7 +615,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameter(ParameterName(child), ParameterType(child))
+                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
+                        ParamIsOutModifier(child), ParamIsRefModifier(child))
                 }
 
                 i = i + 1
@@ -675,7 +676,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameter(ParameterName(child), ParameterType(child))
+                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
+                        ParamIsOutModifier(child), ParamIsRefModifier(child))
                 }
 
                 i = i + 1
@@ -813,7 +815,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameter(ParameterName(child), ParameterType(child))
+                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
+                        ParamIsOutModifier(child), ParamIsRefModifier(child))
                 }
 
                 i = i + 1
@@ -1875,6 +1878,17 @@ _localCount = 0
             return "?"
         }
 
+        /// <summary>Parameter 节点是否带 out/ref 修饰符（Child(0) 为 OutKeyword/RefKeyword token）。</summary>
+        private function ParamIsOutModifier(node: Node): bool
+        {
+            return node.ChildCount() > 0 && node.Child(0).Kind() == "OutKeyword"
+        }
+
+        private function ParamIsRefModifier(node: Node): bool
+        {
+            return node.ChildCount() > 0 && node.Child(0).Kind() == "RefKeyword"
+        }
+
         private function ParameterName(node: Node): string
         {
             var i = 0
@@ -2223,6 +2237,11 @@ _localCount = 0
         public function GetFunctionParamName(index: i32, paramIndex: i32): string
         {
             return _functions[index].ParamName(paramIndex)
+        }
+
+        public function GetFunctionParamIsByRef(index: i32, paramIndex: i32): bool
+        {
+            return _functions[index].ParamIsByRef(paramIndex)
         }
 
         public function GetFunctionParamType(index: i32, paramIndex: i32): string

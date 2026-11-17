@@ -33,6 +33,16 @@
 
 ---
 
+### 编译器功能迁移：out/ref 参数全链（缺口 #9 首项）✅
+- `FunctionSymbol` 加 _paramIsOut/_paramIsRef + AddParameterByRef + ParamIsByRef(i)。
+- `Binder`：BindFunction/BindClassMethod/BindClassConstructor 读 Parameter 的 OutKeyword/RefKeyword modifier 传入符号；加 GetFunctionParamIsByRef。
+- `IlDriver`：MethodSig 对 byref 形参加 `byref:` 前缀（ELEMENT_TYPE_BYREF 0x10，复用现有 MetadataEncode byref 编码）；形参类型表/方法签名同步。
+- `IlEmitter`：byref 实参发地址（ldloca/ldarga）；byref 形参读加 Ldind_I4、写用临时 local + Stind_I4（留值）；无需新 ECMA 表。
+- **验证**：`ByRefProbe` 端到端 exit=42（ref 读写 + out 写）；ilverify 0 errors；差分/四轨/全部探针 32/33（唯一失败已知基线）。
+- **范围**：最小形态 i32 byref + 局部变量/形参 lvalue；DFA 明确赋值、字段/数组元素 lvalue、BCL TryParse 接入为二期。
+
+---
+
 ### 编译器功能迁移：函数值/方法组赋值全链（缺口 #4 核心）✅
 - 最小形态 `i32(i32)`（Func`2<int,int>）方法组赋值 `let f = Add; f(41)` 全链打通。
 - **Binder**：InferTypeOfExpression 对函数名返回 `fn:Ret:Param...` 标记 + HasFunctionValue 标志；CallExpression 检查识别函数值局部变量（不报 Function doesn't exist）。

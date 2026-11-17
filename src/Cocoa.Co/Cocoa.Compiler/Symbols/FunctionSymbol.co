@@ -7,6 +7,9 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _name: string
         private field _paramNames: string[]
         private field _paramTypes: string[]
+        // out/ref 形参标记（与 paramNames 平行）
+        private field _paramIsOut: bool[]
+        private field _paramIsRef: bool[]
         private field _paramCount: i32
         private field _returnType: string
         private field _locals: LocalVariableSymbol[]
@@ -26,6 +29,8 @@ namespace Cocoa.CodeAnalysis.Symbols
             f._returnType = returnType
             f._paramNames = new string[8]
             f._paramTypes = new string[8]
+            f._paramIsOut = new bool[8]
+            f._paramIsRef = new bool[8]
             f._paramCount = 0
             f._locals = new LocalVariableSymbol[8]
             f._localCount = 0
@@ -52,21 +57,52 @@ namespace Cocoa.CodeAnalysis.Symbols
             {
                 var biggerNames = new string[_paramNames.Length * 2]
                 var biggerTypes = new string[_paramTypes.Length * 2]
+                var biggerOut = new bool[_paramIsOut.Length * 2]
+                var biggerRef = new bool[_paramIsRef.Length * 2]
                 var i = 0
                 while i < _paramCount
                 {
                     biggerNames[i] = _paramNames[i]
                     biggerTypes[i] = _paramTypes[i]
+                    biggerOut[i] = _paramIsOut[i]
+                    biggerRef[i] = _paramIsRef[i]
                     i = i + 1
                 }
 
                 _paramNames = biggerNames
                 _paramTypes = biggerTypes
+                _paramIsOut = biggerOut
+                _paramIsRef = biggerRef
             }
 
             _paramNames[_paramCount] = name
             _paramTypes[_paramCount] = type
+            _paramIsOut[_paramCount] = false
+            _paramIsRef[_paramCount] = false
             _paramCount = _paramCount + 1
+        }
+
+        /// <summary>out/ref 形参登记。</summary>
+        public function AddParameterByRef(name: string, type: string, isOut: bool, isRef: bool): void
+        {
+            AddParameter(name, type)
+            _paramIsOut[_paramCount - 1] = isOut
+            _paramIsRef[_paramCount - 1] = isRef
+        }
+
+        public function ParamIsOut(index: i32): bool
+        {
+            return index >= 0 && index < _paramCount ? _paramIsOut[index] : false
+        }
+
+        public function ParamIsRef(index: i32): bool
+        {
+            return index >= 0 && index < _paramCount ? _paramIsRef[index] : false
+        }
+
+        public function ParamIsByRef(index: i32): bool
+        {
+            return ParamIsOut(index) || ParamIsRef(index)
         }
 
         public function ParamCount(): i32
