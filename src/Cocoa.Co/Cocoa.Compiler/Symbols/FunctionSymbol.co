@@ -14,6 +14,10 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _attributeNames: string[]
         private field _attributeArgs: string[]
         private field _attributeCount: i32
+        // 接口分派迁移（slice 1）：虚/抽象标记 + 所属类型名。默认 false/空，不影响现有行为。
+        private field _isVirtual: bool
+        private field _isAbstract: bool
+        private field _containingType: string
 
         public static function Create(name: string, returnType: string): FunctionSymbol
         {
@@ -28,8 +32,19 @@ namespace Cocoa.CodeAnalysis.Symbols
             f._attributeNames = new string[8]
             f._attributeArgs = new string[8]
             f._attributeCount = 0
+            f._isVirtual = false
+            f._isAbstract = false
+            f._containingType = ""
             return f
         }
+
+        public function IsVirtual(): bool { return _isVirtual }
+        public function IsAbstract(): bool { return _isAbstract }
+        public function ContainingType(): string { return _containingType }
+
+        public function SetVirtual(value: bool): void { _isVirtual = value }
+        public function SetAbstract(value: bool): void { _isAbstract = value }
+        public function SetContainingType(name: string): void { _containingType = name }
 
         public function AddParameter(name: string, type: string): void
         {

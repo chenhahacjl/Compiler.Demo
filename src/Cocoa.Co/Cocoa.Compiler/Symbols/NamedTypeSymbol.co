@@ -8,6 +8,9 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _fieldNames: string[]
         private field _fieldTypes: string[]
         private field _fieldCount: i32
+        // 接口分派迁移（slice 1）：类型实现的接口名列表。默认空，不影响现有行为。
+        private field _interfaceNames: string[]
+        private field _interfaceCount: i32
 
         public constructor()
         {
@@ -17,6 +20,8 @@ namespace Cocoa.CodeAnalysis.Symbols
             _fieldNames = new string[4]
             _fieldTypes = new string[4]
             _fieldCount = 0
+            _interfaceNames = new string[4]
+            _interfaceCount = 0
         }
 
         public static function SystemObject(): NamedTypeSymbol
@@ -33,6 +38,8 @@ namespace Cocoa.CodeAnalysis.Symbols
             n._fieldNames = new string[4]
             n._fieldTypes = new string[4]
             n._fieldCount = 0
+            n._interfaceNames = new string[4]
+            n._interfaceCount = 0
             return n
         }
 
@@ -59,6 +66,52 @@ namespace Cocoa.CodeAnalysis.Symbols
         public function InnerType(): TypeSymbol
         {
             return _inner
+        }
+
+        /// <summary>接口分派：登记类型实现的接口名（去重）。</summary>
+        public function AddInterface(name: string): void
+        {
+            var i = 0
+            while i < _interfaceCount
+            {
+                if _interfaceNames[i] == name
+                {
+                    return
+                }
+
+                i = i + 1
+            }
+
+            if _interfaceCount >= _interfaceNames.Length
+            {
+                var bigger = new string[_interfaceNames.Length * 2]
+                var j = 0
+                while j < _interfaceCount
+                {
+                    bigger[j] = _interfaceNames[j]
+                    j = j + 1
+                }
+
+                _interfaceNames = bigger
+            }
+
+            _interfaceNames[_interfaceCount] = name
+            _interfaceCount = _interfaceCount + 1
+        }
+
+        public function InterfaceCount(): i32
+        {
+            return _interfaceCount
+        }
+
+        public function InterfaceName(index: i32): string
+        {
+            return _interfaceNames[index]
+        }
+
+        public function IsInterface(): bool
+        {
+            return _typeKind == TypeKind.Interface()
         }
 
         public function AddField(name: string, type: string): void
