@@ -2959,6 +2959,16 @@ private field _pendingCount: i32
                     let token = FieldToken(owner + "." + name)
                     if token < 0
                     {
+                        // 属性读降级：obj.Prop → obj.get_Prop()（callvirt）
+                        let getter = ClassMethodToken(owner + ".get_" + name)
+                        if getter >= 0
+                        {
+                            EmitExpression(expr.Child(0))
+                            let gi = _assembler.EmitOperand("Callvirt", 7, getter, -1)
+                            _assembler.SetCallDelta(gi, 1 - 1)
+                            return
+                        }
+
                         _error = "Unresolved field: " + owner + "." + name
                         return
                     }
@@ -3039,6 +3049,18 @@ private field _pendingCount: i32
                 let ftoken = FieldToken(owner5 + "." + fname)
                 if ftoken < 0
                 {
+                    // 属性写降级：obj.Prop = v → obj.set_Prop(v)（callvirt）
+                    let setter = ClassMethodToken(owner5 + ".set_" + fname)
+                    if setter >= 0
+                    {
+                        // 属性写：receiver + 值 → callvirt setter（void，不留值）。
+                        EmitExpression(expr.Child(0))
+                        EmitExpression(expr.Child(2))
+                        let si = _assembler.EmitOperand("Callvirt", 7, setter, -1)
+                        _assembler.SetCallDelta(si, 0 - 2)
+                        return
+                    }
+
                     _error = "Unresolved field: " + owner5 + "." + fname
                     return
                 }

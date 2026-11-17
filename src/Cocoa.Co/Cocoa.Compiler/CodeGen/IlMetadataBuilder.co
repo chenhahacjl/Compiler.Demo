@@ -56,6 +56,12 @@ namespace Cocoa.CodeGen
         private field _ifaceImplInterface: i32[]
         // TypeSpec 表（表 0x1B）：每行一个签名 blob hex（GENERICINST 等）
         private field _typeSpecSig: string[]
+        // 属性三表：PropertyMap(0x15)/Property(0x17)/MethodSemantics(0x18)
+        private field _propNames: string[]
+        private field _propSigs: string[]
+        private field _propOwnerRows: i32[]
+        private field _propGetterRows: i32[]
+        private field _propSetterRows: i32[]
         // MemberRef Parent coded tag（TypeRef=1 / TypeSpec=4）
         private field _memberRefParentTag: i32[]
 
@@ -81,7 +87,8 @@ namespace Cocoa.CodeGen
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
             userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
             userTypeIsInterface: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[],
-            typeSpecSig: string[])
+            typeSpecSig: string[],
+            propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[])
         {
             _moduleName = moduleName
             _assemblyName = assemblyName
@@ -128,6 +135,11 @@ namespace Cocoa.CodeGen
             _ifaceImplClass = ifaceImplClass
             _ifaceImplInterface = ifaceImplInterface
             _typeSpecSig = typeSpecSig
+            _propNames = propNames
+            _propSigs = propSigs
+            _propOwnerRows = propOwnerRows
+            _propGetterRows = propGetterRows
+            _propSetterRows = propSetterRows
             _userTypeCount = userTypeName.Length
 
             _stringCount = 0
@@ -207,6 +219,13 @@ namespace Cocoa.CodeGen
             if customAttributeCount > 0 { validLow = validLow | 0x00001000 }
             if standAloneSigCount > 0 { validLow = validLow | 0x00020000 }
             if _typeSpecSig.Length > 0 { validLow = validLow | 0x08000000 } // TypeSpec 表 0x1B（bit 27）
+            if _propNames.Length > 0
+            {
+                validLow = validLow | 0x00200000  // PropertyMap 0x15
+                validLow = validLow | 0x00800000  // Property 0x17
+                validLow = validLow | 0x01000000  // MethodSemantics 0x18
+            }
+
             var validHigh = 0x00000001
             if assemblyRefCount > 0 { validHigh = validHigh | 0x00000008 }
             t = t + HexCodec.HexU32(validLow)
@@ -225,6 +244,13 @@ namespace Cocoa.CodeGen
             if memberRefCount > 0 { t = t + HexCodec.HexU32(memberRefCount) }
             if customAttributeCount > 0 { t = t + HexCodec.HexU32(customAttributeCount) }
             if standAloneSigCount > 0 { t = t + HexCodec.HexU32(standAloneSigCount) }
+            if _propNames.Length > 0
+            {
+                t = t + HexCodec.HexU32(_propNames.Length)  // PropertyMap 0x15（每个含属性的TypeDef一行）
+                t = t + HexCodec.HexU32(_propNames.Length)  // Property 0x17
+                t = t + HexCodec.HexU32(PropSemanticsCount()) // MethodSemantics 0x18
+            }
+
             if _typeSpecSig.Length > 0 { t = t + HexCodec.HexU32(_typeSpecSig.Length) }
             t = t + HexCodec.HexU32(1)            // Assembly
             if assemblyRefCount > 0 { t = t + HexCodec.HexU32(assemblyRefCount) }
@@ -392,6 +418,85 @@ namespace Cocoa.CodeGen
                 i = i + 1
             }
 
+            // ---- PropertyMap（0x15）：Parent(TypeDef 行) + PropertyList(Property 行) ----
+            // 简化：每属性一行（每类一属性场景），PropertyList = 该属性 1-based 行号。
+            i = 0
+            while i < _propNames.Length
+            {
+                t = t + HexCodec.HexU16(_propOwnerRows[i])
+                t = t + HexCodec.HexU16(i + 1)
+                i = i + 1
+            }
+
+            // ---- Property（0x17）：Flags(2=0) + Name(string) + Type(sig blob) ----
+            i = 0
+            while i < _propNames.Length
+            {
+                t = t + HexCodec.HexU16(0)
+                t = t + HexCodec.HexU16(GetOrAddString(_propNames[i]))
+                t = t + HexCodec.HexU16(GetOrAddBlob(_propSigs[i]))
+                i = i + 1
+            }
+
+            // ---- MethodSemantics（0x18）：Semantics(2) + Method(row) + Association(Property coded tag=1) ----
+            // 按 Method 列排序（C# 要求）；用简单两遍：先 getter 后 setter，再按 Method 行号排序。
+            var semCount = PropSemanticsCount()
+            var semKinds = new i32[semCount]
+            var semRows = new i32[semCount]
+            var semProps = new i32[semCount]
+            var sp = 0
+            i = 0
+            while i < _propNames.Length
+            {
+                let propRow = i + 1
+                if _propGetterRows[i] > 0
+                {
+                    semKinds[sp] = 0x0002 // Getter
+                    semRows[sp] = _propGetterRows[i]
+                    semProps[sp] = propRow
+                    sp = sp + 1
+                }
+
+                if _propSetterRows[i] > 0
+                {
+                    semKinds[sp] = 0x0001 // Setter
+                    semRows[sp] = _propSetterRows[i]
+                    semProps[sp] = propRow
+                    sp = sp + 1
+                }
+
+                i = i + 1
+            }
+
+            // 按 Method 行号排序（冒泡，小数组）
+            var si = 0
+            while si < semCount
+            {
+                var sj = si + 1
+                while sj < semCount
+                {
+                    if semRows[sj] < semRows[si]
+                    {
+                        let tk = semKinds[si]; semKinds[si] = semKinds[sj]; semKinds[sj] = tk
+                        let tr = semRows[si]; semRows[si] = semRows[sj]; semRows[sj] = tr
+                        let tp = semProps[si]; semProps[si] = semProps[sj]; semProps[sj] = tp
+                    }
+
+                    sj = sj + 1
+                }
+
+                si = si + 1
+            }
+
+            si = 0
+            while si < semCount
+            {
+                t = t + HexCodec.HexU16(semKinds[si])
+                t = t + HexCodec.HexU16(semRows[si])
+                t = t + HexCodec.HexU16((semProps[si] << 1) | 1) // HasSemantics: Property tag=1
+                si = si + 1
+            }
+
             // ---- TypeSpec（表 0x1B；单列 Signature = #Blob 索引）----
             i = 0
             while i < _typeSpecSig.Length
@@ -542,6 +647,20 @@ namespace Cocoa.CodeGen
             _stringCount = _stringCount + 1
             _stringBytes = _stringBytes + s.Length + 1
             return off
+        }
+
+        private function PropSemanticsCount(): i32
+        {
+            var n = 0
+            var i = 0
+            while i < _propNames.Length
+            {
+                if _propGetterRows[i] > 0 { n = n + 1 }
+                if _propSetterRows[i] > 0 { n = n + 1 }
+                i = i + 1
+            }
+
+            return n
         }
 
         private function GetOrAddBlob(hex: string): i32

@@ -48,6 +48,13 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _loopBreakLabels: string[]
         private field _loopContinueLabels: string[]
         private field _loopDepth: i32
+        // 属性元数据（供 IlDriver 写 PropertyMap/Property/MethodSemantics 三表）
+        private field _propNames: string[]
+        private field _propTypes: string[]
+        private field _propOwners: string[]
+        private field _propGetterRows: i32[]
+        private field _propSetterRows: i32[]
+        private field _propCount: i32
         private field _classNames: string[]
         private field _knownClassNames: string[]
         private field _knownClassCount: i32
@@ -104,6 +111,12 @@ namespace Cocoa.CodeAnalysis.Binding
             b._warnings = new string[8]
             b._warningCount = 0
             b._boundRoots = new Node[8]
+            b._propNames = new string[8]
+            b._propTypes = new string[8]
+            b._propOwners = new string[8]
+            b._propGetterRows = new i32[8]
+            b._propSetterRows = new i32[8]
+            b._propCount = 0
             b._classNames = new string[8]
             b._knownClassNames = new string[16]
             b._knownClassCount = 0
@@ -590,12 +603,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else if k == "PropertyDeclaration"
                 {
-                    // 自动属性最小形态：合成与属性同名的后备字段（读/写降级为 ldfld/stfld）。
-                    // 属性元数据（PropertyMap/Property/MethodSemantics 三表）为二期。
+                    // 自动属性：合成后备字段 + get_/set_ 访问器方法 + 记录属性元数据（三表）。
                     let propName = FieldNameOf(child)
                     let propType = FieldTypeOf(child)
                     if propName.Length > 0
                     {
+                        let backing = "_" + propName
+                        // 后备字段
                         let fidx = _classFieldOffsets[classIndex] + _classFieldCounts[classIndex]
                         if fidx >= _classFieldNames.Length
                         {
@@ -613,9 +627,70 @@ namespace Cocoa.CodeAnalysis.Binding
                             _classFieldTypes = ft
                         }
 
-                        _classFieldNames[fidx] = propName
+                        _classFieldNames[fidx] = backing
                         _classFieldTypes[fidx] = propType
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
+
+                        // 检测 get/set 访问器；后备字段用 backing 名（body 引用 backing）
+                        var hasGet = false
+                        var hasSet = false
+                        var ai = 0
+                        while ai < child.ChildCount()
+                        {
+                            let acc = child.Child(ai)
+                            if acc != null ? acc.Kind() == "PropertyAccessor" : false
+                            {
+                                let akw = acc.ChildCount() > 0 ? acc.Child(0).Text() : ""
+                                if akw == "get" { hasGet = true }
+                                if akw == "set" { hasSet = true }
+                            }
+
+                            ai = ai + 1
+                        }
+
+                        var getterRow = 0
+                        var setterRow = 0
+                        if hasGet
+                        {
+                            BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType), classIndex)
+                            getterRow = _classMethodCounts[classIndex] // 1-based 序号
+                        }
+
+                        if hasSet
+                        {
+                            BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType), classIndex)
+                            setterRow = _classMethodCounts[classIndex]
+                        }
+
+                        // 记录属性元数据（供 IlDriver 写三表）
+                        if _propCount >= _propNames.Length
+                        {
+                            var pg = new string[_propNames.Length * 2]
+                            var pt = new string[_propTypes.Length * 2]
+                            var po = new string[_propOwners.Length * 2]
+                            var pgr = new i32[_propGetterRows.Length * 2]
+                            var psr = new i32[_propSetterRows.Length * 2]
+                            var z = 0
+                            while z < _propCount
+                            {
+                                pg[z] = _propNames[z]
+                                pt[z] = _propTypes[z]
+                                po[z] = _propOwners[z]
+                                pgr[z] = _propGetterRows[z]
+                                psr[z] = _propSetterRows[z]
+                                z = z + 1
+                            }
+
+                            _propNames = pg; _propTypes = pt; _propOwners = po
+                            _propGetterRows = pgr; _propSetterRows = psr
+                        }
+
+                        _propNames[_propCount] = propName
+                        _propTypes[_propCount] = propType
+                        _propOwners[_propCount] = className
+                        _propGetterRows[_propCount] = getterRow
+                        _propSetterRows[_propCount] = setterRow
+                        _propCount = _propCount + 1
                     }
                 }
 
@@ -1908,6 +1983,69 @@ _localCount = 0
             return "?"
         }
 
+        /// <summary>构造 TypeClause 节点（供合成访问器的返回/参数类型）。</summary>
+        private function MakeTypeClauseNode(typeName: string): Node
+        {
+            let tc = Node.MakeCompound("TypeClause")
+            tc.Add(Node.MakeToken("ColonToken", ""))
+            tc.Add(Node.MakeToken("IdentifierToken", typeName))
+            return tc
+        }
+
+        /// <summary>构造自动属性的 getter body：return this.&lt;backing&gt;。</summary>
+        private function MakeGetterBody(backing: string): Node
+        {
+            let block = Node.MakeCompound("BlockStatement")
+            let ret = Node.MakeCompound("ReturnStatement")
+            let ma = Node.MakeCompound("MemberAccessExpression")
+            let th = Node.MakeCompound("ThisExpression")
+            ma.Add(th)
+            ma.Add(Node.MakeToken("DotToken", "."))
+            ma.Add(Node.MakeToken("IdentifierToken", backing))
+            ret.Add(ma)
+            block.Add(ret)
+            return block
+        }
+
+        /// <summary>构造自动属性的 setter body：this.&lt;backing&gt; = value。</summary>
+        private function MakeSetterBody(backing: string): Node
+        {
+            let block = Node.MakeCompound("BlockStatement")
+            let es = Node.MakeCompound("ExpressionStatement")
+            let asn = Node.MakeCompound("AssignmentExpression")
+            let ma = Node.MakeCompound("MemberAccessExpression")
+            let th = Node.MakeCompound("ThisExpression")
+            ma.Add(th)
+            ma.Add(Node.MakeToken("DotToken", "."))
+            ma.Add(Node.MakeToken("IdentifierToken", backing))
+            asn.Add(ma)
+            asn.Add(Node.MakeToken("EqualsToken", "="))
+            let val = Node.MakeCompound("NameExpression")
+            val.Add(Node.MakeToken("IdentifierToken", "value"))
+            asn.Add(val)
+            es.Add(asn)
+            block.Add(es)
+            return block
+        }
+
+        /// <summary>构造合成访问器方法节点（供 BindClassMethod 登记）。</summary>
+        private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string): Node
+        {
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("IdentifierToken", name))
+            fn.Add(MakeTypeClauseNode(returnType))
+            if isSetter
+            {
+                let param = Node.MakeCompound("Parameter")
+                param.Add(Node.MakeToken("IdentifierToken", "value"))
+                param.Add(MakeTypeClauseNode(paramType))
+                fn.Add(param)
+            }
+
+            fn.Add(isSetter ? MakeSetterBody(backing) : MakeGetterBody(backing))
+            return fn
+        }
+
         /// <summary>Parameter 节点是否带 out/ref 修饰符（Child(0) 为 OutKeyword/RefKeyword token）。</summary>
         private function ParamIsOutModifier(node: Node): bool
         {
@@ -2298,6 +2436,13 @@ _localCount = 0
         {
             return _hasCatch
         }
+
+        public function GetPropertyCount(): i32 { return _propCount }
+        public function GetPropertyName(i: i32): string { return _propNames[i] }
+        public function GetPropertyType(i: i32): string { return _propTypes[i] }
+        public function GetPropertyOwner(i: i32): string { return _propOwners[i] }
+        public function GetPropertyGetterRow(i: i32): i32 { return _propGetterRows[i] }
+        public function GetPropertySetterRow(i: i32): i32 { return _propSetterRows[i] }
 
         public function HasFunctionValue(): bool
         {

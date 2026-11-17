@@ -618,6 +618,11 @@ namespace Cocoa.CodeGen
                             // 实现接口的类方法：virtual newslot（CLR 接口槽实现要求）
                             mFlags[r] = 0x1C6
                         }
+                        else if mname.StartsWith("get_") || mname.StartsWith("set_")
+                        {
+                            // 属性访问器：public + SpecialName(0x0800)
+                            mFlags[r] = 0x086 | 0x0800
+                        }
                         else
                         {
                             mFlags[r] = 0x86
@@ -907,6 +912,40 @@ namespace Cocoa.CodeGen
                 ci = ci + 1
             }
 
+            // ---- 属性三表数据：从 Binder 属性元数据 → Property/MethodSemantics 行 ----
+            let propCount = binder.GetPropertyCount()
+            var propNames = new string[propCount]
+            var propSigs = new string[propCount]
+            var propOwnerRows = new i32[propCount]
+            var propGetterRows = new i32[propCount]
+            var propSetterRows = new i32[propCount]
+            var pi = 0
+            while pi < propCount
+            {
+                propNames[pi] = binder.GetPropertyName(pi)
+                let ptype = LocalTypeForSig(binder, binder.GetPropertyType(pi))
+                propSigs[pi] = MetadataEncode.EncodePropertySignatureHex(ptype)
+                let owner = binder.GetPropertyOwner(pi)
+                var ownerIdx = -1
+                var oi = 0
+                while oi < classCount
+                {
+                    if userTypeNames[oi] == owner
+                    {
+                        ownerIdx = oi
+                    }
+
+                    oi = oi + 1
+                }
+
+                propOwnerRows[pi] = ownerIdx + 3 // TypeDef 行 = ci+3
+                let gr = binder.GetPropertyGetterRow(pi)
+                let sr = binder.GetPropertySetterRow(pi)
+                propGetterRows[pi] = gr > 0 && ownerIdx >= 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, gr - 1) + 1) : 0
+                propSetterRows[pi] = sr > 0 && ownerIdx >= 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, sr - 1) + 1) : 0
+                pi = pi + 1
+            }
+
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
                 memberRefParent, memberRefName, memberRefSig, memberRefParentTag,
@@ -918,7 +957,8 @@ namespace Cocoa.CodeGen
                 fieldNames, fieldSigs, fieldFlags,
                 userTypeNames, userTypeFieldLists, userTypeMethodLists,
                 userTypeIsInterface, ifaceImplClass, ifaceImplInterface,
-                usesFuncValue ? new string[] { funcSpecHex } : new string[0])
+                usesFuncValue ? new string[] { funcSpecHex } : new string[0],
+                propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows)
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()

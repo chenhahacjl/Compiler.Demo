@@ -13,6 +13,61 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         public PropertyProbe(ITestOutputHelper o) { _o = o; }
 
         [Fact]
+        public void AutoProperty_ReflectedAsProperty()
+        {
+            // 编译一个含属性的程序 → 加载 → 用反射断言 Box.Value 作为 PropertyInfo 存在。
+            var src = "class Box { public property Value: i32 { get set } }\n" +
+                      "function Main(): i32 { return 0 }\n";
+            var hex = BuildDllHex(src);
+            var dir = Path.Combine(Path.GetTempPath(), "cocoa-prop-reflect", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var dll = Path.Combine(dir, "T.dll");
+            File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
+            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var boxType = asm.GetType("Box");
+            Assert.NotNull(boxType);
+            var prop = boxType!.GetProperty("Value");
+            Assert.NotNull(prop); // 反射可见性：需要 Property/MethodSemantics 三表
+            _o.WriteLine("property found: " + prop!.Name);
+        }
+
+        private string BuildDllHex(string srcText)
+        {
+            var root = FindRoot();
+            var compilerDir = Path.Combine(root, "src", "Cocoa.Co", "Cocoa.Compiler");
+            var trees = new System.Collections.Generic.List<Cocoa.CodeAnalysis.Syntax.SyntaxTree>();
+            foreach (var f in Directory.GetFiles(compilerDir, "*.co", SearchOption.AllDirectories))
+                trees.Add(Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(File.ReadAllText(f)));
+            trees.Add(Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(
+                "using System\nfunction Main(args: string[]): i32\n{\n" +
+                "    let src = System.IO.File.ReadAllText(args[0])\n" +
+                "    let h = Cocoa.CodeGen.IlDriver.BuildDllHex(src)\n" +
+                "    System.Console.WriteLine(\"HEX:\" + h)\n" +
+                "    return 0\n}\n"));
+            var compilation = Compilation.Create("Main",
+                new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location }, trees.ToArray());
+            var runner = Path.Combine(Path.GetTempPath(), "cocoa-prop-hex", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(runner);
+            var runnerDll = Path.Combine(runner, "Runner.dll");
+            var diags = compilation.Emit("Runner", runnerDll, Cocoa.Targeting.IlTarget.Default, emitLibrary: false);
+            Assert.False(diags.HasErrors(), "runner emit: " + string.Join(" | ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Take(diags, 8), d => d.Message)));
+            File.WriteAllText(Path.Combine(runner, "Runner.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var srcPath = Path.Combine(runner, "src.co");
+            File.WriteAllText(srcPath, srcText);
+            var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+            { WorkingDirectory = runner, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            psi.ArgumentList.Add(runnerDll); psi.ArgumentList.Add(srcPath);
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            var stdout = proc.StandardOutput.ReadToEnd(); proc.StandardError.ReadToEnd();
+            proc.WaitForExit(60000);
+            var hexLine = System.Linq.Enumerable.FirstOrDefault(
+                System.Linq.Enumerable.Where(System.Linq.Enumerable.Select(stdout.Split('\n'), l => l.Trim()), l => l.StartsWith("HEX:")));
+            Assert.True(hexLine != null, "no HEX");
+            return hexLine!.Substring(4).Trim();
+        }
+
+        [Fact]
         public void AutoProperty_GetSet_Return42()
         {
             // 自动属性 Value，get/set 通过后备字段；p.Value = 42; return p.Value。

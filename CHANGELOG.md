@@ -33,6 +33,15 @@
 
 ---
 
+### 编译器功能迁移：属性元数据三表 + 反射保真（缺口 #9）✅
+- **Binder**：自动属性合成 get_/set_ 访问器方法（带 body 读写后备字段）+ 属性元数据表（name/type/owner/getter/setter 行）。
+- **IlDriver**：属性类型 → PropertySignature blob；计算 PropertyMap/Property/MethodSemantics 行（TypeDef 行=ci+3，MethodDef 行按 ClassMethodRowOffset）；访问器方法加 SpecialName(0x0800) 标志。
+- **IlMetadataBuilder**：加三张表——PropertyMap(0x15: Parent TypeDef + PropertyList)、Property(0x17: Flags + Name + Sig blob)、MethodSemantics(0x18: Semantics Getter=0x2/Setter=0x1 + Method + Association HasSemantics Property tag=1，按 Method 排序)；valid bit 21/23/24 + 行数 + 行体。
+- **IlEmitter**：属性读 `obj.Prop` → get_Prop() callvirt；写 `obj.Prop = v` → set_Prop(v) callvirt（void 不留值）。
+- **验证**：`PropertyProbe` 双测——读写 exit=42、`GetProperty("Value")` 反射可见（property found: Value）；两 DLL ilverify 0 errors；差分/四轨/全部探针 35/36（唯一失败已知基线）。
+
+---
+
 ### 编译器功能迁移：属性读写最小闭环（缺口 #9）✅
 - `Binder` BindClassDeclaration 加 PropertyDeclaration 分支：自动属性合成与属性同名的后备字段（读/写降级为 ldfld/stfld）。
 - **验证**：`PropertyProbe` 端到端 exit=42（`b.Value = 42; return b.Value`）；ilverify 0 errors；差分/四轨/全部探针 34/35（唯一失败已知基线）。
