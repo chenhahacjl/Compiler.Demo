@@ -72,6 +72,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classInterfaceOffsets: i32[]
         private field _classInterfaceCounts: i32[]
         private field _classInterfaceTotal: i32
+        // 异常处理：程序是否含 catch 子句（决定是否追加 System.Exception TypeRef）
+        private field _hasCatch: bool
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
 
@@ -121,6 +123,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classInterfaceOffsets = new i32[8]
             b._classInterfaceCounts = new i32[8]
             b._classInterfaceTotal = 0
+            b._hasCatch = false
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
@@ -2215,6 +2218,11 @@ _localCount = 0
             return _functions[index].Local(localIndex).Type()
         }
 
+        public function HasExceptionCatch(): bool
+        {
+            return _hasCatch
+        }
+
         public function GetClassCount(): i32
         {
             return _classCount
@@ -3174,6 +3182,65 @@ _localCount = 0
                 }
 
                 return m
+            }
+
+            if k == "CatchClause" || k == "FinallyClause"
+            {
+                if k == "CatchClause"
+                {
+                    _hasCatch = true
+                }
+
+                // 异常处理子句：保留结构（token 原样 + block 递归 bound）。
+                let c = Node.MakeCompound(k)
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let child = node.Child(i)
+                    if child.IsToken()
+                    {
+                        c.Add(child)
+                    }
+                    else
+                    {
+                        let built = BuildBound(child)
+                        if built != null
+                        {
+                            c.Add(built)
+                        }
+                    }
+
+                    i = i + 1
+                }
+
+                return c
+            }
+
+            if k == "TryStatement"
+            {
+                // 异常处理：保留 try 语句结构（body 递归 bound），供 IlEmitter 发射 EH 子句。
+                let t = Node.MakeCompound("TryStatement")
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let child = node.Child(i)
+                    if child.IsToken()
+                    {
+                        t.Add(child)
+                    }
+                    else
+                    {
+                        let built = BuildBound(child)
+                        if built != null
+                        {
+                            t.Add(built)
+                        }
+                    }
+
+                    i = i + 1
+                }
+
+                return t
             }
 
             return null

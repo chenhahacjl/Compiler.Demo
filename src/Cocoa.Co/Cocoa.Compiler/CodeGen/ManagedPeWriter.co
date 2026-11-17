@@ -74,7 +74,7 @@ namespace Cocoa.CodeGen
             moduleName: string,
             methodBodiesHex: string[], bodyCount: i32,
             localSigTokens: i32[], maxStacks: i32[],
-            methodRvasIn: i32[],
+            methodRvasIn: i32[], exceptionTablesHex: string[],
             metadataTablesHex: string,
             metadataStringsHex: string,
             metadataUsHex: string,
@@ -122,11 +122,28 @@ namespace Cocoa.CodeGen
                     methodRvas[i] = 0x1000 + sectionLen - methodStreamOffset
                 }
 
+                // 本法 EH 节（null/空串=无）。string 数组默认元素为 null，须防护。
+                var ehHex = ""
+                if i < exceptionTablesHex.Length
+                {
+                    if exceptionTablesHex[i] != null
+                    {
+                        ehHex = exceptionTablesHex[i]
+                    }
+                }
+
+                let hasEh = ehHex.Length > 0
+
                 // Fat 头（12 字节）
                 var flags = 0x3003 // Fat | 头大小 3
                 if localSigTokens[i] != 0
                 {
                     flags = flags | 0x10 // InitLocals
+                }
+
+                if hasEh
+                {
+                    flags = flags | 0x0008 // CorILMethod_MoreSections
                 }
 
                 WriteU16(sectionBytes, sectionLen, flags)
@@ -146,6 +163,22 @@ namespace Cocoa.CodeGen
                 }
 
                 sectionLen = sectionLen + code.Length
+
+                // EH 小节紧跟代码，4 字节对齐（C# 轨 WriteSmallSection 同款）
+                if hasEh
+                {
+                    sectionLen = Align4(sectionLen)
+                    var eh = HexToBytes(ehHex)
+                    var e = 0
+                    while e < eh.Length
+                    {
+                        sectionBytes[sectionLen + e] = eh[e]
+                        e = e + 1
+                    }
+
+                    sectionLen = sectionLen + eh.Length
+                }
+
                 i = i + 1
             }
 

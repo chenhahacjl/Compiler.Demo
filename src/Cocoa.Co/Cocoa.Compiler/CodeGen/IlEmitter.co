@@ -86,6 +86,7 @@ private field _pendingCount: i32
         private field _convertToken: i32
         private field _boxInt32Token: i32
         private field _boxDoubleToken: i32
+        private field _exceptionTypeToken: i32
         private field _curReturnType: string
 
         public constructor()
@@ -259,6 +260,12 @@ private field _pendingCount: i32
         }
 
         /// <summary>string(x) 转换：Convert.ToString(object) 成员 token + 各装箱类型 TypeRef token。</summary>
+        /// <summary>异常处理：System.Exception TypeRef token（catch 子句的 classToken）。</summary>
+        public function SetExceptionTypeToken(token: i32): void
+        {
+            _exceptionTypeToken = token
+        }
+
         public function SetStringConvert(convertToken: i32, boxInt32Token: i32, boxDoubleToken: i32): void
         {
             _convertToken = convertToken
@@ -2091,6 +2098,10 @@ private field _pendingCount: i32
             {
                 _assembler.EmitOperand("Nop", 0, 0, -1)
             }
+            else if k == "TryStatement"
+            {
+                EmitTryStatement(stmt)
+            }
             else if k == "LabelStatement"
             {
                 let slot = _assembler.EmitOperand("Nop", 0, 0, -1)
@@ -2116,6 +2127,107 @@ private field _pendingCount: i32
                     AddPendingBranch("Brfalse", stmt.Child(0).Text())
                 }
             }
+        }
+
+        /// <summary>发射 BlockStatement 内的各条语句（跳过 token）。</summary>
+        private function EmitBlockChildren(block: Node): void
+        {
+            if !(block != null)
+            {
+                return
+            }
+
+            var i = 0
+            while i < block.ChildCount()
+            {
+                let child = block.Child(i)
+                if child != null ? !child.IsToken() : false
+                {
+                    EmitStatement(child)
+                }
+
+                i = i + 1
+            }
+        }
+
+        /// <summary>异常处理：try/catch/finally → Leave/Endfinally + EH 子句。
+        /// try 节点结构：(TryKeyword tryBlock CatchClause* FinallyClause?)。</summary>
+        private function EmitTryStatement(stmt: Node): void
+        {
+            let tryStart = _assembler.InstructionCount()
+            EmitBlockChildren(stmt.Child(1))
+            // try 体正常结束 → Leave end
+            var leaves = new i32[8]
+            var leaveCount = 0
+            leaves[leaveCount] = _assembler.EmitOperand("Leave", 7, 0, -1)
+            leaveCount = leaveCount + 1
+            let tryEnd = _assembler.InstructionCount()
+
+            var i = 2
+            while i < stmt.ChildCount()
+            {
+                let clause = stmt.Child(i)
+                if !(clause != null)
+                {
+                    i = i + 1
+                    continue
+                }
+
+                let ck = clause.Kind()
+                if ck == "CatchClause"
+                {
+                    let handlerStart = _assembler.InstructionCount()
+                    // catch 异常对象在栈首 → Pop 丢弃。
+                    // 注：暂不 stloc 到 catch 变量——额外 local 会被 localSig 标为 i32，
+                    // 存 Exception(ref) 会触发 ilverify StackUnexpected。异常变量绑定留待
+                    // localSig 支持 object 类型后开放。
+                    _assembler.EmitOperand("Pop", 0, 0, -1)
+                    // catch body = 最后一个非 token 子节点（BlockStatement）
+                    let bodyIdx = LastNonTokenChild(clause)
+                    EmitBlockChildren(clause.Child(bodyIdx))
+                    leaves[leaveCount] = _assembler.EmitOperand("Leave", 7, 0, -1)
+                    leaveCount = leaveCount + 1
+                    let handlerEnd = _assembler.InstructionCount()
+                    _assembler.AddExceptionClause(0, tryStart, tryEnd, handlerStart, handlerEnd, _exceptionTypeToken)
+                }
+                else if ck == "FinallyClause"
+                {
+                    let handlerStart = _assembler.InstructionCount()
+                    EmitBlockChildren(clause.Child(1))
+                    _assembler.EmitOperand("Endfinally", 0, 0, -1)
+                    let handlerEnd = _assembler.InstructionCount()
+                    _assembler.AddExceptionClause(2, tryStart, tryEnd, handlerStart, handlerEnd, 0)
+                }
+
+                i = i + 1
+            }
+
+            // end 标签（Nop 槽），回填所有 Leave
+            let endSlot = _assembler.EmitOperand("Nop", 0, 0, -1)
+            var j = 0
+            while j < leaveCount
+            {
+                _assembler.SetTarget(leaves[j], endSlot)
+                j = j + 1
+            }
+        }
+
+        /// <summary>取节点最后一个非 token 子索引。</summary>
+        private function LastNonTokenChild(node: Node): i32
+        {
+            var last = 0
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if node.Child(i) != null ? !node.Child(i).IsToken() : false
+                {
+                    last = i
+                }
+
+                i = i + 1
+            }
+
+            return last
         }
 
         private function EmitExpression(expr: Node): void

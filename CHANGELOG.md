@@ -33,6 +33,15 @@
 
 ---
 
+### 编译器功能迁移：try/catch/finally 全链（缺口 #2）✅
+- 不依赖 TypeSpec（catch token 只取 TypeDef/TypeRef/String），纯增量（无 try 语料字节不变）。
+- **基础设施**：`IlAssembler.co` 加 ExceptionClause（边界用指令槽，Assemble 时转字节偏移）+ ExceptionTableHex（节头 `(size<<8)|0x41` + 24B/子句）；`ManagedPeWriter.co` fat 头加 MoreSects(0x8) + 代码后写 EH 节（4 字节对齐）；`IlDriver.co` EmitBody 收集 EH 表 + RVA 累加含 EH 节。
+- **绑定/发射**：`Binder.co` BuildBound 保留 TryStatement/CatchClause/FinallyClause + HasExceptionCatch 标志；`IlEmitter.co` TryStatement 分支（Leave/Endfinally + EH 子句，end Nop 回填 Leave）；`IlDriver.co` 末尾追加 System.Exception TypeRef + 设置 catch classToken。
+- **验证**：`ExceptionHandlingProbe` 两条端到端——try/finally 返回 11、try/catch 除零捕获返回 42；ilverify 均 0 errors；快速回路 + 四轨 + 差分 22/23（唯一失败已知基线）。
+- **限制**：catch 变量暂不绑定（异常对象 Pop 丢弃）——emitter 额外 local 被 localSig 标为 i32，存 Exception(ref) 会触发 StackUnexpected；待 localSig 支持 object 类型后开放。try/catch 内 `return` 需改用 Leave（CLR 不允许 handler 内 ret），当前测试程序用变量传递结果。
+
+---
+
 ### 编译器功能迁移：接口分派全链（缺口 #1）✅
 - **slice 1**（`af842f33`）：符号层 NamedTypeSymbol/FunctionSymbol 加接口/虚方法字段。
 - **slice 2**（`ade6f4bb`）：绑定层——Binder 识别 interface 声明登记为类型、`extends` 解析接口实现关系、公开 IsInterface/GetInterfaceCount/FindTypeRow 查询；`InterfaceBindingTests.co`。

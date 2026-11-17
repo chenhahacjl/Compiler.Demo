@@ -168,6 +168,11 @@ namespace Cocoa.CodeGen
             if usesChar { typeRefCount = typeRefCount + 1 }
             if usesBoxDouble { typeRefCount = typeRefCount + 1 }
             if usesConvert[0] { typeRefCount = typeRefCount + 1 }
+            // 异常处理：catch 子句需要 System.Exception TypeRef。追加在末尾，
+            // 不挤占既有硬编码家长行号（Object=1/Debuggable=2/Console=3/...）。
+            let usesException = binder.HasExceptionCatch()
+            if usesException { typeRefCount = typeRefCount + 1 }
+            let exceptionTypeRow = typeRefCount
             var stringTypeRow = 2
             if hasConsole { stringTypeRow = stringTypeRow + 1 }
             stringTypeRow = stringTypeRow + 1
@@ -247,6 +252,7 @@ namespace Cocoa.CodeGen
             var mFlags = new i32[totalRows]
             var mBodies = new string[totalRows]
             var mMaxStacks = new i32[totalRows]
+            var mEhTables = new string[totalRows]
             var mSigBlobs = new string[totalRows]
             var mSigTokens = new i32[totalRows]
 
@@ -448,6 +454,10 @@ namespace Cocoa.CodeGen
             {
                 emitter.SetStringConvert(0x0A000000 + convertMemberRow + 1, 0x01000000 + int32TypeRow, 0x01000000 + doubleTypeRow)
             }
+            if usesException
+            {
+                emitter.SetExceptionTypeToken(0x01000000 + exceptionTypeRow)
+            }
             if totalClassMethods > 0
             {
                 emitter.SetClassMethods(classKeys, classTokens, classReturns, totalClassMethods)
@@ -518,7 +528,7 @@ namespace Cocoa.CodeGen
                 mParamCounts[tt] = binder.GetFunctionParamCount(idx)
                 mSigs[tt] = MethodSig(binder, idx, true, 0)
                 let err = EmitBody(idx, binder, emitter, rvaState, sigState,
-                    mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, tt)
+                    mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, mEhTables, tt)
                 if err.Length > 0
                 {
                     return err
@@ -615,7 +625,7 @@ namespace Cocoa.CodeGen
                     else
                     {
                         err2 = EmitBody(fidx, binder, emitter, rvaState, sigState,
-                            mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, r)
+                            mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, mEhTables, r)
                     }
 
                     if err2.Length > 0
@@ -740,6 +750,16 @@ namespace Cocoa.CodeGen
                 typeRefScope[typeRow] = 1
                 typeRefNs[typeRow] = "System"
                 typeRefName[typeRow] = "Convert"
+                typeRow = typeRow + 1
+            }
+
+            if usesException
+            {
+                // System.Exception：catch 子句 EH classToken。追加在末尾，行号 = exceptionTypeRow。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System"
+                typeRefName[typeRow] = "Exception"
+                typeRow = typeRow + 1
             }
 
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
@@ -841,7 +861,7 @@ namespace Cocoa.CodeGen
             let blob = builder.BlobHex()
 
             // ---- ManagedPeWriter ----
-            let pe = ManagedPeWriter.Build("Min", mBodies, totalRows, mSigTokens, mMaxStacks, mRvas,
+            let pe = ManagedPeWriter.Build("Min", mBodies, totalRows, mSigTokens, mMaxStacks, mRvas, mEhTables,
                 tables, strings, usStream, guid, blob, 0x06000000 + mainTop + 1)
 
             var hex = ""
@@ -863,6 +883,7 @@ namespace Cocoa.CodeGen
             emitter: IlEmitter,
             rvaState: i32[], sigState: i32[],
             bodies: string[], maxStacks: i32[], rvas: i32[], sigBlobs: string[], sigTokens: i32[],
+            ehHexOut: string[],
             row: i32): string
         {
             let asm = new IlAssembler()
@@ -1029,8 +1050,10 @@ namespace Cocoa.CodeGen
 
             bodies[row] = asm.Assemble()
             maxStacks[row] = asm.ComputeMaxStack()
+            let ehHex = asm.ExceptionTableHex()
+            ehHexOut[row] = ehHex
             rvas[row] = rvaState[0]
-            rvaState[0] = rvaState[0] + Align4(12 + bodies[row].Length / 2)
+            rvaState[0] = rvaState[0] + Align4(12 + bodies[row].Length / 2) + (ehHex.Length > 0 ? Align4(ehHex.Length / 2) : 0)
 
             let localCount = emitter.LocalCount()
             let binderLocalCount = binder.GetFunctionLocalCount(fn)

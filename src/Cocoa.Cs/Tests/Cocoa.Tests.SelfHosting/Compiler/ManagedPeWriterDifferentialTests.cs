@@ -293,7 +293,7 @@ sb.Append("            sigs[b] = EvaluatorRuntime.ParseInt(parts[idx + 1])\n");
             sb.Append("    let us = parts[idx + 3]\n");
             sb.Append("    let guid = parts[idx + 4]\n");
             sb.Append("    let blob = parts[idx + 5]\n");
-            sb.Append("    let dll = Cocoa.CodeGen.ManagedPeWriter.Build(\"mpw\", bodies, bodyCount, sigs, stacks, new i32[0], tables, strings, us, guid, blob, entry)\n");
+            sb.Append("    let dll = Cocoa.CodeGen.ManagedPeWriter.Build(\"mpw\", bodies, bodyCount, sigs, stacks, new i32[0], new string[0], tables, strings, us, guid, blob, entry)\n");
             sb.Append("    var s = \"\"\n");
             sb.Append("    var k = 0\n");
             sb.Append("    while k < dll.Length\n");

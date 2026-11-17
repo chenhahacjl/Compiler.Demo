@@ -15,6 +15,14 @@ namespace Cocoa.CodeGen
         private field _targets: i32[]
         private field _callDeltas: i32[]
         private field _count: i32
+        // 异常处理子句（try/catch/finally）：边界用指令槽索引，Assemble 后转字节偏移。
+        private field _ehKind: i32[]
+        private field _ehTryStart: i32[]
+        private field _ehTryEnd: i32[]
+        private field _ehHandlerStart: i32[]
+        private field _ehHandlerEnd: i32[]
+        private field _ehClassToken: i32[]
+        private field _ehCount: i32
 
         public constructor()
         {
@@ -25,6 +33,13 @@ namespace Cocoa.CodeGen
             _targets = new i32[16]
             _callDeltas = new i32[16]
             _count = 0
+            _ehKind = new i32[4]
+            _ehTryStart = new i32[4]
+            _ehTryEnd = new i32[4]
+            _ehHandlerStart = new i32[4]
+            _ehHandlerEnd = new i32[4]
+            _ehClassToken = new i32[4]
+            _ehCount = 0
         }
 
         /// <summary>兼容旧名（差分驱动调用面）。</summary>
@@ -93,6 +108,51 @@ namespace Cocoa.CodeGen
         public function SetCallDelta(index: i32, delta: i32): void
         {
             _callDeltas[index] = delta
+        }
+
+        /// <summary>登记异常处理子句（边界为指令槽索引；0=catch/2=finally；classToken=catch 类型 token）。</summary>
+        public function AddExceptionClause(kind: i32, tryStart: i32, tryEnd: i32, handlerStart: i32, handlerEnd: i32, classToken: i32): void
+        {
+            if _ehCount >= _ehKind.Length
+            {
+                var gk = new i32[_ehKind.Length * 2]
+                var gts = new i32[_ehTryStart.Length * 2]
+                var gte = new i32[_ehTryEnd.Length * 2]
+                var ghs = new i32[_ehHandlerStart.Length * 2]
+                var ghe = new i32[_ehHandlerEnd.Length * 2]
+                var gct = new i32[_ehClassToken.Length * 2]
+                var i = 0
+                while i < _ehCount
+                {
+                    gk[i] = _ehKind[i]
+                    gts[i] = _ehTryStart[i]
+                    gte[i] = _ehTryEnd[i]
+                    ghs[i] = _ehHandlerStart[i]
+                    ghe[i] = _ehHandlerEnd[i]
+                    gct[i] = _ehClassToken[i]
+                    i = i + 1
+                }
+
+                _ehKind = gk
+                _ehTryStart = gts
+                _ehTryEnd = gte
+                _ehHandlerStart = ghs
+                _ehHandlerEnd = ghe
+                _ehClassToken = gct
+            }
+
+            _ehKind[_ehCount] = kind
+            _ehTryStart[_ehCount] = tryStart
+            _ehTryEnd[_ehCount] = tryEnd
+            _ehHandlerStart[_ehCount] = handlerStart
+            _ehHandlerEnd[_ehCount] = handlerEnd
+            _ehClassToken[_ehCount] = classToken
+            _ehCount = _ehCount + 1
+        }
+
+        public function HasExceptionClauses(): bool
+        {
+            return _ehCount > 0
         }
 
         public function InstructionCount(): i32
@@ -208,6 +268,48 @@ namespace Cocoa.CodeGen
             }
 
             return sb
+        }
+
+        /// <summary>生成 EH 异常节 hex（节头 + 24 字节/子句）；无子句返回空串。
+        /// 子句边界为指令槽索引，此处按 Assemble 同款偏移算法转成方法体字节偏移。</summary>
+        public function ExceptionTableHex(): string
+        {
+            if _ehCount == 0
+            {
+                return ""
+            }
+
+            var offsets = new i32[_count]
+            var total = 0
+            var i = 0
+            while i < _count
+            {
+                offsets[i] = total
+                let v = IlOpCodeTable.OpCodeValue(_names[i])
+                total = total + OpSize(v) + OpndSize(i, _names[i], _operands[i])
+                i = i + 1
+            }
+
+            var s = ""
+            let totalSize = 4 + _ehCount * 24
+            s = s + HexCodec.HexU32(totalSize * 256 + 0x41)
+            i = 0
+            while i < _ehCount
+            {
+                let ts = offsets[_ehTryStart[i]]
+                let te = offsets[_ehTryEnd[i]]
+                let hs = offsets[_ehHandlerStart[i]]
+                let he = offsets[_ehHandlerEnd[i]]
+                s = s + HexCodec.HexU32(_ehKind[i])
+                s = s + HexCodec.HexU32(ts)
+                s = s + HexCodec.HexU32(te - ts)
+                s = s + HexCodec.HexU32(hs)
+                s = s + HexCodec.HexU32(he - hs)
+                s = s + HexCodec.HexU32(_ehClassToken[i])
+                i = i + 1
+            }
+
+            return s
         }
 
         private function OpSize(v: i32): i32
