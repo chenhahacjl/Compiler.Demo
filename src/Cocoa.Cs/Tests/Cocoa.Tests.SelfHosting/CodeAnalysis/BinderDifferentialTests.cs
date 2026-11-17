@@ -96,6 +96,8 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             "function F(): i32\n{\n    if true\n    {\n        let t = 2\n        return t\n    }\n\n    return 0\n}\n\nfunction Main(): i32\n{\n    return F()\n}\n",
             "function Main(): i32\n{\n    let d = 1.5\n    let s = \"a\"\n    let c = 'c'\n    let b = true\n    var n: i32 = 3\n    return n\n}\n",
             "var g: i32 = 5\n\nfunction Sum(a: i32, b: i32): i32\n{\n    let t = a + b\n    return t\n}\n\nfunction Main(): i32\n{\n    let r = Sum(g, 2)\n    return r\n}\n",
+            // 阶段 8 增量：类型名转换（f64/f32/i64 等）在自举 Binder 中须按目标类型识别
+            "function Main(): i32\n{\n    let d = f64(1)\n    let f = f32(d)\n    let g = i64(2)\n    return 0\n}\n",
         };
 
         [Fact]

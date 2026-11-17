@@ -1343,7 +1343,10 @@ _localCount = 0
                 // 转换式 string(x) / i32(x) / f64(x) / bool(x) / char(x)：类型就是目标类型本身，
                 // 不能委托给实参——`i32(s[0])` 的实参 `s[0]` 是 string 下标（元素类型未必可推断），
                 // 但转换结果必然是 i32。此前委托实参导致这类初始化器推断落空。
-                if fn == "string" || fn == "i32" || fn == "f64" || fn == "bool" || fn == "char"
+                // f32/f64/i8/i16/u8/u16/u32/u64 同理：类型名即目标类型。
+                if fn == "string" || fn == "i32" || fn == "i64" || fn == "f32" || fn == "f64" ||
+                   fn == "bool" || fn == "char" || fn == "i8" || fn == "i16" ||
+                   fn == "u8" || fn == "u16" || fn == "u32" || fn == "u64"
                 {
                     return fn
                 }
@@ -3059,6 +3062,7 @@ _localCount = 0
             if t == "i8" || t == "i16" || t == "i32" || t == "i64" { return true }
             if t == "u8" || t == "u16" || t == "u32" || t == "u64" { return true }
             if t == "r4" || t == "r8" { return true }
+            if t == "f32" || t == "f64" { return true }
             return false
         }
 
