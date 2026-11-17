@@ -1,0 +1,32 @@
+// 自举测试：结构化诊断码体系（编译器功能迁移 #6）——
+// 验证 .co Binder 在报告错误时登记 COC100x 错误码（码不进诊断字符串，保持差分逐字节一致）。
+// 对照 C# 侧 DiagnosticBag 的 COC1001(未定义类型)/1002(未定义函数)/1003(未定义变量)/1004(重复声明)。
+using Cocoa.CodeAnalysis.Binding
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class DiagnosticCodeTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            CheckCode(r, "function Main(): i32 { return missing }", "COC1003", "DiagCode/undefined-var")
+            CheckCode(r, "function Main(): i32 { return Nope(1) }", "COC1002", "DiagCode/undefined-func")
+            CheckCode(r, "function Main(): i32 { let x: Missing = 1 return 0 }", "COC1001", "DiagCode/undefined-type")
+            CheckCode(r, "function Main(): i32 { let x = 1 let x = 2 return 0 }", "COC1004", "DiagCode/redeclared")
+        }
+
+        private static function CheckCode(r: TestRunner, source: string, expected: string, label: string): void
+        {
+            let b = Binder.Create(source)
+            b.BindCompilationUnit()
+            if b.DiagnosticCount() > 0
+            {
+                r.CheckEqual(expected, b.DiagnosticCode(0), label)
+            }
+            else
+            {
+                r.CheckTrue(false, label)
+            }
+        }
+    }
+}

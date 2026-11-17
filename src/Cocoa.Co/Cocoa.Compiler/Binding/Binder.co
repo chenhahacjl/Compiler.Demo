@@ -34,6 +34,9 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _boundRoots: Node[]
         private field _diags: string[]
         private field _diagCount: i32
+        // 诊断码体系迁移：与 _diags 平行的错误码数组（COC1001…）。码不进诊断字符串，
+        // 故不影响自举双后端逐字节差分；供 CLI --nowarn / 结构化诊断消费。
+        private field _diagCodes: string[]
         /// <summary>非致命诊断（与 _diags 分开计数）。type: 推断失败回落成 "?" 时告警——
         /// 它会被 MetadataEncode 静默编码成 object，若不报出就会生成错误签名却无人知晓
         /// （阶段 8 曾因此长期藏有 4 条 ilverify 错配）。</summary>
@@ -85,6 +88,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._localCount = 0
             b._diags = new string[8]
             b._diagCount = 0
+            b._diagCodes = new string[8]
             b._warnings = new string[8]
             b._warningCount = 0
             b._boundRoots = new Node[8]
@@ -617,7 +621,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if IndexOfString(_functionNames, _functionCount, name) >= 0
             {
-                ReportError("'" + name + "' is already declared.")
+                ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
             }
 
             let fn = FunctionSymbol.Create(name, returnType)
@@ -724,7 +728,7 @@ namespace Cocoa.CodeAnalysis.Binding
             // M9-a2：重复全局名（第一遍声明期检查）
             if IndexOfString(_globalNames, _variableCount, name) >= 0
             {
-                ReportError("'" + name + "' is already declared.")
+                ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
             }
             else
             {
@@ -2992,21 +2996,42 @@ _localCount = 0
 
         private function ReportError(message: string): void
         {
+            ReportErrorWithCode(message, "")
+        }
+
+        /// <summary>带结构化错误码的报告（码不进 _diags 字符串，保持差分逐字节一致）。</summary>
+        private function ReportErrorWithCode(message: string, code: string): void
+        {
             if _diagCount >= _diags.Length
             {
                 var bigger = new string[_diags.Length * 2]
+                var biggerCodes = new string[_diagCodes.Length * 2]
                 var i = 0
                 while i < _diagCount
                 {
                     bigger[i] = _diags[i]
+                    biggerCodes[i] = _diagCodes[i]
                     i = i + 1
                 }
 
                 _diags = bigger
+                _diagCodes = biggerCodes
             }
 
             _diags[_diagCount] = "error: " + message
+            _diagCodes[_diagCount] = code
             _diagCount = _diagCount + 1
+        }
+
+        /// <summary>第 index 条诊断的错误码（COC1001…），无码返回空串。</summary>
+        public function DiagnosticCode(index: i32): string
+        {
+            if index < 0 || index >= _diagCount
+            {
+                return ""
+            }
+
+            return _diagCodes[index]
         }
 
         /// <summary>非致命诊断。**不进** _diags —— BuildDllHex 用 DiagnosticCount() > 0 决定是否
@@ -3115,7 +3140,7 @@ let k = node.Kind()
                 let name = n0 != null ? n0.Text() : ""
                 if !IsKnownName(name)
                 {
-                    ReportError("Variable '" + name + "' doesn't exist.")
+                    ReportErrorWithCode("Variable '" + name + "' doesn't exist.", "COC1003")
                 }
 
                 return
@@ -3173,7 +3198,7 @@ let k = node.Kind()
 
                 if fi < 0 && !IsPrimitiveTypeName(callee)
                 {
-                    ReportError("Function '" + callee + "' doesn't exist.")
+                    ReportErrorWithCode("Function '" + callee + "' doesn't exist.", "COC1002")
                 }
                 else if fi >= 0
                 {
@@ -3238,7 +3263,7 @@ let k = node.Kind()
 
                     if dup
                     {
-                        ReportError("'" + name + "' is already declared.")
+                        ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
                     }
                     else
                     {
@@ -3410,7 +3435,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             let raw = TypeOfIdentifier(node)
             if !KnownType(CanonicalType(raw))
             {
-                ReportError("Type '" + raw + "' doesn't exist.")
+                ReportErrorWithCode("Type '" + raw + "' doesn't exist.", "COC1001")
             }
         }
 

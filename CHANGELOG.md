@@ -30,6 +30,14 @@
 - **迁移策略（保留 C# 原件）**：把 C# SelfHosting 测试逐一移植为 `.co` 测试组，但**保留原 C# 测试文件**作为 C# 轨独立基准/回退（用户 2026-11-17 定调"迁移不要删原来的"）。`/selfhost diff` 类差分测试天然是 oracle 交叉验证，全部保留。
 - **已移植覆盖（C# 原件保留）**：`LexerPerformanceTests`（1 Fact）→ `LexerPerfTests.co` RunPerf + native perf 门禁；`MiniLexerTests`（6 Fact）→ `LexerSurfaceTests.co`（语料逐字同）+ 三轨；`CocoaAttributeBindTests`（2 InlineData）→ `AttributeFrameworkTests.co` CheckTestMarker/WithArgs；差分测试（11 类）全部保留作 oracle。
 - **补齐 4 组 .co 测试**（C# 原件保留）：`FunctionReferenceTests.co`（方法组赋值 → CocoaFunctionReferenceProbe）、`ParserAttributeTests.co`（Parser 层 attribute dump → CocoaAttributeParseTests）、`ClassBinderTests.co`（class 字段/方法/this 成员绑定 → BinderClassProbeTests）、`CtorTests.co`（带参 ctor 功能级 → CtorParamProbe，反射级签名断言仍由 C# 原件保留）。均已在 `Main.co` 注册，四轨全绿。
+
+---
+
+### 编译器功能迁移：诊断错误码体系（缺口 #6）✅
+- `.co` Binder 新增 `_diagCodes` 并行数组 + `ReportErrorWithCode(message, code)` + 公开 `DiagnosticCode(index)`；码不进诊断字符串（对齐 C# `Diagnostic.Code` 设计），保持自举双后端逐字节差分与 CLI 输出稳定。
+- 4 类主要错误补码：未定义类型 `COC1001`、未定义函数 `COC1002`、未定义变量 `COC1003`、重复声明 `COC1004`（对应 C# `DiagnosticBag`）。
+- `DiagnosticCodeTests.co` 4 例验证码登记；Binder 差分 9/9 + 四轨全绿。`--nowarn` 留待 CLI 命令面缺口一并实现。
+- 计划：`docs-dev/plan/编译器功能迁移实施计划.md`（8 缺口分解 + 执行原则）。
 - **IL 后端轨增强**：`CocoaCoSelfHostedTests` 新增 `CocoaTests_SourceCompiled_Il_ExitZero`——把整个 `.co` 测试套件经 C# 轨 `Compilation.Emit` 发射为 IL、CLR 原生执行 Main、断言 `FAIL:0`（与 `Corpus_EmitAndRun_FastSelfHost` 同构），补齐 Evaluator/Native 之外的第三条后端轨，使 `.co` 套件覆盖 IL 发射器，解锁有 IL 覆盖需求的 C# 类迁移退休。
 - **修复 IL 轨暴露的 C# 轨 `IlEmitter` bug**：整数→string 转换的装箱类型映射漏了 `Int32`/`UInt8`（错误落到默认 `System.UInt64`），使 `string(-5)` 在 IL 后端得到 `18446744073709551611`（u64 的 -5）；补全映射（`Int32`→`System.Int32`、`UInt8`→`System.Byte`）。四轨全绿（Evaluator/Native/IL/Perf）+ `IlEmitterDifferentialTests` 通过。
 

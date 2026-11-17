@@ -14,6 +14,7 @@ function Main(args: string[]): i32
     Cocoa.CodeAnalysis.Tests.ParserGoldenTests.Run(runner)
     Cocoa.CodeAnalysis.Tests.ParserAttributeTests.Run(runner)
     Cocoa.CodeAnalysis.Tests.BinderGoldenTests.Run(runner)
+    Cocoa.CodeAnalysis.Tests.DiagnosticCodeTests.Run(runner)
     Cocoa.CodeAnalysis.Tests.ClassBinderTests.Run(runner)
     Cocoa.CodeAnalysis.Tests.CtorTests.Run(runner)
     Cocoa.CodeAnalysis.Tests.FunctionReferenceTests.Run(runner)
