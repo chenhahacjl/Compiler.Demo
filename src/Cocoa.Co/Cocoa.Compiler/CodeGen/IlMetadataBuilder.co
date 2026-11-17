@@ -54,6 +54,10 @@ namespace Cocoa.CodeGen
         // InterfaceImpl 表（表 0x09）：并行数组 class 行 / interface 行（均为 1-based TypeDef 行）
         private field _ifaceImplClass: i32[]
         private field _ifaceImplInterface: i32[]
+        // TypeSpec 表（表 0x1B）：每行一个签名 blob hex（GENERICINST 等）
+        private field _typeSpecSig: string[]
+        // MemberRef Parent coded tag（TypeRef=1 / TypeSpec=4）
+        private field _memberRefParentTag: i32[]
 
         // 堆
         private field _strings: string[]
@@ -68,7 +72,7 @@ namespace Cocoa.CodeGen
         public constructor(
             moduleName: string, assemblyName: string,
             typeRefScope: i32[], typeRefNs: string[], typeRefName: string[],
-            memberRefParent: i32[], memberRefName: string[], memberRefSig: string[],
+            memberRefParent: i32[], memberRefName: string[], memberRefSig: string[], memberRefParentTag: i32[],
             methodName: string[], methodSig: string[], methodRva: i32[], methodParamCount: i32[], methodFlags: i32[],
             asmRefName: string[], asmRefMajor: i32[], asmRefMinor: i32[], asmRefBuild: i32[], asmRefRev: i32[],
             asmRefFlags: i32[], asmRefPk: string[], asmRefCulture: string[],
@@ -76,7 +80,8 @@ namespace Cocoa.CodeGen
             mvidHex: string, usHex: string, localSigBlobs: string[],
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
             userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
-            userTypeIsInterface: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[])
+            userTypeIsInterface: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[],
+            typeSpecSig: string[])
         {
             _moduleName = moduleName
             _assemblyName = assemblyName
@@ -88,6 +93,7 @@ namespace Cocoa.CodeGen
             _memberRefParent = memberRefParent
             _memberRefName = memberRefName
             _memberRefSig = memberRefSig
+            _memberRefParentTag = memberRefParentTag
             _methodCount = methodName.Length
             _methodName = methodName
             _methodSig = methodSig
@@ -121,6 +127,7 @@ namespace Cocoa.CodeGen
             _userTypeIsInterface = userTypeIsInterface
             _ifaceImplClass = ifaceImplClass
             _ifaceImplInterface = ifaceImplInterface
+            _typeSpecSig = typeSpecSig
             _userTypeCount = userTypeName.Length
 
             _stringCount = 0
@@ -199,6 +206,7 @@ namespace Cocoa.CodeGen
             if _ifaceImplClass.Length > 0 { validLow = validLow | 0x00000200 } // InterfaceImpl 表 0x09
             if customAttributeCount > 0 { validLow = validLow | 0x00001000 }
             if standAloneSigCount > 0 { validLow = validLow | 0x00020000 }
+            if _typeSpecSig.Length > 0 { validLow = validLow | 0x08000000 } // TypeSpec 表 0x1B（bit 27）
             var validHigh = 0x00000001
             if assemblyRefCount > 0 { validHigh = validHigh | 0x00000008 }
             t = t + HexCodec.HexU32(validLow)
@@ -217,6 +225,7 @@ namespace Cocoa.CodeGen
             if memberRefCount > 0 { t = t + HexCodec.HexU32(memberRefCount) }
             if customAttributeCount > 0 { t = t + HexCodec.HexU32(customAttributeCount) }
             if standAloneSigCount > 0 { t = t + HexCodec.HexU32(standAloneSigCount) }
+            if _typeSpecSig.Length > 0 { t = t + HexCodec.HexU32(_typeSpecSig.Length) }
             t = t + HexCodec.HexU32(1)            // Assembly
             if assemblyRefCount > 0 { t = t + HexCodec.HexU32(assemblyRefCount) }
 
@@ -341,8 +350,9 @@ namespace Cocoa.CodeGen
             i = 0
             while i < memberRefCount
             {
-                // Parent：TypeRef（tag 3 位 = 1）→ (row << 3) | 1
-                let parentCoded = (_memberRefParent[i] << 3) | 1
+                // Parent coded（3 位 tag）：TypeRef=1 / TypeSpec=4（为空时默认 1）
+                let mtag = i < _memberRefParentTag.Length ? _memberRefParentTag[i] : 1
+                let parentCoded = (_memberRefParent[i] << 3) | mtag
                 t = t + HexCodec.HexU16(parentCoded)
                 t = t + HexCodec.HexU16(GetOrAddString(_memberRefName[i]))
                 t = t + HexCodec.HexU16(GetOrAddBlob(_memberRefSig[i]))
@@ -379,6 +389,14 @@ namespace Cocoa.CodeGen
                     t = t + HexCodec.HexU16(GetOrAddBlob(_localSigBlobs[i]))
                 }
 
+                i = i + 1
+            }
+
+            // ---- TypeSpec（表 0x1B；单列 Signature = #Blob 索引）----
+            i = 0
+            while i < _typeSpecSig.Length
+            {
+                t = t + HexCodec.HexU16(GetOrAddBlob(_typeSpecSig[i]))
                 i = i + 1
             }
 

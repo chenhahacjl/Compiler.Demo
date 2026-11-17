@@ -845,7 +845,7 @@ namespace Cocoa.CodeGen
 
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
-                memberRefParent, memberRefName, memberRefSig,
+                memberRefParent, memberRefName, memberRefSig, emptyInts,
                 mNames, mSigs, mRvas, mParamCounts, mFlags,
                 asmRefNames, asmRefMajor, asmRefMinor, asmRefBuild, asmRefRev, asmRefFlags, asmRefPk, asmRefCulture,
                 1, emptyInts, emptyInts, new string[0],
@@ -853,7 +853,7 @@ namespace Cocoa.CodeGen
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
                 userTypeNames, userTypeFieldLists, userTypeMethodLists,
-                userTypeIsInterface, ifaceImplClass, ifaceImplInterface)
+                userTypeIsInterface, ifaceImplClass, ifaceImplInterface, new string[0])
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()

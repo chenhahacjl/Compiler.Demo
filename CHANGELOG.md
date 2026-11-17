@@ -33,6 +33,14 @@
 
 ---
 
+### 编译器功能迁移：TypeSpec 表（缺口 #4 前置）✅
+- `IlMetadataBuilder.co` 加 TypeSpec 表（0x1B）：字段 `_typeSpecSig` + 构造参数；valid bit 27（0x08000000）；行数按表号升序（StandAloneSig 后、Assembly 前）；行体单列 Signature blob（GetOrAddBlob）。
+- MemberRef Parent coded 支持 tag=4（TypeSpec 父）：新增 `memberRefParentTag` 参数，空时默认 tag=1（TypeRef）。
+- 差分用例 `SelfHosted_MetadataBuilder_TypeSpec_Matches_CShaApi`：Func`2&lt;Int32,Boolean&gt; GENERICINST + Invoke MemberRef（Parent=TypeSpec tag=4）——C# oracle 与 .co 注入五流逐字节一致；空 TypeSpec 时字节不变（现有用例无回归）。
+- 四轨 + 接口/异常探针 7/7 全绿。后续：MetadataEncode.co 加 genericinst: → DelegateShape → parser/Binder/IlEmitter 函数类型链。
+
+---
+
 ### 编译器功能迁移：try/catch/finally 全链（缺口 #2）✅
 - 不依赖 TypeSpec（catch token 只取 TypeDef/TypeRef/String），纯增量（无 try 语料字节不变）。
 - **基础设施**：`IlAssembler.co` 加 ExceptionClause（边界用指令槽，Assemble 时转字节偏移）+ ExceptionTableHex（节头 `(size<<8)|0x41` + 24B/子句）；`ManagedPeWriter.co` fat 头加 MoreSects(0x8) + 代码后写 EH 节（4 字节对齐）；`IlDriver.co` EmitBody 收集 EH 表 + RVA 累加含 EH 节。
