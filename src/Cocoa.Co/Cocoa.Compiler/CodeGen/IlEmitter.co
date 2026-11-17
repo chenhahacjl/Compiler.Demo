@@ -54,6 +54,12 @@ private field _pendingCount: i32
         private field _curClassCount: i32
         private field _curClassName: string
         private field _curClassReturnTypes: string[]
+        private field _methodParamTypes: string[]
+        private field _methodParamOffsets: i32[]
+        private field _methodParamCounts: i32[]
+        private field _curClassParamTypes: string[]
+        private field _curClassParamOffsets: i32[]
+        private field _curClassParamCounts: i32[]
         private field _curFieldKeys: string[]
         private field _curFieldTokens: i32[]
         private field _curFieldTypes: string[]
@@ -121,6 +127,12 @@ private field _pendingCount: i32
             _curClassInstance = new bool[0]
             _curClassReturns = new bool[0]
             _curClassCount = 0
+            _methodParamTypes = new string[0]
+            _methodParamOffsets = new i32[0]
+            _methodParamCounts = new i32[0]
+            _curClassParamTypes = new string[0]
+            _curClassParamOffsets = new i32[0]
+            _curClassParamCounts = new i32[0]
             _curFieldKeys = new string[0]
             _curFieldTokens = new i32[0]
             _curFieldTypes = new string[0]
@@ -362,6 +374,23 @@ private field _pendingCount: i32
             _curClassCount = count
             _curClassName = className
             _curClassReturnTypes = returnTypes
+        }
+
+        /// <summary>顶层函数形参类型表（扁平：按方法序拼接；offsets[i]/counts[i] 索引第 i 个方法）。
+        /// 调用发射按被调方法形参类型 coerce 实参（i32→i64 等需 conv，否则 ilverify StackUnexpected）。</summary>
+        public function SetMethodParamTypes(paramTypes: string[], offsets: i32[], counts: i32[]): void
+        {
+            _methodParamTypes = paramTypes
+            _methodParamOffsets = offsets
+            _methodParamCounts = counts
+        }
+
+        /// <summary>当前类方法形参类型表（扁平，同 SetMethodParamTypes）。</summary>
+        public function SetCurrentClassParamTypes(paramTypes: string[], offsets: i32[], counts: i32[]): void
+        {
+            _curClassParamTypes = paramTypes
+            _curClassParamOffsets = offsets
+            _curClassParamCounts = counts
         }
 
         /// <summary>当前类字段表（名 → FieldDef token + 类型），供 `_root.ChildCount()` 字段实例方法调用解析。</summary>
@@ -937,6 +966,21 @@ private field _pendingCount: i32
                 return "i32"
             }
 
+            if k == "UnaryExpression"
+            {
+                // 一元 +/- 不改变类型；! → bool；~ 不改变类型。
+                // 缺此分支时 `-2147483648`（UnaryExpression 包超界字面量）类型返回 ""，
+                // 二元加宽逻辑不触发 → `imm >= -2147483648` 发 i32 Clt Long（ilverify StackUnexpected）。
+                let op = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                if op == "!"
+                {
+                    return "bool"
+                }
+
+                let operand = expr.ChildCount() > 1 ? ExprTypeOf(expr.Child(1)) : ""
+                return operand
+            }
+
             return ""
         }
 
@@ -1002,6 +1046,38 @@ private field _pendingCount: i32
             }
 
             return -1
+        }
+
+        /// <summary>顶层函数第 argIdx 个形参类型；索引越界/表未设 → ""（调用方不 coerce）。</summary>
+        private function MethodParamTypeAt(index: i32, argIdx: i32): string
+        {
+            if index < 0 || index >= _methodParamCounts.Length
+            {
+                return ""
+            }
+
+            if argIdx < 0 || argIdx >= _methodParamCounts[index]
+            {
+                return ""
+            }
+
+            return _methodParamTypes[_methodParamOffsets[index] + argIdx]
+        }
+
+        /// <summary>当前类方法第 argIdx 个形参类型；索引越界/表未设 → ""。</summary>
+        private function CurClassParamTypeAt(idx: i32, argIdx: i32): string
+        {
+            if idx < 0 || idx >= _curClassParamCounts.Length
+            {
+                return ""
+            }
+
+            if argIdx < 0 || argIdx >= _curClassParamCounts[idx]
+            {
+                return ""
+            }
+
+            return _curClassParamTypes[_curClassParamOffsets[idx] + argIdx]
         }
 
         private function ProducesValue(expr: Node): bool
@@ -2313,14 +2389,34 @@ private field _pendingCount: i32
                         _assembler.EmitOperand("Ldarg", 12, 0, -1)
                     }
 
+                    // 被调方法索引提前（参数 coerce 需按形参类型）。
+                    // 顶层函数 vs 当前类方法：形参类型表各自扁平索引。
+                    // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
+                    // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
+                    let index = MethodIndex(expr.Child(0).Text())
                     var i = 1
+                    var argIdx = 0
                     while i < expr.ChildCount()
                     {
-                        EmitExpression(expr.Child(i))
+                        if !expr.Child(i).IsToken()
+                        {
+                            EmitExpression(expr.Child(i))
+                            let at = ExprTypeOf(expr.Child(i))
+                            if index >= 0
+                            {
+                                CoerceOnStack(at, MethodParamTypeAt(index, argIdx))
+                            }
+                            else if curIdx >= 0
+                            {
+                                CoerceOnStack(at, CurClassParamTypeAt(curIdx, argIdx))
+                            }
+
+                            argIdx = argIdx + 1
+                        }
+
                         i = i + 1
                     }
 
-                    let index = MethodIndex(expr.Child(0).Text())
                     if index >= 0
                     {
                         let idx = _assembler.EmitOperand("Call", 7, _methodTokens[index], -1)

@@ -10,6 +10,20 @@
 
 ## 未发布（2026-10-20）
 
+### 自举：8/4 字节常量管线（i64/f64/f32 字面量 + 目标类型整形）🔧
+- **`IlAssembler` 8/4 字节操作数管线**（阶段 A）：`_operandsHigh` + `EmitOperandWide(name, type, low, high, target)`；`AppendOperand` 对 InlineI8/InlineR 发「低 32 + 高 32」、ShortInlineR 发 4 字节（此前误发 8 字节，f32 操作数错位）；`StackDelta` 补 Ldc_I8/Ldc_R8/Ldc_R4 = +1（此前 0，Fat 头 MaxStack 少算）。
+- **字面量宽度规则**（阶段 B/C）：`NumberToken` + l/L 后缀或超 i32 → `Ldc_I8`；`DoubleToken` + f/F → `Ldc_R4`；其余 `DoubleToken` → `Ldc_R8`（此前兜底一律 `ParseInt`+`Ldc_I4`，double 与 64 位整型被截成 32 位）。双精度十进制→位模式在纯 `.co` 内实现（`NumericLiteral.co`，不依赖 BCL `BitConverter`）：尾数(≤2^53)/10^k 精确配方 + 指数/尾数循环归一拆位。
+- **目标类型整形**：`IlEmitter` 新增 `EmitExpressionAs`/`CoerceOnStack`/`SetReturnType`——声明/赋值/return 按目标类型补 `conv`，字面量宽度由 token 自身决定（与 C# 轨同构：`let a: i64 = 5` → `ldc.i4 5 + conv.i8`）；`ExprTypeOf` 字面量宽度规则与发射一致，类型名转换 `i32(x)` 返回目标类型（原实现返回实参类型，会重复补 conv）。
+- **常量折叠**：`Value` 新增 `_bits`（double 位模式）+ `Bits()`——折叠后的发射走位模式、不经文本往返（规避区域设置逗号小数点）；`EvalConstant` 长整型不折叠（避免 i64→i32 截断）、f32 字面量不折叠（避免 `Ldc_R4` 退化 `Ldc_R8`）、double 二元/一元负号折叠。
+- **`PeImage`**：4 处 `WriteI64` 常量显式 `i64(...)`（形参 i64 与 i32 字面量类型错配）。
+- **`Binder`**：`IsPrimitiveTypeName` 补 f32/f64（否则自举 B1 编译含 `f64(x)` 的源报 "Function 'f64' doesn't exist"）；转换名白名单补 i64/f32/i8/i16/u8/u16/u32/u64。
+- 测试：`IlAssemblerDifferentialTests` WideSequences 差分（5/-1/0x140000000/i64.MinValue/±0.0/1.0 R8/1.5f R4 + MaxStack）逐字节对齐 C#；`IlEmitterDifferentialTests` 补 i64/f64/f32 语料（i64 返回与局部、f64 折叠负号、f32 后缀）+ driver 补 SetVarTypes/SetReturnType；`BinderDifferentialTests` 补 f64/f32/i64 转换语料。
+- **T5 形参类型整形**：`MetadataEncode.EncodeTypeHex` 补 Cocoa 规范名（`f32`/`r8`/`i8`/`i16`/`u16`/`u32`/`u64`，含修正 `u8`→0x05=byte——原 `u8→0x0b` 错）；`IlEmitter.ExprTypeOf` 补 `UnaryExpression` 分支（`-2147483648` 类型落空 → 二元加宽不触发）；`IlEmitter` 调用发射按被调方法形参类型 `CoerceOnStack`（新增 `SetMethodParamTypes`/`SetCurrentClassParamTypes` + `MethodParamTypeAt`/`CurClassParamTypeAt`，实参索引按非 token 计数）；`IlDriver` 构建顶层/当前类形参类型表（实例方法跳过隐藏 `this`，与 `MethodSig` 的 `skipThis` 口径一致）。
+- **ilverify 11 → 0 清零**：`Corpus_EmitAndRun_FastSelfHost` 全量档通过 + 手动 `ilverify.exe` 输出 `exit=0`、`0 errors`（此前剩 5 条 f64 字面量 + 6 条长整型/PE i64 错配）。
+- 文档：`docs-dev/plan/自举实施计划.md` 状态行、`docs-dev/plan/未完成盘点.md` 阶段 8 行同步。
+
+---
+
 ### 语言特性：`in` 参数（C# 7.2，只读传值）+ `ParameterSymbol` this/只读解耦 ✅
 - **`in a: i32` 只读传值参数**：`ParseParameter` 识别 `InKeyword` → `ParameterSymbol.IsReadOnly` 注入——值拷贝 ABI 零发射改动；绑定期禁止对 in 参数赋值（COC1006 只读）、禁止作 out/ref 实参（byref 绑定检查）；调用位零改动。
 - **`ParameterSymbol.IsThisParameter` 与 `IsReadOnly` 解耦**（此前 `IsThisParameter ⇒ IsReadOnly` 别名）：this 恒只读但 in 参数不误判 this（facade 实例判定/方法 arity/`.coa` 序列化不再错乱）。

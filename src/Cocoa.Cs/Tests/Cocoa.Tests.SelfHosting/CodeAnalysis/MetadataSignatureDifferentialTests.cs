@@ -35,12 +35,17 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             ("object", new[] { "szarray:i32", "byref:string", "class:1:1" }, true),
             ("void", new[] { "class:1:1:vt", "var:0" }, true),
             ("i32", new[] { "class:2:1", "szarray:class:1:1" }, true),
+            // Cocoa 规范名别名（Binder 恒等直通物理名）：f32/u8/i8/i16/u16/u32/u64/r8
+            // 须与 C# 侧 ToIlType 基准一致（T5 曾因 f32 落入 object 错配）。
+            ("f32", new[] { "u8", "i8" }, true),
+            ("i64", new[] { "u16", "u32", "u64", "r8" }, true),
         };
 
         private static readonly string[][] LocalCases =
         {
             new[] { "i32", "bool", "string" },
             new[] { "class:1:1", "szarray:i32", "byref:object" },
+            new[] { "f32", "u8", "i8", "u64", "r8" },
         };
 
         private static readonly string[] FieldCases = { "i32", "string", "class:1:1" };
@@ -111,13 +116,21 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                 case "i32": return IlType.Int32;
                 case "u4": return IlType.UInt32;
                 case "i64": return IlType.Int64;
-                case "u8": return IlType.UInt64;
+                case "u8": return IlType.Byte;
                 case "r4": return IlType.Float;
                 case "f64": return IlType.Double;
                 case "string": return IlType.String;
                 case "object": return IlType.Object;
                 case "nint": return IlType.NativeInt;
                 case "nuint": return IlType.NativeUInt;
+                // Cocoa 规范名别名（Binder 恒等直通物理名；u8=byte 修正，见 MetadataEncode）。
+                case "i8": return IlType.SByte;
+                case "i16": return IlType.Int16;
+                case "u16": return IlType.UInt16;
+                case "u32": return IlType.UInt32;
+                case "u64": return IlType.UInt64;
+                case "f32": return IlType.Float;
+                case "r8": return IlType.Double;
             }
 
             if (desc.StartsWith("szarray:", StringComparison.Ordinal))

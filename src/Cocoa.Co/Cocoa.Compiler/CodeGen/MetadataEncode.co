@@ -123,9 +123,22 @@ namespace Cocoa.CodeGen
             if desc == "i32" { return "08" }
             if desc == "u4" { return "09" }
             if desc == "i64" { return "0a" }
-            if desc == "u8" { return "0b" }
+            if desc == "u8" { return "05" }
             if desc == "r4" { return "0c" }
             if desc == "f64" { return "0d" }
+            // Cocoa 规范名别名（Binder 恒等直通物理名）：i8=sbyte、u8=byte、i16=short、
+            // u16=ushort、u32=uint、u64=ulong、f32=float、r8=double。
+            // 此前只认识 ECMA 风格名（i1/u1/i2/u2/u4/u8/r4/f64），f32 形参落入默认 object
+            // （T5 错配根因：BitsOfSingle(f: f32) 被编成 BitsOfSingle(object)）。
+            // 注意 u8 的既有映射 0x0b(UInt64) 是错的——Cocoa u8=byte(UInt8, 0x05)，
+            // 与 C# 轨 TypeSymbol.UInt8 一致；修正后 u64 才映射 0x0b。
+            if desc == "i8" { return "04" }
+            if desc == "i16" { return "06" }
+            if desc == "u16" { return "07" }
+            if desc == "u32" { return "09" }
+            if desc == "u64" { return "0b" }
+            if desc == "f32" { return "0c" }
+            if desc == "r8" { return "0d" }
             if desc == "string" { return "0e" }
             if desc == "nint" { return "18" }
             if desc == "nuint" { return "19" }

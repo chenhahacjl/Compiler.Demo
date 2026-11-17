@@ -323,18 +323,44 @@ namespace Cocoa.CodeGen
             var topTokens = new i32[topCount]
             var topReturns = new bool[topCount]
             var topReturnTypes = new string[topCount]
+            var topParamOffsets = new i32[topCount]
+            var topParamCounts = new i32[topCount]
+            // 扁平形参类型池：先数总形参数再分配（.co 数组长度 new 时定）。
+            var topTotalParams = 0
+            var tps = 0
+            while tps < topCount
+            {
+                topTotalParams = topTotalParams + binder.GetFunctionParamCount(binder.GetTopLevelFunctionIndex(tps))
+                tps = tps + 1
+            }
+
+            var topParamTypes = new string[topTotalParams]
+            var tpos = 0
             var t0 = 0
             while t0 < topCount
             {
-                topNames[t0] = binder.GetFunctionName(binder.GetTopLevelFunctionIndex(t0))
+                let fidx = binder.GetTopLevelFunctionIndex(t0)
+                topNames[t0] = binder.GetFunctionName(fidx)
                 topTokens[t0] = 0x06000000 + t0 + 1
-                topReturns[t0] = binder.GetFunctionReturnType(binder.GetTopLevelFunctionIndex(t0)) != "void"
-                topReturnTypes[t0] = binder.GetFunctionReturnType(binder.GetTopLevelFunctionIndex(t0))
+                topReturns[t0] = binder.GetFunctionReturnType(fidx) != "void"
+                topReturnTypes[t0] = binder.GetFunctionReturnType(fidx)
+                topParamOffsets[t0] = tpos
+                let pc = binder.GetFunctionParamCount(fidx)
+                topParamCounts[t0] = pc
+                var pp = 0
+                while pp < pc
+                {
+                    topParamTypes[tpos] = binder.GetFunctionParamType(fidx, pp)
+                    tpos = tpos + 1
+                    pp = pp + 1
+                }
+
                 t0 = t0 + 1
             }
 
             emitter.SetMethods(topNames, topTokens, topReturns)
             emitter.SetTopLevelReturnTypes(topReturnTypes)
+            emitter.SetMethodParamTypes(topParamTypes, topParamOffsets, topParamCounts)
             let globalCnt = binder.GetGlobalVariableCount()
             if globalCnt > 0
             {
@@ -824,6 +850,29 @@ namespace Cocoa.CodeGen
                 var ci2 = new bool[mcnt]
                 var cr = new bool[mcnt]
                 var crt = new string[mcnt]
+                // 当前类方法形参类型表（扁平：先数总形参数，再填充）。
+                // 实例方法的 param 0 是隐藏 this（类型=类名），须跳过（MethodSig 同口径）。
+                var cTotal = 0
+                var cPre = 0
+                var cSrc = 0
+                while cPre < mcnt
+                {
+                    while cSrc < binder.GetClassMethodCount(cfn) && binder.GetClassMethodName(cfn, cSrc) == ".ctor"
+                    {
+                        cSrc = cSrc + 1
+                    }
+
+                    let fPre = binder.GetClassMethodIndex(cfn, cSrc)
+                    let skipPre = binder.GetClassMethodIsStatic(cfn, cSrc) ? 0 : 1
+                    cTotal = cTotal + binder.GetFunctionParamCount(fPre) - skipPre
+                    cSrc = cSrc + 1
+                    cPre = cPre + 1
+                }
+
+                var cpt = new string[cTotal]
+                var cpoff = new i32[mcnt]
+                var cpcount = new i32[mcnt]
+                var cpos = 0
                 var cm4 = 0
                 var srcMi = 0
                 while cm4 < mcnt
@@ -833,16 +882,30 @@ namespace Cocoa.CodeGen
                         srcMi = srcMi + 1
                     }
 
+                    let fidx = binder.GetClassMethodIndex(cfn, srcMi)
                     ck[cm4] = binder.GetClassMethodName(cfn, srcMi)
                     ct[cm4] = 0x06000000 + csr + ClassMethodRowOffset(binder, cfn, srcMi) + 1
                     ci2[cm4] = !binder.GetClassMethodIsStatic(cfn, srcMi)
-                    cr[cm4] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(cfn, srcMi)) != "void"
-                    crt[cm4] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(cfn, srcMi))
+                    cr[cm4] = binder.GetFunctionReturnType(fidx) != "void"
+                    crt[cm4] = binder.GetFunctionReturnType(fidx)
+                    cpoff[cm4] = cpos
+                    let cpcTotal = binder.GetFunctionParamCount(fidx)
+                    let skipThis = binder.GetClassMethodIsStatic(cfn, srcMi) ? 0 : 1
+                    cpcount[cm4] = cpcTotal - skipThis
+                    var cp2 = skipThis
+                    while cp2 < cpcTotal
+                    {
+                        cpt[cpos] = binder.GetFunctionParamType(fidx, cp2)
+                        cpos = cpos + 1
+                        cp2 = cp2 + 1
+                    }
+
                     srcMi = srcMi + 1
                     cm4 = cm4 + 1
                 }
 
                 emitter.SetCurrentClassMethods(ck, ct, ci2, cr, mcnt, binder.GetClassName(cfn), crt)
+                emitter.SetCurrentClassParamTypes(cpt, cpoff, cpcount)
 
                 // 当前类字段表（名 → FieldDef token + 类型）
                 var fstart = 0
@@ -871,6 +934,7 @@ namespace Cocoa.CodeGen
             else
             {
                 emitter.SetCurrentClassMethods(new string[0], new i32[0], new bool[0], new bool[0], 0, "", new string[0])
+                emitter.SetCurrentClassParamTypes(new string[0], new i32[0], new i32[0])
                 emitter.SetCurrentClassFields(new string[0], new i32[0], new string[0], 0)
             }
 
