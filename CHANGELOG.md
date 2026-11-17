@@ -20,6 +20,7 @@
 - 测试：`IlAssemblerDifferentialTests` WideSequences 差分（5/-1/0x140000000/i64.MinValue/±0.0/1.0 R8/1.5f R4 + MaxStack）逐字节对齐 C#；`IlEmitterDifferentialTests` 补 i64/f64/f32 语料（i64 返回与局部、f64 折叠负号、f32 后缀）+ driver 补 SetVarTypes/SetReturnType；`BinderDifferentialTests` 补 f64/f32/i64 转换语料。
 - **T5 形参类型整形**：`MetadataEncode.EncodeTypeHex` 补 Cocoa 规范名（`f32`/`r8`/`i8`/`i16`/`u16`/`u32`/`u64`，含修正 `u8`→0x05=byte——原 `u8→0x0b` 错）；`IlEmitter.ExprTypeOf` 补 `UnaryExpression` 分支（`-2147483648` 类型落空 → 二元加宽不触发）；`IlEmitter` 调用发射按被调方法形参类型 `CoerceOnStack`（新增 `SetMethodParamTypes`/`SetCurrentClassParamTypes` + `MethodParamTypeAt`/`CurClassParamTypeAt`，实参索引按非 token 计数）；`IlDriver` 构建顶层/当前类形参类型表（实例方法跳过隐藏 `this`，与 `MethodSig` 的 `skipThis` 口径一致）。
 - **ilverify 11 → 0 清零**：`Corpus_EmitAndRun_FastSelfHost` 全量档通过 + 手动 `ilverify.exe` 输出 `exit=0`、`0 errors`（此前剩 5 条 f64 字面量 + 6 条长整型/PE i64 错配）。
+- **B2==B1 fixpoint 仍成立**：慢档 `B1_Bootstrap_ReferenceEnd`（59m34s，646K 全量语料，stamp=HEAD）产 B1.dll 276992 B，与快速回路 `Corpus_EmitAndRun_FastSelfHost` 产 B2.fast.dll **字节级完全一致**（SHA256 `639DBE83…716E65F` 相同）。两条独立路径（C# 轨解释执行 vs Emit+CLR 原生执行）同源码产出相同字节，自举确定性/稳定性保持。注：`B2_Fixpoint_ViaSavedB1`（加载 B1 再编译的旧路径）仍失败于 `ERR:no functions`——该项目历史既有失败（它要求 B1 可运行，而 B1 的 script Main 传参与测试不符），fixpoint 判定一贯以快速回路字节比对为准（`d17d8e53`）。
 - 文档：`docs-dev/plan/自举实施计划.md` 状态行、`docs-dev/plan/未完成盘点.md` 阶段 8 行同步。
 
 ---
