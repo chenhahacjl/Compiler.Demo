@@ -25,6 +25,13 @@
 
 ---
 
+### 自举收官：测试渐进迁移至 `.co` 套件（起步）🔧
+- **基线修复**（`3bf8d5d7`）：`BinderGoldenTests.co` 15 个 `Symbol*Expected()` golden 串类型名同步为 Cocoa 规范名（`int`→`i32`/`double`→`f64`/`byte`→`u8`/`float`→`f32`/`ulong`→`u64`）——C# 轨 `918aab32` 改名后 `.co` 期望串未同步，双轨长期 FAIL:15 → FAIL:0。
+- **首个迁移退休**：删除 `Cocoa.Tests.SelfHosting/CodeAnalysis/LexerPerformanceTests.cs`（1 Fact）。功能由 `.co` 侧 `LexerPerfTests.co` `RunPerf()`（100k 行/500k token）+ `CocoaCoSelfHostedTests.CocoaTests_Native_Perf_WithinBudget`（native exe 计时 <5s，粒度更严）完整覆盖；删除后双轨 3/3 通过、`dotnet build` 0 warning/0 error。
+- 策略：差分测试（`*DifferentialTests`）保留作 C# oracle 交叉验证，优先退休已被 golden 完全覆盖的非差分类（待迁 29 类）。
+
+---
+
 ### 语言特性：`in` 参数（C# 7.2，只读传值）+ `ParameterSymbol` this/只读解耦 ✅
 - **`in a: i32` 只读传值参数**：`ParseParameter` 识别 `InKeyword` → `ParameterSymbol.IsReadOnly` 注入——值拷贝 ABI 零发射改动；绑定期禁止对 in 参数赋值（COC1006 只读）、禁止作 out/ref 实参（byref 绑定检查）；调用位零改动。
 - **`ParameterSymbol.IsThisParameter` 与 `IsReadOnly` 解耦**（此前 `IsThisParameter ⇒ IsReadOnly` 别名）：this 恒只读但 in 参数不误判 this（facade 实例判定/方法 arity/`.coa` 序列化不再错乱）。
