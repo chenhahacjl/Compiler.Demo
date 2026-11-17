@@ -51,6 +51,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classNames: string[]
         private field _knownClassNames: string[]
         private field _knownClassCount: i32
+        private field _knownInterfaceNames: string[]
         private field _classFieldNames: string[]
         private field _classFieldTypes: string[]
         private field _classFieldOffsets: i32[]
@@ -64,6 +65,13 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodTotal: i32
         private field _classCount: i32
         private field _currentClass: string
+        // 接口分派：与 _classNames 平行的标记（接口也登记为类型，走同一 TypeDef 设施）
+        private field _classIsInterface: bool[]
+        // 类实现的接口名（扁平：classInterfaceOffsets[ci]/classInterfaceCounts[ci]）
+        private field _classInterfaceNames: string[]
+        private field _classInterfaceOffsets: i32[]
+        private field _classInterfaceCounts: i32[]
+        private field _classInterfaceTotal: i32
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
 
@@ -95,6 +103,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classNames = new string[8]
             b._knownClassNames = new string[16]
             b._knownClassCount = 0
+            b._knownInterfaceNames = new string[16]
             b._classFieldNames = new string[8]
             b._classFieldTypes = new string[8]
             b._classFieldOffsets = new i32[8]
@@ -107,6 +116,11 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classMethodCounts = new i32[8]
             b._classMethodTotal = 0
             b._classCount = 0
+            b._classIsInterface = new bool[8]
+            b._classInterfaceNames = new string[8]
+            b._classInterfaceOffsets = new i32[8]
+            b._classInterfaceCounts = new i32[8]
+            b._classInterfaceTotal = 0
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
@@ -155,7 +169,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             let k = node.Kind()
-            if k == "ClassDeclaration"
+            if k == "ClassDeclaration" || k == "InterfaceDeclaration"
             {
                 let cn = ClassNameOf(node)
                 if cn.Length > 0
@@ -163,17 +177,25 @@ namespace Cocoa.CodeAnalysis.Binding
                     if _knownClassCount >= _knownClassNames.Length
                     {
                         var kg = new string[_knownClassNames.Length * 2]
+                        var kg2 = new string[_knownInterfaceNames.Length * 2]
                         var ki = 0
                         while ki < _knownClassCount
                         {
                             kg[ki] = _knownClassNames[ki]
+                            kg2[ki] = _knownInterfaceNames[ki]
                             ki = ki + 1
                         }
 
                         _knownClassNames = kg
+                        _knownInterfaceNames = kg2
                     }
 
                     _knownClassNames[_knownClassCount] = cn
+                    if k == "InterfaceDeclaration"
+                    {
+                        _knownInterfaceNames[_knownClassCount] = cn
+                    }
+
                     _knownClassCount = _knownClassCount + 1
                 }
 
@@ -265,6 +287,16 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
+            if k == "InterfaceDeclaration"
+            {
+                if phase == 1
+                {
+                    BindInterfaceDeclaration(node)
+                }
+
+                return
+            }
+
             if k == "ClassDeclaration"
             {
                 if phase == 1
@@ -310,6 +342,93 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>接口分派：接口声明登记为类型（走类表设施），其方法绑为抽象签名（无 body）。</summary>
+        private function BindInterfaceDeclaration(node: Node): void
+        {
+            let ifaceName = ClassNameOf(node)
+            if ifaceName.Length == 0
+            {
+                ReportError("Interface declaration missing name.")
+                return
+            }
+
+            let ci = _classCount
+            EnsureClassCapacity(ci)
+
+            _classNames[ci] = ifaceName
+            _classIsInterface[ci] = true
+            var fieldRun = 0
+            var p = 0
+            while p < ci
+            {
+                fieldRun = fieldRun + _classFieldCounts[p]
+                p = p + 1
+            }
+
+            _classFieldOffsets[ci] = fieldRun
+            _classFieldCounts[ci] = 0
+            _classMethodCounts[ci] = 0
+            // 接口实现列表为空
+            _classInterfaceOffsets[ci] = _classInterfaceTotal
+            _classInterfaceCounts[ci] = 0
+            _classCount = _classCount + 1
+
+            _currentClass = ifaceName
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child.Kind() == "FunctionDeclaration"
+                {
+                    BindClassMethod(child, ci)
+                }
+
+                i = i + 1
+            }
+
+            _currentClass = ""
+        }
+
+        /// <summary>扩容类平行数组到可容纳 classIndex（类/接口共用）。</summary>
+        private function EnsureClassCapacity(classIndex: i32): void
+        {
+            if classIndex < _classNames.Length
+            {
+                return
+            }
+
+            var bn = new string[_classNames.Length * 2]
+            var bi = new bool[_classIsInterface.Length * 2]
+            var bo = new i32[_classFieldOffsets.Length * 2]
+            var bc = new i32[_classFieldCounts.Length * 2]
+            var mo = new i32[_classMethodOffsets.Length * 2]
+            var mc = new i32[_classMethodCounts.Length * 2]
+            var io = new i32[_classInterfaceOffsets.Length * 2]
+            var ic = new i32[_classInterfaceCounts.Length * 2]
+            var g = 0
+            while g < classIndex
+            {
+                bn[g] = _classNames[g]
+                bi[g] = _classIsInterface[g]
+                bo[g] = _classFieldOffsets[g]
+                bc[g] = _classFieldCounts[g]
+                mo[g] = _classMethodOffsets[g]
+                mc[g] = _classMethodCounts[g]
+                io[g] = _classInterfaceOffsets[g]
+                ic[g] = _classInterfaceCounts[g]
+                g = g + 1
+            }
+
+            _classNames = bn
+            _classIsInterface = bi
+            _classFieldOffsets = bo
+            _classFieldCounts = bc
+            _classMethodOffsets = mo
+            _classMethodCounts = mc
+            _classInterfaceOffsets = io
+            _classInterfaceCounts = ic
+        }
+
         /// <summary>收集类声明：类名 + 实例字段（名/类型）+ 方法（以 `this` 为 param 0 绑成函数，索引记入类）。</summary>
         private function BindClassDeclaration(node: Node): void
         {
@@ -321,32 +440,48 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             let classIndex = _classCount
-            if classIndex >= _classNames.Length
-            {
-                var bn = new string[_classNames.Length * 2]
-                var bo = new i32[_classFieldOffsets.Length * 2]
-                var bc = new i32[_classFieldCounts.Length * 2]
-                var mo = new i32[_classMethodOffsets.Length * 2]
-                var mc = new i32[_classMethodCounts.Length * 2]
-                var g = 0
-                while g < classIndex
-                {
-                    bn[g] = _classNames[g]
-                    bo[g] = _classFieldOffsets[g]
-                    bc[g] = _classFieldCounts[g]
-                    mo[g] = _classMethodOffsets[g]
-                    mc[g] = _classMethodCounts[g]
-                    g = g + 1
-                }
-
-                _classNames = bn
-                _classFieldOffsets = bo
-                _classFieldCounts = bc
-                _classMethodOffsets = mo
-                _classMethodCounts = mc
-            }
+            EnsureClassCapacity(classIndex)
 
             _classNames[classIndex] = className
+            _classIsInterface[classIndex] = false
+            // 接口实现列表起点（extends 解析在下方填充）
+            _classInterfaceOffsets[classIndex] = _classInterfaceTotal
+            _classInterfaceCounts[classIndex] = 0
+            // 解析 extends 列表：已知类型名中属于接口的登记为实现（未知/类基类暂忽略语义）
+            var ei = 0
+            while ei < node.ChildCount()
+            {
+                let ech = node.Child(ei)
+                // extends 列表被 Parser 包在 TypeClause 里（首项含 ExtendsKeyword，
+                // 后续项含空 ColonToken），接口名取其中最后一个 IdentifierToken。
+                if ech.Kind() == "TypeClause"
+                {
+                    let baseName = TypeClauseLastName(ech)
+                    if baseName != "" && baseName != className && IsKnownInterface(baseName)
+                    {
+                        let ii = _classInterfaceTotal
+                        if ii >= _classInterfaceNames.Length
+                        {
+                            var ig = new string[_classInterfaceNames.Length * 2]
+                            var z = 0
+                            while z < ii
+                            {
+                                ig[z] = _classInterfaceNames[z]
+                                z = z + 1
+                            }
+
+                            _classInterfaceNames = ig
+                        }
+
+                        _classInterfaceNames[ii] = baseName
+                        _classInterfaceTotal = _classInterfaceTotal + 1
+                        _classInterfaceCounts[classIndex] = _classInterfaceCounts[classIndex] + 1
+                    }
+                }
+
+                ei = ei + 1
+            }
+
             // 字段平铺偏移 = 前序类累计
             var fieldRun = 0
             var p = 0
@@ -1687,6 +1822,41 @@ _localCount = 0
             return "?"
         }
 
+        /// <summary>取 TypeClause 节点内的类型名（最后一个 IdentifierToken）。</summary>
+        private function TypeClauseLastName(node: Node): string
+        {
+            var last = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if node.Child(i).Kind() == "IdentifierToken"
+                {
+                    last = node.Child(i).Text()
+                }
+
+                i = i + 1
+            }
+
+            return last
+        }
+
+        /// <summary>接口分派：判断名字是否为已声明的接口（供类 extends 解析）。</summary>
+        private function IsKnownInterface(name: string): bool
+        {
+            var i = 0
+            while i < _knownClassCount
+            {
+                if _knownInterfaceNames[i] == name
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         private function ClassNameOf(node: Node): string
         {
             var i = 0
@@ -2012,6 +2182,54 @@ _localCount = 0
         public function GetClassName(index: i32): string
         {
             return _classNames[index]
+        }
+
+        /// <summary>接口分派查询：类型是否为接口。</summary>
+        public function IsInterface(index: i32): bool
+        {
+            if index < 0 || index >= _classCount
+            {
+                return false
+            }
+
+            return _classIsInterface[index]
+        }
+
+        public function GetInterfaceCount(index: i32): i32
+        {
+            if index < 0 || index >= _classCount
+            {
+                return 0
+            }
+
+            return _classInterfaceCounts[index]
+        }
+
+        public function GetInterfaceName(index: i32, ifaceIndex: i32): string
+        {
+            if ifaceIndex < 0 || ifaceIndex >= _classInterfaceCounts[index]
+            {
+                return ""
+            }
+
+            return _classInterfaceNames[_classInterfaceOffsets[index] + ifaceIndex]
+        }
+
+        /// <summary>按名字查类型的行号（接口/类）；找不到返回 -1。</summary>
+        public function FindTypeRow(name: string): i32
+        {
+            var i = 0
+            while i < _classCount
+            {
+                if _classNames[i] == name
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
         }
 
         public function GetClassFieldCount(index: i32): i32

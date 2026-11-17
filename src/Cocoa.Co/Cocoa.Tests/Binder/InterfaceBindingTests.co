@@ -1,0 +1,21 @@
+// 自举测试：接口声明绑定（编译器功能迁移 #1 slice 2）——
+// 验证 Binder 识别 interface 声明（登记为类型、方法绑为抽象签名），
+// 以及 class extends 接口时登记实现关系（供后续 IL 发射 InterfaceImpl 表消费）。
+using Cocoa.CodeAnalysis.Binding
+
+namespace Cocoa.CodeAnalysis.Tests
+{
+    class InterfaceBindingTests
+    {
+        public static function Run(r: TestRunner): void
+        {
+            let b = Binder.Create("interface IReader { function Read(): i32 } class Doc extends IReader { function Read(): i32 { return 1 } } function Main(): i32 { return 0 }")
+            b.BindCompilationUnit()
+            r.CheckEqualI32(2, b.GetClassCount(), "Iface/bind-type-count")
+            r.CheckEqualI32(0, b.FindTypeRow("IReader"), "Iface/iface-row")
+            r.CheckTrue(b.IsInterface(0), "Iface/iface-flag")
+            r.CheckEqualI32(1, b.GetInterfaceCount(1), "Iface/impl-count")
+            r.CheckEqual("IReader", b.GetInterfaceName(1, 0), "Iface/impl-name")
+        }
+    }
+}
