@@ -293,6 +293,40 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     BindInterfaceDeclaration(node)
                 }
+                else
+                {
+                    // 接口方法无 body（abstract）：给其 boundRoot 设空 Block 节点，
+                    // 避免 IlDriver 的 CollectNodes/ScanArrayElems 取到 null 崩溃。
+                    let iName = ClassNameOf(node)
+                    let iRow = FindTypeRow(iName)
+                    if iRow >= 0
+                    {
+                        var im = 0
+                        while im < _classMethodCounts[iRow]
+                        {
+                            let fIdx = _classMethodIndexes[_classMethodOffsets[iRow] + im]
+                            if fIdx >= 0
+                            {
+                                while fIdx >= _boundRoots.Length
+                                {
+                                    var bigger = new Node[_boundRoots.Length * 2]
+                                    var z = 0
+                                    while z < _boundRoots.Length
+                                    {
+                                        bigger[z] = _boundRoots[z]
+                                        z = z + 1
+                                    }
+
+                                    _boundRoots = bigger
+                                }
+
+                                _boundRoots[fIdx] = Node.MakeCompound("BlockStatement")
+                            }
+
+                            im = im + 1
+                        }
+                    }
+                }
 
                 return
             }
@@ -378,7 +412,7 @@ namespace Cocoa.CodeAnalysis.Binding
             while i < node.ChildCount()
             {
                 let child = node.Child(i)
-                if child.Kind() == "FunctionDeclaration"
+                if child != null ? child.Kind() == "FunctionDeclaration" : false
                 {
                     BindClassMethod(child, ci)
                 }
@@ -452,6 +486,12 @@ namespace Cocoa.CodeAnalysis.Binding
             while ei < node.ChildCount()
             {
                 let ech = node.Child(ei)
+                if !(ech != null)
+                {
+                    ei = ei + 1
+                    continue
+                }
+
                 // extends 列表被 Parser 包在 TypeClause 里（首项含 ExtendsKeyword，
                 // 后续项含空 ColonToken），接口名取其中最后一个 IdentifierToken。
                 if ech.Kind() == "TypeClause"
@@ -1829,9 +1869,10 @@ _localCount = 0
             var i = 0
             while i < node.ChildCount()
             {
-                if node.Child(i).Kind() == "IdentifierToken"
+                let ch = node.Child(i)
+                if ch != null ? ch.Kind() == "IdentifierToken" : false
                 {
-                    last = node.Child(i).Text()
+                    last = ch.Text()
                 }
 
                 i = i + 1

@@ -223,9 +223,19 @@ namespace Cocoa.CodeGen
             {
                 classStartRow[ci] = totalRows
                 fieldStart[ci] = totalFields
-                // 行数 = 1(ctor) + 非 ctor 方法数
-                totalRows = totalRows + 1 + binder.GetClassMethodCount(ci) - (ClassCtorMethodIndex(binder, ci) >= 0 ? 1 : 0)
-                totalClassMethods = totalClassMethods + binder.GetClassMethodCount(ci) - (ClassCtorMethodIndex(binder, ci) >= 0 ? 1 : 0)
+                if binder.IsInterface(ci)
+                {
+                    // 接口：无 ctor 行，方法均为 abstract；methodList 指向第一个方法行
+                    totalRows = totalRows + binder.GetClassMethodCount(ci)
+                    totalClassMethods = totalClassMethods + binder.GetClassMethodCount(ci)
+                }
+                else
+                {
+                    // 行数 = 1(ctor) + 非 ctor 方法数
+                    totalRows = totalRows + 1 + binder.GetClassMethodCount(ci) - (ClassCtorMethodIndex(binder, ci) >= 0 ? 1 : 0)
+                    totalClassMethods = totalClassMethods + binder.GetClassMethodCount(ci) - (ClassCtorMethodIndex(binder, ci) >= 0 ? 1 : 0)
+                }
+
                 totalFields = totalFields + binder.GetClassFieldCount(ci)
                 ci = ci + 1
             }
@@ -260,6 +270,7 @@ namespace Cocoa.CodeGen
             var userTypeNames = new string[classCount]
             var userTypeFieldLists = new i32[classCount]
             var userTypeMethodLists = new i32[classCount]
+            var userTypeIsInterface = new bool[classCount]
 
             var cmc = 0
             var sc = 0
@@ -268,6 +279,7 @@ namespace Cocoa.CodeGen
             {
                 let className = binder.GetClassName(ci)
                 userTypeNames[ci] = className
+                userTypeIsInterface[ci] = binder.IsInterface(ci)
                 userTypeMethodLists[ci] = classStartRow[ci] + 1
                 userTypeFieldLists[ci] = totalFields > 0 ? fieldStart[ci] + 1 : 1
                 classCtorNames[ci] = className
@@ -515,12 +527,12 @@ namespace Cocoa.CodeGen
                 tt = tt + 1
             }
 
-            // 类：ctor 行 + 实例方法
+            // 类：ctor 行 + 实例方法（接口无 ctor 行）
             ci = 0
             while ci < classCount
             {
                 let ctorRow = classStartRow[ci]
-                if ClassCtorMethodIndex(binder, ci) < 0
+                if !binder.IsInterface(ci) && ClassCtorMethodIndex(binder, ci) < 0
                 {
                     // 无源码 ctor：生成隐式无参 .ctor（ldarg.0 → base..ctor → ret）
                     mNames[ctorRow] = ".ctor"
@@ -539,7 +551,7 @@ namespace Cocoa.CodeGen
                     mSigBlobs[ctorRow] = ""
                     mSigTokens[ctorRow] = 0
                 }
-                else
+                else if !binder.IsInterface(ci)
                 {
                     // 源码带参 ctor：真身在下方 mi2 循环按 ClassMethodRowOffset 落到 ctorRow 生成。
                     // 此处只清字段，不写 body/rva（占位会与真身 RVA 区间冲突 → Bad IL range）。
@@ -570,19 +582,48 @@ namespace Cocoa.CodeGen
                     }
                     else
                     {
-                        mFlags[r] = mname == ".ctor" ? 0x1886 : 0x86
+                        if mname == ".ctor"
+                        {
+                            mFlags[r] = 0x1886
+                        }
+                        else if binder.GetInterfaceCount(ci) > 0
+                        {
+                            // 实现接口的类方法：virtual newslot（CLR 接口槽实现要求）
+                            mFlags[r] = 0x1C6
+                        }
+                        else
+                        {
+                            mFlags[r] = 0x86
+                        }
+
                         mParamCounts[r] = binder.GetFunctionParamCount(fidx) - 1
                         mSigs[r] = MethodSig(binder, fidx, false, 1)
                     }
 
-                    let err2 = EmitBody(fidx, binder, emitter, rvaState, sigState,
-                        mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, r)
+                    var err2 = ""
+                    if binder.IsInterface(ci)
+                    {
+                        // 接口方法：abstract virtual newslot，无方法体/RVA。
+                        // flags = public(6) | newslot(0x100) | virtual(0x40) | abstract(0x400) = 0x546
+                        mFlags[r] = 0x546
+                        mBodies[r] = ""
+                        mMaxStacks[r] = 0
+                        mRvas[r] = 0
+                        mSigBlobs[r] = ""
+                        mSigTokens[r] = 0
+                    }
+                    else
+                    {
+                        err2 = EmitBody(fidx, binder, emitter, rvaState, sigState,
+                            mBodies, mMaxStacks, mRvas, mSigBlobs, mSigTokens, r)
+                    }
+
                     if err2.Length > 0
                     {
                         return err2
                     }
 
-                    if mname == ".ctor"
+                    if mname == ".ctor" && !binder.IsInterface(ci)
                     {
                         rvaState[0] = mRvas[r]
                         let baseAsm = new IlAssembler()
@@ -752,6 +793,36 @@ namespace Cocoa.CodeGen
 
             var emptyInts = new i32[0]
 
+            // ---- InterfaceImpl 数据：类实现的每个接口 → (class TypeDef 行, interface TypeDef 行) ----
+            // TypeDef 行映射：<Module>=1、<CocoaTopLevel>=2、用户类型[ci]=ci+3。
+            var ifaceImplTotal = 0
+            ci = 0
+            while ci < classCount
+            {
+                ifaceImplTotal = ifaceImplTotal + binder.GetInterfaceCount(ci)
+                ci = ci + 1
+            }
+
+            var ifaceImplClass = new i32[ifaceImplTotal]
+            var ifaceImplInterface = new i32[ifaceImplTotal]
+            var iiPos = 0
+            ci = 0
+            while ci < classCount
+            {
+                var ici = 0
+                while ici < binder.GetInterfaceCount(ci)
+                {
+                    let iName = binder.GetInterfaceName(ci, ici)
+                    let iRow = binder.FindTypeRow(iName)
+                    ifaceImplClass[iiPos] = ci + 3
+                    ifaceImplInterface[iiPos] = iRow + 3
+                    iiPos = iiPos + 1
+                    ici = ici + 1
+                }
+
+                ci = ci + 1
+            }
+
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
                 memberRefParent, memberRefName, memberRefSig,
@@ -761,7 +832,8 @@ namespace Cocoa.CodeGen
                 "0102030405060708090a0b0c0d0e0f10", usHex,
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
-                userTypeNames, userTypeFieldLists, userTypeMethodLists)
+                userTypeNames, userTypeFieldLists, userTypeMethodLists,
+                userTypeIsInterface, ifaceImplClass, ifaceImplInterface)
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()
@@ -769,7 +841,7 @@ namespace Cocoa.CodeGen
             let blob = builder.BlobHex()
 
             // ---- ManagedPeWriter ----
-            let pe = ManagedPeWriter.Build("Min", mBodies, totalRows, mSigTokens, mMaxStacks,
+            let pe = ManagedPeWriter.Build("Min", mBodies, totalRows, mSigTokens, mMaxStacks, mRvas,
                 tables, strings, usStream, guid, blob, 0x06000000 + mainTop + 1)
 
             var hex = ""
@@ -1373,6 +1445,12 @@ namespace Cocoa.CodeGen
         /// 布局：+0 = ctor 行（源码 ctor 或隐式）；非 ctor 方法依次 +1, +2, …。</summary>
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32
         {
+            if binder.IsInterface(classIndex)
+            {
+                // 接口无 ctor 行：方法行号 = methodIndex（从 classStartRow 起连续）
+                return methodIndex
+            }
+
             let ctorMi = ClassCtorMethodIndex(binder, classIndex)
             if methodIndex == ctorMi
             {

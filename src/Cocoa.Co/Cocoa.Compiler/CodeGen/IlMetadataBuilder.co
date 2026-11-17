@@ -50,6 +50,10 @@ namespace Cocoa.CodeGen
         private field _userTypeName: string[]
         private field _userTypeFieldList: i32[]
         private field _userTypeMethodList: i32[]
+        private field _userTypeIsInterface: bool[]
+        // InterfaceImpl 表（表 0x09）：并行数组 class 行 / interface 行（均为 1-based TypeDef 行）
+        private field _ifaceImplClass: i32[]
+        private field _ifaceImplInterface: i32[]
 
         // 堆
         private field _strings: string[]
@@ -71,7 +75,8 @@ namespace Cocoa.CodeGen
             debugCtorRow: i32, attrParentCoded: i32[], attrCtorCoded: i32[], attrValueBlob: string[],
             mvidHex: string, usHex: string, localSigBlobs: string[],
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
-            userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[])
+            userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
+            userTypeIsInterface: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[])
         {
             _moduleName = moduleName
             _assemblyName = assemblyName
@@ -113,6 +118,9 @@ namespace Cocoa.CodeGen
             _userTypeName = userTypeName
             _userTypeFieldList = userTypeFieldList
             _userTypeMethodList = userTypeMethodList
+            _userTypeIsInterface = userTypeIsInterface
+            _ifaceImplClass = ifaceImplClass
+            _ifaceImplInterface = ifaceImplInterface
             _userTypeCount = userTypeName.Length
 
             _stringCount = 0
@@ -188,6 +196,7 @@ namespace Cocoa.CodeGen
             if methodDefCount > 0 { validLow = validLow | 0x00000040 }
             if paramCount > 0 { validLow = validLow | 0x00000100 }
             if memberRefCount > 0 { validLow = validLow | 0x00000400 }
+            if _ifaceImplClass.Length > 0 { validLow = validLow | 0x00000200 } // InterfaceImpl 表 0x09
             if customAttributeCount > 0 { validLow = validLow | 0x00001000 }
             if standAloneSigCount > 0 { validLow = validLow | 0x00020000 }
             var validHigh = 0x00000001
@@ -204,6 +213,7 @@ namespace Cocoa.CodeGen
             if fieldCount > 0 { t = t + HexCodec.HexU32(fieldCount) }
             if methodDefCount > 0 { t = t + HexCodec.HexU32(methodDefCount) }
             if paramCount > 0 { t = t + HexCodec.HexU32(paramCount) }
+            if _ifaceImplClass.Length > 0 { t = t + HexCodec.HexU32(_ifaceImplClass.Length) }
             if memberRefCount > 0 { t = t + HexCodec.HexU32(memberRefCount) }
             if customAttributeCount > 0 { t = t + HexCodec.HexU32(customAttributeCount) }
             if standAloneSigCount > 0 { t = t + HexCodec.HexU32(standAloneSigCount) }
@@ -251,12 +261,26 @@ namespace Cocoa.CodeGen
             i = 0
             while i < _userTypeCount
             {
-                t = t + HexCodec.HexU32(0x00000001)
-                t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
-                t = t + HexCodec.HexU16(GetOrAddString(""))
-                t = t + HexCodec.HexU16(5)
-                t = t + HexCodec.HexU16(_userTypeFieldList[i])
-                t = t + HexCodec.HexU16(_userTypeMethodList[i])
+                // 接口：flags = Public(1) | Interface(0x20) | Abstract(0x80) = 0xA1，extends=0
+                if _userTypeIsInterface[i]
+                {
+                    t = t + HexCodec.HexU32(0x000000A1)
+                    t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
+                    t = t + HexCodec.HexU16(GetOrAddString(""))
+                    t = t + HexCodec.HexU16(0)
+                    t = t + HexCodec.HexU16(_userTypeFieldList[i])
+                    t = t + HexCodec.HexU16(_userTypeMethodList[i])
+                }
+                else
+                {
+                    t = t + HexCodec.HexU32(0x00000001)
+                    t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
+                    t = t + HexCodec.HexU16(GetOrAddString(""))
+                    t = t + HexCodec.HexU16(5)
+                    t = t + HexCodec.HexU16(_userTypeFieldList[i])
+                    t = t + HexCodec.HexU16(_userTypeMethodList[i])
+                }
+
                 i = i + 1
             }
 
@@ -300,6 +324,16 @@ namespace Cocoa.CodeGen
                     q = q + 1
                 }
 
+                i = i + 1
+            }
+
+            // ---- InterfaceImpl（表 0x09）----
+            // Class = TypeDef 行索引（2 字节）；Interface = TypeDefOrRef coded（TypeDef tag 0 → row<<2）。
+            i = 0
+            while i < _ifaceImplClass.Length
+            {
+                t = t + HexCodec.HexU16(_ifaceImplClass[i])
+                t = t + HexCodec.HexU16(_ifaceImplInterface[i] << 2)
                 i = i + 1
             }
 

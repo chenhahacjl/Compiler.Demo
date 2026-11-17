@@ -74,6 +74,7 @@ namespace Cocoa.CodeGen
             moduleName: string,
             methodBodiesHex: string[], bodyCount: i32,
             localSigTokens: i32[], maxStacks: i32[],
+            methodRvasIn: i32[],
             metadataTablesHex: string,
             metadataStringsHex: string,
             metadataUsHex: string,
@@ -96,11 +97,30 @@ namespace Cocoa.CodeGen
             let methodStreamRva = 0x1000 + methodStreamOffset
 
             var methodRvas = new i32[bodyCount]
+            // methodRvasIn 为空时回退到旧的自动顺序布局（兼容 ManagedPeWriterDifferentialTests
+            // 等不提供 RVA 的调用方）；非空时按登记的 RVA 定位，支持接口 abstract（RVA=0）跳过。
+            let useProvidedRva = methodRvasIn.Length >= bodyCount
             var i = 0
             while i < bodyCount
             {
+                if useProvidedRva && methodRvasIn[i] == 0
+                {
+                    // 接口抽象方法：无方法体
+                    methodRvas[i] = 0
+                    i = i + 1
+                    continue
+                }
+
                 sectionLen = Align4(sectionLen)
-                methodRvas[i] = 0x1000 + sectionLen - methodStreamOffset
+                if useProvidedRva
+                {
+                    sectionLen = methodRvasIn[i] - 0x1000
+                    methodRvas[i] = methodRvasIn[i]
+                }
+                else
+                {
+                    methodRvas[i] = 0x1000 + sectionLen - methodStreamOffset
+                }
 
                 // Fat 头（12 字节）
                 var flags = 0x3003 // Fat | 头大小 3

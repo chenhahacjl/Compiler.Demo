@@ -33,6 +33,14 @@
 
 ---
 
+### 编译器功能迁移：接口分派全链（缺口 #1）✅
+- **slice 1**（`af842f33`）：符号层 NamedTypeSymbol/FunctionSymbol 加接口/虚方法字段。
+- **slice 2**（`ade6f4bb`）：绑定层——Binder 识别 interface 声明登记为类型、`extends` 解析接口实现关系、公开 IsInterface/GetInterfaceCount/FindTypeRow 查询；`InterfaceBindingTests.co`。
+- **slice 3-4**：IL/元数据层——接口方法发 abstract flags（0x546）无 body/RVA；接口不生成 .ctor 行（ClassMethodRowOffset/行规划适配）；实现类方法标 virtual newslot（0x1C6）；`IlMetadataBuilder` 加 InterfaceImpl 表（0x09）+ 接口 TypeDef flags=0xA1；`ManagedPeWriter.Build` 支持按 MethodDef RVA 精确布局、abstract（RVA=0）方法跳过。
+- **端到端验证**：`InterfaceDispatchProbe`（IL 轨）编译 `interface IReader + class Doc extends IReader` 产出物理 DLL，运行返回 42；ilverify 0 errors。差分 27/28（唯一失败 `ManagedPeWriterDifferentialTests` 为已知基线）。**待办**：重跑 60 分钟 fixpoint。
+
+---
+
 ### 编译器功能迁移：诊断错误码体系（缺口 #6）✅
 - `.co` Binder 新增 `_diagCodes` 并行数组 + `ReportErrorWithCode(message, code)` + 公开 `DiagnosticCode(index)`；码不进诊断字符串（对齐 C# `Diagnostic.Code` 设计），保持自举双后端逐字节差分与 CLI 输出稳定。
 - 4 类主要错误补码：未定义类型 `COC1001`、未定义函数 `COC1002`、未定义变量 `COC1003`、重复声明 `COC1004`（对应 C# `DiagnosticBag`）。
