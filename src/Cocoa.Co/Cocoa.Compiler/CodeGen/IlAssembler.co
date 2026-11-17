@@ -11,6 +11,7 @@ namespace Cocoa.CodeGen
         private field _names: string[]
         private field _opTypes: i32[]
         private field _operands: i32[]
+        private field _operandsHigh: i32[]
         private field _targets: i32[]
         private field _callDeltas: i32[]
         private field _count: i32
@@ -20,6 +21,7 @@ namespace Cocoa.CodeGen
             _names = new string[16]
             _opTypes = new i32[16]
             _operands = new i32[16]
+            _operandsHigh = new i32[16]
             _targets = new i32[16]
             _callDeltas = new i32[16]
             _count = 0
@@ -39,6 +41,7 @@ namespace Cocoa.CodeGen
                 var nn = new string[_names.Length * 2]
                 var no = new i32[_names.Length * 2]
                 var nv = new i32[_names.Length * 2]
+                var nh = new i32[_names.Length * 2]
                 var nt = new i32[_names.Length * 2]
                 var nd = new i32[_names.Length * 2]
                 var i = 0
@@ -47,6 +50,7 @@ namespace Cocoa.CodeGen
                     nn[i] = _names[i]
                     no[i] = _opTypes[i]
                     nv[i] = _operands[i]
+                    nh[i] = _operandsHigh[i]
                     nt[i] = _targets[i]
                     nd[i] = _callDeltas[i]
                     i = i + 1
@@ -55,6 +59,7 @@ namespace Cocoa.CodeGen
                 _names = nn
                 _opTypes = no
                 _operands = nv
+                _operandsHigh = nh
                 _targets = nt
                 _callDeltas = nd
             }
@@ -62,9 +67,19 @@ namespace Cocoa.CodeGen
             _names[_count] = name
             _opTypes[_count] = IlOpCodeTable.OpCodeOperandType(name)
             _operands[_count] = operand
+            _operandsHigh[_count] = 0
             _targets[_count] = targetIndex
             let idx = _count
             _count = _count + 1
+            return idx
+        }
+
+        /// <summary>8 字节操作数指令（Ldc_I8/Ldc_R8：低位 + 高位 32 位；操作数类型须为 InlineI8/InlineR（t==2/3））。
+        /// 对齐 C# 轨 long/double 操作数——.co 轨操作数体系为 i32，8 字节按低/高双 32 位。</summary>
+        public function EmitOperandWide(name: string, operandType: i32, low: i32, high: i32, targetIndex: i32): i32
+        {
+            let idx = EmitOperand(name, operandType, low, targetIndex)
+            _operandsHigh[idx] = high
             return idx
         }
 
@@ -115,6 +130,7 @@ namespace Cocoa.CodeGen
         {
             if name == "Ldc_I4" || name == "Ldc_I4_0" || name == "Ldc_I4_1" || name == "Ldarg" ||
                name == "Ldloc" || name == "Dup" || name == "Ldstr" || name == "Ldlen" ||
+               name == "Ldc_I8" || name == "Ldc_R8" || name == "Ldc_R4" ||
                name == "Ldc_I4_M1" || name == "Ldc_I4_2" || name == "Ldc_I4_3" || name == "Ldc_I4_4" ||
                 name == "Ldc_I4_5" || name == "Ldc_I4_6" || name == "Ldc_I4_7" || name == "Ldc_I4_8" ||
                 name == "Ldarg_0" || name == "Ldarg_1" || name == "Ldarg_2" || name == "Ldarg_3" ||
@@ -240,9 +256,15 @@ namespace Cocoa.CodeGen
                 return sb + HexCodec.HexByte(_operands[index])
             }
 
-            if t == 2 || t == 3 || t == 4
+            if t == 2 || t == 3
             {
-                return sb + HexCodec.HexI32(_operands[index]) + HexCodec.HexI32(0)
+                // Ldc_I8（InlineI8）/Ldc_R8（InlineR）：8 字节小端 = 低 32 + 高 32（EmitOperandWide 双槽）
+                return sb + HexCodec.HexI32(_operands[index]) + HexCodec.HexI32(_operandsHigh[index])
+            }
+
+            if t == 4
+            {
+                return sb + HexCodec.HexI32(_operands[index])
             }
 
             if t == 14

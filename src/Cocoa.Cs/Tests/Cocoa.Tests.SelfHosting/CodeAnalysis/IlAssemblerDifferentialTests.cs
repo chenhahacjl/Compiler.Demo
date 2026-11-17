@@ -89,10 +89,60 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             },
         };
 
+        // 8/4 字节操作数（Ldc_I8/Ldc_R8/Ldc_R4）：(name, operandTypeCode, 位模式, targetIndex)。
+        // .co 轨操作数体系为 i32，8 字节按低/高双 32 位经 EmitOperandWide 承载。
+        private static readonly (string Name, int OpType, long Bits, int Target)[][] WideSequences =
+        {
+            new[]
+            {
+                ("Ldc_I8", 2, 5L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I8", 2, -1L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I8", 2, 0x140000000L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I8", 2, long.MinValue, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_R8", 3, BitConverter.DoubleToInt64Bits(1.0), -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_R8", 3, BitConverter.DoubleToInt64Bits(-0.0), -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_R4", 4, BitConverter.SingleToInt32Bits(1.5f), -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                // 栈深：Ldc_I8(+1) Ldc_R8(+1) Pop(-1) Pop(-1) Ret → MaxStack=2
+                ("Ldc_I8", 2, 7L, -1),
+                ("Ldc_R8", 3, BitConverter.DoubleToInt64Bits(2.5), -1),
+                ("Pop", 0, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+        };
+
         [Fact]
         public void SelfHosted_Assembler_Matches_CSha()
         {
-            var (output, compileErrors) = RunSelfDriver();
+            var (output, compileErrors) = RunSelfDriver(BuildDriverSource());
             Assert.True(compileErrors.Count == 0, "COCOMPILE-ERROR: " + string.Join(" | ", compileErrors));
 
             var selfHex = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -107,6 +157,31 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                 if (selfHex[i] != csharpHex)
                 {
                     failures.Add($"seq-{i}: C#=[{csharpHex}] self=[{selfHex[i]}]");
+                }
+            }
+
+            Assert.True(failures.Count == 0, "\n" + string.Join("\n", failures));
+        }
+
+        [Fact]
+        public void SelfHosted_Assembler_WideOperands_Match_CSha()
+        {
+            var (output, compileErrors) = RunSelfDriver(BuildWideDriverSource());
+            Assert.True(compileErrors.Count == 0, "COCOMPILE-ERROR: " + string.Join(" | ", compileErrors));
+
+            var selfLines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .ToArray();
+            Assert.True(selfLines.Length == WideSequences.Length, $"expected {WideSequences.Length} wide sequences, got {selfLines.Length}");
+
+            var failures = new List<string>();
+            for (var i = 0; i < WideSequences.Length; i++)
+            {
+                var (csharpHex, csharpMax) = CSharpWideAssemble(WideSequences[i]);
+                var expected = csharpHex + "|" + csharpMax;
+                if (selfLines[i] != expected)
+                {
+                    failures.Add($"wide-{i}: C#=[{expected}] self=[{selfLines[i]}]");
                 }
             }
 
@@ -181,7 +256,42 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             return sb.ToString();
         }
 
-        private static (string Output, List<string> CompileErrors) RunSelfDriver()
+        private static (string Hex, int MaxStack) CSharpWideAssemble((string Name, int OpType, long Bits, int Target)[] sequence)
+        {
+            var instructions = new IlInstruction[sequence.Length];
+            for (var i = 0; i < sequence.Length; i++)
+            {
+                var (name, _, bits, _) = sequence[i];
+                var op = IlOpCodeTable.Get(name);
+                object? operandValue = op.OperandType switch
+                {
+                    IlOperandType.InlineI => (int)bits,
+                    IlOperandType.InlineI8 => bits,
+                    IlOperandType.InlineR => BitConverter.Int64BitsToDouble(bits),
+                    IlOperandType.ShortInlineR => BitConverter.Int32BitsToSingle((int)bits),
+                    _ => null,
+                };
+                instructions[i] = new IlInstruction(op, operandValue);
+            }
+
+            var assembler = new IlAssembler();
+            foreach (var instr in instructions)
+            {
+                assembler.Emit(instr);
+            }
+
+            var list = instructions.ToList();
+            var bytes = assembler.Assemble(list);
+            var sb = new StringBuilder();
+            foreach (var b in bytes)
+            {
+                sb.Append(b.ToString("x2"));
+            }
+
+            return (sb.ToString(), assembler.ComputeMaxStack(list));
+        }
+
+        private static (string Output, List<string> CompileErrors) RunSelfDriver(string driverSource)
         {
             var root = RepoRoot();
             var compilerDir = Path.Combine(root, "src", "Cocoa.Co", "Cocoa.Compiler");
@@ -192,7 +302,7 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                 trees.Add(SyntaxTree.Parse(File.ReadAllText(file)));
             }
 
-            trees.Add(SyntaxTree.Parse(BuildDriverSource()));
+            trees.Add(SyntaxTree.Parse(driverSource));
 
             var original = Console.Out;
             try
@@ -232,6 +342,34 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
 
             sb.Append("    return 0\n}\n");
             return sb.ToString();
+        }
+
+        private static string BuildWideDriverSource()
+        {
+            var sb = new StringBuilder();
+            sb.Append("using Cocoa.CodeGen\nusing System\n\nfunction Main(): i32\n{\n");
+            for (var s = 0; s < WideSequences.Length; s++)
+            {
+                sb.Append("    let w").Append(s).Append(" = new Cocoa.CodeGen.IlAssembler()\n");
+                foreach (var (name, opType, bits, target) in WideSequences[s])
+                {
+                    var low = unchecked((int)(bits & 0xFFFFFFFFL));
+                    var high = unchecked((int)(bits >> 32));
+                    sb.Append("    w").Append(s).Append(".EmitOperandWide(\"").Append(name).Append("\", ")
+                        .Append(opType).Append(", ").Append(IntLiteral(low)).Append(", ").Append(IntLiteral(high)).Append(", ").Append(target).Append(")\n");
+                }
+
+                sb.Append("    System.Console.WriteLine(w").Append(s).Append(".Assemble() + \"|\" + string(w").Append(s).Append(".ComputeMaxStack()))\n");
+            }
+
+            sb.Append("    return 0\n}\n");
+            return sb.ToString();
+        }
+
+        private static string IntLiteral(int value)
+        {
+            // `.co` 把 2147483648 视为 i64，故 int.MinValue 必须写成 i32 表达式，避免实参 i64→i32 报错。
+            return value == int.MinValue ? "(-2147483647 - 1)" : value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private static string RepoRoot()
