@@ -3887,6 +3887,56 @@ let k = node.Kind()
                     {
                         ReportError("Function '" + callee + "' requires " + string(expected) + " arguments but was given " + string(args) + ".")
                     }
+                    else
+                    {
+                        // 类型系统层 2 收尾：调用实参可赋值性检查（COC1009）。
+                        // 重载函数（同名多版本）跳过——发射层已按实参 signature 选最佳版本，
+                        // 此处用 arity-first 选的第一个版本检查会误报（如 G(1.5) 落在 G(i32) 上）。
+                        var overloadCount = 0
+                        var oi = 0
+                        while oi < _functionCount
+                        {
+                            if _functionNames[oi] == callee
+                            {
+                                overloadCount = overloadCount + 1
+                            }
+
+                            oi = oi + 1
+                        }
+
+                        if overloadCount <= 1
+                        {
+                        let fnsig = _functions[fi]
+                        var paramBase = 0
+                        if fnsig.ParamCount() > 0 && fnsig.ParamName(0) == "this"
+                        {
+                            paramBase = 1
+                        }
+
+                        var ai2 = 1
+                        var argi = 0
+                        while ai2 < node.ChildCount()
+                        {
+                            let ac2 = node.Child(ai2)
+                            if ac2 != null ? !ac2.IsToken() : false
+                            {
+                                let ptype = fnsig.ParamType(paramBase + argi)
+                                let atype = InferTypeOfExpression(ac2)
+                                if atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
+                                {
+                                    if !TypeRules.IsAssignable(atype, ptype)
+                                    {
+                                        ReportErrorWithCode("Argument " + string(argi + 1) + " of '" + callee + "': cannot pass '" + atype + "' to '" + ptype + "'.", "COC1009")
+                                    }
+                                }
+
+                                argi = argi + 1
+                            }
+
+                            ai2 = ai2 + 1
+                        }
+                        } // if overloadCount <= 1
+                    }
                 }
 
                 i = 1
