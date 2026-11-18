@@ -1144,6 +1144,8 @@ namespace Cocoa.CodeAnalysis.Syntax
             if text == "lock" { return true }
             if text == "checked" { return true }
             if text == "unchecked" { return true }
+            if text == "sizeof" { return true }
+            if text == "typeof" { return true }
             if text == "yield" { return true }
             if text == "field" { return true }
             return false

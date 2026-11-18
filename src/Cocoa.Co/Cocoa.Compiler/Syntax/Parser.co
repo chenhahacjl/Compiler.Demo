@@ -1417,6 +1417,26 @@ namespace Cocoa.CodeAnalysis.Syntax
 
         private function ParseUnary(): Node
         {
+            if KindName() == "SizeofKeyword"
+            {
+                Match("SizeofKeyword")
+                Match("OpenParenthesisToken")
+                let ty = Node.MakeCompound("SizeofExpression")
+                ty.Add(Match("IdentifierToken"))
+                Match("CloseParenthesisToken")
+                return ty
+            }
+
+            if KindName() == "TypeofKeyword"
+            {
+                Match("TypeofKeyword")
+                Match("OpenParenthesisToken")
+                let ty = Node.MakeCompound("TypeofExpression")
+                ty.Add(Match("IdentifierToken"))
+                Match("CloseParenthesisToken")
+                return ty
+            }
+
             if IsUnaryOperator()
             {
                 let opKind = KindName()
@@ -1876,6 +1896,8 @@ namespace Cocoa.CodeAnalysis.Syntax
             if text == "lock" { return "LockKeyword" }
             if text == "checked" { return "CheckedKeyword" }
             if text == "unchecked" { return "UncheckedKeyword" }
+            if text == "sizeof" { return "SizeofKeyword" }
+            if text == "typeof" { return "TypeofKeyword" }
             if text == "yield" { return "YieldKeyword" }
             if text == "field" { return "FieldKeyword" }
             return "IdentifierToken"

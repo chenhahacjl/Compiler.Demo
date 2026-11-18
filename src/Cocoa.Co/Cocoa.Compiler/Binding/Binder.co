@@ -1387,6 +1387,25 @@ _localCount = 0
             return name
         }
 
+        /// <summary>基元类型的 sizeof 字节数（对齐 ECMA/C# 语义）。</summary>
+        private function SizeOfPrimitive(name: string): i32
+        {
+            if name == "bool" { return 1 }
+            if name == "i8" { return 1 }
+            if name == "u8" { return 1 }
+            if name == "char" { return 2 }
+            if name == "i16" { return 2 }
+            if name == "u16" { return 2 }
+            if name == "i32" { return 4 }
+            if name == "u32" { return 4 }
+            if name == "f32" { return 4 }
+            if name == "i64" { return 8 }
+            if name == "u64" { return 8 }
+            if name == "f64" { return 8 }
+            if name == "decimal" { return 16 }
+            return 4
+        }
+
         private function TypeOfIdentifier(node: Node): string
         {
             var i = 0
@@ -1718,6 +1737,16 @@ _localCount = 0
         private function InferTypeOfExpression(node: Node): string
         {
             let k = node.Kind()
+            if k == "SizeofExpression"
+            {
+                return "i32"
+            }
+
+            if k == "TypeofExpression"
+            {
+                return "object"
+            }
+
             if k == "IsExpression"
             {
                 return "bool"
@@ -3720,6 +3749,24 @@ _localCount = 0
             {
                 let t = Node.MakeCompound("ThisExpression")
                 t.Add(Node.MakeToken("this", "this"))
+                return t
+            }
+
+            if k == "SizeofExpression"
+            {
+                // sizeof(基元) 编译期折叠为字节数常量（对齐 C# 轨绑定期折叠语义）。
+                let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
+                let sz = SizeOfPrimitive(tname)
+                let l = Node.MakeCompound("LiteralExpression")
+                l.Add(Node.MakeToken("NumberToken", string(sz)))
+                return l
+            }
+
+            if k == "TypeofExpression"
+            {
+                // typeof(T)：保留节点（emit 时生成类型对象），当前最小形态折叠为类型名字符串。
+                let t = Node.MakeCompound("TypeofExpression")
+                t.Add(Node.MakeToken("type", node.ChildCount() > 0 ? node.Child(0).Text() : ""))
                 return t
             }
 
