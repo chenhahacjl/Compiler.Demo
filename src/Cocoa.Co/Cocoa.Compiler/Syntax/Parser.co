@@ -1217,6 +1217,14 @@ namespace Cocoa.CodeAnalysis.Syntax
                     }
                     else
                     {
+                        // not 模式：`is not T` → !(operand is T)。
+                        var negate = false
+                        if KindName() == "NotKeyword"
+                        {
+                            Match("NotKeyword")
+                            negate = true
+                        }
+
                         // 声明模式 arm：`is Doc d` → IsExpression(operand, is, Doc, d)。
                         let isExpr = Node.MakeCompound("IsExpression")
                         isExpr.Add(operand)
@@ -1227,7 +1235,19 @@ namespace Cocoa.CodeAnalysis.Syntax
                             isExpr.Add(Match("IdentifierToken"))
                         }
 
-                        cond = isExpr
+                        if negate
+                        {
+                            let par = Node.MakeCompound("ParenthesizedExpression")
+                            par.Add(isExpr)
+                            let un = Node.MakeCompound("UnaryExpression")
+                            un.Add(SwitchTok("BangToken", "!"))
+                            un.Add(par)
+                            cond = un
+                        }
+                        else
+                        {
+                            cond = isExpr
+                        }
                     }
                 }
                 else

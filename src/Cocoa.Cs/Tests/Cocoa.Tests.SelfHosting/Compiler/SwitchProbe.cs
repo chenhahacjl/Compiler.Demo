@@ -26,6 +26,21 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void SwitchExpression_NotPatternArm_ReturnsCorrectValue()
+        {
+            // class Doc；obj is not Doc → 对 i32 数值不适用（is 仅引用类型），
+            // 此处用一个非 Doc 对象测试 not 分支：x switch { is not Doc => 1, _ => 0 }
+            var exit = BuildAndRun(
+                "class Doc { }\n" +
+                "class Other { }\n" +
+                "function Main(): i32\n{\n" +
+                "    let o = new Other()\n" +
+                "    return o switch { is not Doc => 42, _ => 0 }\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
         public void SwitchExpression_RelationalPatternArm_ReturnsCorrectValue()
         {
             // x switch { is > 10 => 1, is > 5 => 2, _ => 0 }；x=7 → 2。
