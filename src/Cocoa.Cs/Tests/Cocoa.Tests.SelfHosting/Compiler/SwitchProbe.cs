@@ -13,6 +13,32 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         public SwitchProbe(ITestOutputHelper o) { _o = o; }
 
         [Fact]
+        public void SwitchExpression_ConstantArms_ReturnCorrectValue()
+        {
+            // x switch { 1 => 10, 2 => 20, _ => 99 }
+            var exit = BuildAndRun(
+                "function F(x: i32): i32\n" +
+                "{\n" +
+                "    return x switch { 1 => 10, 2 => 20, _ => 99 }\n" +
+                "}\n" +
+                "function Main(): i32 { return F(2) + F(7) }\n");
+            Assert.Equal(119, exit); // 20 + 99
+        }
+
+        [Fact]
+        public void SwitchExpression_InAssignment_ReturnCorrectValue()
+        {
+            var exit = BuildAndRun(
+                "function F(x: i32): i32\n" +
+                "{\n" +
+                "    var r = x switch { 1 => 10, _ => 99 }\n" +
+                "    return r\n" +
+                "}\n" +
+                "function Main(): i32 { return F(1) }\n");
+            Assert.Equal(10, exit);
+        }
+
+        [Fact]
         public void Switch_BasicCases_ReturnCorrectValue()
         {
             var exit = BuildAndRun(

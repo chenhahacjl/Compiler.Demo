@@ -1135,11 +1135,18 @@ namespace Cocoa.CodeAnalysis.Syntax
 
         private function ParseExpression(): Node
         {
-            let left = ParseBinary(0)
+            var expr = ParseBinary(0)
+            // switch 表达式形如 `x switch { ... }`（下一 token 是 `{`）；
+            // 与 switch 语句 `switch (x) { ... }`（下一 token 是 `(`）区分，避免吞掉语句。
+            if KindName() == "SwitchKeyword" && LookKindName() == "OpenBraceToken"
+            {
+                expr = ParseSwitchExpression(expr)
+            }
+
             if KindName() == "QuestionToken"
             {
                 let cond = Node.MakeCompound("ConditionalExpression")
-                cond.Add(left)
+                cond.Add(expr)
                 cond.Add(Match("QuestionToken"))
                 cond.Add(ParseExpression())
                 cond.Add(Match("ColonToken"))
@@ -1150,13 +1157,77 @@ namespace Cocoa.CodeAnalysis.Syntax
             if KindName() == "EqualsToken"
             {
                 let asgn = Node.MakeCompound("AssignmentExpression")
-                asgn.Add(left)
+                asgn.Add(expr)
                 asgn.Add(Match("EqualsToken"))
                 asgn.Add(ParseExpression())
                 return asgn
             }
 
-            return left
+            return expr
+        }
+
+        /// <summary>switch 表达式：x switch { 1 =&gt; a, 2 =&gt; b, _ =&gt; c }
+        /// 降级为嵌套条件链 x == 1 ? a : x == 2 ? b : c（对齐 C# 轨做法）。
+        /// 常量 arm 复用操作数表达式（与 C# 轨一致，简单变量/字段安全）。</summary>
+        private function ParseSwitchExpression(operand: Node): Node
+        {
+            Match("SwitchKeyword")
+            Match("OpenBraceToken")
+
+            let conds = new Node[64]
+            let results = new Node[64]
+            var count = 0
+            var defaultResult: Node = null
+
+            while KindName() != "CloseBraceToken" && KindName() != "EOF"
+            {
+                var cond: Node = null
+                if KindName() == "IdentifierToken" && Text() == "_"
+                {
+                    Match("IdentifierToken")
+                }
+                else
+                {
+                    cond = SwitchEquality(operand, ParseExpression())
+                }
+
+                Match("FatArrowToken")
+                let res = ParseExpression()
+                if cond != null
+                {
+                    conds[count] = cond
+                    results[count] = res
+                    count = count + 1
+                }
+                else
+                {
+                    defaultResult = res
+                }
+
+                if KindName() == "CommaToken"
+                {
+                    Match("CommaToken")
+                }
+            }
+
+            Match("CloseBraceToken")
+
+            // 无 default 时以操作数为兜底（保证条件链完整，避免 null 子节点）
+            var chain = defaultResult != null ? defaultResult : operand
+            var i = count - 1
+            while i >= 0
+            {
+                let c = Node.MakeCompound("ConditionalExpression")
+                c.Add(conds[i])
+                c.Add(SwitchTok("QuestionToken", "?"))
+                c.Add(results[i])
+                c.Add(SwitchTok("ColonToken", ":"))
+                c.Add(chain)
+                chain = c
+                i = i - 1
+            }
+
+            return chain
         }
 
         private function BinaryPrecedence(): i32
