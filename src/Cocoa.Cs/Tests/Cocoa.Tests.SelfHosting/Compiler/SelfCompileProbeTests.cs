@@ -393,6 +393,78 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             }
         }
 
+        /// <summary>
+        /// 快速 fixpoint（优化版，~4 分钟）：用 Emit 路径把 .co 编译器编成 IL，
+        /// 由 CLR 原生执行 BuildDllHex 两次编译同一全量语料，断言两次产物字节级相等。
+        ///
+        /// 原理：历史 10+ 次慢档 B1（Evaluate 解释执行）与快速回路 B2（Emit+CLR）字节恒等，
+        /// 证明产物只取决于编译器源码、与执行引擎无关。因此 fixpoint 的确定性本质
+        /// （同一编译器源码 → 同一产物）可用 Emit 双跑验证，无需 60 分钟解释器慢档。
+        /// 慢档 B1_Bootstrap_ReferenceEnd 保留为里程碑级确认（偶尔运行）。
+        /// </summary>
+        [Fact]
+        public void Corpus_Fixpoint_FastViaEmit()
+        {
+            if (!SlowEnabled)
+            {
+                _out.WriteLine("SKIP: 设置 COCOA_SLOW_PROBE=1 运行。");
+                return;
+            }
+
+            var files = CorpusFiles();
+            var trees = new System.Collections.Generic.List<Cocoa.CodeAnalysis.Syntax.SyntaxTree>();
+            foreach (var f in files)
+            {
+                trees.Add(Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(File.ReadAllText(f)));
+            }
+
+            // driver：连编两次同一源码，输出 H1/H2。
+            trees.Add(Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(
+                "using System\n" +
+                "function Main(args: string[]): i32\n{\n" +
+                "    let src = System.IO.File.ReadAllText(args[0])\n" +
+                "    let h1 = Cocoa.CodeGen.IlDriver.BuildDllHex(src)\n" +
+                "    let h2 = Cocoa.CodeGen.IlDriver.BuildDllHex(src)\n" +
+                "    System.Console.WriteLine(\"H1:\" + h1)\n" +
+                "    System.Console.WriteLine(\"H2:\" + h2)\n" +
+                "    return 0\n}\n"));
+
+            var compilation = Cocoa.CodeAnalysis.Compilation.Create(
+                "Main",
+                new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location },
+                trees.ToArray());
+            var runner = Path.Combine(Path.GetTempPath(), "cocoa-fixpoint-fast", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(runner);
+            var runnerDll = Path.Combine(runner, "Runner.dll");
+            var diags = compilation.Emit("Runner", runnerDll, IlTarget.Default, emitLibrary: false);
+            Assert.False(diags.HasErrors(), "fixpoint runner Emit 失败: " + string.Join(" | ", diags.Select(d => d.Message).Take(8)));
+            File.WriteAllText(Path.Combine(runner, "Runner.runtimeconfig.json"),
+                "{\n  \"runtimeOptions\": {\n    \"tfm\": \"net9.0\",\n    \"framework\": {\n      \"name\": \"Microsoft.NETCore.App\",\n      \"version\": \"" + Environment.Version.ToString() + "\"\n    }\n  }\n}\n");
+
+            var inputPath = Path.Combine(runner, "input.co");
+            File.WriteAllText(inputPath, string.Join(Environment.NewLine, files.Select(f => File.ReadAllText(f))));
+            var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = runner, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            };
+            psi.ArgumentList.Add(runnerDll);
+            psi.ArgumentList.Add(inputPath);
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            var stdout = proc.StandardOutput.ReadToEnd();
+            var stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit();
+            Assert.True(proc.ExitCode == 0, "fixpoint runner 退出非 0: " + stderr.Substring(0, Math.Min(400, stderr.Length)));
+
+            var h1 = stdout.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("H1:", StringComparison.Ordinal))?.Substring(3).Trim();
+            var h2 = stdout.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("H2:", StringComparison.Ordinal))?.Substring(3).Trim();
+            Assert.True(h1 != null && h2 != null, "fixpoint runner 未输出 H1/H2: " + stdout.Substring(0, Math.Min(400, stdout.Length)));
+            Assert.False(h1!.StartsWith("ERR:"), "BuildDllHex #1: " + h1.Substring(0, Math.Min(120, h1.Length)));
+            Assert.False(h2!.StartsWith("ERR:"), "BuildDllHex #2: " + h2.Substring(0, Math.Min(120, h2.Length)));
+            _out.WriteLine($"H1 len={h1.Length / 2} B, H2 len={h2.Length / 2} B");
+            Assert.True(h1 == h2, $"fixpoint 不成立：H1 != H2（长度 {h1.Length / 2} vs {h2.Length / 2}）");
+            _out.WriteLine("FAST FIXPOINT: B2' == B2'' 字节级一致（Emit 双跑确定性）");
+        }
+
         // ------------------------------------------------------------------
         // 快档：C# 发射器（Compilation.Emit 路径）在语料子集上的 locals 签名探针。
         //
