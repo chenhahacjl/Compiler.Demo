@@ -93,6 +93,17 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _hasFunctionValue: bool
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
+        // 泛型单态化：模板标记 + 每模板的类型参数名 / 每实例的类型实参（与 _functions 平行）
+        private field _isGenericTemplate: bool[]
+        private field _templateTypeParam: string[]
+        private field _instanceArgType: string[]
+        private field _instanceKeys: string[]
+        private field _instanceDefs: i32[]
+        private field _instanceInstIdx: i32[]
+        private field _instanceCount: i32
+        private field _functionNodes: Node[]
+        private field _substFrom: string
+        private field _substTo: string
 
         public static function Create(source: string): Binder
         {
@@ -119,6 +130,16 @@ namespace Cocoa.CodeAnalysis.Binding
             b._warnings = new string[8]
             b._warningCount = 0
             b._boundRoots = new Node[8]
+            b._isGenericTemplate = new bool[8]
+            b._templateTypeParam = new string[8]
+            b._instanceArgType = new string[8]
+            b._instanceKeys = new string[16]
+            b._instanceDefs = new i32[16]
+            b._instanceInstIdx = new i32[16]
+            b._instanceCount = 0
+            b._functionNodes = new Node[8]
+            b._substFrom = ""
+            b._substTo = ""
             b._enumNames = new string[8]
             b._enumMemberNames = new string[16]
             b._enumMemberValues = new i32[16]
@@ -167,6 +188,52 @@ namespace Cocoa.CodeAnalysis.Binding
 
         /// <summary>两遍式绑定：第一遍声明全部顶层符号（前向可见，对齐 C# 全局作用域语义）；
         /// 第二遍做类型/函数体/初始化表达式检查。</summary>
+        /// <summary>泛型实例体绑定 worklist + 追加到发射清单。</summary>
+        private function BindGenericInstances(): void
+        {
+            var processed = 0
+            while processed < _instanceCount
+            {
+                let defIdx = _instanceDefs[processed]
+                let argName = _instanceArgType[processed]
+                let instIdx = _instanceInstIdx[processed]
+                let defNode = _functionNodes[defIdx]
+                let prevFrom = _substFrom
+                let prevTo = _substTo
+                _substFrom = _templateTypeParam[defIdx]
+                _substTo = argName
+                if defNode != null
+                {
+                    CheckFunctionBody(defNode, _functions[instIdx], instIdx)
+                }
+
+                _substFrom = prevFrom
+                _substTo = prevTo
+                processed = processed + 1
+            }
+
+            var ii = 0
+            while ii < _instanceCount
+            {
+                while _topLevelCount >= _topLevelIndexes.Length
+                {
+                    var ig = new i32[_topLevelIndexes.Length * 2]
+                    var iq = 0
+                    while iq < _topLevelCount
+                    {
+                        ig[iq] = _topLevelIndexes[iq]
+                        iq = iq + 1
+                    }
+
+                    _topLevelIndexes = ig
+                }
+
+                _topLevelIndexes[_topLevelCount] = _instanceInstIdx[ii]
+                _topLevelCount = _topLevelCount + 1
+                ii = ii + 1
+            }
+        }
+
         public function BindCompilationUnit(): void
         {
             WalkClassNames(_root)
@@ -177,6 +244,9 @@ namespace Cocoa.CodeAnalysis.Binding
 
             fiState[0] = 0
             WalkTopMembers(2, fiState)
+
+            // 泛型实例体绑定（worklist）+ 追加到发射清单
+            BindGenericInstances()
 
             _currentClass = ""
 
@@ -426,6 +496,109 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
+        private function SubstituteType(name: string): string
+        {
+            if _substFrom.Length > 0
+            {
+                if name == _substFrom
+                {
+                    return _substTo
+                }
+            }
+
+            return name
+        }
+
+        /// <summary>`Id&lt;i32&gt;(...)`：确保专用实例符号存在，返回其 _functions 索引。</summary>
+        private function EnsureGenericInstance(defIdx: i32, argName: string): i32
+        {
+            if _templateTypeParam[defIdx].Length == 0
+            {
+                return defIdx
+            }
+
+            let mangled = _functionNames[defIdx] + "__" + argName
+            var ki = 0
+            while ki < _instanceCount
+            {
+                if _instanceKeys[ki] == mangled
+                {
+                    return _instanceDefs[ki]
+                }
+
+                ki = ki + 1
+            }
+
+            // 计算替换后的签名
+            let prevFrom = _substFrom
+            let prevTo = _substTo
+            _substFrom = _templateTypeParam[defIdx]
+            _substTo = argName
+            let newRet = SubstituteType(_functions[defIdx].ReturnType())
+            let newFn = FunctionSymbol.Create(mangled, newRet)
+            var pi = 0
+            while pi < _functions[defIdx].ParamCount()
+            {
+                let ptype = SubstituteType(_functions[defIdx].ParamType(pi))
+                newFn.AddParameterByRef(_functions[defIdx].ParamName(pi), ptype, false, false)
+                pi = pi + 1
+            }
+
+            _substFrom = prevFrom
+            _substTo = prevTo
+
+            AddFunction(newFn, mangled)
+            let instIdx = _functionCount - 1
+            while instIdx >= _isGenericTemplate.Length
+            {
+                var gb = new bool[_isGenericTemplate.Length * 2]
+                var gn = new string[_templateTypeParam.Length * 2]
+                var gv = new string[_instanceArgType.Length * 2]
+                var g = 0
+                while g < _isGenericTemplate.Length
+                {
+                    gb[g] = _isGenericTemplate[g]
+                    gn[g] = _templateTypeParam[g]
+                    gv[g] = _instanceArgType[g]
+                    g = g + 1
+                }
+
+                _isGenericTemplate = gb
+                _templateTypeParam = gn
+                _instanceArgType = gv
+            }
+
+            _isGenericTemplate[instIdx] = false
+            _templateTypeParam[instIdx] = ""
+            _instanceArgType[_instanceCount] = argName
+
+            // 记录待绑定实例（供 BindCompilationUnit 的 worklist 统一重绑）
+            if _instanceCount >= _instanceKeys.Length
+            {
+                var kg = new string[_instanceKeys.Length * 2]
+                var kd = new i32[_instanceDefs.Length * 2]
+                var kidx = new i32[_instanceInstIdx.Length * 2]
+                var q = 0
+                while q < _instanceCount
+                {
+                    kg[q] = _instanceKeys[q]
+                    kd[q] = _instanceDefs[q]
+                    kidx[q] = _instanceInstIdx[q]
+                    q = q + 1
+                }
+
+                _instanceKeys = kg
+                _instanceDefs = kd
+                _instanceInstIdx = kidx
+            }
+
+            _instanceKeys[_instanceCount] = mangled
+            _instanceDefs[_instanceCount] = defIdx
+            _instanceInstIdx[_instanceCount] = instIdx
+            _instanceCount = _instanceCount + 1
+            return instIdx
+        }
+
         private function WalkMember(node: Node, phase: i32, fiState: i32[]): void
         {
             if !(node != null)
@@ -473,15 +646,52 @@ namespace Cocoa.CodeAnalysis.Binding
                         _topLevelIndexes = tg
                     }
 
-                    _topLevelIndexes[_topLevelCount] = BindFunction(node)
-                    _topLevelCount = _topLevelCount + 1
+                    let fidx = BindFunction(node)
+                    if fidx >= 0 && !_isGenericTemplate[fidx]
+                    {
+                        _topLevelIndexes[_topLevelCount] = fidx
+                        _topLevelCount = _topLevelCount + 1
+                    }
+                    else if fidx >= 0
+                    {
+                        // 模板不发射但需空 body 供 CollectNodes 遍历
+                        while fidx >= _boundRoots.Length
+                        {
+                            var bg = new Node[_boundRoots.Length * 2]
+                            var bq = 0
+                            while bq < _boundRoots.Length
+                            {
+                                bg[bq] = _boundRoots[bq]
+                                bq = bq + 1
+                            }
+
+                            _boundRoots = bg
+                        }
+
+                        _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
+                    }
                 }
                 else
                 {
-                    let fi = fiState[0]
-                    let topIndex = _topLevelIndexes[fi]
-                    CheckFunctionBody(node, _functions[topIndex], topIndex)
-                    fiState[0] = fiState[0] + 1
+                    var isTemplate = false
+                    var tci2 = 0
+                    while tci2 < node.ChildCount()
+                    {
+                        if node.Child(tci2) != null ? node.Child(tci2).Kind() == "TypeParameterList" : false
+                        {
+                            isTemplate = true
+                        }
+
+                        tci2 = tci2 + 1
+                    }
+
+                    if !isTemplate
+                    {
+                        let fi = fiState[0]
+                        let topIndex = _topLevelIndexes[fi]
+                        CheckFunctionBody(node, _functions[topIndex], topIndex)
+                        fiState[0] = fiState[0] + 1
+                    }
                 }
 
                 return
@@ -1026,6 +1236,28 @@ namespace Cocoa.CodeAnalysis.Binding
             var returnType = "void"
             var paramNames = new string[8]
             var paramCount = 0
+            var tplName = ""
+            var tci = 0
+            while tci < node.ChildCount()
+            {
+                let tc = node.Child(tci)
+                if tc.Kind() == "TypeParameterList"
+                {
+                    var tii = 0
+                    while tii < tc.ChildCount()
+                    {
+                        if tc.Child(tii).Kind() == "TypeParameter" && tc.Child(tii).ChildCount() > 0
+                        {
+                            tplName = tc.Child(tii).Child(0).Text()
+                            break
+                        }
+
+                        tii = tii + 1
+                    }
+                }
+
+                tci = tci + 1
+            }
 
             var i = 0
             while i < node.ChildCount()
@@ -1078,7 +1310,10 @@ namespace Cocoa.CodeAnalysis.Binding
                 let k = child.Kind()
                 if k == "TypeClause" || k == "ArrayTypeClause"
                 {
-                    CheckTypeClause(child)
+                    if tplName.Length == 0 || CanonicalType(TypeOfIdentifier(child)) != tplName
+                    {
+                        CheckTypeClause(child)
+                    }
                 }
                 else if k == "Parameter"
                 {
@@ -1088,7 +1323,10 @@ namespace Cocoa.CodeAnalysis.Binding
                         let pc = child.Child(j)
                         if pc.Kind() == "TypeClause" || pc.Kind() == "ArrayTypeClause"
                         {
-                            CheckTypeClause(pc)
+                            if tplName.Length == 0 || CanonicalType(TypeOfIdentifier(pc)) != tplName
+                            {
+                                CheckTypeClause(pc)
+                            }
                         }
 
                         j = j + 1
@@ -1176,7 +1414,47 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             AddFunction(fn, name)
-            return _functionCount - 1
+            let fidx = _functionCount - 1
+            while fidx >= _functionNodes.Length
+            {
+                var ng = new Node[_functionNodes.Length * 2]
+                var nq = 0
+                while nq < _functionNodes.Length
+                {
+                    ng[nq] = _functionNodes[nq]
+                    nq = nq + 1
+                }
+
+                _functionNodes = ng
+            }
+
+            _functionNodes[fidx] = node
+            while fidx >= _isGenericTemplate.Length
+            {
+                var gb = new bool[_isGenericTemplate.Length * 2]
+                var gn = new string[_templateTypeParam.Length * 2]
+                var gv = new string[_instanceArgType.Length * 2]
+                var g = 0
+                while g < _isGenericTemplate.Length
+                {
+                    gb[g] = _isGenericTemplate[g]
+                    gn[g] = _templateTypeParam[g]
+                    gv[g] = _instanceArgType[g]
+                    g = g + 1
+                }
+
+                _isGenericTemplate = gb
+                _templateTypeParam = gn
+                _instanceArgType = gv
+            }
+
+            if tplName.Length > 0
+            {
+                _isGenericTemplate[fidx] = true
+                _templateTypeParam[fidx] = tplName
+            }
+
+            return fidx
         }
 
         /// <summary>收集函数级 attribute（`(AttributeList (Attribute name (arg...)) ...)`）→ FunctionSymbol。</summary>
@@ -1378,7 +1656,7 @@ _localCount = 0
                 return CanonicalType(TypeOfIdentifier(node)) + "[]"
             }
 
-            return CanonicalType(TypeOfIdentifier(node))
+            return SubstituteType(CanonicalType(TypeOfIdentifier(node)))
         }
 
         /// <summary>Cocoa 简写词汇规范名（物理名即简写，恒等直通）。</summary>
@@ -1970,6 +2248,37 @@ _localCount = 0
                 let r = FunctionReturnTypeOf(fn)
                 if r.Length > 0
                 {
+                    if node.ChildCount() > 1
+                    {
+                        let tal = node.Child(1)
+                        if tal != null
+                        {
+                            if tal.Kind() == "TypeArgumentList"
+                            {
+                                if tal.ChildCount() > 1
+                                {
+                                    let tc = tal.Child(1)
+                                    if tc != null
+                                    {
+                                        if tc.Kind() == "TypeClause"
+                                        {
+                                            let argName = TypeOfClause(tc)
+                                            let tplIdx = IndexOfString(_functionNames, _functionCount, fn)
+                                            if tplIdx >= 0
+                                            {
+                                                if _isGenericTemplate[tplIdx]
+                                                {
+                                                    let inst = EnsureGenericInstance(tplIdx, argName)
+                                                    return _functions[inst].ReturnType()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     return r
                 }
 
@@ -3753,15 +4062,42 @@ _localCount = 0
 
             if k == "CallExpression"
             {
+                let calleeName = node.Child(0).Text()
+                var callName = calleeName
+                if node.ChildCount() > 1
+                {
+                    let sc = node.Child(1)
+                    if sc != null
+                    {
+                        if sc.Kind() == "TypeArgumentList"
+                        {
+                            if sc.ChildCount() > 1
+                            {
+                                let tc = sc.Child(1)
+                                if tc != null
+                                {
+                                    if tc.Kind() == "TypeClause"
+                                    {
+                                        callName = calleeName + "__" + TypeOfClause(tc)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 let c = Node.MakeCompound("CallExpression")
-                c.Add(Node.MakeToken("name", node.Child(0).Text()))
+                c.Add(Node.MakeToken("name", callName))
                 var i = 1
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)
                     if !child.IsToken()
                     {
-                        c.Add(BuildBound(child))
+                        if child.Kind() != "TypeArgumentList"
+                        {
+                            c.Add(BuildBound(child))
+                        }
                     }
 
                     i = i + 1
@@ -4353,7 +4689,10 @@ let k = node.Kind()
                     let ac = node.Child(i)
                     if ac != null ? !ac.IsToken() : false
                     {
-                        args = args + 1
+                        if ac.Kind() != "TypeArgumentList"
+                        {
+                            args = args + 1
+                        }
                     }
 
                     i = i + 1
@@ -4393,6 +4732,42 @@ let k = node.Kind()
                     if fi < 0
                     {
                         fi = IndexOfString(_functionNames, _functionCount, callee)
+                    }
+                }
+
+                // 泛型显式实例化：CallExpression 的 Child(1) 为 TypeArgumentList 时解析实例。
+                var typeArgName = ""
+                if node.ChildCount() > 1
+                {
+                    let tal = node.Child(1)
+                    if tal != null
+                    {
+                        if tal.Kind() == "TypeArgumentList"
+                        {
+                            if tal.ChildCount() > 1
+                            {
+                                let tc = tal.Child(1)
+                                if tc != null
+                                {
+                                    if tc.Kind() == "TypeClause"
+                                    {
+                                        typeArgName = TypeOfClause(tc)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if typeArgName.Length > 0
+                {
+                    let tplIdx = IndexOfString(_functionNames, _functionCount, callee)
+                    if tplIdx >= 0
+                    {
+                        if _isGenericTemplate[tplIdx]
+                        {
+                            fi = EnsureGenericInstance(tplIdx, typeArgName)
+                        }
                     }
                 }
 
@@ -4773,7 +5148,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return
             }
 
-            let raw = TypeOfIdentifier(node)
+            let raw = SubstituteType(TypeOfIdentifier(node))
             if !KnownType(CanonicalType(raw))
             {
                 ReportErrorWithCode("Type '" + raw + "' doesn't exist.", "COC1001")
@@ -4783,6 +5158,11 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
         /// <summary>canonical 名是否为已知类型（数组剥 [] 后比对白名单）。</summary>
         private function KnownType(name: string): bool
         {
+            if name == null
+            {
+                return false
+            }
+
             var t = name
             // 剥数组后缀：长度守卫与 substring 分开成嵌套 if，不依赖 && 短路
             // （自举路径对 && 发射为分支，但嵌套写法对任何实现都安全；

@@ -572,6 +572,11 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             fn.Add(Match("FunctionKeyword"))
             fn.Add(Match("IdentifierToken"))
+            if KindName() == "LessToken"
+            {
+                fn.Add(ParseTypeParameterList())
+            }
+
             fn.Add(Match("OpenParenthesisToken"))
 
             if KindName() != "CloseParenthesisToken"
@@ -597,6 +602,30 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             return fn
+        }
+
+        /// <summary>函数类型参数列表 `&lt;T, U&gt;`（LessToken + TypeParameter* + GreaterToken，逗号不 Add）。</summary>
+        private function ParseTypeParameterList(): Node
+        {
+            let list = Node.MakeCompound("TypeParameterList")
+            list.Add(Match("LessToken"))
+            while KindName() == "IdentifierToken"
+            {
+                let tp = Node.MakeCompound("TypeParameter")
+                tp.Add(Match("IdentifierToken"))
+                list.Add(tp)
+                if KindName() == "CommaToken"
+                {
+                    Advance()
+                }
+                else
+                {
+                    break
+                }
+            }
+
+            list.Add(Match("GreaterToken"))
+            return list
         }
 
         private function ParseParameter(): Node
@@ -1636,11 +1665,47 @@ namespace Cocoa.CodeAnalysis.Syntax
             return node
         }
 
+        /// <summary>前瞻 `&lt;T&gt;(` 形态（单类型实参的显式泛型调用）。</summary>
+        private function GenericCallAhead(): bool
+        {
+            if KindName() != "LessToken" { return false }
+            if LookKindName() != "IdentifierToken" { return false }
+            if Look2KindName() != "GreaterToken" { return false }
+            if Look3KindName() != "OpenParenthesisToken" { return false }
+            return true
+        }
+
         private function ParseIdentifierPostfix(): Node
         {
             let ident = Match("IdentifierToken")
             var result: Node
-            if KindName() == "OpenParenthesisToken"
+            if GenericCallAhead()
+            {
+                // 显式泛型调用 `Id<i32>(42)`：CallExpression 首子名字 + TypeArgumentList + 实参。
+                let call = Node.MakeCompound("CallExpression")
+                call.Add(ident)
+                let tal = Node.MakeCompound("TypeArgumentList")
+                tal.Add(Match("LessToken"))
+                let arg = Node.MakeCompound("TypeClause")
+                arg.Add(Match("IdentifierToken"))
+                tal.Add(arg)
+                tal.Add(Match("GreaterToken"))
+                call.Add(tal)
+                call.Add(Match("OpenParenthesisToken"))
+                if KindName() != "CloseParenthesisToken"
+                {
+                    call.Add(ParseExpression())
+                    while KindName() == "CommaToken"
+                    {
+                        call.Add(Match("CommaToken"))
+                        call.Add(ParseExpression())
+                    }
+                }
+
+                call.Add(Match("CloseParenthesisToken"))
+                result = call
+            }
+            else if KindName() == "OpenParenthesisToken"
             {
                 // 基调用：CallExpression 首子为 IdentifierToken（C# 语义）
                 let call = Node.MakeCompound("CallExpression")
