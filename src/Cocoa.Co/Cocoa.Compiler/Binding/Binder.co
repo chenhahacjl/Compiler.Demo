@@ -3832,6 +3832,54 @@ let k = node.Kind()
                     i = i + 1
                 }
 
+                // 类型系统层 2：显式类型标注的变量初始化做可赋值性检查。
+                // 仅当声明有显式 TypeClause 且初始化器类型可推断、且不可赋值时报 COC1008。
+                // 推断落空（"?"）与无初始化器跳过——避免误报与告警通道冲突。
+                var declType = LocalTypeOfDeclaration(node)
+                var typeClauseFound = false
+                var ci2 = 0
+                while ci2 < node.ChildCount()
+                {
+                    let ck2 = node.Child(ci2) != null ? node.Child(ci2).Kind() : ""
+                    if ck2 == "TypeClause" || ck2 == "ArrayTypeClause"
+                    {
+                        typeClauseFound = true
+                    }
+
+                    ci2 = ci2 + 1
+                }
+
+                // 声明类型必须是已知类型，否则交给 CheckTypeClause 报 COC1001，此处跳过避免掩盖。
+                var declTypeKnown = declType.Length > 0 ? KnownType(declType) : false
+                if typeClauseFound && declTypeKnown && declType != "?"
+                {
+                    var initNode: Node = null
+                    var ii = 0
+                    while ii < node.ChildCount()
+                    {
+                        let ch2 = node.Child(ii)
+                        let ck3 = ch2 != null ? ch2.Kind() : ""
+                        if ck3 == "EqualsToken" && ii + 1 < node.ChildCount()
+                        {
+                            initNode = node.Child(ii + 1)
+                        }
+
+                        ii = ii + 1
+                    }
+
+                    if initNode != null ? !initNode.IsToken() : false
+                    {
+                        let initType = InferTypeOfExpression(initNode)
+                        if initType.Length > 0 && initType != "?"
+                        {
+                            if !TypeRules.IsAssignable(initType, declType)
+                            {
+                                ReportErrorWithCode("Cannot assign '" + initType + "' to '" + declType + "'.", "COC1008")
+                            }
+                        }
+                    }
+                }
+
                 if name != ""
                 {
                     var dup = IndexOfString(_paramNames, _paramCount, name) >= 0
