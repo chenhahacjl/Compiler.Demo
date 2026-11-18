@@ -1,0 +1,156 @@
+// 类型规则集中化（类型系统架构改造 层 1）——
+// 把散落在 Binder/IlEmitter 数十处的字符串类型判断集中为纯函数。
+// desc = .co 现有类型名（i32/f64/string/bool/char/.../object/null/void/数组 T[]/函数 fn:...）。
+// 对齐 C# 轨 Bound/Analysis/Conversion.cs 的 Classify 规则。
+// 注意：self-host Binder 对同类静态方法裸调用 / 复杂局部作用域支持有限，
+// 故保持每个函数为简单顺序结构，直接返回常量。
+
+namespace Cocoa.CodeAnalysis.Binding
+{
+    class TypeRules
+    {
+        /// <summary>canonical 归一。</summary>
+        public static function Canonical(desc: string): string
+        {
+            if desc == "any" { return "object" }
+            return desc
+        }
+
+        public static function IsSame(a: string, b: string): bool
+        {
+            return Canonical(a) == Canonical(b)
+        }
+
+        public static function IsVoid(t: string): bool
+        {
+            return t == "void"
+        }
+
+        public static function IsObject(t: string): bool
+        {
+            return Canonical(t) == "object"
+        }
+
+        public static function IsNull(t: string): bool
+        {
+            return t == "null"
+        }
+
+        public static function IsStringType(t: string): bool
+        {
+            return t == "string"
+        }
+
+        public static function IsValueType(t: string): bool
+        {
+            if t == "i8" || t == "i16" || t == "i32" || t == "i64" { return true }
+            if t == "u8" || t == "u16" || t == "u32" || t == "u64" { return true }
+            if t == "f32" || t == "f64" { return true }
+            if t == "bool" || t == "char" { return true }
+            if t == "nint" || t == "nuint" { return true }
+            return false
+        }
+
+        public static function IsReferenceType(t: string): bool
+        {
+            if t == "void" || t == "null" || t == "?" { return false }
+            if IsValueType(t) { return false }
+            return true
+        }
+
+        public static function IsInteger(t: string): bool
+        {
+            if t == "i8" || t == "i16" || t == "i32" || t == "i64" { return true }
+            if t == "u8" || t == "u16" || t == "u32" || t == "u64" { return true }
+            if t == "nint" || t == "nuint" { return true }
+            return false
+        }
+
+        public static function IsFloat(t: string): bool
+        {
+            return t == "f32" || t == "f64"
+        }
+
+        public static function NumericRank(t: string): i32
+        {
+            if t == "u8" { return 1 }
+            if t == "i8" { return 1 }
+            if t == "char" { return 2 }
+            if t == "u16" { return 2 }
+            if t == "i16" { return 2 }
+            if t == "u32" { return 3 }
+            if t == "i32" { return 3 }
+            if t == "nint" { return 3 }
+            if t == "u64" { return 4 }
+            if t == "i64" { return 4 }
+            if t == "nuint" { return 4 }
+            if t == "f32" { return 5 }
+            if t == "f64" { return 6 }
+            return 0
+        }
+
+        /// <summary>转换分类：0=无 / 3=identity / 1=implicit / 2=explicit。</summary>
+        public static function ClassifyConversion(srcTy: string, dstTy: string): i32
+        {
+            if srcTy == dstTy { return 3 }
+            if Canonical(srcTy) == Canonical(dstTy) { return 3 }
+
+            // null → 引用类型隐式；其余无转换
+            if srcTy == "null"
+            {
+                if dstTy == "object" || dstTy == "string" { return 1 }
+                if IsReferenceType(dstTy) { return 1 }
+                return 0
+            }
+
+            // 非 void → object 隐式装箱
+            if srcTy != "void" && Canonical(dstTy) == "object" { return 1 }
+            // object → 非 void 非 null 显式拆箱
+            if Canonical(srcTy) == "object" && dstTy != "void" && dstTy != "null" { return 2 }
+
+            // char → i32/i64/string 隐式
+            if srcTy == "char"
+            {
+                if dstTy == "i32" || dstTy == "i64" || dstTy == "string" { return 1 }
+            }
+
+            // 数值间：低 rank → 高 rank 隐式；高 → 低显式
+            let srcRank = NumericRank(srcTy)
+            let dstRank = NumericRank(dstTy)
+            if srcRank > 0 && dstRank > 0
+            {
+                if srcRank < dstRank { return 1 }
+                return 2
+            }
+
+            // 数值/bool → string 显式
+            if dstTy == "string"
+            {
+                if IsInteger(srcTy) || IsFloat(srcTy) || srcTy == "bool" { return 2 }
+            }
+
+            return 0
+        }
+
+        public static function IsAssignable(srcTy: string, dstTy: string): bool
+        {
+            let c = ClassifyConversion(srcTy, dstTy)
+            if c == 3 || c == 1 { return true }
+            return false
+        }
+
+        public static function CommonType(a: string, b: string): string
+        {
+            if a == b { return Canonical(a) }
+            let ar = NumericRank(a)
+            let br = NumericRank(b)
+            if ar > 0 && br > 0
+            {
+                if ar >= br { return Canonical(a) }
+                return Canonical(b)
+            }
+
+            return "object"
+        }
+    }
+}
