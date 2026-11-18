@@ -442,7 +442,16 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "{\n  \"runtimeOptions\": {\n    \"tfm\": \"net9.0\",\n    \"framework\": {\n      \"name\": \"Microsoft.NETCore.App\",\n      \"version\": \"" + Environment.Version.ToString() + "\"\n    }\n  }\n}\n");
 
             var inputPath = Path.Combine(runner, "input.co");
-            File.WriteAllText(inputPath, string.Join(Environment.NewLine, files.Select(f => File.ReadAllText(f))));
+            // 目标源码需自带 Main（编译器库源码无入口）；与 bootstrap master 同构：
+            // 全量语料 + `Main(args) → BuildDllHex(args[0])` 入口。
+            var targetSource = string.Join(Environment.NewLine, files.Select(f => File.ReadAllText(f)))
+                + Environment.NewLine
+                + "function Main(args: string[]): i32 {" + Environment.NewLine
+                + "    let h = Cocoa.CodeGen.IlDriver.BuildDllHex(args[0])" + Environment.NewLine
+                + "    System.Console.WriteLine(\"B2:\" + h)" + Environment.NewLine
+                + "    return 0" + Environment.NewLine
+                + "}" + Environment.NewLine;
+            File.WriteAllText(inputPath, targetSource);
             var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = runner, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
