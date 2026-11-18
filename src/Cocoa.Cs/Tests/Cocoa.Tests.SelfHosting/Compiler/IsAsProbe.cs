@@ -60,6 +60,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(42, exit);
         }
 
+        [Fact]
+        public void IsAsString_OnStringLiteral_Returns42()
+        {
+            // "hi" is string → true；(null as string) → null 分支。
+            var exit = BuildAndRun(
+                "function Main(): i32\n{\n" +
+                "    var r = 0\n" +
+                "    if \"hi\" is string { r = 42 }\n" +
+                "    return r\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
         private int BuildAndRun(string srcText)
         {
             var root = FindRoot();

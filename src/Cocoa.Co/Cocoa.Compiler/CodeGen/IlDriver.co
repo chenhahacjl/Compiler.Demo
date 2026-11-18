@@ -150,6 +150,9 @@ namespace Cocoa.CodeGen
 
             var usesInt32 = needsInt32[0]
             if usesConvert[0] { usesInt32 = true }
+            // is/as 基元目标：需要对应 BCL TypeRef（isinst 用）
+            if binder.HasIsAsTarget("string") { usesString = true }
+            if binder.HasIsAsTarget("i32") { usesInt32 = true }
             var usesBool = needsBool[0]
             var usesChar = needsChar[0]
             var typeRefCount = 2
@@ -466,6 +469,10 @@ namespace Cocoa.CodeGen
             {
                 emitter.SetExceptionTypeToken(0x01000000 + exceptionTypeRow)
             }
+            // is/as 基元目标 TypeRef token
+            emitter.SetIsAsBclTokens(
+                usesString ? 0x01000000 + stringTypeRow : -1,
+                usesInt32 ? 0x01000000 + int32TypeRow : -1)
             if usesFuncValue
             {
                 // 函数值 token：Func`2 .ctor/Invoke MemberRef 行 = 基础 MemberRef 数（func 之前）+ 0/1。

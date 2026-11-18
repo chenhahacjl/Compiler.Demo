@@ -90,6 +90,8 @@ private field _pendingCount: i32
         private field _boxInt32Token: i32
         private field _boxDoubleToken: i32
         private field _exceptionTypeToken: i32
+        private field _stringTypeToken: i32   // is/as string 目标：System.String TypeRef token
+        private field _int32TypeToken: i32    // is/as i32 目标：System.Int32 TypeRef token
         private field _funcCtorToken: i32
         private field _funcInvokeToken: i32
         private field _funcTypeDefRow: i32
@@ -150,6 +152,8 @@ private field _pendingCount: i32
             _globalFieldKeys = new string[0]
             _globalFieldVals = new string[0]
             _globalFieldCount = 0
+            _stringTypeToken = -1
+            _int32TypeToken = -1
             _classFieldKeys = new string[0]
             _classFieldTokens = new i32[0]
             _classCtorNames = new string[0]
@@ -295,6 +299,13 @@ private field _pendingCount: i32
         public function SetExceptionTypeToken(token: i32): void
         {
             _exceptionTypeToken = token
+        }
+
+        /// <summary>is/as 基元目标 TypeRef token（string/i32）。</summary>
+        public function SetIsAsBclTokens(stringTok: i32, int32Tok: i32): void
+        {
+            _stringTypeToken = stringTok
+            _int32TypeToken = int32Tok
         }
 
         /// <summary>函数值：Func`2&lt;int,int&gt; 的 .ctor / Invoke MemberRef token。</summary>
@@ -3005,7 +3016,18 @@ private field _pendingCount: i32
                 // is → expr + isinst T + ldnull + cgt.un；as → expr + isinst T
                 EmitExpression(expr.Child(0))
                 let targetName = expr.Child(2).Text()
-                let typeTok = UserTypeDefToken(targetName)
+                var typeTok = UserTypeDefToken(targetName)
+                // 基元目标：string/i32 走 BCL TypeRef token（isinst 对 boxed 值/string 有效）。
+                if typeTok < 0 && targetName == "string" && _stringTypeToken >= 0
+                {
+                    typeTok = _stringTypeToken
+                }
+
+                if typeTok < 0 && targetName == "i32" && _int32TypeToken >= 0
+                {
+                    typeTok = _int32TypeToken
+                }
+
                 if typeTok < 0
                 {
                     _error = "Unresolved is/as type: " + targetName

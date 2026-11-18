@@ -2764,6 +2764,56 @@ _localCount = 0
             return _hasCatch
         }
 
+        /// <summary>是否存在以 name 为目标的 is/as 表达式（供 IlDriver 决定是否登记对应 BCL TypeRef）。</summary>
+        public function HasIsAsTarget(name: string): bool
+        {
+            var i = 0
+            while i < _boundRoots.Length
+            {
+                if _boundRoots[i] != null
+                {
+                    if NodeHasIsAsTarget(_boundRoots[i], name)
+                    {
+                        return true
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        private function NodeHasIsAsTarget(node: Node, name: string): bool
+        {
+            if node == null || node.IsToken()
+            {
+                return false
+            }
+
+            let k = node.Kind()
+            if (k == "IsExpression" || k == "AsExpression") && node.ChildCount() > 2
+            {
+                if node.Child(2) != null && node.Child(2).Text() == name
+                {
+                    return true
+                }
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if NodeHasIsAsTarget(node.Child(i), name)
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         private function IsEnumType(name: string): bool
         {
             var ei = 0
