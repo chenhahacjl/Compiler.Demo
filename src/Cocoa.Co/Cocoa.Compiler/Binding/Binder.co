@@ -603,13 +603,11 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else if k == "PropertyDeclaration"
                 {
-                    // 自动属性：合成后备字段 + get_/set_ 访问器方法 + 记录属性元数据（三表）。
                     let propName = FieldNameOf(child)
                     let propType = FieldTypeOf(child)
                     if propName.Length > 0
                     {
                         let backing = "_" + propName
-                        // 后备字段
                         let fidx = _classFieldOffsets[classIndex] + _classFieldCounts[classIndex]
                         if fidx >= _classFieldNames.Length
                         {
@@ -631,7 +629,6 @@ namespace Cocoa.CodeAnalysis.Binding
                         _classFieldTypes[fidx] = propType
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
 
-                        // 检测 get/set 访问器；后备字段用 backing 名（body 引用 backing）
                         var hasGet = false
                         var hasSet = false
                         var ai = 0
@@ -653,7 +650,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         if hasGet
                         {
                             BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType), classIndex)
-                            getterRow = _classMethodCounts[classIndex] // 1-based 序号
+                            getterRow = _classMethodCounts[classIndex]
                         }
 
                         if hasSet
@@ -662,7 +659,6 @@ namespace Cocoa.CodeAnalysis.Binding
                             setterRow = _classMethodCounts[classIndex]
                         }
 
-                        // 记录属性元数据（供 IlDriver 写三表）
                         if _propCount >= _propNames.Length
                         {
                             var pg = new string[_propNames.Length * 2]
@@ -681,8 +677,11 @@ namespace Cocoa.CodeAnalysis.Binding
                                 z = z + 1
                             }
 
-                            _propNames = pg; _propTypes = pt; _propOwners = po
-                            _propGetterRows = pgr; _propSetterRows = psr
+                            _propNames = pg
+                            _propTypes = pt
+                            _propOwners = po
+                            _propGetterRows = pgr
+                            _propSetterRows = psr
                         }
 
                         _propNames[_propCount] = propName
