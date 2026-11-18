@@ -1402,6 +1402,15 @@ namespace Cocoa.CodeGen
                         "String." + methodName + "0", 4, methodName,
                         MetadataEncode.EncodeMethodSignatureHex("string", ep2, 0, false))
                 }
+                else if methodName == "TrimStart" || methodName == "TrimEnd"
+                {
+                    // s.TrimStart(c)/TrimEnd(c) → String::<同名>(char)（实例，string）
+                    let tp = new string[1]
+                    tp[0] = "char"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "String." + methodName + "1", 4, methodName,
+                        MetadataEncode.EncodeMethodSignatureHex("string", tp, 1, false))
+                }
                 else if methodName == "Replace"
                 {
                     // s.Replace(old, new) → String::Replace(string,string)（实例，string）

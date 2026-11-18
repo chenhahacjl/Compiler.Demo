@@ -29,6 +29,18 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(31, exit);
         }
 
+        [Fact]
+        public void StringMethods_TrimStartEnd_ReturnCorrectValue()
+        {
+            var exit = BuildAndRun(
+                "function Main(): i32\n{\n" +
+                "    var s = \"--Hello--\"\n" +
+                "    if s.TrimStart('-') == \"Hello--\" && s.TrimEnd('-') == \"--Hello\" { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
         private int BuildAndRun(string srcText)
         {
             var root = FindRoot();

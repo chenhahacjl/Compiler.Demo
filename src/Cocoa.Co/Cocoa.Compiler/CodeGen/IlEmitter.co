@@ -1725,6 +1725,27 @@ private field _pendingCount: i32
         /// → Ldc_I8；其余 → Ldc_I4。C# 轨对 Int64 常量恒发 Ldc_I8，故后缀判定须先行。</summary>
         private function EmitNumericLiteral(tokenKind: string, text: string): void
         {
+            if tokenKind == "CharToken"
+            {
+                // 字符字面量：text 形如 'x'（带引号）或裸字符，取字符码按 i32 发射。
+                var cv = 0
+                var ci = 0
+                while ci < text.Length
+                {
+                    let ch = i32(text[ci])
+                    if ch != 39
+                    {
+                        cv = ch
+                        break
+                    }
+
+                    ci = ci + 1
+                }
+
+                _assembler.EmitOperand("Ldc_I4", 4, cv, -1)
+                return
+            }
+
             if tokenKind == "DoubleToken"
             {
                 if NumericLiteral.HasFloatSuffix(text)
