@@ -1,0 +1,18 @@
+<Project Version="1">
+  <PropertyGroup Label="Language">
+    <Language>Cocoa</Language>
+  </PropertyGroup>
+  <PropertyGroup Label="Assembly">
+    <AssemblyName>Cocoa.CoaFormat</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Label="Target">
+    <Platform>x64</Platform>
+    <TargetFramework>net48</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup Label="Output">
+    <OutputType>Cocoa</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Source Include="*.co" />
+  </ItemGroup>
+</Project>

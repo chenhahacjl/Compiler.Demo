@@ -1,0 +1,140 @@
+// CoaFormat v1 符号表写出（C# 轨兼容子集）：顶层函数 fn/par + 全局变量 glb。
+// 独立目录；checksum 由 harness 追加（.co 侧不实现 SHA256）。
+
+namespace Cocoa.CoaFormat
+{
+    class CoaWriter
+    {
+        /// <summary>写出完整 .coa 文本（不含 checksum 行）。binder 为 Cocoa.CodeAnalysis.Binding.Binder。</summary>
+        public static function WriteSymbols(binder: Cocoa.CodeAnalysis.Binding.Binder, module: string): string
+        {
+            var sb = ""
+            sb = sb + "(coa COCOA 1\n"
+            sb = sb + "  (symbols\n"
+
+            // 顶层函数
+            var topCount = binder.GetTopLevelFunctionCount()
+            var t = 0
+            while t < topCount
+            {
+                let fi = binder.GetTopLevelFunctionIndex(t)
+                sb = sb + WriteFn(binder, fi, module)
+                t = t + 1
+            }
+
+            // 全局变量
+            var g = 0
+            while g < binder.GetGlobalVariableCount()
+            {
+                sb = sb + WriteGlb(binder, g, module)
+                g = g + 1
+            }
+
+            sb = sb + "  )\n"
+            sb = sb + "  (bodies)\n"
+            sb = sb + "  (manifest (requires any))\n"
+            sb = sb + ")\n"
+            return sb
+        }
+
+        private static function WriteFn(binder: Cocoa.CodeAnalysis.Binding.Binder, fi: i32, module: string): string
+        {
+            var name = binder.GetFunctionName(fi)
+            var ret = CoaText.TypeRef(binder.GetFunctionReturnType(fi))
+            var key = FnKey(binder, fi, module)
+
+            var sb = "    (fn " + key
+            sb = sb + " name:" + name
+            sb = sb + " tps:0"
+            sb = sb + " ret:" + ret
+            sb = sb + " ns:-"
+            sb = sb + " owner:-"
+            sb = sb + " extern:false"
+            sb = sb + " dll:-"
+            sb = sb + " cc:winapi"
+            sb = sb + " builtin:-"
+            sb = sb + " entry:-"
+            sb = sb + " charset:-"
+            if binder.GetFunctionAttributeCount(fi) > 0
+            {
+                sb = sb + " attrs:"
+                var ai = 0
+                while ai < binder.GetFunctionAttributeCount(fi)
+                {
+                    if ai > 0 { sb = sb + "," }
+                    sb = sb + binder.GetFunctionAttributeName(fi, ai)
+                    ai = ai + 1
+                }
+            }
+            else
+            {
+                sb = sb + " attrs:-"
+            }
+
+            var pc = binder.GetFunctionParamCount(fi)
+            sb = sb + " params:" + string(pc)
+            sb = sb + "\n"
+            var p = 0
+            while p < pc
+            {
+                var pname = binder.GetFunctionParamName(fi, p)
+                var ptype = CoaText.TypeRef(binder.GetFunctionParamType(fi, p))
+                var byref = "-"
+                if binder.GetFunctionParamIsByRef(fi, p)
+                {
+                    byref = "ref:"
+                }
+
+                sb = sb + "      (par " + key + "/" + pname
+                sb = sb + " " + pname
+                sb = sb + " " + ptype
+                sb = sb + " " + string(p)
+                sb = sb + " " + byref
+                sb = sb + " -)\n"
+                p = p + 1
+            }
+
+            sb = sb + "    )\n"
+            return sb
+        }
+
+        private static function WriteGlb(binder: Cocoa.CodeAnalysis.Binding.Binder, gi: i32, module: string): string
+        {
+            var name = binder.GetGlobalVariableName(gi)
+            var type = CoaText.TypeRef(binder.GetGlobalVariableType(gi))
+            // VarKey 全局 = global:名字（无 module 前缀）；第二字段 isReadOnly(bool)；第三 type。
+            var sb = "    (glb global:" + name
+            sb = sb + " true"
+            sb = sb + " " + type
+            sb = sb + ")\n"
+            return sb
+        }
+
+        /// <summary>FnKey：模块!名字[参数类型,...]（对齐 C# CoaFunctionNaming.FnKey）。</summary>
+        private static function FnKey(binder: Cocoa.CodeAnalysis.Binding.Binder, fi: i32, module: string): string
+        {
+            var name = binder.GetFunctionName(fi)
+            var sb = module + "!" + name + "["
+            var pc = binder.GetFunctionParamCount(fi)
+            var p = 0
+            while p < pc
+            {
+                if p > 0 { sb = sb + "," }
+                var ptype = CoaText.TypeRef(binder.GetFunctionParamType(fi, p))
+                if binder.GetFunctionParamIsByRef(fi, p)
+                {
+                    sb = sb + "ref:" + ptype
+                }
+                else
+                {
+                    sb = sb + "-" + ptype
+                }
+
+                p = p + 1
+            }
+
+            sb = sb + "]"
+            return sb
+        }
+    }
+}

@@ -1,0 +1,114 @@
+// CoaFormat v1 最小自读器：tokenize + 读 fn/glb 名字与类型 → 规范化 dump。
+// 自产自销验证（与 CoaWriter 输出对照）；checksum 行可选择忽略。
+
+namespace Cocoa.CoaFormat
+{
+    class CoaReader
+    {
+        private field _tokens: string[]
+        private field _pos: i32
+
+        /// <summary>词法：空白切分，( ) 单独 token，\( \) \s 等转义还原为内容。</summary>
+        private function Tokenize(text: string): void
+        {
+            _tokens = new string[1024]
+            _pos = 0
+            var i = 0
+            var sb = ""
+            while i < text.Length
+            {
+                let c = text[i]
+                if c == '(' || c == ')'
+                {
+                    if sb.Length > 0
+                    {
+                        _tokens[_pos] = sb
+                        _pos = _pos + 1
+                        sb = ""
+                    }
+
+                    _tokens[_pos] = string(c)
+                    _pos = _pos + 1
+                }
+                else if c == ' ' || c == '\n' || c == '\r' || c == '\t'
+                {
+                    if sb.Length > 0
+                    {
+                        _tokens[_pos] = sb
+                        _pos = _pos + 1
+                        sb = ""
+                    }
+                }
+                else if c == '\\' && i + 1 < text.Length
+                {
+                    // 转义：\s→空格，\( →(，\) →)，\n→换行，其余取下一字符。
+                    let nc = text[i + 1]
+                    if nc == 's' { sb = sb + " " }
+                    else if nc == 'n' { sb = sb + "\n" }
+                    else if nc == 't' { sb = sb + "\t" }
+                    else if nc == 'r' { sb = sb + "\r" }
+                    else { sb = sb + string(nc) }
+                    i = i + 1
+                }
+                else
+                {
+                    sb = sb + string(c)
+                }
+
+                i = i + 1
+            }
+
+            if sb.Length > 0
+            {
+                _tokens[_pos] = sb
+                _pos = _pos + 1
+            }
+        }
+
+        public static function CanonicalDump(text: string): string
+        {
+            let reader = new CoaReader()
+            reader.Tokenize(text)
+
+            var sb = ""
+            var i = 0
+            while i < reader._pos
+            {
+                let tok = reader._tokens[i]
+                if tok == "fn" || tok == "glb"
+                {
+                    sb = sb + tok + ":"
+                    // 下一 token 是 key；fn 再找 name: 与 ret:；glb 找 type。
+                    if i + 1 < reader._pos
+                    {
+                        sb = sb + reader._tokens[i + 1] + " "
+                    }
+
+                    var j = i + 2
+                    while j < reader._pos && reader._tokens[j] != ")"
+                    {
+                        let f = reader._tokens[j]
+                        if f.StartsWith("name:") || f.StartsWith("ret:")
+                        {
+                            sb = sb + f + " "
+                        }
+
+                        j = j + 1
+                    }
+                }
+                else if tok != "(" && tok != ")"
+                {
+                    // glb 的 type 是第 3 个 token（key, bool, type）——简单收集所有 @ 前缀类型
+                    if tok.StartsWith("@")
+                    {
+                        sb = sb + tok + " "
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return sb
+        }
+    }
+}

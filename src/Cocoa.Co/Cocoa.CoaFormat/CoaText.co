@@ -1,0 +1,94 @@
+// CoaFormat v1 文本编解码纯函数（对齐 C# 轨 CoaText/CoaFormatWriter）。
+// 独立目录，不进 Cocoa.Compiler.coproj（不影响 bootstrap/fixpoint）。
+
+namespace Cocoa.CoaFormat
+{
+    class CoaText
+    {
+        /// <summary>字符串转义（对齐 C# CoaText.Escape）：\s 空格、\( \) 括号、\n \t \r、\\ 反斜杠。</summary>
+        public static function Escape(text: string): string
+        {
+            var sb = ""
+            var i = 0
+            while i < text.Length
+            {
+                let c = text[i]
+                if c == ' '
+                {
+                    sb = sb + "\\s"
+                }
+                else if c == '('
+                {
+                    sb = sb + "\\("
+                }
+                else if c == ')'
+                {
+                    sb = sb + "\\)"
+                }
+                else if c == '\n'
+                {
+                    sb = sb + "\\n"
+                }
+                else if c == '\t'
+                {
+                    sb = sb + "\\t"
+                }
+                else if c == '\r'
+                {
+                    sb = sb + "\\r"
+                }
+                else if c == '\\'
+                {
+                    sb = sb + "\\\\"
+                }
+                else
+                {
+                    sb = sb + string(c)
+                }
+
+                i = i + 1
+            }
+
+            return sb
+        }
+
+        /// <summary>带引号的转义字符串字段。</summary>
+        public static function Str(text: string): string
+        {
+            return "\"" + Escape(text) + "\""
+        }
+
+        public static function BoolWord(value: bool): string
+        {
+            return value ? "true" : "false"
+        }
+
+        /// <summary>类型名 → .coa TypeRef（基元前缀 @，数组加 []）。</summary>
+        public static function TypeRef(name: string): string
+        {
+            if name == "i32" || name == "i64" || name == "i16" || name == "i8" ||
+               name == "u8" || name == "u16" || name == "u32" || name == "u64" ||
+               name == "f32" || name == "f64" || name == "bool" || name == "char" ||
+               name == "string" || name == "decimal" || name == "object" || name == "void"
+            {
+                return "@" + name
+            }
+
+            if name.Length > 2
+            {
+                if name.substring(name.Length - 2, 2) == "[]"
+                {
+                    return TypeRef(name.substring(0, name.Length - 2)) + "[]"
+                }
+            }
+
+            // 未知/推断失败 → Error 类型（C# 读端映射 @? 为 Error）
+            if name == "?" || name.Length == 0
+            {
+                return "@?"
+            }
+
+            return name
+        }
+    }
+}
