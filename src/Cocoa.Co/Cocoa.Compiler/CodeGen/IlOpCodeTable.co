@@ -47,6 +47,12 @@ namespace Cocoa.CodeGen
             if name == "Add" { return 0x58 }
             if name == "Sub" { return 0x59 }
             if name == "Mul" { return 0x5A }
+            if name == "Add_Ovf" { return 0xD6 }
+            if name == "Add_Ovf_Un" { return 0xD7 }
+            if name == "Mul_Ovf" { return 0xD8 }
+            if name == "Mul_Ovf_Un" { return 0xD9 }
+            if name == "Sub_Ovf" { return 0xDA }
+            if name == "Sub_Ovf_Un" { return 0xDB }
             if name == "Div" { return 0x5B }
             if name == "Div_Un" { return 0x5C }
             if name == "Rem" { return 0x5D }
@@ -164,6 +170,8 @@ namespace Cocoa.CodeGen
                name == "Ldloc_0" || name == "Ldloc_1" || name == "Ldloc_2" || name == "Ldloc_3" ||
                name == "Stloc_0" || name == "Stloc_1" || name == "Stloc_2" || name == "Stloc_3" ||
                name == "Add" || name == "Sub" || name == "Mul" || name == "Div" || name == "Div_Un" ||
+               name == "Add_Ovf" || name == "Add_Ovf_Un" || name == "Mul_Ovf" || name == "Mul_Ovf_Un" ||
+               name == "Sub_Ovf" || name == "Sub_Ovf_Un" ||
                name == "Rem" || name == "Rem_Un" || name == "And" || name == "Or" || name == "Xor" ||
                name == "Shl" || name == "Shr" || name == "Shr_Un" || name == "Neg" || name == "Not" ||
                name == "Conv_I1" || name == "Conv_I2" || name == "Conv_I4" || name == "Conv_U1" ||

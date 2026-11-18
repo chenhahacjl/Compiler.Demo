@@ -3241,6 +3241,19 @@ _localCount = 0
                 return result
             }
 
+            if k == "CheckedStatement"
+            {
+                // 保留 checked/unchecked 包装，降低其 body 内的控制流语句。
+                let c = Node.MakeCompound("CheckedStatement")
+                c.Add(node.Child(0))
+                if node.ChildCount() > 1
+                {
+                    c.Add(LowerBlockStmts(node.Child(1)))
+                }
+
+                return c
+            }
+
             return node
         }
 
@@ -3252,6 +3265,19 @@ _localCount = 0
             }
 
             let k = node.Kind()
+            if k == "CheckedStatement"
+            {
+                // checked/unchecked 块：保留包装节点，递归降低其 body（块内语句仍走 LowerStatement）。
+                let c = Node.MakeCompound("CheckedStatement")
+                c.Add(node.Child(0))
+                if node.ChildCount() > 1
+                {
+                    c.Add(LowerBlockStmts(node.Child(1)))
+                }
+
+                return c
+            }
+
             if k == "BlockStatement"
             {
                 let result = Node.MakeCompound("BlockStatement")
@@ -3781,6 +3807,33 @@ _localCount = 0
 
                 // 异常处理子句：保留结构（token 原样 + block 递归 bound）。
                 let c = Node.MakeCompound(k)
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let child = node.Child(i)
+                    if child.IsToken()
+                    {
+                        c.Add(child)
+                    }
+                    else
+                    {
+                        let built = BuildBound(child)
+                        if built != null
+                        {
+                            c.Add(built)
+                        }
+                    }
+
+                    i = i + 1
+                }
+
+                return c
+            }
+
+            if k == "CheckedStatement"
+            {
+                // checked/unchecked 块：保留结构（关键字 token + body 递归 bound），供 Emitter 设置 ovf 上下文。
+                let c = Node.MakeCompound("CheckedStatement")
                 var i = 0
                 while i < node.ChildCount()
                 {

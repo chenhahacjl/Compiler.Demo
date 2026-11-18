@@ -209,6 +209,8 @@ namespace Cocoa.CodeGen
             }
 
             if name == "Add" || name == "Sub" || name == "Mul" || name == "Div" || name == "Rem" ||
+               name == "Add_Ovf" || name == "Add_Ovf_Un" || name == "Mul_Ovf" || name == "Mul_Ovf_Un" ||
+               name == "Sub_Ovf" || name == "Sub_Ovf_Un" ||
                name == "Ceq" || name == "Clt" || name == "Cgt" || name == "Neg" ||
                name == "And" || name == "Or" || name == "Xor" || name == "Shl" || name == "Shr" || name == "Shr_Un" ||
                name == "Div_Un" || name == "Rem_Un" || name == "Not"

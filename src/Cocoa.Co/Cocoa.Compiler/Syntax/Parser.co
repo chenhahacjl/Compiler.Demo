@@ -727,6 +727,14 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseSwitchStatement()
             }
 
+            if IsKeywordText("checked") || IsKeywordText("unchecked")
+            {
+                let cs = Node.MakeCompound("CheckedStatement")
+                cs.Add(Match(IsKeywordText("checked") ? "CheckedKeyword" : "UncheckedKeyword"))
+                cs.Add(ParseBlockStatement())
+                return cs
+            }
+
             if IsKeywordText("throw")
             {
                 let tnode = Node.MakeCompound("ThrowStatement")

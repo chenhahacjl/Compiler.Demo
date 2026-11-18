@@ -29,6 +29,7 @@ private field _pendingCount: i32
         private field _topReturnTypes: string[]
         private field _methodCount: i32
         private field _error: string
+        private field _checked: bool   // checked 上下文：整数算术改用 add.ovf/sub.ovf/mul.ovf
         private field _constantNames: string[]
         private field _constantValues: Value[]
         private field _constantCount: i32
@@ -1294,6 +1295,7 @@ private field _pendingCount: i32
         {
             _assembler = assembler
             _error = ""
+            _checked = false
             // 参数/局部槽位按需扩容：语料存在参数数 > 16 的函数，固定容量会越界。
             _paramNames = new string[paramCount + 16]
             _paramCount = paramCount
@@ -2255,6 +2257,15 @@ private field _pendingCount: i32
             else if k == "TryStatement"
             {
                 EmitTryStatement(stmt)
+            }
+            else if k == "CheckedStatement"
+            {
+                // checked/unchecked 块：设置上下文标志，发射块体，恢复原标志。
+                let saved = _checked
+                let txt = stmt.Child(0) != null ? stmt.Child(0).Text() : "checked"
+                _checked = txt != "unchecked"
+                EmitBlockChildren(stmt.Child(1))
+                _checked = saved
             }
             else if k == "LabelStatement"
             {
@@ -3387,9 +3398,9 @@ private field _pendingCount: i32
 
         private function EmitBinaryOp(op: string): void
         {
-            if op == "+" { _assembler.EmitOperand("Add", 0, 0, -1) }
-            else if op == "-" { _assembler.EmitOperand("Sub", 0, 0, -1) }
-            else if op == "*" { _assembler.EmitOperand("Mul", 0, 0, -1) }
+            if op == "+" { _assembler.EmitOperand(_checked ? "Add_Ovf" : "Add", 0, 0, -1) }
+            else if op == "-" { _assembler.EmitOperand(_checked ? "Sub_Ovf" : "Sub", 0, 0, -1) }
+            else if op == "*" { _assembler.EmitOperand(_checked ? "Mul_Ovf" : "Mul", 0, 0, -1) }
             else if op == "/" { _assembler.EmitOperand("Div", 0, 0, -1) }
             else if op == "%" { _assembler.EmitOperand("Rem", 0, 0, -1) }
             else if op == "==" { _assembler.EmitOperand("Ceq", 0, 0, -1) }
