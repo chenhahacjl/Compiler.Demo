@@ -1578,19 +1578,20 @@ _localCount = 0
                 let fi = IndexOfString(_functionNames, _functionCount, vn)
                 if fi >= 0
                 {
+                    // 用 Binder 的 string/i32 查询接口代替 FunctionSymbol 局部变量——
+                    // 后者在 self-host emitter 的 localSig 类型推断下会标错类型（ilverify StackUnexpected）。
                     _hasFunctionValue = true
-                    let fn = _functions[fi]
-                    var ft = "fn:" + fn.ReturnType()
+                    var ft = "fn:" + GetFunctionReturnType(fi)
                     var pi = 0
-                    while pi < fn.ParamCount()
+                    while pi < GetFunctionParamCount(fi)
                     {
-                        if fn.ParamName(pi) == "this"
+                        if GetFunctionParamName(fi, pi) == "this"
                         {
                             pi = pi + 1
                             continue
                         }
 
-                        ft = ft + ":" + fn.ParamType(pi)
+                        ft = ft + ":" + GetFunctionParamType(fi, pi)
                         pi = pi + 1
                     }
 
