@@ -8,6 +8,21 @@
 
 ---
 
+## 未发布（2026-11-18）
+
+### C#/.co 功能同步（语言面批量增量）🔄
+- **类型系统核心**：层1 `TypeRules`（转换分类/数值提升/可赋值性，16 用例差分对齐 C#）；层2 类型检查 `COC1008`（赋值）/`COC1009`（实参）/`COC1010`（return）+ 修复 4 个 InferTypeOfExpression 缺口（&&/||、<=/>= token 名、ToString、字符串拼接）；层3 重载决议（按 arity + ClassifyConversion 类型计分）。
+- **控制流/模式**：switch 语句/表达式（解析期降级为 if-else 链/嵌套条件）；模式 arm is/关系(>)/not/and/or；throw 语句。
+- **类型/反射**：enum 成员 i32 常量折叠、is 声明模式（`x is T v`）、typeof（类型名字符串折叠 Name/FullName/GetType/相等）、sizeof（基元字节数折叠）、is/as string 目标（BCL String TypeRef）。
+- **checked/unchecked**：add.ovf/sub.ovf/mul.ovf opcode + 溢出抛 OverflowException（对齐 C# 轨基准）。
+- **字符串方法**：Contains/StartsWith/EndsWith/ToUpper/ToLower/Trim/Replace/TrimStart/TrimEnd（BCL MemberRef）；修复 char 字面量发射（曾全部发成 \0）。
+- **集合表达式**：`[a,b,c]` 降级数组创建 + 首元素类型推断（i32/string/bool/char）；修复数组初始化器 stelem（i32[] 原误用 Stelem_Ref）。
+- **关键 bug 修复**：`MethodIndexBySignature` 数组越界（`&&` 不短路 + 边界守卫缺失）——曾隐藏 18 个提交的 differential 回归，现已全绿。
+- **阻塞记录**：泛型最小闭环（IL/Evaluator 可用但 native emitter 热函数栈帧缺陷 ~50% stack overflow）、CoaFormat（需 SHA256+Bound Tree，约 3500 行）、native 自足（约 13000 行）、lock/yield（boxing NullRef / 状态机）、out var/DFA（热路径 native 风险）——均记录于 `docs-dev/plan/` 对应文档。
+- 验证：全套 47/47 + differential 27/28（唯一失败 ManagedPeWriter 为基线既有）+ ilverify 0 + 快速 fixpoint 字节一致；详情见各提交。
+
+---
+
 ## 未发布（2026-10-20）
 
 ### 自举：8/4 字节常量管线（i64/f64/f32 字面量 + 目标类型整形）🔧
