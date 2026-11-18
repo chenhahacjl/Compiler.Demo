@@ -2238,6 +2238,20 @@ private field _pendingCount: i32
             {
                 _assembler.EmitOperand("Nop", 0, 0, -1)
             }
+            else if k == "ThrowStatement"
+            {
+                // throw expr：表达式求值得异常对象引用，Throw 弹出并抛出。
+                if stmt.ChildCount() > 1 && !stmt.Child(1).IsToken()
+                {
+                    EmitExpression(stmt.Child(1))
+                }
+                else
+                {
+                    _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                }
+
+                _assembler.EmitOperand("Throw", 0, 0, -1)
+            }
             else if k == "TryStatement"
             {
                 EmitTryStatement(stmt)

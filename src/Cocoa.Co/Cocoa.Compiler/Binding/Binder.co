@@ -3554,6 +3554,32 @@ _localCount = 0
                 return t
             }
 
+            if k == "ThrowStatement"
+            {
+                let t = Node.MakeCompound("ThrowStatement")
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let child = node.Child(i)
+                    if child.IsToken()
+                    {
+                        t.Add(child)
+                    }
+                    else
+                    {
+                        let built = BuildBound(child)
+                        if built != null
+                        {
+                            t.Add(built)
+                        }
+                    }
+
+                    i = i + 1
+                }
+
+                return t
+            }
+
             if k == "GotoStatement" || k == "LabelStatement"
             {
                 // switch 降级生成的跳转/标签：token 子（标签名）原样保留，供 Emitter 发射。

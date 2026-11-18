@@ -727,6 +727,20 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseSwitchStatement()
             }
 
+            if IsKeywordText("throw")
+            {
+                let tnode = Node.MakeCompound("ThrowStatement")
+                tnode.Add(Match("ThrowKeyword"))
+                // throw expr；裸 throw（rethrow）暂不支持（需 catch 变量绑定）
+                if KindName() != "CloseBraceToken" && KindName() != "EOF" &&
+                   KindName() != "SemicolonToken"
+                {
+                    tnode.Add(ParseExpression())
+                }
+
+                return tnode
+            }
+
             if IsKeywordText("break")
             {
                 let b = Node.MakeCompound("BreakStatement")
