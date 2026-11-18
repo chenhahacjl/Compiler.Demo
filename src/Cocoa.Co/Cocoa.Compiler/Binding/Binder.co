@@ -1765,7 +1765,7 @@ _localCount = 0
                     return "i32"
                 }
 
-                if m == "substring"
+                if m == "substring" || m == "ToString"
                 {
                     return "string"
                 }
@@ -1918,12 +1918,13 @@ _localCount = 0
                 }
 
                 if op == "EqualsEqualsToken" || op == "BangEqualsToken" || op == "LessToken" || op == "GreaterToken" ||
-                    op == "LessEqualsToken" || op == "GreaterEqualsToken" || op == "AndKeyword" || op == "OrKeyword"
+                    op == "LessOrEqualsToken" || op == "GreaterOrEqualsToken" || op == "AndKeyword" || op == "OrKeyword" ||
+                    op == "AmpersandAmpersandToken" || op == "PipePipeToken"
                 {
                     return "bool"
                 }
 
-                if left == "string" && right == "string"
+                if left == "string" || right == "string"
                 {
                     return "string"
                 }
@@ -3755,6 +3756,36 @@ _localCount = 0
                 return
             }
 let k = node.Kind()
+            // 类型系统层 2：return 表达式可赋值性检查。
+            // 仅对"返回值类型可推断 + 函数返回类型已知 + 明确不可赋值"报错。
+            if k == "ReturnStatement"
+            {
+                if _currentFunction != null
+                {
+                    // 表达式是第一个非 token 子节点（Child(0) 通常是 return 关键字 token）。
+                    var ri2 = 0
+                    while ri2 < node.ChildCount()
+                    {
+                        let rc2 = node.Child(ri2)
+                        if rc2 != null ? !rc2.IsToken() : false
+                        {
+                            let retType = _currentFunction.ReturnType()
+                            let actual = InferTypeOfExpression(rc2)
+                            if retType.Length > 0 && retType != "?" && retType != "void" &&
+                               actual.Length > 0 && actual != "?" && KnownType(retType)
+                            {
+                                if !TypeRules.IsAssignable(actual, retType)
+                                {
+                                    ReportErrorWithCode("Cannot return '" + actual + "' from function '" + _currentFunction.Name() + "' returning '" + retType + "'.", "COC1010")
+                                }
+                            }
+                        }
+
+                        ri2 = ri2 + 1
+                    }
+                }
+            }
+
             if k == "BlockStatement"
             {
                 // 块作用域：深度 +1 递归；退出截断 _locals 到块入口（兄弟块复用/遮蔽外层合法，同层内重复仍报）
