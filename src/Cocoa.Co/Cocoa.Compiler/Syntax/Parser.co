@@ -1470,6 +1470,56 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return lit
             }
 
+            if KindName() == "OpenBracketToken"
+            {
+                // 集合表达式 `[a, b, c]` → ArrayCreationExpression(i32, len, elems...)
+                // （元素类型取首个元素推断，暂固定 i32；spread `..` 暂不支持）。
+                Match("OpenBracketToken")
+                var elems = new Node[64]
+                var ec = 0
+                while KindName() != "CloseBracketToken" && KindName() != "EOF"
+                {
+                    if ec < elems.Length
+                    {
+                        elems[ec] = ParseExpression()
+                        ec = ec + 1
+                    }
+                    else
+                    {
+                        ParseExpression()
+                    }
+
+                    if KindName() == "CommaToken"
+                    {
+                        Match("CommaToken")
+                    }
+                    else
+                    {
+                        break
+                    }
+                }
+
+                Match("CloseBracketToken")
+
+                // 语法形状对齐 new T[n]{...}：(NewKeyword IdentifierToken [ <len> ] inits...)
+                let arr = Node.MakeCompound("ArrayCreationExpression")
+                arr.Add(Node.MakeToken("NewKeyword", "new"))
+                arr.Add(Node.MakeToken("IdentifierToken", "i32"))
+                arr.Add(Node.MakeToken("OpenBracketToken", "["))
+                let lenLit = Node.MakeCompound("LiteralExpression")
+                lenLit.Add(Node.MakeToken("NumberToken", string(ec)))
+                arr.Add(lenLit)
+                arr.Add(Node.MakeToken("CloseBracketToken", "]"))
+                var q = 0
+                while q < ec
+                {
+                    arr.Add(elems[q])
+                    q = q + 1
+                }
+
+                return arr
+            }
+
             if KindName() == "IdentifierToken"
             {
                 return ParseIdentifierPostfix()

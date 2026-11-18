@@ -3208,7 +3208,7 @@ private field _pendingCount: i32
                     _assembler.EmitOperand("Dup", 0, 0, -1)
                     _assembler.EmitOperand("Ldc_I4", 1, initSlot, -1)
                     EmitExpression(expr.Child(a))
-                    _assembler.EmitOperand("Stelem_Ref", 0, 0, -1)
+                    _assembler.EmitOperand(ElemLoadStoreOpOf(elemType, false), 0, 0, -1)
                     a = a + 1
                     initSlot = initSlot + 1
                 }
