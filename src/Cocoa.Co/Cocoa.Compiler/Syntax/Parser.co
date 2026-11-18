@@ -18,6 +18,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         private field _look3: Token
         private field _diags: string[]
         private field _diagCount: i32
+        private field _switchCounter: i32   // switch 降级生成的临时名/标签名唯一序号
 
         public static function Create(source: string): Parser
         {
@@ -29,6 +30,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             p._look3 = p._lex.Next()
             p._diags = new string[16]
             p._diagCount = 0
+            p._switchCounter = 0
             return p
         }
 
@@ -720,6 +722,11 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseForeachStatement()
             }
 
+            if IsKeywordText("switch")
+            {
+                return ParseSwitchStatement()
+            }
+
             if IsKeywordText("break")
             {
                 let b = Node.MakeCompound("BreakStatement")
@@ -907,6 +914,221 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             return vd
+        }
+
+        // ────────── switch 语句降级（解析期降为 let + if-else 链 + label/goto）──────────
+        // C# 轨在绑定期把 switch 降为 if-else 链；此处在解析期直接生成等价的
+        // 现有节点，Binder/Emitter 零改动。判别式用隐藏局部变量只求值一次；
+        // case 体的 break 替换为 goto 到 switch 末尾标签（嵌套循环内的 break 保留）。
+
+        private function SwitchNode(kind: string): Node
+        {
+            return Node.MakeCompound(kind)
+        }
+
+        private function SwitchTok(kind: string, text: string): Node
+        {
+            return Node.MakeToken(kind, text)
+        }
+
+        private function SwitchName(name: string): Node
+        {
+            let n = SwitchNode("NameExpression")
+            n.Add(SwitchTok("IdentifierToken", name))
+            return n
+        }
+
+        private function SwitchEquality(left: Node, right: Node): Node
+        {
+            let b = SwitchNode("BinaryExpression")
+            b.Add(left)
+            b.Add(SwitchTok("EqualsEqualsToken", "=="))
+            b.Add(right)
+            return b
+        }
+
+        private function SwitchOr(a: Node, b: Node): Node
+        {
+            let o = SwitchNode("BinaryExpression")
+            o.Add(a)
+            o.Add(SwitchTok("PipePipeToken", "||"))
+            o.Add(b)
+            return o
+        }
+
+        private function SwitchIf(cond: Node, thenStmt: Node, elseStmt: Node): Node
+        {
+            let f = SwitchNode("IfStatement")
+            f.Add(SwitchTok("IfKeyword", "if"))
+            f.Add(cond)
+            f.Add(thenStmt)
+            if elseStmt != null
+            {
+                let ec = SwitchNode("ElseClause")
+                ec.Add(SwitchTok("ElseKeyword", "else"))
+                ec.Add(elseStmt)
+                f.Add(ec)
+            }
+
+            return f
+        }
+
+        private function SwitchGoto(label: string): Node
+        {
+            let g = SwitchNode("GotoStatement")
+            g.Add(SwitchTok("IdentifierToken", label))
+            return g
+        }
+
+        private function SwitchLabelStmt(label: string): Node
+        {
+            let l = SwitchNode("LabelStatement")
+            l.Add(SwitchTok("IdentifierToken", label))
+            return l
+        }
+
+        /// <summary>递归把 case 体顶层的 break 换成 goto endLabel；嵌套循环内的 break 保留。</summary>
+        private function LowerSwitchBreaks(node: Node, endLabel: string, loopDepth: i32): Node
+        {
+            if node.IsToken()
+            {
+                return node
+            }
+
+            let k = node.Kind()
+            var d = loopDepth
+            if k == "WhileStatement" || k == "ForStatement" || k == "DoWhileStatement" ||
+               k == "ForRangeStatement" || k == "ForeachStatement"
+            {
+                d = loopDepth + 1
+            }
+
+            if k == "BreakStatement" && d == 0
+            {
+                return SwitchGoto(endLabel)
+            }
+
+            let result = SwitchNode(k)
+            var i = 0
+            while i < node.ChildCount()
+            {
+                result.Add(LowerSwitchBreaks(node.Child(i), endLabel, d))
+                i = i + 1
+            }
+
+            return result
+        }
+
+        private function ParseSwitchStatement(): Node
+        {
+            Match("SwitchKeyword")
+            if KindName() == "OpenParenthesisToken"
+            {
+                Match("OpenParenthesisToken")
+            }
+
+            let disc = ParseExpression()
+            if KindName() == "CloseParenthesisToken"
+            {
+                Match("CloseParenthesisToken")
+            }
+
+            Match("OpenBraceToken")
+
+            let n = _switchCounter
+            _switchCounter = _switchCounter + 1
+            let tmp = "__sw" + string(n)
+            let endLabel = "__swend" + string(n)
+
+            // 隐藏判别式局部变量：let __swN = disc
+            let decl = SwitchNode("VariableDeclaration")
+            decl.Add(SwitchTok("LetKeyword", "let"))
+            decl.Add(SwitchTok("IdentifierToken", tmp))
+            decl.Add(SwitchTok("EqualsToken", "="))
+            decl.Add(disc)
+
+            // 收集各节：case 条件（合并逗号多值）+ 体；default 体
+            let conds = new Node[64]
+            let bodies = new Node[64]
+            var secCount = 0
+            var defaultBody: Node = null
+
+            while KindName() == "CaseKeyword" || KindName() == "DefaultKeyword"
+            {
+                if KindName() == "DefaultKeyword"
+                {
+                    Match("DefaultKeyword")
+                    if KindName() == "ColonToken"
+                    {
+                        Match("ColonToken")
+                    }
+
+                    let body = SwitchNode("BlockStatement")
+                    while KindName() != "CaseKeyword" && KindName() != "DefaultKeyword" &&
+                          KindName() != "CloseBraceToken" && KindName() != "EOF"
+                    {
+                        body.Add(LowerSwitchBreaks(ParseStatement(), endLabel, 0))
+                    }
+
+                    defaultBody = body
+                }
+                else
+                {
+                    Match("CaseKeyword")
+                    var cond: Node = null
+                    while true
+                    {
+                        let cv = ParseExpression()
+                        let eq = SwitchEquality(SwitchName(tmp), cv)
+                        cond = cond != null ? SwitchOr(cond, eq) : eq
+                        if KindName() == "CommaToken"
+                        {
+                            Match("CommaToken")
+                        }
+                        else
+                        {
+                            break
+                        }
+                    }
+
+                    if KindName() == "ColonToken"
+                    {
+                        Match("ColonToken")
+                    }
+
+                    let body = SwitchNode("BlockStatement")
+                    while KindName() != "CaseKeyword" && KindName() != "DefaultKeyword" &&
+                          KindName() != "CloseBraceToken" && KindName() != "EOF"
+                    {
+                        body.Add(LowerSwitchBreaks(ParseStatement(), endLabel, 0))
+                    }
+
+                    conds[secCount] = cond
+                    bodies[secCount] = body
+                    secCount = secCount + 1
+                }
+            }
+
+            Match("CloseBraceToken")
+
+            // 反向构建 if-else 链（首个 case 在最外层，保持源顺序；default 作最终 else）
+            var chain = defaultBody
+            var k = secCount - 1
+            while k >= 0
+            {
+                chain = SwitchIf(conds[k], bodies[k], chain)
+                k = k - 1
+            }
+
+            let result = SwitchNode("BlockStatement")
+            result.Add(decl)
+            if chain != null
+            {
+                result.Add(chain)
+            }
+
+            result.Add(SwitchLabelStmt(endLabel))
+            return result
         }
 
         // ────────── 表达式（precedence climbing）──────────
