@@ -1718,6 +1718,16 @@ _localCount = 0
         private function InferTypeOfExpression(node: Node): string
         {
             let k = node.Kind()
+            if k == "IsExpression"
+            {
+                return "bool"
+            }
+
+            if k == "AsExpression"
+            {
+                return node.ChildCount() > 2 ? node.Child(2).Text() : "?"
+            }
+
             if k == "ParenthesizedExpression"
             {
                 var p = 0
@@ -4403,6 +4413,34 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 }
 
                 return
+            }
+
+            if k == "IsExpression" && node.ChildCount() > 3
+            {
+                // 声明模式 `x is T v`：把 v 登记为类型 T 的局部变量，
+                // 供真分支后续引用（作用域按当前块粗略处理，对齐现有局部变量模型）。
+                let varName = node.Child(3).Text()
+                let varType = node.Child(2).Text()
+                if varName.Length > 0 && varType.Length > 0
+                {
+                    var dupDecl = IndexOfString(_paramNames, _paramCount, varName) >= 0
+                    var di3 = 0
+                    while di3 < _localCount
+                    {
+                        if _locals[di3] == varName && _localScopes[di3] == _scopeDepth
+                        {
+                            dupDecl = true
+                        }
+
+                        di3 = di3 + 1
+                    }
+
+                    if !dupDecl
+                    {
+                        AddLocal(varName)
+                        _currentFunction.AddLocal(varName, varType)
+                    }
+                }
             }
 
             if k == "ExpressionStatement"

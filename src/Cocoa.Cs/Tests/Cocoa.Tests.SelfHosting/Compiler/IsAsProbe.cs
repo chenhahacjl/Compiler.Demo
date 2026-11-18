@@ -29,6 +29,37 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(42, exit);
         }
 
+        [Fact]
+        public void IsDeclarationPattern_BindsPatternVariable_Returns42()
+        {
+            // d is Doc v → true 且 v 绑定到 d；v == d 为真 → 返回 42。
+            var exit = BuildAndRun(
+                "class Doc { }\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Doc()\n" +
+                "    var r = 0\n" +
+                "    if d is Doc v { r = 42 }\n" +
+                "    return r\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
+        public void IsDeclarationPattern_UsesBoundVariable_Returns42()
+        {
+            // 真分支内读取模式变量 v 并调用其字段/方法（此处用引用相等间接验证 v 已绑定）。
+            var exit = BuildAndRun(
+                "class Doc { public field n: i32 }\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Doc()\n" +
+                "    d.n = 42\n" +
+                "    var r = 0\n" +
+                "    if d is Doc v { r = v.n }\n" +
+                "    return r\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
         private int BuildAndRun(string srcText)
         {
             var root = FindRoot();

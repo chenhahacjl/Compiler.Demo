@@ -3004,8 +3004,22 @@ private field _pendingCount: i32
                 _assembler.EmitOperand("Isinst", 8, typeTok, -1)
                 if k == "IsExpression"
                 {
-                    _assembler.EmitOperand("Ldnull", 0, 0, -1)
-                    _assembler.EmitOperand("Cgt_Un", 0, 0, -1)
+                    if expr.ChildCount() > 3
+                    {
+                        // 声明模式 `x is T v`：isinst 结果（失败为 null）存入 v，
+                        // 再用 casted != null 作布尔结果。
+                        let varName = expr.Child(3).Text()
+                        let slot = AllocLocal(varName)
+                        _assembler.EmitOperand("Dup", 0, 0, -1)
+                        _assembler.EmitOperand("Stloc", 12, slot, -1)
+                        _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                        _assembler.EmitOperand("Cgt_Un", 0, 0, -1)
+                    }
+                    else
+                    {
+                        _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                        _assembler.EmitOperand("Cgt_Un", 0, 0, -1)
+                    }
                 }
             }
             else if k == "ObjectCreationExpression"

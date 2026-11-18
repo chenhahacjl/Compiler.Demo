@@ -1293,11 +1293,16 @@ namespace Cocoa.CodeAnalysis.Syntax
                 Advance()
                 if opKind == "IsKeyword" || opKind == "AsKeyword"
                 {
-                    // is/as 右侧为裸类型标识符
+                    // is/as 右侧为类型标识符；is 可跟声明模式的变量名（`x is T v`）
                     let typeNode = Node.MakeCompound(opKind == "IsKeyword" ? "IsExpression" : "AsExpression")
                     typeNode.Add(left)
                     typeNode.Add(op)
                     typeNode.Add(Match("IdentifierToken"))
+                    if opKind == "IsKeyword" && KindName() == "IdentifierToken"
+                    {
+                        typeNode.Add(Match("IdentifierToken"))
+                    }
+
                     left = typeNode
                 }
                 else
