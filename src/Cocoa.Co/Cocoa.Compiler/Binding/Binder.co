@@ -1682,17 +1682,17 @@ _localCount = 0
                 if node.ChildCount() > 0
                 {
                     let tn = node.Child(0).ChildCount() > 0 ? node.Child(0).Child(0).Text() : node.Child(0).Text()
-                        let at = LocalTypeOrParamOf(tn)
-                        if at.Length > 2 && at.IndexOf("[]") == at.Length - 2
-                        {
-                            return at.substring(0, at.Length - 2)
-                        }
+                    let at = LocalTypeOrParamOf(tn)
+                    if at.Length > 2 && at.IndexOf("[]") == at.Length - 2
+                    {
+                        return at.substring(0, at.Length - 2)
+                    }
 
-                        // 字符串下标 s[i] → char（C# 语义；Node.Escape 的 let c = text[i] 依赖此）
-                        if at == "string"
-                        {
-                            return "char"
-                        }
+                    // 字符串下标 s[i] → char（C# 语义；Node.Escape 的 let c = text[i] 依赖此）
+                    if at == "string"
+                    {
+                        return "char"
+                    }
                 }
 
                 return "?"
