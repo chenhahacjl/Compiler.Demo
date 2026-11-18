@@ -1217,36 +1217,67 @@ namespace Cocoa.CodeAnalysis.Syntax
                     }
                     else
                     {
-                        // not 模式：`is not T` → !(operand is T)。
-                        var negate = false
-                        if KindName() == "NotKeyword"
+                        // 类型模式链：`is T` / `is not T` / `is T and U` / `is T or U`。
+                        // 降级为 (operand is T) [&&/||] (operand is U)，复用现有 isinst + 逻辑运算发射。
+                        var firstTerm = true
+                        var joinOp = ""
+                        while true
                         {
-                            Match("NotKeyword")
-                            negate = true
-                        }
+                            var negate = false
+                            if KindName() == "NotKeyword"
+                            {
+                                Match("NotKeyword")
+                                negate = true
+                            }
 
-                        // 声明模式 arm：`is Doc d` → IsExpression(operand, is, Doc, d)。
-                        let isExpr = Node.MakeCompound("IsExpression")
-                        isExpr.Add(operand)
-                        isExpr.Add(isTok)
-                        isExpr.Add(Match("IdentifierToken"))
-                        if KindName() == "IdentifierToken"
-                        {
+                            let isExpr = Node.MakeCompound("IsExpression")
+                            isExpr.Add(operand)
+                            isExpr.Add(isTok)
                             isExpr.Add(Match("IdentifierToken"))
-                        }
+                            if KindName() == "IdentifierToken"
+                            {
+                                isExpr.Add(Match("IdentifierToken"))
+                            }
 
-                        if negate
-                        {
-                            let par = Node.MakeCompound("ParenthesizedExpression")
-                            par.Add(isExpr)
-                            let un = Node.MakeCompound("UnaryExpression")
-                            un.Add(SwitchTok("BangToken", "!"))
-                            un.Add(par)
-                            cond = un
-                        }
-                        else
-                        {
-                            cond = isExpr
+                            var term: Node = isExpr
+                            if negate
+                            {
+                                let par = Node.MakeCompound("ParenthesizedExpression")
+                                par.Add(isExpr)
+                                let un = Node.MakeCompound("UnaryExpression")
+                                un.Add(SwitchTok("BangToken", "!"))
+                                un.Add(par)
+                                term = un
+                            }
+
+                            if firstTerm
+                            {
+                                cond = term
+                                firstTerm = false
+                            }
+                            else
+                            {
+                                let bin = Node.MakeCompound("BinaryExpression")
+                                bin.Add(cond)
+                                bin.Add(SwitchTok(joinOp == "and" ? "AmpersandAmpersandToken" : "PipePipeToken", joinOp))
+                                bin.Add(term)
+                                cond = bin
+                            }
+
+                            if KindName() == "AndKeyword"
+                            {
+                                joinOp = "and"
+                                Match("AndKeyword")
+                            }
+                            else if KindName() == "OrKeyword"
+                            {
+                                joinOp = "or"
+                                Match("OrKeyword")
+                            }
+                            else
+                            {
+                                break
+                            }
                         }
                     }
                 }
