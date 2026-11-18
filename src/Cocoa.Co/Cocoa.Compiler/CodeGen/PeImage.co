@@ -220,8 +220,8 @@ namespace Cocoa.CodeGen
                 WriteU32(headers, optionalOffset + 64, 0)
                 WriteU16(headers, optionalOffset + 68, config.Subsystem)
                 WriteU16(headers, optionalOffset + 70, config.DllCharacteristics)
-                WriteI64(headers, optionalOffset + 72, i64(0x100000))
-                WriteI64(headers, optionalOffset + 80, i64(0x20000))
+                WriteI64(headers, optionalOffset + 72, i64(0x800000))  // StackReserve 8MB
+                WriteI64(headers, optionalOffset + 80, i64(0x400000))  // StackCommit 4MB（原 128KB 致有效栈仅 ~64KB）
                 WriteI64(headers, optionalOffset + 88, i64(0x100000))
                 WriteI64(headers, optionalOffset + 96, i64(0x1000))
                 WriteU32(headers, optionalOffset + 104, 0)
@@ -253,8 +253,8 @@ namespace Cocoa.CodeGen
                 WriteU32(headers, optionalOffset + 64, 0)
                 WriteU16(headers, optionalOffset + 68, config.Subsystem)
                 WriteU16(headers, optionalOffset + 70, config.DllCharacteristics)
-                WriteU32(headers, optionalOffset + 72, 0x100000)
-                WriteU32(headers, optionalOffset + 76, 0x20000)
+                WriteU32(headers, optionalOffset + 72, 0x800000)  // StackReserve 8MB
+                WriteU32(headers, optionalOffset + 76, 0x400000)  // StackCommit 4MB
                 WriteU32(headers, optionalOffset + 80, 0x100000)
                 WriteU32(headers, optionalOffset + 84, 0x1000)
                 WriteU32(headers, optionalOffset + 88, 0)

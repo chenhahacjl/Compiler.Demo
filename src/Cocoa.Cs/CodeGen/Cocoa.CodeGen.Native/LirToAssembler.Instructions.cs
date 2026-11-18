@@ -1984,9 +1984,21 @@ namespace Cocoa.CodeGen.Native
                 return;
             }
 
-            _a.MovGs(X64Register.RCX, _stackLimitOffset);
-            _a.Add(X64Size.Dword, X64Register.ECX, 0x10000);
-            _a.Cmp(X64Size.Dword, X64Register.RSP, X64Register.RCX);
+            // x64 必须用 Qword 比较完整 64 位栈指针（原 Dword 只比低 32 位，
+            // 栈地址跨 4GB 边界或 ECX+0x10000 回绕时会误判）。x86 保持 32 位。
+            if (_isX64)
+            {
+                _a.MovGs(X64Register.RCX, _stackLimitOffset);
+                _a.Add(X64Size.Qword, X64Register.RCX, 0x10000);
+                _a.Cmp(X64Size.Qword, X64Register.RSP, X64Register.RCX);
+            }
+            else
+            {
+                _a.MovGs(X64Register.ECX, _stackLimitOffset);
+                _a.Add(X64Size.Dword, X64Register.ECX, 0x10000);
+                _a.Cmp(X64Size.Dword, X64Register.ESP, X64Register.ECX);
+            }
+
             _a.Jcc(X64CondCode.Below, RuntimeTrapLabel("StackOverflow"));
         }
 

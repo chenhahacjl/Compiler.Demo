@@ -702,9 +702,10 @@ namespace Cocoa.CodeGen
 
         private function EmitStackCheck(): void
         {
+            // x64 用 Qword(size=2) 比较完整 64 位栈指针（原 size=1 Dword 只比低 32 位）。
             _emitter.MovGs(1, 0x10)
-            _emitter.AddRegImm(1, 1, 0x10000)
-            _emitter.CmpRegReg(1, 4, 1)
+            _emitter.AddRegImm(2, 1, 0x10000)
+            _emitter.CmpRegReg(2, 4, 1)
             _emitter.Jcc(6, AsmLabel(0))
             RecordRelocAt(_emitter.Position() - 4, "StackOverflow")
         }

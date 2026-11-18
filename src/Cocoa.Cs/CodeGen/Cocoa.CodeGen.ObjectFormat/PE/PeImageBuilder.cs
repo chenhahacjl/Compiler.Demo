@@ -102,8 +102,9 @@ namespace Cocoa.CodeGen.ObjectFormat.PE
                     0,
                     (PeSubsystem)config.Subsystem,
                     config.DllCharacteristics,
-                    0x100000,
-                    0x20000,
+                    0x800000,  // SizeOfStackReserve 8MB（原 1MB）
+                    0x400000,  // SizeOfStackCommit 4MB（原 128KB）—— 栈检查留 64KB 余量时有效栈仅 ~64KB，
+                               // 改 reserve 无效，必须提高 commit 才不会误触 StackOverflow 陷阱
                     0x100000,
                     0x1000,
                     0,
@@ -135,8 +136,8 @@ namespace Cocoa.CodeGen.ObjectFormat.PE
                     0,
                     (PeSubsystem)config.Subsystem,
                     config.DllCharacteristics,
-                    0x100000,
-                    0x20000,
+                    0x800000,  // SizeOfStackReserve 8MB
+                    0x400000,  // SizeOfStackCommit 4MB（与 x86 同，见上说明）
                     0x100000,
                     0x1000,
                     0,
