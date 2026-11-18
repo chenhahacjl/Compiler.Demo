@@ -1120,6 +1120,29 @@ private field _pendingCount: i32
             return -1
         }
 
+        /// <summary>重载决议：按名字 + arity 选择方法索引（_methodParamCounts 即各方法形参数）。</summary>
+        private function MethodIndexByArity(name: string, arity: i32): i32
+        {
+            var i = 0
+            while i < _methodCount
+            {
+                if _methodNames[i] == name
+                {
+                    if i < _methodParamCounts.Length
+                    {
+                        if _methodParamCounts[i] == arity
+                        {
+                            return i
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
         /// <summary>顶层函数第 argIdx 个形参类型；索引越界/表未设 → ""（调用方不 coerce）。</summary>
         private function MethodParamTypeAt(index: i32, argIdx: i32): string
         {
@@ -2624,7 +2647,25 @@ private field _pendingCount: i32
                     // 顶层函数 vs 当前类方法：形参类型表各自扁平索引。
                     // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
                     // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
-                    let index = MethodIndex(expr.Child(0).Text())
+                    // 重载决议：先数实参个数（非 token 子），按 arity 选择函数版本。
+                    var argCountForOverload = 0
+                    var ac = 1
+                    while ac < expr.ChildCount()
+                    {
+                        if expr.Child(ac) != null ? !expr.Child(ac).IsToken() : false
+                        {
+                            argCountForOverload = argCountForOverload + 1
+                        }
+
+                        ac = ac + 1
+                    }
+
+                    var index = MethodIndexByArity(expr.Child(0).Text(), argCountForOverload)
+                    if index < 0
+                    {
+                        index = MethodIndex(expr.Child(0).Text())
+                    }
+
                     // 函数值间接调用：callvirt Invoke 需要 receiver（delegate 对象）在参数之前入栈。
                     if index < 0 && curIdx < 0 && VarTypeOf(expr.Child(0).Text()).StartsWith("fn:")
                     {

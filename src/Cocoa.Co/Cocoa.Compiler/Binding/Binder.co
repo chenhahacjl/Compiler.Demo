@@ -906,7 +906,33 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            if IndexOfString(_functionNames, _functionCount, name) >= 0
+            // 类型系统层 3：允许重载——同名但 arity 不同不算重复。
+            // 先数本次声明的形参数（含 this 的类方法另走 BindClassMethod，不受此处影响）。
+            var declArity = 0
+            var da = 0
+            while da < node.ChildCount()
+            {
+                if node.Child(da) != null ? node.Child(da).Kind() == "Parameter" : false
+                {
+                    declArity = declArity + 1
+                }
+
+                da = da + 1
+            }
+
+            var dupFn = false
+            var dfi = 0
+            while dfi < _functionCount
+            {
+                if _functionNames[dfi] == name && _functions[dfi].ParamCount() == declArity
+                {
+                    dupFn = true
+                }
+
+                dfi = dfi + 1
+            }
+
+            if dupFn
             {
                 ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
             }
@@ -2251,6 +2277,33 @@ _localCount = 0
                 _mainName = "Main"
             }
             return _functionCount - 1
+        }
+
+        /// <summary>类型系统层 3：按名字 + arity 查找函数（重载决议第一步）。返回函数索引或 -1。</summary>
+        private function FindFunctionByArity(name: string, arity: i32): i32
+        {
+            var i = 0
+            while i < _functionCount
+            {
+                if _functionNames[i] == name
+                {
+                    let fn = _functions[i]
+                    var expected = fn.ParamCount()
+                    if expected > 0 && fn.ParamName(0) == "this"
+                    {
+                        expected = expected - 1
+                    }
+
+                    if expected == arity
+                    {
+                        return i
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return -1
         }
 
         private function AddVariable(v: VariableSymbol): void
@@ -3765,7 +3818,12 @@ let k = node.Kind()
 
                 if fi < 0
                 {
-                    fi = IndexOfString(_functionNames, _functionCount, callee)
+                    // 类型系统层 3：按 arity 选择重载版本（args = 实参个数）。
+                    fi = FindFunctionByArity(callee, args)
+                    if fi < 0
+                    {
+                        fi = IndexOfString(_functionNames, _functionCount, callee)
+                    }
                 }
 
                 // 函数值局部变量：let f = Add 后 f(...) 是间接调用，不报 "Function doesn't exist"。
