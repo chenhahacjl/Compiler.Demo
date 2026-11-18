@@ -26,6 +26,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void SwitchExpression_RelationalPatternArm_ReturnsCorrectValue()
+        {
+            // x switch { is > 10 => 1, is > 5 => 2, _ => 0 }；x=7 → 2。
+            var exit = BuildAndRun(
+                "function F(x: i32): i32\n" +
+                "{\n" +
+                "    return x switch { is > 10 => 1, is > 5 => 2, _ => 0 }\n" +
+                "}\n" +
+                "function Main(): i32 { return F(7) }\n");
+            Assert.Equal(2, exit);
+        }
+
+        [Fact]
         public void SwitchExpression_IsPatternArm_BindsAndReturns()
         {
             // d switch { is Doc v => v.n, _ => 0 }；d.n=42 → 返回 42。

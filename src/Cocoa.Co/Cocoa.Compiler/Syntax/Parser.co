@@ -1202,19 +1202,33 @@ namespace Cocoa.CodeAnalysis.Syntax
                 }
                 else if KindName() == "IsKeyword"
                 {
-                    // is 模式 arm：`is Doc d` → IsExpression(operand, is, Doc, d)，
-                    // 复用作声明模式的绑定与发射（条件为真时 d 已绑定）。
                     let isTok = Match("IsKeyword")
-                    let isExpr = Node.MakeCompound("IsExpression")
-                    isExpr.Add(operand)
-                    isExpr.Add(isTok)
-                    isExpr.Add(Match("IdentifierToken"))
-                    if KindName() == "IdentifierToken"
+                    let relKind = KindName()
+                    if relKind == "GreaterToken" || relKind == "GreaterOrEqualsToken" ||
+                       relKind == "LessToken" || relKind == "LessOrEqualsToken"
                     {
-                        isExpr.Add(Match("IdentifierToken"))
+                        // 关系模式 arm：`is > 0` → operand > 0（复用作比较表达式发射）。
+                        let opTok = Match(relKind)
+                        let bin = Node.MakeCompound("BinaryExpression")
+                        bin.Add(operand)
+                        bin.Add(opTok)
+                        bin.Add(ParseExpression())
+                        cond = bin
                     }
+                    else
+                    {
+                        // 声明模式 arm：`is Doc d` → IsExpression(operand, is, Doc, d)。
+                        let isExpr = Node.MakeCompound("IsExpression")
+                        isExpr.Add(operand)
+                        isExpr.Add(isTok)
+                        isExpr.Add(Match("IdentifierToken"))
+                        if KindName() == "IdentifierToken"
+                        {
+                            isExpr.Add(Match("IdentifierToken"))
+                        }
 
-                    cond = isExpr
+                        cond = isExpr
+                    }
                 }
                 else
                 {
