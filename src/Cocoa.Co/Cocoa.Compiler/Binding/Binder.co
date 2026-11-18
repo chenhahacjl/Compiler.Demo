@@ -1744,7 +1744,7 @@ _localCount = 0
 
             if k == "TypeofExpression"
             {
-                return "object"
+                return "string"
             }
 
             if k == "IsExpression"
@@ -3764,10 +3764,11 @@ _localCount = 0
 
             if k == "TypeofExpression"
             {
-                // typeof(T)：保留节点（emit 时生成类型对象），当前最小形态折叠为类型名字符串。
-                let t = Node.MakeCompound("TypeofExpression")
-                t.Add(Node.MakeToken("type", node.ChildCount() > 0 ? node.Child(0).Text() : ""))
-                return t
+                // typeof(T)：编译期折叠为类型名字符串字面量（对齐 C# 轨 Name/FullName/相等语义，Emitter 零改动）。
+                let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
+                let lit = Node.MakeCompound("LiteralExpression")
+                lit.Add(Node.MakeToken("StringToken", "\"" + tname + "\""))
+                return lit
             }
 
             if k == "LiteralExpression"
@@ -3811,6 +3812,39 @@ _localCount = 0
                             lit.Add(Node.MakeToken("NumberToken", string(ev[0])))
                             return lit
                         }
+                    }
+
+                    // typeof(T).Name / .FullName → 类型名字符串字面量（编译期折叠）。
+                    let ttgt = node.Child(0)
+                    var tname = ""
+                    if ttgt != null ? ttgt.Kind() == "TypeofExpression" : false
+                    {
+                        tname = ttgt.ChildCount() > 0 ? ttgt.Child(0).Text() : ""
+                    }
+
+                    if tname.Length > 0
+                    {
+                        // Name / FullName 当前均折叠为简单名（命名空间全名需递归查表，
+                        // 受 native emitter 热函数栈帧缺陷限制，暂不实现）。
+                        let lit = Node.MakeCompound("LiteralExpression")
+                        lit.Add(Node.MakeToken("StringToken", "\"" + tname + "\""))
+                        return lit
+                    }
+                }
+            }
+
+            if k == "MemberCallExpression"
+            {
+                // obj.GetType() → 类型名字符串字面量（与 typeof(T) 折叠值相等，Emitter 零改动）。
+                if node.ChildCount() > 2 && node.Child(2) != null && node.Child(2).Text() == "GetType"
+                {
+                    let recv = node.Child(0)
+                    let recvType = InferTypeOfExpression(recv)
+                    if recvType.Length > 0 && recvType != "?" && recvType != "object"
+                    {
+                        let lit = Node.MakeCompound("LiteralExpression")
+                        lit.Add(Node.MakeToken("StringToken", "\"" + recvType + "\""))
+                        return lit
                     }
                 }
             }
@@ -4854,3 +4888,4 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
         }
     }
 }
+

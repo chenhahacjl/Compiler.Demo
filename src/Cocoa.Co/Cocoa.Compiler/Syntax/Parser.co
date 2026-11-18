@@ -1434,7 +1434,7 @@ namespace Cocoa.CodeAnalysis.Syntax
                 let ty = Node.MakeCompound("TypeofExpression")
                 ty.Add(Match("IdentifierToken"))
                 Match("CloseParenthesisToken")
-                return ty
+                return ParsePostfixChain(ty)
             }
 
             if IsUnaryOperator()
