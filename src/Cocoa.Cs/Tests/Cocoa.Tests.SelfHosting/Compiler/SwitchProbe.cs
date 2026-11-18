@@ -26,6 +26,20 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void SwitchExpression_IsPatternArm_BindsAndReturns()
+        {
+            // d switch { is Doc v => v.n, _ => 0 }；d.n=42 → 返回 42。
+            var exit = BuildAndRun(
+                "class Doc { public field n: i32 }\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Doc()\n" +
+                "    d.n = 42\n" +
+                "    return d switch { is Doc v => v.n, _ => 0 }\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
         public void SwitchExpression_InAssignment_ReturnCorrectValue()
         {
             var exit = BuildAndRun(

@@ -1200,6 +1200,22 @@ namespace Cocoa.CodeAnalysis.Syntax
                 {
                     Match("IdentifierToken")
                 }
+                else if KindName() == "IsKeyword"
+                {
+                    // is 模式 arm：`is Doc d` → IsExpression(operand, is, Doc, d)，
+                    // 复用作声明模式的绑定与发射（条件为真时 d 已绑定）。
+                    let isTok = Match("IsKeyword")
+                    let isExpr = Node.MakeCompound("IsExpression")
+                    isExpr.Add(operand)
+                    isExpr.Add(isTok)
+                    isExpr.Add(Match("IdentifierToken"))
+                    if KindName() == "IdentifierToken"
+                    {
+                        isExpr.Add(Match("IdentifierToken"))
+                    }
+
+                    cond = isExpr
+                }
                 else
                 {
                     cond = SwitchEquality(operand, ParseExpression())
