@@ -24,6 +24,18 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(42, exit);
         }
 
+        [Fact]
+        public void CollectionExpression_StringArray_ReturnsElements()
+        {
+            var exit = BuildAndRun(
+                "function Main(): i32\n{\n" +
+                "    var a = [\"ab\", \"cd\"]\n" +
+                "    if a.Length == 2 && a[0] == \"ab\" && a[1] == \"cd\" { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
         private int BuildAndRun(string srcText)
         {
             var root = FindRoot();

@@ -1501,10 +1501,29 @@ namespace Cocoa.CodeAnalysis.Syntax
 
                 Match("CloseBracketToken")
 
+                // 元素类型从首元素 token 推断（string/bool/char，默认 i32）。
+                var elemTypeName = "i32"
+                if ec > 0 && elems[0] != null && elems[0].ChildCount() > 0
+                {
+                    let firstTok = elems[0].Child(0).Kind()
+                    if firstTok == "StringToken" || firstTok == "VerbatimStringToken" || firstTok == "RawStringToken"
+                    {
+                        elemTypeName = "string"
+                    }
+                    else if firstTok == "TrueKeyword" || firstTok == "FalseKeyword"
+                    {
+                        elemTypeName = "bool"
+                    }
+                    else if firstTok == "CharToken"
+                    {
+                        elemTypeName = "char"
+                    }
+                }
+
                 // 语法形状对齐 new T[n]{...}：(NewKeyword IdentifierToken [ <len> ] inits...)
                 let arr = Node.MakeCompound("ArrayCreationExpression")
                 arr.Add(Node.MakeToken("NewKeyword", "new"))
-                arr.Add(Node.MakeToken("IdentifierToken", "i32"))
+                arr.Add(Node.MakeToken("IdentifierToken", elemTypeName))
                 arr.Add(Node.MakeToken("OpenBracketToken", "["))
                 let lenLit = Node.MakeCompound("LiteralExpression")
                 lenLit.Add(Node.MakeToken("NumberToken", string(ec)))
