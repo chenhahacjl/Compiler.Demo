@@ -79,6 +79,14 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classInterfaceOffsets: i32[]
         private field _classInterfaceCounts: i32[]
         private field _classInterfaceTotal: i32
+        // 枚举：扁平表（enum 名 + 成员名/值；每个 enum 的起始偏移与成员数）
+        private field _enumNames: string[]
+        private field _enumMemberNames: string[]
+        private field _enumMemberValues: i32[]
+        private field _enumOffsets: i32[]
+        private field _enumCounts: i32[]
+        private field _enumCount: i32
+        private field _enumMemberTotal: i32
         // 异常处理：程序是否含 catch 子句（决定是否追加 System.Exception TypeRef）
         private field _hasCatch: bool
         // 函数值：程序是否使用方法组赋值（决定是否注册 Func`/Action` DelegateShape token）
@@ -111,6 +119,13 @@ namespace Cocoa.CodeAnalysis.Binding
             b._warnings = new string[8]
             b._warningCount = 0
             b._boundRoots = new Node[8]
+            b._enumNames = new string[8]
+            b._enumMemberNames = new string[16]
+            b._enumMemberValues = new i32[16]
+            b._enumOffsets = new i32[8]
+            b._enumCounts = new i32[8]
+            b._enumCount = 0
+            b._enumMemberTotal = 0
             b._propNames = new string[8]
             b._propTypes = new string[8]
             b._propOwners = new string[8]
@@ -245,6 +260,172 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>收集枚举声明到扁平常量表。成员值：显式字面量数字，否则自增（前一成员 +1）。</summary>
+        private function CollectEnumDeclaration(node: Node): void
+        {
+            // 名称 = 第一个 IdentifierToken 子（EnumKeyword 之后）
+            var ename = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch != null ? ch.Kind() == "IdentifierToken" : false
+                {
+                    ename = ch.Text()
+                    break
+                }
+
+                i = i + 1
+            }
+
+            if ename.Length == 0
+            {
+                return
+            }
+
+            // 扩容枚举名表
+            if _enumCount >= _enumNames.Length
+            {
+                var eg = new string[_enumNames.Length * 2]
+                var eo = new i32[_enumOffsets.Length * 2]
+                var ec = new i32[_enumCounts.Length * 2]
+                var q = 0
+                while q < _enumCount
+                {
+                    eg[q] = _enumNames[q]
+                    eo[q] = _enumOffsets[q]
+                    ec[q] = _enumCounts[q]
+                    q = q + 1
+                }
+
+                _enumNames = eg
+                _enumOffsets = eo
+                _enumCounts = ec
+            }
+
+            _enumNames[_enumCount] = ename
+            _enumOffsets[_enumCount] = _enumMemberTotal
+            let off = _enumMemberTotal
+            var cnt = 0
+            var nextValue = 0
+
+            i = 0
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                var isMember = false
+                if ch != null
+                {
+                    if ch.Kind() == "EnumMember"
+                    {
+                        isMember = true
+                    }
+                }
+
+                if !isMember
+                {
+                    i = i + 1
+                    continue
+                }
+
+                let mname = ch.ChildCount() > 0 ? ch.Child(0).Text() : ""
+                var mval = nextValue
+                var hasExplicit = false
+                if ch.ChildCount() > 2
+                {
+                    if ch.Child(1) != null
+                    {
+                        if ch.Child(1).Kind() == "EqualsToken"
+                        {
+                            hasExplicit = true
+                        }
+                    }
+                }
+
+                if hasExplicit
+                {
+                    let vch = ch.Child(2)
+                    // ParseExpression 产出 LiteralExpression 节点（token 在其 Child(0)）
+                    let txt = vch != null ? (vch.ChildCount() > 0 ? vch.Child(0).Text() : vch.Text()) : ""
+                    var parsed = 0
+                    if txt.Length > 0
+                    {
+                        var d = 0
+                        while d < txt.Length
+                        {
+                            let cc = i32(txt[d])
+                            if cc >= 48 && cc <= 57
+                            {
+                                parsed = parsed * 10 + (cc - 48)
+                            }
+
+                            d = d + 1
+                        }
+                    }
+
+                    mval = parsed
+                }
+
+                nextValue = mval + 1
+
+                // 扩容成员表
+                if _enumMemberTotal >= _enumMemberNames.Length
+                {
+                    var ng = new string[_enumMemberNames.Length * 2]
+                    var vg = new i32[_enumMemberValues.Length * 2]
+                    var m = 0
+                    while m < _enumMemberTotal
+                    {
+                        ng[m] = _enumMemberNames[m]
+                        vg[m] = _enumMemberValues[m]
+                        m = m + 1
+                    }
+
+                    _enumMemberNames = ng
+                    _enumMemberValues = vg
+                }
+
+                _enumMemberNames[_enumMemberTotal] = mname
+                _enumMemberValues[_enumMemberTotal] = mval
+                _enumMemberTotal = _enumMemberTotal + 1
+                cnt = cnt + 1
+                i = i + 1
+            }
+
+            _enumCounts[_enumCount] = cnt
+            _enumCount = _enumCount + 1
+        }
+
+        /// <summary>查枚举成员常量值；返回是否命中（命中时 value 写出）。</summary>
+        private function TryEnumValue(ename: string, mname: string, value: i32[]): bool
+        {
+            var ei = 0
+            while ei < _enumCount
+            {
+                if _enumNames[ei] == ename
+                {
+                    let off = _enumOffsets[ei]
+                    var mi = 0
+                    while mi < _enumCounts[ei]
+                    {
+                        if _enumMemberNames[off + mi] == mname
+                        {
+                            value[0] = _enumMemberValues[off + mi]
+                            return true
+                        }
+
+                        mi = mi + 1
+                    }
+
+                    return false
+                }
+
+                ei = ei + 1
+            }
+
+            return false
+        }
+
         private function WalkMember(node: Node, phase: i32, fiState: i32[]): void
         {
             if !(node != null)
@@ -301,6 +482,17 @@ namespace Cocoa.CodeAnalysis.Binding
                     let topIndex = _topLevelIndexes[fi]
                     CheckFunctionBody(node, _functions[topIndex], topIndex)
                     fiState[0] = fiState[0] + 1
+                }
+
+                return
+            }
+
+            if k == "EnumDeclaration"
+            {
+                // 枚举只作编译期常量表（成员内联为 i32），在 phase 1 收集；无 boundRoot/TypeDef。
+                if phase == 1
+                {
+                    CollectEnumDeclaration(node)
                 }
 
                 return
@@ -1670,6 +1862,17 @@ _localCount = 0
                     if tgt0 != null
                     {
                         let fname = node.Child(2).Text()
+                        // 枚举成员 E.A → i32（成员值已在 BuildBound 折叠为字面量）
+                        if tgt0.Kind() == "NameExpression" && tgt0.ChildCount() > 0
+                        {
+                            let ename = tgt0.Child(0).Text()
+                            let ev = new i32[1]
+                            if TryEnumValue(ename, fname, ev)
+                            {
+                                return "i32"
+                            }
+                        }
+
                         if tgt0.Kind() == "ThisExpression"
                         {
                             let tSelf = ClassFieldTypeOf(_currentClass, fname)
@@ -2521,6 +2724,49 @@ _localCount = 0
         {
             return _hasCatch
         }
+
+        private function IsEnumType(name: string): bool
+        {
+            var ei = 0
+            while ei < _enumCount
+            {
+                if _enumNames[ei] == name
+                {
+                    return true
+                }
+
+                ei = ei + 1
+            }
+
+            return false
+        }
+
+        public function DescribeEnums(): string
+        {
+            var sb = ""
+            var ei = 0
+            while ei < _enumCount
+            {
+                sb = sb + _enumNames[ei] + ":"
+                var mi = 0
+                while mi < _enumCounts[ei]
+                {
+                    sb = sb + _enumMemberNames[_enumOffsets[ei] + mi] + "=" + string(_enumMemberValues[_enumOffsets[ei] + mi]) + ","
+                    mi = mi + 1
+                }
+
+                sb = sb + " "
+                ei = ei + 1
+            }
+
+            return sb
+        }
+
+        public function GetEnumCount(): i32 { return _enumCount }
+        public function GetEnumName(i: i32): string { return _enumNames[i] }
+        public function GetEnumMemberCount(i: i32): i32 { return _enumCounts[i] }
+        public function GetEnumMemberName(i: i32, j: i32): string { return _enumMemberNames[_enumOffsets[i] + j] }
+        public function GetEnumMemberValue(i: i32, j: i32): i32 { return _enumMemberValues[_enumOffsets[i] + j] }
 
         public function GetPropertyCount(): i32 { return _propCount }
         public function GetPropertyName(i: i32): string { return _propNames[i] }
@@ -3465,6 +3711,27 @@ _localCount = 0
                 return null
             }
 
+            if k == "MemberAccessExpression"
+            {
+                // 枚举成员 E.A → i32 字面量（编译期常量内联，Emitter 零改动）。
+                if node.ChildCount() > 2
+                {
+                    let etgt = node.Child(0)
+                    if etgt != null ? etgt.Kind() == "NameExpression" : false
+                    {
+                        let ename = etgt.ChildCount() > 0 ? etgt.Child(0).Text() : ""
+                        let mname = node.Child(2).Text()
+                        let ev = new i32[1]
+                        if TryEnumValue(ename, mname, ev)
+                        {
+                            let lit = Node.MakeCompound("LiteralExpression")
+                            lit.Add(Node.MakeToken("NumberToken", string(ev[0])))
+                            return lit
+                        }
+                    }
+                }
+            }
+
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
                 let m = Node.MakeCompound(k)
@@ -3814,7 +4081,8 @@ let k = node.Kind()
                             if retType.Length > 0 && retType != "?" && retType != "void" &&
                                actual.Length > 0 && actual != "?" && KnownType(retType)
                             {
-                                if !TypeRules.IsAssignable(actual, retType)
+                                let checkRet = IsEnumType(retType) ? "i32" : retType
+                                if !TypeRules.IsAssignable(actual, checkRet)
                                 {
                                     ReportErrorWithCode("Cannot return '" + actual + "' from function '" + _currentFunction.Name() + "' returning '" + retType + "'.", "COC1010")
                                 }
@@ -3995,7 +4263,8 @@ let k = node.Kind()
                                 let atype = InferTypeOfExpression(ac2)
                                 if atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
                                 {
-                                    if !TypeRules.IsAssignable(atype, ptype)
+                                    let checkArg = IsEnumType(ptype) ? "i32" : ptype
+                                    if !TypeRules.IsAssignable(atype, checkArg)
                                     {
                                         ReportErrorWithCode("Argument " + string(argi + 1) + " of '" + callee + "': cannot pass '" + atype + "' to '" + ptype + "'.", "COC1009")
                                     }
@@ -4082,7 +4351,8 @@ let k = node.Kind()
                         let initType = InferTypeOfExpression(initNode)
                         if initType.Length > 0 && initType != "?"
                         {
-                            if !TypeRules.IsAssignable(initType, declType)
+                            let checkTy = IsEnumType(declType) ? "i32" : declType
+                            if !TypeRules.IsAssignable(initType, checkTy)
                             {
                                 ReportErrorWithCode("Cannot assign '" + initType + "' to '" + declType + "'.", "COC1008")
                             }
@@ -4317,6 +4587,18 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             if t == "i128" { return true }
             if t == "u128" { return true }
             if t == "f128" { return true }
+            // 枚举名是已知类型（成员内联为 i32，类型名用于签名/TypeClause）
+            var ei = 0
+            while ei < _enumCount
+            {
+                if _enumNames[ei] == t
+                {
+                    return true
+                }
+
+                ei = ei + 1
+            }
+
             // 已声明类名是已知类型（编译器源码签名/字段引用自身类与依赖类；预收集表含前向类）
             var ci = 0
             while ci < _classCount
