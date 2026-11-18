@@ -1385,6 +1385,33 @@ namespace Cocoa.CodeGen
                         "String.IndexOf1", 4, "IndexOf",
                         MetadataEncode.EncodeMethodSignatureHex("i32", cp, 1, false))
                 }
+                else if methodName == "Contains" || methodName == "StartsWith" || methodName == "EndsWith"
+                {
+                    // s.Contains/StartsWith/EndsWith(str) → String::<同名>(string)（实例，bool）
+                    let ep = new string[1]
+                    ep[0] = "string"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "String." + methodName + "1", 4, methodName,
+                        MetadataEncode.EncodeMethodSignatureHex("bool", ep, 1, false))
+                }
+                else if methodName == "ToUpper" || methodName == "ToLower" || methodName == "Trim"
+                {
+                    // s.ToUpper()/ToLower()/Trim() → String::<同名>()（实例，string）
+                    let ep2 = new string[0]
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "String." + methodName + "0", 4, methodName,
+                        MetadataEncode.EncodeMethodSignatureHex("string", ep2, 0, false))
+                }
+                else if methodName == "Replace"
+                {
+                    // s.Replace(old, new) → String::Replace(string,string)（实例，string）
+                    let rp = new string[2]
+                    rp[0] = "string"
+                    rp[1] = "string"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "String.Replace2", 4, "Replace",
+                        MetadataEncode.EncodeMethodSignatureHex("string", rp, 2, false))
+                }
                 else if targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")
                 {
                     // Char.IsLetter(c)/IsDigit/IsLetterOrDigit → System.Char 静态方法（char 实参 → bool）

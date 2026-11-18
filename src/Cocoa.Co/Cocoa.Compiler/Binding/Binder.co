@@ -2007,9 +2007,15 @@ _localCount = 0
                     return "i32"
                 }
 
-                if m == "substring" || m == "ToString"
+                if m == "substring" || m == "ToString" || m == "ToUpper" || m == "ToLower" ||
+                   m == "Trim" || m == "TrimStart" || m == "TrimEnd" || m == "Replace"
                 {
                     return "string"
+                }
+
+                if m == "Contains" || m == "StartsWith" || m == "EndsWith"
+                {
+                    return "bool"
                 }
 
                 // 静态类方法（Parser.Create(...) / Cocoa.CodeGen.IlDriver.BuildDllHex(...)）返回类型：目标为类名 + 成员为静态方法 → 其返回类型
