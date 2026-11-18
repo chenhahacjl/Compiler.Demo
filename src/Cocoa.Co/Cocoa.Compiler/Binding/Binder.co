@@ -920,13 +920,44 @@ namespace Cocoa.CodeAnalysis.Binding
                 da = da + 1
             }
 
+            // 层 3 第二步：同签名（同名 + 同 arity + 同参数类型序列）才算重复；
+            // 参数类型不同 → 合法重载。先构造本次声明的参数类型序列。
+            var declParamTypes = new string[declArity]
+            var dpi = 0
+            var dci = 0
+            while dci < node.ChildCount()
+            {
+                if node.Child(dci) != null ? node.Child(dci).Kind() == "Parameter" : false
+                {
+                    declParamTypes[dpi] = ParameterType(node.Child(dci))
+                    dpi = dpi + 1
+                }
+
+                dci = dci + 1
+            }
+
             var dupFn = false
             var dfi = 0
             while dfi < _functionCount
             {
                 if _functionNames[dfi] == name && _functions[dfi].ParamCount() == declArity
                 {
-                    dupFn = true
+                    var sigSame = true
+                    var spi = 0
+                    while spi < declArity
+                    {
+                        if _functions[dfi].ParamType(spi) != declParamTypes[spi]
+                        {
+                            sigSame = false
+                        }
+
+                        spi = spi + 1
+                    }
+
+                    if sigSame
+                    {
+                        dupFn = true
+                    }
                 }
 
                 dfi = dfi + 1

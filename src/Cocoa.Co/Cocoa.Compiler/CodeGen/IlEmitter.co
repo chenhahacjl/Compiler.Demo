@@ -1143,6 +1143,58 @@ private field _pendingCount: i32
             return -1
         }
 
+        /// <summary>重载决议层 3：按名字 + arity + 实参类型选最佳方法。
+        /// 评分：每个实参到形参的转换代价（identity=0/implicit=1/explicit=2/none=100），取总分最低。
+        /// argTypes 为各实参的 ExprTypeOf 结果（非 token 顺序）。</summary>
+        private function MethodIndexBySignature(name: string, arity: i32, argTypes: string[]): i32
+        {
+            var bestIdx = -1
+            var bestScore = 1000000
+            var i = 0
+            while i < _methodCount
+            {
+                if _methodNames[i] == name && i < _methodParamCounts.Length && _methodParamCounts[i] == arity
+                {
+                    var score = 0
+                    var p = 0
+                    while p < arity
+                    {
+                        let ptype = MethodParamTypeAt(i, p)
+                        let atype = p < argTypes.Length ? argTypes[p] : ""
+                        let conv = Cocoa.CodeAnalysis.Binding.TypeRules.ClassifyConversion(atype, ptype)
+                        // conv: 3=identity→0, 1=implicit→1, 2=explicit→5, 0=none→100
+                        if conv == 3
+                        {
+                            score = score + 0
+                        }
+                        else if conv == 1
+                        {
+                            score = score + 1
+                        }
+                        else if conv == 2
+                        {
+                            score = score + 5
+                        }
+                        else
+                        {
+                            score = score + 100
+                        }
+                        p = p + 1
+                    }
+
+                    if score < bestScore
+                    {
+                        bestScore = score
+                        bestIdx = i
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return bestIdx
+        }
+
         /// <summary>顶层函数第 argIdx 个形参类型；索引越界/表未设 → ""（调用方不 coerce）。</summary>
         private function MethodParamTypeAt(index: i32, argIdx: i32): string
         {
@@ -2647,20 +2699,27 @@ private field _pendingCount: i32
                     // 顶层函数 vs 当前类方法：形参类型表各自扁平索引。
                     // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
                     // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
-                    // 重载决议：先数实参个数（非 token 子），按 arity 选择函数版本。
+                    // 重载决议：先收集实参类型（非 token 子），按签名选最佳函数版本。
+                    var argTypesForOverload = new string[expr.ChildCount()]
                     var argCountForOverload = 0
                     var ac = 1
                     while ac < expr.ChildCount()
                     {
                         if expr.Child(ac) != null ? !expr.Child(ac).IsToken() : false
                         {
+                            argTypesForOverload[argCountForOverload] = ExprTypeOf(expr.Child(ac))
                             argCountForOverload = argCountForOverload + 1
                         }
 
                         ac = ac + 1
                     }
 
-                    var index = MethodIndexByArity(expr.Child(0).Text(), argCountForOverload)
+                    var index = MethodIndexBySignature(expr.Child(0).Text(), argCountForOverload, argTypesForOverload)
+                    if index < 0
+                    {
+                        index = MethodIndexByArity(expr.Child(0).Text(), argCountForOverload)
+                    }
+
                     if index < 0
                     {
                         index = MethodIndex(expr.Child(0).Text())

@@ -13,6 +13,17 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         public OverloadProbe(ITestOutputHelper o) { _o = o; }
 
         [Fact]
+        public void Overload_ByType_SelectsBestVersion()
+        {
+            // G(i32)=10 / G(f64)=20；G(42) 选 i32 版→10，G(1.5) 选 f64 版→20，合计 30。
+            var exit = BuildAndRun(
+                "function G(x: i32): i32 { return 10 }\n" +
+                "function G(x: f64): i32 { return 20 }\n" +
+                "function Main(): i32 { return G(42) + G(1.5) }\n");
+            Assert.Equal(30, exit);
+        }
+
+        [Fact]
         public void Overload_ByArity_ReturnsCorrectValue()
         {
             // F(i32)=10 / F(i32,i32)=20；分别调用应得 10+20=30。
