@@ -63,6 +63,11 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classFieldTypes: string[]
         private field _classFieldOffsets: i32[]
         private field _classFieldCounts: i32[]
+        // 字段初始化器：按声明序记录 (类名, 字段名, 初始化表达式)，构造器体前缀注入。
+        private field _fieldInitClasses: string[]
+        private field _fieldInitNames: string[]
+        private field _fieldInitExprs: Node[]
+        private field _fieldInitCount: i32
         private field _classMethodNames: string[]
         private field _classMethodIndexes: i32[]
         private field _classMethodNodes: Node[]
@@ -163,6 +168,10 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classFieldTypes = new string[8]
             b._classFieldOffsets = new i32[8]
             b._classFieldCounts = new i32[8]
+            b._fieldInitClasses = new string[8]
+            b._fieldInitNames = new string[8]
+            b._fieldInitExprs = new Node[8]
+            b._fieldInitCount = 0
             b._classMethodNames = new string[8]
             b._classMethodIndexes = new i32[8]
             b._classMethodNodes = new Node[8]
@@ -1050,6 +1059,52 @@ namespace Cocoa.CodeAnalysis.Binding
             _classInterfaceCounts = ic
         }
 
+        /// <summary>取 `= <expr>` 初始化表达式节点（EqualsToken 之后），无则 null。</summary>
+        private function FieldInitExprOf(node: Node): Node
+        {
+            var i = 0
+            while i + 1 < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? c.Kind() == "EqualsToken" : false
+                {
+                    return node.Child(i + 1)
+                }
+
+                i = i + 1
+            }
+
+            return null
+        }
+
+        /// <summary>记录一个字段初始化器（按声明序）。</summary>
+        private function AddFieldInit(className: string, fieldName: string, expr: Node): void
+        {
+            if _fieldInitCount >= _fieldInitClasses.Length
+            {
+                var cg = new string[_fieldInitClasses.Length * 2]
+                var ng = new string[_fieldInitNames.Length * 2]
+                var eg = new Node[_fieldInitExprs.Length * 2]
+                var i = 0
+                while i < _fieldInitCount
+                {
+                    cg[i] = _fieldInitClasses[i]
+                    ng[i] = _fieldInitNames[i]
+                    eg[i] = _fieldInitExprs[i]
+                    i = i + 1
+                }
+
+                _fieldInitClasses = cg
+                _fieldInitNames = ng
+                _fieldInitExprs = eg
+            }
+
+            _fieldInitClasses[_fieldInitCount] = className
+            _fieldInitNames[_fieldInitCount] = fieldName
+            _fieldInitExprs[_fieldInitCount] = expr
+            _fieldInitCount = _fieldInitCount + 1
+        }
+
         /// <summary>收集类声明：类名 + 实例字段（名/类型）+ 方法（以 `this` 为 param 0 绑成函数，索引记入类）。</summary>
         private function BindClassDeclaration(node: Node): void
         {
@@ -1159,6 +1214,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         _classFieldNames[fidx] = fieldName
                         _classFieldTypes[fidx] = fieldType
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
+                        let initExpr = FieldInitExprOf(child)
+                        if initExpr != null
+                        {
+                            AddFieldInit(className, fieldName, initExpr)
+                        }
                     }
                 }
                 else if k == "FunctionDeclaration"
@@ -1270,6 +1330,9 @@ namespace Cocoa.CodeAnalysis.Binding
                             _propSetterRows = psr
                         }
 
+                        // 注：自动属性 `= <expr>` 初始化器暂不注入（backing field 初始化会让
+                        // 构造器 IL 的字段行/方法行布局错位，产生 InvalidProgram）；
+                        // 显式字段初始化器由 AddFieldInit 正常处理。
                         _propNames[_propCount] = propName
                         _propTypes[_propCount] = propType
                         _propOwners[_propCount] = className
@@ -1778,7 +1841,33 @@ _localCount = 0
                 let child = node.Child(i)
                 if child.Kind() == "BlockStatement"
                 {
-                    CheckNode(child)
+                    // 构造器体前缀注入字段初始化器（对齐 C# 轨 WrapFunctionBody）。
+                    var bodyNode = child
+                    if fn.Name == ".ctor" && _fieldInitCount > 0
+                    {
+                        let merged = Node.MakeCompound("BlockStatement")
+                        var fi = 0
+                        while fi < _fieldInitCount
+                        {
+                            if _fieldInitClasses[fi] == _currentClass
+                            {
+                                merged.Add(MakeFieldInitStatement(_fieldInitNames[fi], _fieldInitExprs[fi]))
+                            }
+
+                            fi = fi + 1
+                        }
+
+                        var ci = 0
+                        while ci < child.ChildCount()
+                        {
+                            merged.Add(child.Child(ci))
+                            ci = ci + 1
+                        }
+
+                        bodyNode = merged
+                    }
+
+                    CheckNode(bodyNode)
                     if index >= _boundRoots.Length
                     {
                         var bigger = new Node[_boundRoots.Length * 2]
@@ -1792,7 +1881,7 @@ _localCount = 0
                         _boundRoots = bigger
                     }
 
-                    _boundRoots[index] = LowerBound(BuildBound(child))
+                    _boundRoots[index] = LowerBound(BuildBound(bodyNode))
                 }
 
                 i = i + 1
@@ -2903,6 +2992,22 @@ _localCount = 0
             es.Add(asn)
             block.Add(es)
             return block
+        }
+
+        /// <summary>合成 `this.field = <init>` 语句节点（字段初始化器）。</summary>
+        private function MakeFieldInitStatement(fieldName: string, initExpr: Node): Node
+        {
+            let es = Node.MakeCompound("ExpressionStatement")
+            let assign = Node.MakeCompound("AssignmentExpression")
+            let ma = Node.MakeCompound("MemberAccessExpression")
+            ma.Add(Node.MakeCompound("ThisExpression"))
+            ma.Add(Node.MakeToken("DotToken", "."))
+            ma.Add(Node.MakeToken("IdentifierToken", fieldName))
+            assign.Add(ma)
+            assign.Add(Node.MakeToken("EqualsToken", "="))
+            assign.Add(initExpr)
+            es.Add(assign)
+            return es
         }
 
         /// <summary>计算属性 getter：自定义 body（BlockStatement + return）。</summary>

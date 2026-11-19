@@ -1335,6 +1335,13 @@ private field _pendingCount: i32
             _assembler = assembler
             _error = ""
             _checked = false
+            // 空 body（如空构造器）无可达语句：直接补 ret，避免下游按 0 长度数组索引越界。
+            // 构造器的 base ctor 前缀由 IlDriver 在此之后追加，最终为 ldarg.0/call/Ret。
+            if body.ChildCount() == 0
+            {
+                _assembler.EmitOperand("Ret", 0, 0, -1)
+                return
+            }
             // 参数/局部槽位按需扩容：语料存在参数数 > 16 的函数，固定容量会越界。
             _paramNames = new string[paramCount + 16]
             _paramCount = paramCount

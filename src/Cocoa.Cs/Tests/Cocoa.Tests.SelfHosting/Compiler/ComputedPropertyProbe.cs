@@ -12,6 +12,25 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         public ComputedPropertyProbe(ITestOutputHelper o) { _o = o; }
 
         [Fact]
+        public void FieldInitializer_TwoFields_Returns42()
+        {
+            var exit = BuildAndRun(
+                "class Box\n" +
+                "{\n" +
+                "    public field v: i32 = 5\n" +
+                "    public field w: i32 = 10\n" +
+                "    public constructor() { }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let b = new Box()\n" +
+                "    if b.v != 5 { return 0 }\n" +
+                "    if b.w != 10 { return 0 }\n" +
+                "    return 42\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
         public void ComputedProperty_CalculatedExpression_Returns42()
         {
             var exit = BuildAndRun(
