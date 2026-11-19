@@ -2,13 +2,13 @@ namespace Cocoa.CodeAnalysis.Symbols
 {
     class TypeSymbol
     {
-        private field _name: string
-        private field _elementType: TypeSymbol
+        private field _Name: string
+        private field _ElementType: TypeSymbol
 
         public constructor()
         {
-            _name = ""
-            _elementType = null
+            _Name = ""
+            _ElementType = null
         }
 
         // ── 静态单例（对齐 C# TypeSymbol 22 个）──
@@ -33,48 +33,45 @@ namespace Cocoa.CodeAnalysis.Symbols
         private static function CreateSpecial(name: string): TypeSymbol
         {
             var t = new TypeSymbol()
-            t._name = name
-            t._elementType = null
+            t._Name = name
+            t._ElementType = null
             return t
         }
 
         public static function Create(name: string): TypeSymbol
         {
             var t = new TypeSymbol()
-            t._name = name
-            t._elementType = null
+            t._Name = name
+            t._ElementType = null
             return t
         }
 
         public static function ArrayOf(elementType: TypeSymbol): TypeSymbol
         {
             var t = new TypeSymbol()
-            t._name = elementType._name + "[]"
-            t._elementType = elementType
+            t._Name = elementType._Name + "[]"
+            t._ElementType = elementType
             return t
         }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get }
 
         public function ElementType(): TypeSymbol
         {
-            return _elementType
+            return _ElementType
         }
 
         public function IsArray(): bool
         {
-            return _elementType != null
+            return _ElementType != null
         }
 
         public function IsPrimitiveValueType(): bool
         {
-            return _name == "i32" || _name == "i64" || _name == "f64" ||
-                   _name == "bool" || _name == "char" || _name == "i8" ||
-                   _name == "i16" || _name == "u8" || _name == "u16" ||
-                   _name == "u32" || _name == "u64" || _name == "f32"
+            return _Name == "i32" || _Name == "i64" || _Name == "f64" ||
+                   _Name == "bool" || _Name == "char" || _Name == "i8" ||
+                   _Name == "i16" || _Name == "u8" || _Name == "u16" ||
+                   _Name == "u32" || _Name == "u64" || _Name == "f32"
         }
 
         public function IsValueType(): bool
@@ -84,14 +81,14 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function IsInteger(): bool
         {
-            return _name == "i8" || _name == "i16" || _name == "i32" ||
-                   _name == "i64" || _name == "u8" || _name == "u16" ||
-                   _name == "u32" || _name == "u64"
+            return _Name == "i8" || _Name == "i16" || _Name == "i32" ||
+                   _Name == "i64" || _Name == "u8" || _Name == "u16" ||
+                   _Name == "u32" || _Name == "u64"
         }
 
         public function IsFloat(): bool
         {
-            return _name == "f32" || _name == "f64"
+            return _Name == "f32" || _Name == "f64"
         }
 
         public function IsNumeric(): bool
@@ -101,7 +98,7 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function Describe(): string
         {
-            return _name
+            return _Name
         }
     }
 }

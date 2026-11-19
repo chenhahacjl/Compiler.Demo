@@ -5,30 +5,24 @@ namespace Cocoa.CodeAnalysis.Symbols
 {
     class VariableSymbol
     {
-        private field _name: string
-        private field _type: string
+        private field _Name: string
+        private field _Type: string
 
         public static function Create(name: string, type: string): VariableSymbol
         {
             var v = new VariableSymbol()
-            v._name = name
-            v._type = type
+            v._Name = name
+            v._Type = type
             return v
         }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get }
 
-        public function Type(): string
-        {
-            return _type
-        }
+        public property Type: string { get }
 
         public function Describe(): string
         {
-            return "var " + _name + ": " + _type
+            return "var " + _Name + ": " + _Type
         }
     }
 }

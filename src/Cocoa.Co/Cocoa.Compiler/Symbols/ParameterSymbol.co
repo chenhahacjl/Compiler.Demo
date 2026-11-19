@@ -2,56 +2,41 @@ namespace Cocoa.CodeAnalysis.Symbols
 {
     class ParameterSymbol
     {
-        private field _name: string
-        private field _type: string
-        private field _ordinal: i32
-        private field _isOut: bool
-        private field _isRef: bool
+        private field _Name: string
+        private field _Type: string
+        private field _Ordinal: i32
+        private field _IsOut: bool
+        private field _IsRef: bool
 
         public static function Create(name: string, type: string, ordinal: i32): ParameterSymbol
         {
             var p = new ParameterSymbol()
-            p._name = name
-            p._type = type
-            p._ordinal = ordinal
-            p._isOut = false
-            p._isRef = false
+            p._Name = name
+            p._Type = type
+            p._Ordinal = ordinal
+            p._IsOut = false
+            p._IsRef = false
             return p
         }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get }
 
-        public function Type(): string
-        {
-            return _type
-        }
+        public property Type: string { get }
 
-        public function Ordinal(): i32
-        {
-            return _ordinal
-        }
+        public property Ordinal: i32 { get }
 
-        public function IsOut(): bool
-        {
-            return _isOut
-        }
+        public property IsOut: bool { get }
 
-        public function IsRef(): bool
-        {
-            return _isRef
-        }
+        public property IsRef: bool { get }
 
         public function IsByRef(): bool
         {
-            return _isOut || _isRef
+            return _IsOut || _IsRef
         }
 
         public function Describe(): string
         {
-            return _name + ": " + _type
+            return _Name + ": " + _Type
         }
     }
 }

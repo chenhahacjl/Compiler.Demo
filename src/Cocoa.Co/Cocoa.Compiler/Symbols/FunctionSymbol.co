@@ -4,63 +4,63 @@ namespace Cocoa.CodeAnalysis.Symbols
 {
     class FunctionSymbol
     {
-        private field _name: string
+        private field _Name: string
         private field _paramNames: string[]
         private field _paramTypes: string[]
         // out/ref 形参标记（与 paramNames 平行）
         private field _paramIsOut: bool[]
         private field _paramIsRef: bool[]
-        private field _paramCount: i32
-        private field _returnType: string
+        private field _ParamCount: i32
+        private field _ReturnType: string
         private field _locals: LocalVariableSymbol[]
-        private field _localCount: i32
+        private field _LocalCount: i32
         private field _attributeNames: string[]
         private field _attributeArgs: string[]
-        private field _attributeCount: i32
+        private field _AttributeCount: i32
         // 接口分派迁移（slice 1）：虚/抽象标记 + 所属类型名。默认 false/空，不影响现有行为。
-        private field _isVirtual: bool
-        private field _isAbstract: bool
-        private field _containingType: string
+        private field _IsVirtual: bool
+        private field _IsAbstract: bool
+        private field _ContainingType: string
 
         public static function Create(name: string, returnType: string): FunctionSymbol
         {
             var f = new FunctionSymbol()
-            f._name = name
-            f._returnType = returnType
+            f._Name = name
+            f._ReturnType = returnType
             f._paramNames = new string[8]
             f._paramTypes = new string[8]
             f._paramIsOut = new bool[8]
             f._paramIsRef = new bool[8]
-            f._paramCount = 0
+            f._ParamCount = 0
             f._locals = new LocalVariableSymbol[8]
-            f._localCount = 0
+            f._LocalCount = 0
             f._attributeNames = new string[8]
             f._attributeArgs = new string[8]
-            f._attributeCount = 0
-            f._isVirtual = false
-            f._isAbstract = false
-            f._containingType = ""
+            f._AttributeCount = 0
+            f._IsVirtual = false
+            f._IsAbstract = false
+            f._ContainingType = ""
             return f
         }
 
-        public function IsVirtual(): bool { return _isVirtual }
-        public function IsAbstract(): bool { return _isAbstract }
-        public function ContainingType(): string { return _containingType }
+        public property IsVirtual: bool { get }
+        public property IsAbstract: bool { get }
+        public property ContainingType: string { get }
 
-        public function SetVirtual(value: bool): void { _isVirtual = value }
-        public function SetAbstract(value: bool): void { _isAbstract = value }
-        public function SetContainingType(name: string): void { _containingType = name }
+        public function SetVirtual(value: bool): void { _IsVirtual = value }
+        public function SetAbstract(value: bool): void { _IsAbstract = value }
+        public function SetContainingType(name: string): void { _ContainingType = name }
 
         public function AddParameter(name: string, type: string): void
         {
-            if _paramCount >= _paramNames.Length
+            if _ParamCount >= _paramNames.Length
             {
                 var biggerNames = new string[_paramNames.Length * 2]
                 var biggerTypes = new string[_paramTypes.Length * 2]
                 var biggerOut = new bool[_paramIsOut.Length * 2]
                 var biggerRef = new bool[_paramIsRef.Length * 2]
                 var i = 0
-                while i < _paramCount
+                while i < _ParamCount
                 {
                     biggerNames[i] = _paramNames[i]
                     biggerTypes[i] = _paramTypes[i]
@@ -75,29 +75,29 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _paramIsRef = biggerRef
             }
 
-            _paramNames[_paramCount] = name
-            _paramTypes[_paramCount] = type
-            _paramIsOut[_paramCount] = false
-            _paramIsRef[_paramCount] = false
-            _paramCount = _paramCount + 1
+            _paramNames[_ParamCount] = name
+            _paramTypes[_ParamCount] = type
+            _paramIsOut[_ParamCount] = false
+            _paramIsRef[_ParamCount] = false
+            _ParamCount = _ParamCount + 1
         }
 
         /// <summary>out/ref 形参登记。</summary>
         public function AddParameterByRef(name: string, type: string, isOut: bool, isRef: bool): void
         {
             AddParameter(name, type)
-            _paramIsOut[_paramCount - 1] = isOut
-            _paramIsRef[_paramCount - 1] = isRef
+            _paramIsOut[_ParamCount - 1] = isOut
+            _paramIsRef[_ParamCount - 1] = isRef
         }
 
         public function ParamIsOut(index: i32): bool
         {
-            return index >= 0 && index < _paramCount ? _paramIsOut[index] : false
+            return index >= 0 && index < _ParamCount ? _paramIsOut[index] : false
         }
 
         public function ParamIsRef(index: i32): bool
         {
-            return index >= 0 && index < _paramCount ? _paramIsRef[index] : false
+            return index >= 0 && index < _ParamCount ? _paramIsRef[index] : false
         }
 
         public function ParamIsByRef(index: i32): bool
@@ -105,15 +105,9 @@ namespace Cocoa.CodeAnalysis.Symbols
             return ParamIsOut(index) || ParamIsRef(index)
         }
 
-        public function ParamCount(): i32
-        {
-            return _paramCount
-        }
+        public property ParamCount: i32 { get }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get }
 
         public function ParamName(index: i32): string
         {
@@ -125,18 +119,15 @@ namespace Cocoa.CodeAnalysis.Symbols
             return _paramTypes[index]
         }
 
-        public function ReturnType(): string
-        {
-            return _returnType
-        }
+        public property ReturnType: string { get }
 
         public function AddLocal(name: string, type: string): void
         {
-            if _localCount >= _locals.Length
+            if _LocalCount >= _locals.Length
             {
                 var bigger = new LocalVariableSymbol[_locals.Length * 2]
                 var j = 0
-                while j < _localCount
+                while j < _LocalCount
                 {
                     bigger[j] = _locals[j]
                     j = j + 1
@@ -145,14 +136,11 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _locals = bigger
             }
 
-            _locals[_localCount] = LocalVariableSymbol.Create(name, true, type)
-            _localCount = _localCount + 1
+            _locals[_LocalCount] = LocalVariableSymbol.Create(name, true, type)
+            _LocalCount = _LocalCount + 1
         }
 
-        public function LocalCount(): i32
-        {
-            return _localCount
-        }
+        public property LocalCount: i32 { get }
 
         public function Local(index: i32): LocalVariableSymbol
         {
@@ -162,11 +150,11 @@ namespace Cocoa.CodeAnalysis.Symbols
         public function LocalTypeOf(name: string): string
         {
             var i = 0
-            while i < _localCount
+            while i < _LocalCount
             {
-                if _locals[i].Name() == name
+                if _locals[i].Name == name
                 {
-                    return _locals[i].Type()
+                    return _locals[i].Type
                 }
 
                 i = i + 1
@@ -177,12 +165,12 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function AddAttribute(name: string, argText: string): void
         {
-            if _attributeCount >= _attributeNames.Length
+            if _AttributeCount >= _attributeNames.Length
             {
                 var bn = new string[_attributeNames.Length * 2]
                 var ba = new string[_attributeArgs.Length * 2]
                 var i = 0
-                while i < _attributeCount
+                while i < _AttributeCount
                 {
                     bn[i] = _attributeNames[i]
                     ba[i] = _attributeArgs[i]
@@ -193,15 +181,12 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _attributeArgs = ba
             }
 
-            _attributeNames[_attributeCount] = name
-            _attributeArgs[_attributeCount] = argText
-            _attributeCount = _attributeCount + 1
+            _attributeNames[_AttributeCount] = name
+            _attributeArgs[_AttributeCount] = argText
+            _AttributeCount = _AttributeCount + 1
         }
 
-        public function AttributeCount(): i32
-        {
-            return _attributeCount
-        }
+        public property AttributeCount: i32 { get }
 
         public function AttributeName(index: i32): string
         {
@@ -215,9 +200,9 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function Describe(): string
         {
-            var sb = "function " + _name + "("
+            var sb = "function " + _Name + "("
             var i = 0
-            while i < _paramCount
+            while i < _ParamCount
             {
                 if i > 0
                 {
@@ -228,7 +213,7 @@ namespace Cocoa.CodeAnalysis.Symbols
                 i = i + 1
             }
 
-            return sb + "): " + _returnType
+            return sb + "): " + _ReturnType
         }
     }
 }

@@ -3,25 +3,25 @@ namespace Cocoa.CodeAnalysis.Symbols
     class NamedTypeSymbol
     {
         private field _inner: TypeSymbol
-        private field _typeKind: i32
-        private field _baseTypeName: string
+        private field _TypeKind: i32
+        private field _BaseTypeName: string
         private field _fieldNames: string[]
         private field _fieldTypes: string[]
-        private field _fieldCount: i32
+        private field _FieldCount: i32
         // 接口分派迁移（slice 1）：类型实现的接口名列表。默认空，不影响现有行为。
         private field _interfaceNames: string[]
-        private field _interfaceCount: i32
+        private field _InterfaceCount: i32
 
         public constructor()
         {
             _inner = TypeSymbol.Create("")
-            _typeKind = 0
-            _baseTypeName = ""
+            _TypeKind = 0
+            _BaseTypeName = ""
             _fieldNames = new string[4]
             _fieldTypes = new string[4]
-            _fieldCount = 0
+            _FieldCount = 0
             _interfaceNames = new string[4]
-            _interfaceCount = 0
+            _InterfaceCount = 0
         }
 
         public static function SystemObject(): NamedTypeSymbol
@@ -33,34 +33,34 @@ namespace Cocoa.CodeAnalysis.Symbols
         {
             var n = new NamedTypeSymbol()
             n._inner = TypeSymbol.Create(name)
-            n._typeKind = typeKind
-            n._baseTypeName = ""
+            n._TypeKind = typeKind
+            n._BaseTypeName = ""
             n._fieldNames = new string[4]
             n._fieldTypes = new string[4]
-            n._fieldCount = 0
+            n._FieldCount = 0
             n._interfaceNames = new string[4]
-            n._interfaceCount = 0
+            n._InterfaceCount = 0
             return n
         }
 
         public function Name(): string
         {
-            return _inner.Name()
+            return _inner.Name
         }
 
         public function TypeKind(): i32
         {
-            return _typeKind
+            return _TypeKind
         }
 
         public function BaseType(): string
         {
-            return _baseTypeName
+            return _BaseTypeName
         }
 
         public function SetBaseType(name: string): void
         {
-            _baseTypeName = name
+            _BaseTypeName = name
         }
 
         public function InnerType(): TypeSymbol
@@ -72,7 +72,7 @@ namespace Cocoa.CodeAnalysis.Symbols
         public function AddInterface(name: string): void
         {
             var i = 0
-            while i < _interfaceCount
+            while i < _InterfaceCount
             {
                 if _interfaceNames[i] == name
                 {
@@ -82,11 +82,11 @@ namespace Cocoa.CodeAnalysis.Symbols
                 i = i + 1
             }
 
-            if _interfaceCount >= _interfaceNames.Length
+            if _InterfaceCount >= _interfaceNames.Length
             {
                 var bigger = new string[_interfaceNames.Length * 2]
                 var j = 0
-                while j < _interfaceCount
+                while j < _InterfaceCount
                 {
                     bigger[j] = _interfaceNames[j]
                     j = j + 1
@@ -95,14 +95,11 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _interfaceNames = bigger
             }
 
-            _interfaceNames[_interfaceCount] = name
-            _interfaceCount = _interfaceCount + 1
+            _interfaceNames[_InterfaceCount] = name
+            _InterfaceCount = _InterfaceCount + 1
         }
 
-        public function InterfaceCount(): i32
-        {
-            return _interfaceCount
-        }
+        public property InterfaceCount: i32 { get }
 
         public function InterfaceName(index: i32): string
         {
@@ -111,17 +108,17 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function IsInterface(): bool
         {
-            return _typeKind == TypeKind.Interface()
+            return _TypeKind == TypeKind.Interface()
         }
 
         public function AddField(name: string, type: string): void
         {
-            if _fieldCount >= _fieldNames.Length
+            if _FieldCount >= _fieldNames.Length
             {
                 var biggerNames = new string[_fieldNames.Length * 2]
                 var biggerTypes = new string[_fieldTypes.Length * 2]
                 var i = 0
-                while i < _fieldCount
+                while i < _FieldCount
                 {
                     biggerNames[i] = _fieldNames[i]
                     biggerTypes[i] = _fieldTypes[i]
@@ -132,15 +129,12 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _fieldTypes = biggerTypes
             }
 
-            _fieldNames[_fieldCount] = name
-            _fieldTypes[_fieldCount] = type
-            _fieldCount = _fieldCount + 1
+            _fieldNames[_FieldCount] = name
+            _fieldTypes[_FieldCount] = type
+            _FieldCount = _FieldCount + 1
         }
 
-        public function FieldCount(): i32
-        {
-            return _fieldCount
-        }
+        public property FieldCount: i32 { get }
 
         public function FieldName(index: i32): string
         {
@@ -154,7 +148,7 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public function Describe(): string
         {
-            return _inner.Name()
+            return _inner.Name
         }
     }
 }

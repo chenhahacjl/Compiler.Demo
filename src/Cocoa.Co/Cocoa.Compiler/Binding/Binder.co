@@ -623,7 +623,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 let tparam = tparams[ti]
                 var inferred = ""
                 // 扫描模板形参，找类型为 tparam 的形参位置，再取调用点对应实参类型
-                var pcount = _functions[tplIdx].ParamCount()
+                var pcount = _functions[tplIdx].ParamCount
                 var pi = 0
                 while pi < pcount && inferred.Length == 0
                 {
@@ -701,10 +701,10 @@ namespace Cocoa.CodeAnalysis.Binding
             // 计算替换后的签名
             let savedCount = _substCount
             SetSubstTable(_templateTypeParam[defIdx], argName)
-            let newRet = SubstituteType(_functions[defIdx].ReturnType())
+            let newRet = SubstituteType(_functions[defIdx].ReturnType)
             let newFn = FunctionSymbol.Create(mangled, newRet)
             var pi = 0
-            while pi < _functions[defIdx].ParamCount()
+            while pi < _functions[defIdx].ParamCount
             {
                 let ptype = SubstituteType(_functions[defIdx].ParamType(pi))
                 newFn.AddParameterByRef(_functions[defIdx].ParamName(pi), ptype, false, false)
@@ -1540,7 +1540,7 @@ namespace Cocoa.CodeAnalysis.Binding
             var dfi = 0
             while dfi < _functionCount
             {
-                if _functionNames[dfi] == name && _functions[dfi].ParamCount() == declArity
+                if _functionNames[dfi] == name && _functions[dfi].ParamCount == declArity
                 {
                     var sigSame = true
                     var spi = 0
@@ -1739,11 +1739,11 @@ namespace Cocoa.CodeAnalysis.Binding
         /// <summary>第二遍：函数体检查（参数名/类型集供体内解析；局部作用域清零；同步构建绑定树）。</summary>
         private function CheckFunctionBody(node: Node, fn: FunctionSymbol, index: i32): void
         {
-            _paramNames = new string[fn.ParamCount() + 8]
-            _paramTypes = new string[fn.ParamCount() + 8]
-            _paramCount = fn.ParamCount()
+            _paramNames = new string[fn.ParamCount + 8]
+            _paramTypes = new string[fn.ParamCount + 8]
+            _paramCount = fn.ParamCount
             var i = 0
-            while i < fn.ParamCount()
+            while i < fn.ParamCount
             {
                 _paramNames[i] = fn.ParamName(i)
                 _paramTypes[i] = fn.ParamType(i)
@@ -1960,7 +1960,7 @@ _localCount = 0
                         let off = _classMethodOffsets[ci] + mi
                         if _classMethodNames[off] == fn
                         {
-                            return _functions[_classMethodIndexes[off]].ReturnType()
+                            return _functions[_classMethodIndexes[off]].ReturnType
                         }
 
                         mi = mi + 1
@@ -1980,7 +1980,7 @@ _localCount = 0
                     let off2 = _classMethodOffsets[ci] + mi2
                     if _classMethodNames[off2] == fn
                     {
-                        return _functions[_classMethodIndexes[off2]].ReturnType()
+                        return _functions[_classMethodIndexes[off2]].ReturnType
                     }
 
                     mi2 = mi2 + 1
@@ -1993,7 +1993,7 @@ _localCount = 0
             let gi = IndexOfString(_functionNames, _functionCount, fn)
             if gi >= 0
             {
-                return _functions[gi].ReturnType()
+                return _functions[gi].ReturnType
             }
 
             return ""
@@ -2017,7 +2017,7 @@ _localCount = 0
 
         private function CurrentFunctionName(): string
         {
-            return _currentFunction != null ? _currentFunction.Name() : ""
+            return _currentFunction != null ? _currentFunction.Name : ""
         }
 
         /// <summary>字面量/一元/二元/名称/调用表达式 → 推断类型名（var 无类型标注时；对齐 C# 绑定）。</summary>
@@ -2037,12 +2037,12 @@ _localCount = 0
             if _currentFunction != null
             {
                 var j = 0
-                while j < _currentFunction.LocalCount()
+                while j < _currentFunction.LocalCount
                 {
                     let lv = _currentFunction.Local(j)
-                    if lv.Name() == name
+                    if lv.Name == name
                     {
-                        return lv.Type()
+                        return lv.Type
                     }
 
                     j = j + 1
@@ -2082,6 +2082,41 @@ _localCount = 0
         /// LocalTypeOrParamOf 的字段段只搜 _currentClass，本 helper 供
         /// InferTypeOfExpression 的 MemberAccessExpression 分支做 `other.field` 解析。
         /// 类不存在或字段未命中一律返回 ""（交调用方兜底）。</summary>
+        /// <summary>查属性 getter 的返回类型（class 的 get_&lt;prop&gt; 方法）。供属性访问类型推断。</summary>
+        private function ClassPropertyTypeOf(className: string, propName: string): string
+        {
+            if className == "" || propName == ""
+            {
+                return ""
+            }
+
+            let getterName = "get_" + propName
+            var ci = 0
+            while ci < _classCount
+            {
+                if _classNames[ci] == className
+                {
+                    var mi = 0
+                    while mi < _classMethodCounts[ci]
+                    {
+                        let off = _classMethodOffsets[ci] + mi
+                        if _classMethodNames[off] == getterName
+                        {
+                            return _functions[_classMethodIndexes[off]].ReturnType
+                        }
+
+                        mi = mi + 1
+                    }
+
+                    return ""
+                }
+
+                ci = ci + 1
+            }
+
+            return ""
+        }
+
         private function ClassFieldTypeOf(className: string, fieldName: string): string
         {
             if className == "" || fieldName == ""
@@ -2367,6 +2402,13 @@ _localCount = 0
                             {
                                 return tSelf
                             }
+
+                            // 属性 getter 返回类型（this.Prop）
+                            let pSelf = ClassPropertyTypeOf(_currentClass, fname)
+                            if pSelf.Length > 0
+                            {
+                                return pSelf
+                            }
                         }
                         else
                         {
@@ -2377,6 +2419,13 @@ _localCount = 0
                                 if tOther.Length > 0
                                 {
                                     return tOther
+                                }
+
+                                // 属性 getter 返回类型（obj.Prop）
+                                let pOther = ClassPropertyTypeOf(ownerType, fname)
+                                if pOther.Length > 0
+                                {
+                                    return pOther
                                 }
                             }
                         }
@@ -2454,7 +2503,7 @@ _localCount = 0
                                         if _isGenericTemplate[tplIdx]
                                         {
                                             let inst = EnsureGenericInstance(tplIdx, argSpec2)
-                                            return _functions[inst].ReturnType()
+                                            return _functions[inst].ReturnType
                                         }
                                     }
                                 }
@@ -2470,7 +2519,7 @@ _localCount = 0
                         {
                             let inferredI = InferTypeArgsForCall(node, tplIdxI)
                             let instI = EnsureGenericInstance(tplIdxI, inferredI)
-                            return _functions[instI].ReturnType()
+                            return _functions[instI].ReturnType
                         }
                     }
 
@@ -2551,7 +2600,7 @@ _localCount = 0
                             let off = _classMethodOffsets[cii] + cmi
                             if _classMethodNames[off] == m && _classMethodStatic[off]
                             {
-                                return _functions[_classMethodIndexes[off]].ReturnType()
+                                return _functions[_classMethodIndexes[off]].ReturnType
                             }
 
                             cmi = cmi + 1
@@ -2599,7 +2648,7 @@ _localCount = 0
                             let offv = _classMethodOffsets[cvi] + cmv
                             if _classMethodNames[offv] == m && !_classMethodStatic[offv]
                             {
-                                return _functions[_classMethodIndexes[offv]].ReturnType()
+                                return _functions[_classMethodIndexes[offv]].ReturnType
                             }
 
                             cmv = cmv + 1
@@ -2623,7 +2672,7 @@ _localCount = 0
                                 let off3 = _classMethodOffsets[cci2] + cmi3
                                 if _classMethodNames[off3] == m
                                 {
-                                    return _functions[_classMethodIndexes[off3]].ReturnType()
+                                    return _functions[_classMethodIndexes[off3]].ReturnType
                                 }
 
                                 cmi3 = cmi3 + 1
@@ -2638,7 +2687,7 @@ _localCount = 0
                 var gfi2 = IndexOfString(_functionNames, _functionCount, m)
                 if gfi2 >= 0
                 {
-                    return _functions[gfi2].ReturnType()
+                    return _functions[gfi2].ReturnType
                 }
 
                 return "?"
@@ -2713,9 +2762,9 @@ _localCount = 0
                 i = 0
                 while i < _variableCount
                 {
-                    if _variables[i].Name() == name
+                    if _variables[i].Name == name
                     {
-                        return _variables[i].Type()
+                        return _variables[i].Type
                     }
 
                     i = i + 1
@@ -2735,7 +2784,7 @@ _localCount = 0
                 let fi = IndexOfString(_functionNames, _functionCount, callee)
                 if fi >= 0
                 {
-                    return _functions[fi].ReturnType()
+                    return _functions[fi].ReturnType
                 }
 
                 return "?"
@@ -3141,7 +3190,7 @@ _localCount = 0
                 if _functionNames[i] == name
                 {
                     let fn = _functions[i]
-                    var expected = fn.ParamCount()
+                    var expected = fn.ParamCount
                     if expected > 0 && fn.ParamName(0) == "this"
                     {
                         expected = expected - 1
@@ -3186,12 +3235,12 @@ _localCount = 0
 
         public function GetGlobalVariableName(index: i32): string
         {
-            return _variables[index].Name()
+            return _variables[index].Name
         }
 
         public function GetGlobalVariableType(index: i32): string
         {
-            return _variables[index].Type()
+            return _variables[index].Type
         }
 
         /// <summary>符号表规范化输出（与 C# SymbolDump 同构）：函数行（+ 局部行缩进 2 空格，仅无诊断时）、变量行、main 行。</summary>
@@ -3205,7 +3254,7 @@ _localCount = 0
                 if _diagCount == 0
                 {
                     var li = 0
-                    while li < _functions[i].LocalCount()
+                    while li < _functions[i].LocalCount
                     {
                         sb = sb + "  " + _functions[i].Local(li).Describe() + "\n"
                         li = li + 1
@@ -3305,7 +3354,7 @@ _localCount = 0
 
         public function GetFunctionParamCount(index: i32): i32
         {
-            return _functions[index].ParamCount()
+            return _functions[index].ParamCount
         }
 
         public function GetFunctionParamName(index: i32, paramIndex: i32): string
@@ -3325,17 +3374,17 @@ _localCount = 0
 
         public function GetFunctionReturnType(index: i32): string
         {
-            return _functions[index].ReturnType()
+            return _functions[index].ReturnType
         }
 
         public function GetFunctionLocalCount(index: i32): i32
         {
-            return _functions[index].LocalCount()
+            return _functions[index].LocalCount
         }
 
         public function GetFunctionLocalType(index: i32, localIndex: i32): string
         {
-            return _functions[index].Local(localIndex).Type()
+            return _functions[index].Local(localIndex).Type
         }
 
         public function HasExceptionCatch(): bool
@@ -3549,7 +3598,7 @@ _localCount = 0
 
         public function GetFunctionAttributeCount(index: i32): i32
         {
-            return _functions[index].AttributeCount()
+            return _functions[index].AttributeCount
         }
 
         public function GetFunctionAttributeName(index: i32, attrIndex: i32): string
@@ -4916,7 +4965,7 @@ let k = node.Kind()
                         let rc2 = node.Child(ri2)
                         if rc2 != null ? !rc2.IsToken() : false
                         {
-                            let retType = _currentFunction.ReturnType()
+                            let retType = _currentFunction.ReturnType
                             let actual = InferTypeOfExpression(rc2)
                             if retType.Length > 0 && retType != "?" && retType != "void" &&
                                actual.Length > 0 && actual != "?" && KnownType(retType)
@@ -4924,7 +4973,7 @@ let k = node.Kind()
                                 let checkRet = IsEnumType(retType) ? "i32" : retType
                                 if !TypeRules.IsAssignable(actual, checkRet)
                                 {
-                                    ReportErrorWithCode("Cannot return '" + actual + "' from function '" + _currentFunction.Name() + "' returning '" + retType + "'.", "COC1010")
+                                    ReportErrorWithCode("Cannot return '" + actual + "' from function '" + _currentFunction.Name + "' returning '" + retType + "'.", "COC1010")
                                 }
                             }
                         }
@@ -5111,7 +5160,7 @@ let k = node.Kind()
                 }
                 else if fi >= 0
                 {
-                    var expected = _functions[fi].ParamCount()
+                    var expected = _functions[fi].ParamCount
                     // 实例类方法（param0 = `this`）裸调用省略接收者 → 期望实参 = 参数数 - 1
                     if expected > 0 && _functions[fi].ParamName(0) == "this"
                     {
@@ -5143,7 +5192,7 @@ let k = node.Kind()
                         {
                         let fnsig = _functions[fi]
                         var paramBase = 0
-                        if fnsig.ParamCount() > 0 && fnsig.ParamName(0) == "this"
+                        if fnsig.ParamCount > 0 && fnsig.ParamName(0) == "this"
                         {
                             paramBase = 1
                         }
