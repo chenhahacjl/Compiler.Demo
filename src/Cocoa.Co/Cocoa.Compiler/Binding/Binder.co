@@ -1402,9 +1402,16 @@ namespace Cocoa.CodeAnalysis.Binding
                             _propSetterRows = psr
                         }
 
-                        // 注：自动属性 `= <expr>` 初始化器暂不注入（backing field 初始化会让
-                        // 构造器 IL 的字段行/方法行布局错位，产生 InvalidProgram）；
-                        // 显式字段初始化器由 AddFieldInit 正常处理。
+                        // 自动属性（getter 无自定义 body）的 `= <expr>` 初始化器写入 backing field。
+                        if getBody == null
+                        {
+                            let propInit = FieldInitExprOf(child)
+                            if propInit != null
+                            {
+                                AddFieldInit(className, backing, propInit)
+                            }
+                        }
+
                         _propNames[_propCount] = propName
                         _propTypes[_propCount] = propType
                         _propOwners[_propCount] = className
