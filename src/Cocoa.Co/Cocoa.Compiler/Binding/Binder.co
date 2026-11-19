@@ -2437,6 +2437,12 @@ _localCount = 0
         private function InferTypeOfExpression(node: Node): string
         {
             let k = node.Kind()
+            if k == "NamedArgument"
+            {
+                // 命名实参类型 = 其值表达式类型（Child(2) = 值）。
+                return node.ChildCount() > 2 ? InferTypeOfExpression(node.Child(2)) : ""
+            }
+
             if k == "SizeofExpression"
             {
                 return "i32"
@@ -4304,6 +4310,137 @@ _localCount = 0
             return sb + ")"
         }
 
+        /// <summary>命名实参重排：把 CallExpression/MemberCallExpression 的实参按被调函数形参名归位。
+        /// 位置实参按出现顺序填入未被命名实参占用的槽；命名实参填入同名形参槽。
+        /// fnIdx &lt; 0（未解析到函数）时退化为原顺序。返回绑定后的实参节点数组写入 outArgs。</summary>
+        private function BuildCallArgs(node: Node, startIndex: i32, fnIdx: i32, paramBase: i32, outArgs: Node[]): i32
+        {
+            var count = 0
+            var ai = startIndex
+            while ai < node.ChildCount()
+            {
+                let child = node.Child(ai)
+                if child != null ? !child.IsToken() : false
+                {
+                    if child.Kind() != "TypeArgumentList"
+                    {
+                        outArgs[count] = child
+                        count = count + 1
+                    }
+                }
+
+                ai = ai + 1
+            }
+
+            // 无函数符号或无命名实参 → 直接按原顺序绑定。
+            var hasNamed = false
+            var q = 0
+            while q < count
+            {
+                if outArgs[q].Kind() == "NamedArgument" { hasNamed = true }
+                q = q + 1
+            }
+
+            if !hasNamed || fnIdx < 0
+            {
+                q = 0
+                while q < count
+                {
+                    outArgs[q] = BuildBound(outArgs[q])
+                    q = q + 1
+                }
+
+                return count
+            }
+
+            // 有命名实参：先放命名实参到同名形参槽，剩余槽按位置顺序填。
+            let fn = _functions[fnIdx]
+            var slots = new Node[count]
+            var filled = new bool[count]
+            var namedCount = 0
+            q = 0
+            while q < count
+            {
+                let arg = outArgs[q]
+                if arg.Kind() == "NamedArgument"
+                {
+                    let aname = arg.ChildCount() > 0 ? arg.Child(0).Text() : ""
+                    var pi = 0
+                    while pi < fn.ParamCount
+                    {
+                        if fn.ParamName(pi) == aname
+                        {
+                            let slot = pi - paramBase
+                            if slot >= 0 && slot < count
+                            {
+                                slots[slot] = BuildBound(arg.Child(2))
+                                filled[slot] = true
+                                namedCount = namedCount + 1
+                            }
+                        }
+
+                        pi = pi + 1
+                    }
+                }
+
+                q = q + 1
+            }
+
+            var pos = 0
+            q = 0
+            while q < count
+            {
+                let arg = outArgs[q]
+                if arg.Kind() != "NamedArgument"
+                {
+                    while pos < count && filled[pos] { pos = pos + 1 }
+                    if pos < count
+                    {
+                        slots[pos] = BuildBound(arg)
+                        filled[pos] = true
+                        pos = pos + 1
+                    }
+                }
+
+                q = q + 1
+            }
+
+            q = 0
+            while q < count
+            {
+                outArgs[q] = slots[q]
+                q = q + 1
+            }
+
+            return count
+        }
+
+        /// <summary>按类名+方法名查成员函数索引（含继承链简化：仅查直接类），找不到返回 -1。</summary>
+        private function FindClassMethodFnIndex(className: string, methodName: string): i32
+        {
+            var ci = 0
+            while ci < _classCount
+            {
+                if _classNames[ci] == className
+                {
+                    var mi = 0
+                    while mi < _classMethodCounts[ci]
+                    {
+                        if _classMethodNames[_classMethodOffsets[ci] + mi] == methodName
+                        {
+                            return _classMethodIndexes[_classMethodOffsets[ci] + mi]
+                        }
+
+                        mi = mi + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
+            return -1
+        }
+
         /// <summary>语法 → 绑定树（首片节点集；不支持类型返回 null——语料与节点集同步扩展）。</summary>
         private function BuildBound(node: Node): Node
         {
@@ -4634,6 +4771,12 @@ _localCount = 0
                 return v
             }
 
+            if k == "NamedArgument"
+            {
+                // 命名实参在绑定树里降级为其值表达式；重排由 BuildCallArgs 完成。
+                return node.ChildCount() > 2 ? BuildBound(node.Child(2)) : null
+            }
+
             if k == "CallExpression"
             {
                 let calleeName = node.Child(0).Text()
@@ -4702,19 +4845,24 @@ _localCount = 0
 
                 let c = Node.MakeCompound("CallExpression")
                 c.Add(Node.MakeToken("name", callName))
-                var i = 1
-                while i < node.ChildCount()
+                // 命名实参：按被调函数形参名重排绑定后的实参。
+                let bfnIdx = IndexOfString(_functionNames, _functionCount, callName)
+                var bparamBase = 0
+                if bfnIdx >= 0
                 {
-                    let child = node.Child(i)
-                    if !child.IsToken()
+                    if _functions[bfnIdx].ParamCount > 0 && _functions[bfnIdx].ParamName(0) == "this"
                     {
-                        if child.Kind() != "TypeArgumentList"
-                        {
-                            c.Add(BuildBound(child))
-                        }
+                        bparamBase = 1
                     }
+                }
 
-                    i = i + 1
+                var boundArgs = new Node[node.ChildCount() + 1]
+                let bargc = BuildCallArgs(node, 1, bfnIdx, bparamBase, boundArgs)
+                var bi2 = 0
+                while bi2 < bargc
+                {
+                    c.Add(boundArgs[bi2])
+                    bi2 = bi2 + 1
                 }
 
                 return c
@@ -4858,28 +5006,64 @@ _localCount = 0
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
                 let m = Node.MakeCompound(k)
-                var i = 0
-                while i < node.ChildCount()
+                if k == "MemberCallExpression"
                 {
-                    let child = node.Child(i)
-                    if child.IsToken()
+                    // 实参在索引 4..ChildCount()-2（0..3 = receiver/dot/member/'('，末子 = ')'）。
+                    var mfnIdx = -1
+                    var mname = node.ChildCount() > 2 ? node.Child(2).Text() : ""
+                    let owner = InferTypeOfExpression(node.Child(0))
+                    mfnIdx = FindClassMethodFnIndex(owner, mname)
+                    if mfnIdx < 0 && node.Child(0).Kind() == "ThisExpression" && _currentClass.Length > 0
                     {
-                        m.Add(child)
+                        mfnIdx = FindClassMethodFnIndex(_currentClass, mname)
                     }
-                    else
+
+                    var head = 0
+                    while head < 4 && head < node.ChildCount()
                     {
-                        let built = BuildBound(child)
-                        if built != null
+                        let hc = node.Child(head)
+                        if hc.IsToken()
                         {
-                            m.Add(built)
+                            m.Add(hc)
                         }
                         else
                         {
-                            m.Add(child)
+                            let hb = BuildBound(hc)
+                            m.Add(hb != null ? hb : hc)
                         }
+
+                        head = head + 1
                     }
 
-                    i = i + 1
+                    var margs = new Node[node.ChildCount() + 1]
+                    let margc = BuildCallArgs(node, 4, mfnIdx, 1, margs)
+                    var ai3 = 0
+                    while ai3 < margc
+                    {
+                        m.Add(margs[ai3])
+                        ai3 = ai3 + 1
+                    }
+
+                    m.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+                }
+                else
+                {
+                    var i = 0
+                    while i < node.ChildCount()
+                    {
+                        let child = node.Child(i)
+                        if child.IsToken()
+                        {
+                            m.Add(child)
+                        }
+                        else
+                        {
+                            let built = BuildBound(child)
+                            m.Add(built != null ? built : child)
+                        }
+
+                        i = i + 1
+                    }
                 }
 
                 return m

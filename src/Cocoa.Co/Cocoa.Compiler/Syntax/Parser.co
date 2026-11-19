@@ -691,6 +691,21 @@ namespace Cocoa.CodeAnalysis.Syntax
             return p
         }
 
+        /// <summary>调用实参：`name: expr` → NamedArgument 节点；否则普通表达式。</summary>
+        private function ParseArgument(): Node
+        {
+            if KindName() == "IdentifierToken" && LookKindName() == "ColonToken"
+            {
+                let na = Node.MakeCompound("NamedArgument")
+                na.Add(Match("IdentifierToken"))
+                na.Add(Match("ColonToken"))
+                na.Add(ParseExpression())
+                return na
+            }
+
+            return ParseExpression()
+        }
+
         private function ParseTypeClause(): Node
         {
             let colon = Match("ColonToken")
@@ -1762,11 +1777,11 @@ namespace Cocoa.CodeAnalysis.Syntax
                 call.Add(Match("OpenParenthesisToken"))
                 if KindName() != "CloseParenthesisToken"
                 {
-                    call.Add(ParseExpression())
+                    call.Add(ParseArgument())
                     while KindName() == "CommaToken"
                     {
                         call.Add(Match("CommaToken"))
-                        call.Add(ParseExpression())
+                        call.Add(ParseArgument())
                     }
                 }
 
@@ -1781,11 +1796,11 @@ namespace Cocoa.CodeAnalysis.Syntax
                 call.Add(Match("OpenParenthesisToken"))
                 if KindName() != "CloseParenthesisToken"
                 {
-                    call.Add(ParseExpression())
+                    call.Add(ParseArgument())
                     while KindName() == "CommaToken"
                     {
                         call.Add(Match("CommaToken"))
-                        call.Add(ParseExpression())
+                        call.Add(ParseArgument())
                     }
                 }
 
@@ -1822,11 +1837,11 @@ namespace Cocoa.CodeAnalysis.Syntax
                         mcall.Add(Match("OpenParenthesisToken"))
                         if KindName() != "CloseParenthesisToken"
                         {
-                            mcall.Add(ParseExpression())
+                            mcall.Add(ParseArgument())
                             while KindName() == "CommaToken"
                             {
                                 mcall.Add(Match("CommaToken"))
-                                mcall.Add(ParseExpression())
+                                mcall.Add(ParseArgument())
                             }
                         }
 
