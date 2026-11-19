@@ -601,17 +601,44 @@ namespace Cocoa.CodeAnalysis.Syntax
                 fn.Add(ParseTypeClause())
             }
 
-            // 泛型约束 `where T: class` / `where T: struct`（可多个）。
+            // 泛型约束 `where T: class/struct/IFoo/new()`（可多个，逗号分隔）。
             while KindName() == "WhereKeyword"
             {
                 let wc = Node.MakeCompound("WhereClause")
                 wc.Add(Match("WhereKeyword"))
                 wc.Add(Match("IdentifierToken"))
                 wc.Add(Match("ColonToken"))
-                let ckind = KindName()
-                let ctext = _cur.Text()
-                wc.Add(Node.MakeToken(ckind, ctext))
-                Advance()
+                while true
+                {
+                    if KindName() == "NewKeyword" && LookKindName() == "OpenParenthesisToken" && Look2KindName() == "CloseParenthesisToken"
+                    {
+                        Advance()
+                        Advance()
+                        Advance()
+                        wc.Add(Node.MakeToken("IdentifierToken", "new()"))
+                    }
+                    else if KindName() == "ClassKeyword" || KindName() == "StructKeyword" || KindName() == "IdentifierToken"
+                    {
+                        let ckind = KindName()
+                        let ctext = Text()
+                        wc.Add(Node.MakeToken(ckind, ctext))
+                        Advance()
+                    }
+                    else
+                    {
+                        break
+                    }
+
+                    if KindName() == "CommaToken"
+                    {
+                        Advance()
+                    }
+                    else
+                    {
+                        break
+                    }
+                }
+
                 fn.Add(wc)
             }
 

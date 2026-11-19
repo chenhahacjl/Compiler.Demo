@@ -690,6 +690,34 @@ namespace Cocoa.CodeAnalysis.Binding
             return argSpec
         }
 
+        /// <summary>类型是否实现指定接口（where T: IFoo 约束校验）。</summary>
+        private function TypeImplementsInterface(typeName: string, ifaceName: string): bool
+        {
+            var ci = 0
+            while ci < _classCount
+            {
+                if _classNames[ci] == typeName
+                {
+                    var ii = 0
+                    while ii < _classInterfaceCounts[ci]
+                    {
+                        if _classInterfaceNames[_classInterfaceOffsets[ci] + ii] == ifaceName
+                        {
+                            return true
+                        }
+
+                        ii = ii + 1
+                    }
+
+                    return false
+                }
+
+                ci = ci + 1
+            }
+
+            return false
+        }
+
         /// <summary>`Id&lt;i32&gt;(...)`：确保专用实例符号存在，返回其 _functions 索引。</summary>
         private function EnsureGenericInstance(defIdx: i32, argName: string): i32
         {
@@ -698,21 +726,41 @@ namespace Cocoa.CodeAnalysis.Binding
                 return defIdx
             }
 
-            // 泛型约束检查（where T: class/struct）。
-            let ct = _templateConstraint[defIdx]
-            if ct == "struct"
+            // 泛型约束检查（where T: class/struct/IFoo/new()）。
+            var cbuf = new string[16]
+            let ccnt = SplitPipe(_templateConstraint[defIdx], cbuf)
+            var ci = 0
+            while ci < ccnt
             {
-                if !TypeRules.IsValueType(argName)
+                let ct = cbuf[ci]
+                if ct == "struct"
                 {
-                    ReportError("The type '" + argName + "' must be a non-nullable value type to satisfy 'where T: struct'.")
+                    if !TypeRules.IsValueType(argName)
+                    {
+                        ReportError("The type '" + argName + "' must be a non-nullable value type to satisfy 'where T: struct'.")
+                    }
                 }
-            }
-            else if ct == "class"
-            {
-                if !TypeRules.IsReferenceType(argName)
+                else if ct == "class"
                 {
-                    ReportError("The type '" + argName + "' must be a reference type to satisfy 'where T: class'.")
+                    if !TypeRules.IsReferenceType(argName)
+                    {
+                        ReportError("The type '" + argName + "' must be a reference type to satisfy 'where T: class'.")
+                    }
                 }
+                else if ct == "new()"
+                {
+                    // 仅语法记录（对齐 C# 侧 HasConstructorConstraint 标志位），不做实例化校验。
+                }
+                else
+                {
+                    // 接口约束：实参类型必须实现该接口。
+                    if !TypeImplementsInterface(argName, ct)
+                    {
+                        ReportError("The type '" + argName + "' does not satisfy the constraint '" + ct + "' (where T: " + ct + ").")
+                    }
+                }
+
+                ci = ci + 1
             }
 
             let mangled = MakeMangled(_functionNames[defIdx], argName)
@@ -1730,7 +1778,9 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 _isGenericTemplate[fidx] = true
                 _templateTypeParam[fidx] = tplName
-                // 提取 where T: class/struct 约束。
+                _templateConstraint[fidx] = ""
+                // 提取 where 约束（class/struct/接口名/new()，多个用 | 分隔）。
+                // 约束 token 从 Child(3) 起：0=where 1=类型形参名 2=冒号。
                 var ci = 0
                 while ci < node.ChildCount()
                 {
@@ -1738,13 +1788,14 @@ namespace Cocoa.CodeAnalysis.Binding
                     if cc.Kind() == "WhereClause"
                     {
                         var ct = ""
-                        var wj = 0
+                        var wj = 3
                         while wj < cc.ChildCount()
                         {
                             let ctext = cc.Child(wj).Text()
-                            if ctext == "class" || ctext == "struct"
+                            if ctext.Length > 0
                             {
-                                ct = ctext
+                                if ct.Length > 0 { ct = ct + "|" }
+                                ct = ct + ctext
                             }
 
                             wj = wj + 1
