@@ -71,8 +71,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var payload = output.Substring(start + marker.Length).TrimStart('\r', '\n');
             _o.WriteLine("COA:\n" + payload);
 
-            var text = WithChecksum(payload);
-            var program = CoaSerializer.Read(text, "CoComp", ImmutableArray<CoaProgram>.Empty);
+            var program = CoaSerializer.Read(payload, "CoComp", ImmutableArray<CoaProgram>.Empty);
 
             Assert.Single(program.Functions);
             // bodies 段被读回：至少一个 body

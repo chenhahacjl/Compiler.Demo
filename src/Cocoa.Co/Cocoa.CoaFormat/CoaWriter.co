@@ -34,6 +34,10 @@ namespace Cocoa.CoaFormat
             sb = sb + CoaWriterBodies.WriteBodies(binder, module)
             sb = sb + "  (manifest (requires any))\n"
             sb = sb + ")\n"
+
+            // 自产 checksum：对 payload（含末尾换行）取 SHA256 小写 hex（对齐 C# CoaText）。
+            let hash = Sha256.Hash(sb)
+            sb = sb + "(checksum sha256:" + hash + ")\n"
             return sb
         }
 

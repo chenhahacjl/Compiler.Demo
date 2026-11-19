@@ -73,9 +73,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
 
             _o.WriteLine("COA TEXT:\n" + payload);
 
-            // C# 读回（补 checksum）
-            var text = WithChecksum(payload);
-            var program = CoaSerializer.Read(text, "CoComp", ImmutableArray<CoaProgram>.Empty);
+            // C# 读回（checksum 已由 .co 自产）
+            var program = CoaSerializer.Read(payload, "CoComp", ImmutableArray<CoaProgram>.Empty);
 
             // 断言：1 个函数 Add(i32,i32)->i32，1 个全局变量 g:i32
             Assert.Single(program.Functions);

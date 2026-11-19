@@ -1,0 +1,216 @@
+// SHA256 纯 .co 实现（u32 用 i64 表示，值域 0..0xFFFFFFFF）。
+// 算法：64 轮压缩 + 消息调度 + 填充；输入 string（按字节），输出 64 位小写 hex。
+// 放独立目录 Cocoa.CoaFormat，不进 bootstrap coproj。
+
+namespace Cocoa.CoaFormat
+{
+    class Sha256
+    {
+        private static function Add32(a: i64, b: i64): i64
+        {
+            return (a + b) & 4294967295
+        }
+
+        private static function Rotr(x: i64, n: i64): i64
+        {
+            let hi = (x >> n) & 4294967295
+            let lo = (x << (32 - n)) & 4294967295
+            return hi | lo
+        }
+
+        /// <summary>计算 SHA256，返回 64 位小写 hex。</summary>
+        public static function Hash(text: string): string
+        {
+            var K = new i64[64]
+            K[0] = 1116352408
+            K[1] = 1899447441
+            K[2] = 3049323471
+            K[3] = 3921009573
+            K[4] = 961987163
+            K[5] = 1508970993
+            K[6] = 2453635748
+            K[7] = 2870763221
+            K[8] = 3624381080
+            K[9] = 310598401
+            K[10] = 607225278
+            K[11] = 1426881987
+            K[12] = 1925078388
+            K[13] = 2162078206
+            K[14] = 2614888103
+            K[15] = 3248222580
+            K[16] = 3835390401
+            K[17] = 4022224774
+            K[18] = 264347078
+            K[19] = 604807628
+            K[20] = 770255983
+            K[21] = 1249150122
+            K[22] = 1555081692
+            K[23] = 1996064986
+            K[24] = 2554220882
+            K[25] = 2821834349
+            K[26] = 2952996808
+            K[27] = 3210313671
+            K[28] = 3336571891
+            K[29] = 3584528711
+            K[30] = 113926993
+            K[31] = 338241895
+            K[32] = 666307205
+            K[33] = 773529912
+            K[34] = 1294757372
+            K[35] = 1396182291
+            K[36] = 1695183700
+            K[37] = 1986661051
+            K[38] = 2177026350
+            K[39] = 2456956037
+            K[40] = 2730485921
+            K[41] = 2820302411
+            K[42] = 3259730800
+            K[43] = 3345764771
+            K[44] = 3516065817
+            K[45] = 3600352804
+            K[46] = 4094571909
+            K[47] = 275423344
+            K[48] = 430227734
+            K[49] = 506948616
+            K[50] = 659060556
+            K[51] = 883997877
+            K[52] = 958139571
+            K[53] = 1322822218
+            K[54] = 1537002063
+            K[55] = 1747873779
+            K[56] = 1955562222
+            K[57] = 2024104815
+            K[58] = 2227730452
+            K[59] = 2361852424
+            K[60] = 2428436474
+            K[61] = 2756734187
+            K[62] = 3204031479
+            K[63] = 3329325298
+            var h = new i64[8]
+            h[0] = 1779033703
+            h[1] = 3144134277
+            h[2] = 1013904242
+            h[3] = 2773480762
+            h[4] = 1359893119
+            h[5] = 2600822924
+            h[6] = 528734635
+            h[7] = 1541459225
+
+            // 填充：n 字节 + 0x80 + 零 + 8 字节大端长度 → 64 字节块
+            let n = text.Length
+            let numBlocks = ((n + 9) / 64) + 1
+            let total = numBlocks * 64
+            var data = new i64[total]
+            var bi = 0
+            while bi < n
+            {
+                data[bi] = i32(text[bi]) & 255
+                bi = bi + 1
+            }
+
+            data[n] = 128
+            let bitLen = n * 8
+            data[total - 1] = bitLen & 255
+            data[total - 2] = (bitLen >> 8) & 255
+            data[total - 3] = (bitLen >> 16) & 255
+            data[total - 4] = (bitLen >> 24) & 255
+
+            // 逐块压缩
+            var blk = 0
+            while blk < numBlocks
+            {
+                var W = new i64[64]
+                var i = 0
+                while i < 16
+                {
+                    let off = blk * 64 + i * 4
+                    W[i] = (data[off] << 24) | (data[off + 1] << 16) | (data[off + 2] << 8) | data[off + 3]
+                    i = i + 1
+                }
+
+                i = 16
+                while i < 64
+                {
+                    let w15 = W[i - 15]
+                    let w2 = W[i - 2]
+                    let s0 = Rotr(w15, 7) ^ Rotr(w15, 18) ^ ((w15 >> 3) & 4294967295)
+                    let s1 = Rotr(w2, 17) ^ Rotr(w2, 19) ^ ((w2 >> 10) & 4294967295)
+                    W[i] = Add32(Add32(W[i - 16], s0), Add32(W[i - 7], s1))
+                    i = i + 1
+                }
+
+                var a = h[0]
+                var b = h[1]
+                var c = h[2]
+                var d = h[3]
+                var e = h[4]
+                var f = h[5]
+                var g = h[6]
+                var hh = h[7]
+
+                i = 0
+                while i < 64
+                {
+                    let S1 = Rotr(e, 6) ^ Rotr(e, 11) ^ Rotr(e, 25)
+                    let ch = (e & f) ^ ((4294967295 - e) & g)
+                    let t1 = Add32(Add32(Add32(hh, S1), ch), Add32(K[i], W[i]))
+                    let S0 = Rotr(a, 2) ^ Rotr(a, 13) ^ Rotr(a, 22)
+                    let maj = (a & b) ^ (a & c) ^ (b & c)
+                    let t2 = Add32(S0, maj)
+                    hh = g
+                    g = f
+                    f = e
+                    e = Add32(d, t1)
+                    d = c
+                    c = b
+                    b = a
+                    a = Add32(t1, t2)
+                    i = i + 1
+                }
+
+                h[0] = Add32(h[0], a)
+                h[1] = Add32(h[1], b)
+                h[2] = Add32(h[2], c)
+                h[3] = Add32(h[3], d)
+                h[4] = Add32(h[4], e)
+                h[5] = Add32(h[5], f)
+                h[6] = Add32(h[6], g)
+                h[7] = Add32(h[7], hh)
+                blk = blk + 1
+            }
+
+            // hex 输出
+            var sb = ""
+            var j = 0
+            while j < 8
+            {
+                sb = sb + Hex8(h[j])
+                j = j + 1
+            }
+
+            return sb
+        }
+
+        private static function Hex8(v: i64): string
+        {
+            var sb = ""
+            var shift = 28
+            while shift >= 0
+            {
+                let nib = (v >> shift) & 15
+                if nib < 10
+                {
+                    sb = sb + string(char(48 + nib))
+                }
+                else
+                {
+                    sb = sb + string(char(87 + nib))
+                }
+
+                shift = shift - 4
+            }
+
+            return sb
+        }
+    }
+}
