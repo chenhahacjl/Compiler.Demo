@@ -2983,6 +2983,75 @@ _localCount = 0
             return _functionCount - 1
         }
 
+        /// <summary>库消费：注入外部函数符号（来自 .coa 库），使调用点能解析。
+        /// paramTypes 为 | 分隔的参数类型串；返回函数索引。</summary>
+        public function AddExternalFunction(name: string, returnType: string, paramTypes: string): i32
+        {
+            let fn = FunctionSymbol.Create(name, returnType)
+            var pts = new string[32]
+            let pc = SplitPipe(paramTypes, pts)
+            var p = 0
+            while p < pc
+            {
+                fn.AddParameterByRef("p" + string(p), pts[p], false, false)
+                p = p + 1
+            }
+
+            AddFunction(fn, name)
+            let fidx = _functionCount - 1
+            // 扩容泛型平行表（与 BindFunction 一致）
+            while fidx >= _isGenericTemplate.Length
+            {
+                var gb = new bool[_isGenericTemplate.Length * 2]
+                var gn = new string[_templateTypeParam.Length * 2]
+                var gv = new string[_instanceArgType.Length * 2]
+                var g = 0
+                while g < _isGenericTemplate.Length
+                {
+                    gb[g] = _isGenericTemplate[g]
+                    gn[g] = _templateTypeParam[g]
+                    gv[g] = _instanceArgType[g]
+                    g = g + 1
+                }
+
+                _isGenericTemplate = gb
+                _templateTypeParam = gn
+                _instanceArgType = gv
+            }
+
+            _isGenericTemplate[fidx] = false
+            _templateTypeParam[fidx] = ""
+            while fidx >= _functionNodes.Length
+            {
+                var ng = new Node[_functionNodes.Length * 2]
+                var nq = 0
+                while nq < _functionNodes.Length
+                {
+                    ng[nq] = _functionNodes[nq]
+                    nq = nq + 1
+                }
+
+                _functionNodes = ng
+            }
+
+            while fidx >= _boundRoots.Length
+            {
+                var bg = new Node[_boundRoots.Length * 2]
+                var bq = 0
+                while bq < _boundRoots.Length
+                {
+                    bg[bq] = _boundRoots[bq]
+                    bq = bq + 1
+                }
+
+                _boundRoots = bg
+            }
+
+            // 外部函数无本地 body：设空块，避免 IlDriver.CollectNodes 遍历时空引用。
+            _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
+            return fidx
+        }
+
         /// <summary>类型系统层 3：按名字 + arity 查找函数（重载决议第一步）。返回函数索引或 -1。</summary>
         private function FindFunctionByArity(name: string, arity: i32): i32
         {
