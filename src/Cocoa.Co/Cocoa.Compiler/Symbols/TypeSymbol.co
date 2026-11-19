@@ -56,45 +56,30 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public property Name: string { get }
 
-        public function ElementType(): TypeSymbol
+        public property ElementType: TypeSymbol { get { return _ElementType } }
+
+        public property IsArray: bool { get { return _ElementType != null } }
+
+        public property IsPrimitiveValueType: bool
         {
-            return _ElementType
+            get { return _Name == "i32" || _Name == "i64" || _Name == "f64" ||
+                          _Name == "bool" || _Name == "char" || _Name == "i8" ||
+                          _Name == "i16" || _Name == "u8" || _Name == "u16" ||
+                          _Name == "u32" || _Name == "u64" || _Name == "f32" }
         }
 
-        public function IsArray(): bool
+        public property IsValueType: bool { get { return this.IsPrimitiveValueType } }
+
+        public property IsInteger: bool
         {
-            return _ElementType != null
+            get { return _Name == "i8" || _Name == "i16" || _Name == "i32" ||
+                          _Name == "i64" || _Name == "u8" || _Name == "u16" ||
+                          _Name == "u32" || _Name == "u64" }
         }
 
-        public function IsPrimitiveValueType(): bool
-        {
-            return _Name == "i32" || _Name == "i64" || _Name == "f64" ||
-                   _Name == "bool" || _Name == "char" || _Name == "i8" ||
-                   _Name == "i16" || _Name == "u8" || _Name == "u16" ||
-                   _Name == "u32" || _Name == "u64" || _Name == "f32"
-        }
+        public property IsFloat: bool { get { return _Name == "f32" || _Name == "f64" } }
 
-        public function IsValueType(): bool
-        {
-            return IsPrimitiveValueType()
-        }
-
-        public function IsInteger(): bool
-        {
-            return _Name == "i8" || _Name == "i16" || _Name == "i32" ||
-                   _Name == "i64" || _Name == "u8" || _Name == "u16" ||
-                   _Name == "u32" || _Name == "u64"
-        }
-
-        public function IsFloat(): bool
-        {
-            return _Name == "f32" || _Name == "f64"
-        }
-
-        public function IsNumeric(): bool
-        {
-            return IsInteger() || IsFloat()
-        }
+        public property IsNumeric: bool { get { return this.IsInteger || this.IsFloat } }
 
         public function Describe(): string
         {

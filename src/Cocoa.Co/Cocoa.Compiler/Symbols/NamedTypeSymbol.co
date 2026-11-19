@@ -43,30 +43,18 @@ namespace Cocoa.CodeAnalysis.Symbols
             return n
         }
 
-        public function Name(): string
-        {
-            return _inner.Name
-        }
+        public property Name: string { get { return _inner.Name } }
 
-        public function TypeKind(): i32
-        {
-            return _TypeKind
-        }
+        public property TypeKind: i32 { get { return _TypeKind } }
 
-        public function BaseType(): string
-        {
-            return _BaseTypeName
-        }
+        public property BaseType: string { get { return _BaseTypeName } }
 
         public function SetBaseType(name: string): void
         {
             _BaseTypeName = name
         }
 
-        public function InnerType(): TypeSymbol
-        {
-            return _inner
-        }
+        public property InnerType: TypeSymbol { get { return _inner } }
 
         /// <summary>接口分派：登记类型实现的接口名（去重）。</summary>
         public function AddInterface(name: string): void
@@ -106,10 +94,7 @@ namespace Cocoa.CodeAnalysis.Symbols
             return _interfaceNames[index]
         }
 
-        public function IsInterface(): bool
-        {
-            return _TypeKind == TypeKind.Interface()
-        }
+        public property IsInterface: bool { get { return _TypeKind == TypeKind.Interface() } }
 
         public function AddField(name: string, type: string): void
         {

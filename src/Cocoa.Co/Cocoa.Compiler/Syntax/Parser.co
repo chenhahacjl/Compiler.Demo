@@ -538,6 +538,11 @@ namespace Cocoa.CodeAnalysis.Syntax
                 {
                     let acc = Node.MakeCompound("PropertyAccessor")
                     acc.Add(Match(KindName()))
+                    if KindName() == "OpenBraceToken"
+                    {
+                        acc.Add(ParseBlockStatement())
+                    }
+
                     p.Add(acc)
                 }
 

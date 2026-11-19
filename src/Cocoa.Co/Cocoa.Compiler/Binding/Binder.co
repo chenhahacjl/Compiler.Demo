@@ -1197,6 +1197,8 @@ namespace Cocoa.CodeAnalysis.Binding
                         _classFieldTypes[fidx] = propType
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
 
+                        var getBody: Node = null
+                        var setBody: Node = null
                         var hasGet = false
                         var hasSet = false
                         var ai = 0
@@ -1206,8 +1208,8 @@ namespace Cocoa.CodeAnalysis.Binding
                             if acc != null ? acc.Kind() == "PropertyAccessor" : false
                             {
                                 let akw = acc.ChildCount() > 0 ? acc.Child(0).Text() : ""
-                                if akw == "get" { hasGet = true }
-                                if akw == "set" { hasSet = true }
+                                if akw == "get" { hasGet = true if acc.ChildCount() > 1 { getBody = acc.Child(1) } }
+                                if akw == "set" { hasSet = true if acc.ChildCount() > 1 { setBody = acc.Child(1) } }
                             }
 
                             ai = ai + 1
@@ -1217,13 +1219,29 @@ namespace Cocoa.CodeAnalysis.Binding
                         var setterRow = 0
                         if hasGet
                         {
-                            BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType), classIndex)
+                            if getBody != null
+                            {
+                                BindClassMethod(MakeComputedGetterNode("get_" + propName, propType, getBody), classIndex)
+                            }
+                            else
+                            {
+                                BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType), classIndex)
+                            }
+
                             getterRow = _classMethodCounts[classIndex]
                         }
 
                         if hasSet
                         {
-                            BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType), classIndex)
+                            if setBody != null
+                            {
+                                BindClassMethod(MakeComputedSetterNode("set_" + propName, propType, setBody), classIndex)
+                            }
+                            else
+                            {
+                                BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType), classIndex)
+                            }
+
                             setterRow = _classMethodCounts[classIndex]
                         }
 
@@ -2885,6 +2903,30 @@ _localCount = 0
             es.Add(asn)
             block.Add(es)
             return block
+        }
+
+        /// <summary>计算属性 getter：自定义 body（BlockStatement + return）。</summary>
+        private function MakeComputedGetterNode(name: string, returnType: string, body: Node): Node
+        {
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("IdentifierToken", name))
+            fn.Add(MakeTypeClauseNode(returnType))
+            fn.Add(body)
+            return fn
+        }
+
+        /// <summary>计算属性 setter：value 形参 + 自定义 body。</summary>
+        private function MakeComputedSetterNode(name: string, paramType: string, body: Node): Node
+        {
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("IdentifierToken", name))
+            fn.Add(MakeTypeClauseNode("void"))
+            let param = Node.MakeCompound("Parameter")
+            param.Add(Node.MakeToken("IdentifierToken", "value"))
+            param.Add(MakeTypeClauseNode(paramType))
+            fn.Add(param)
+            fn.Add(body)
+            return fn
         }
 
         /// <summary>构造合成访问器方法节点（供 BindClassMethod 登记）。</summary>
