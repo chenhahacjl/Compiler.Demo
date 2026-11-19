@@ -108,12 +108,16 @@ namespace Cocoa.CodeGen
             var i = 0
             while i < bodyCount
             {
-                if useProvidedRva && methodRvasIn[i] == 0
+                // 注意：自举 && 无短路，须嵌套 if 避免对空 methodRvasIn 取 [i]。
+                if useProvidedRva
                 {
-                    // 接口抽象方法：无方法体
-                    methodRvas[i] = 0
-                    i = i + 1
-                    continue
+                    if methodRvasIn[i] == 0
+                    {
+                        // 接口抽象方法：无方法体
+                        methodRvas[i] = 0
+                        i = i + 1
+                        continue
+                    }
                 }
 
                 sectionLen = Align4(sectionLen)
