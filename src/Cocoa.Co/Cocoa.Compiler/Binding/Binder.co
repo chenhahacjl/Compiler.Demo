@@ -101,6 +101,8 @@ namespace Cocoa.CodeAnalysis.Binding
         // 泛型单态化：模板标记 + 每模板的类型参数名 / 每实例的类型实参（与 _functions 平行）
         private field _isGenericTemplate: bool[]
         private field _templateTypeParam: string[]
+        // 泛型约束：与函数索引平行，"class"/"struct"/""（对应 where T: class/struct）
+        private field _templateConstraint: string[]
         private field _instanceArgType: string[]
         private field _instanceKeys: string[]
         private field _instanceDefs: i32[]
@@ -138,6 +140,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._boundRoots = new Node[8]
             b._isGenericTemplate = new bool[8]
             b._templateTypeParam = new string[8]
+            b._templateConstraint = new string[8]
             b._instanceArgType = new string[8]
             b._instanceKeys = new string[16]
             b._instanceDefs = new i32[16]
@@ -695,6 +698,23 @@ namespace Cocoa.CodeAnalysis.Binding
                 return defIdx
             }
 
+            // 泛型约束检查（where T: class/struct）。
+            let ct = _templateConstraint[defIdx]
+            if ct == "struct"
+            {
+                if !TypeRules.IsValueType(argName)
+                {
+                    ReportError("The type '" + argName + "' must be a non-nullable value type to satisfy 'where T: struct'.")
+                }
+            }
+            else if ct == "class"
+            {
+                if !TypeRules.IsReferenceType(argName)
+                {
+                    ReportError("The type '" + argName + "' must be a reference type to satisfy 'where T: class'.")
+                }
+            }
+
             let mangled = MakeMangled(_functionNames[defIdx], argName)
             var ki = 0
             while ki < _instanceCount
@@ -728,23 +748,27 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 var gb = new bool[_isGenericTemplate.Length * 2]
                 var gn = new string[_templateTypeParam.Length * 2]
+                var gc = new string[_templateConstraint.Length * 2]
                 var gv = new string[_instanceArgType.Length * 2]
                 var g = 0
                 while g < _isGenericTemplate.Length
                 {
                     gb[g] = _isGenericTemplate[g]
                     gn[g] = _templateTypeParam[g]
+                    gc[g] = _templateConstraint[g]
                     gv[g] = _instanceArgType[g]
                     g = g + 1
                 }
 
                 _isGenericTemplate = gb
                 _templateTypeParam = gn
+                _templateConstraint = gc
                 _instanceArgType = gv
             }
 
             _isGenericTemplate[instIdx] = false
             _templateTypeParam[instIdx] = ""
+            _templateConstraint[instIdx] = ""
             _instanceArgType[_instanceCount] = argName
 
             // 记录待绑定实例（供 BindCompilationUnit 的 worklist 统一重绑）
@@ -1684,18 +1708,21 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 var gb = new bool[_isGenericTemplate.Length * 2]
                 var gn = new string[_templateTypeParam.Length * 2]
+                var gc = new string[_templateConstraint.Length * 2]
                 var gv = new string[_instanceArgType.Length * 2]
                 var g = 0
                 while g < _isGenericTemplate.Length
                 {
                     gb[g] = _isGenericTemplate[g]
                     gn[g] = _templateTypeParam[g]
+                    gc[g] = _templateConstraint[g]
                     gv[g] = _instanceArgType[g]
                     g = g + 1
                 }
 
                 _isGenericTemplate = gb
                 _templateTypeParam = gn
+                _templateConstraint = gc
                 _instanceArgType = gv
             }
 
@@ -1703,6 +1730,31 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 _isGenericTemplate[fidx] = true
                 _templateTypeParam[fidx] = tplName
+                // 提取 where T: class/struct 约束。
+                var ci = 0
+                while ci < node.ChildCount()
+                {
+                    let cc = node.Child(ci)
+                    if cc.Kind() == "WhereClause"
+                    {
+                        var ct = ""
+                        var wj = 0
+                        while wj < cc.ChildCount()
+                        {
+                            let ctext = cc.Child(wj).Text()
+                            if ctext == "class" || ctext == "struct"
+                            {
+                                ct = ctext
+                            }
+
+                            wj = wj + 1
+                        }
+
+                        _templateConstraint[fidx] = ct
+                    }
+
+                    ci = ci + 1
+                }
             }
 
             return fidx
@@ -3280,23 +3332,27 @@ _localCount = 0
             {
                 var gb = new bool[_isGenericTemplate.Length * 2]
                 var gn = new string[_templateTypeParam.Length * 2]
+                var gc = new string[_templateConstraint.Length * 2]
                 var gv = new string[_instanceArgType.Length * 2]
                 var g = 0
                 while g < _isGenericTemplate.Length
                 {
                     gb[g] = _isGenericTemplate[g]
                     gn[g] = _templateTypeParam[g]
+                    gc[g] = _templateConstraint[g]
                     gv[g] = _instanceArgType[g]
                     g = g + 1
                 }
 
                 _isGenericTemplate = gb
                 _templateTypeParam = gn
+                _templateConstraint = gc
                 _instanceArgType = gv
             }
 
             _isGenericTemplate[fidx] = false
             _templateTypeParam[fidx] = ""
+            _templateConstraint[fidx] = ""
             while fidx >= _functionNodes.Length
             {
                 var ng = new Node[_functionNodes.Length * 2]

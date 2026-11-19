@@ -601,6 +601,20 @@ namespace Cocoa.CodeAnalysis.Syntax
                 fn.Add(ParseTypeClause())
             }
 
+            // 泛型约束 `where T: class` / `where T: struct`（可多个）。
+            while KindName() == "WhereKeyword"
+            {
+                let wc = Node.MakeCompound("WhereClause")
+                wc.Add(Match("WhereKeyword"))
+                wc.Add(Match("IdentifierToken"))
+                wc.Add(Match("ColonToken"))
+                let ckind = KindName()
+                let ctext = _cur.Text()
+                wc.Add(Node.MakeToken(ckind, ctext))
+                Advance()
+                fn.Add(wc)
+            }
+
             if KindName() == "OpenBraceToken"
             {
                 fn.Add(ParseBlockStatement())
