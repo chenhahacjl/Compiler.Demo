@@ -780,6 +780,7 @@ namespace Cocoa.CodeAnalysis.Binding
             SetSubstTable(_templateTypeParam[defIdx], argName)
             let newRet = SubstituteType(_functions[defIdx].ReturnType)
             let newFn = FunctionSymbol.Create(mangled, newRet)
+            if _functions[defIdx].HasParams { newFn.SetHasParams(true) }
             var pi = 0
             while pi < _functions[defIdx].ParamCount
             {
@@ -1441,6 +1442,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 fn.AddParameter("this", className)
             }
 
+            ApplyParamsFlag(node, fn)
             var i = 0
             while i < node.ChildCount()
             {
@@ -1730,6 +1732,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             let fn = FunctionSymbol.Create(name, returnType)
             CollectFunctionAttributes(node, fn)
+            ApplyParamsFlag(node, fn)
             i = 0
             while i < node.ChildCount()
             {
@@ -3179,6 +3182,31 @@ _localCount = 0
             return node.ChildCount() > 0 && node.Child(0).Kind() == "RefKeyword"
         }
 
+        /// <summary>Parameter 节点是否带 params 修饰符。</summary>
+        private function ParamIsParamsModifier(node: Node): bool
+        {
+            return node.ChildCount() > 0 && node.Child(0).Kind() == "ParamsKeyword"
+        }
+
+        /// <summary>函数声明的形参里是否有末位 params 形参；有则给 fn 打 HasParams 标志。</summary>
+        private function ApplyParamsFlag(node: Node, fn: FunctionSymbol): void
+        {
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child.Kind() == "Parameter"
+                {
+                    if ParamIsParamsModifier(child)
+                    {
+                        fn.SetHasParams(true)
+                    }
+                }
+
+                i = i + 1
+            }
+        }
+
         private function ParameterName(node: Node): string
         {
             var i = 0
@@ -4310,6 +4338,74 @@ _localCount = 0
             return sb + ")"
         }
 
+        /// <summary>params 尾参打包：固定形参数 = fn.ParamCount - paramBase（末位 params 形参算 1 个）。
+        /// 若绑定后实参数 count &gt; 固定形参数，把 [固定数-1 .. count-1] 的实参合成为一个
+        /// ArrayCreationExpression 绑定节点（elemType + len + inits），复用现成数组发射路径。
+        /// 返回打包后的实参数。</summary>
+        private function PackParamsTail(fnIdx: i32, paramBase: i32, boundArgs: Node[], count: i32): i32
+        {
+            if fnIdx < 0
+            {
+                return count
+            }
+
+            let fn = _functions[fnIdx]
+            if !fn.HasParams
+            {
+                return count
+            }
+
+            var fixed = fn.ParamCount - paramBase
+            if fixed < 1 { fixed = 1 }
+            if count <= fixed
+            {
+                // 实参数不足固定数：补一个空数组占位（0 个元素）。
+                let arrTy = fn.ParamType(fn.ParamCount - 1)
+                var et = arrTy
+                if arrTy.Length > 2 && arrTy.EndsWith("[]")
+                {
+                    et = arrTy.substring(0, arrTy.Length - 2)
+                }
+
+                let emptyArr = Node.MakeCompound("ArrayCreationExpression")
+                emptyArr.Add(Node.MakeToken("type", et))
+                let zlit = Node.MakeCompound("LiteralExpression")
+                zlit.Add(Node.MakeToken("NumberToken", "0"))
+                emptyArr.Add(zlit)
+                if count < fixed
+                {
+                    boundArgs[count] = emptyArr
+                    return count + 1
+                }
+
+                return count
+            }
+
+            let arrTy2 = fn.ParamType(fn.ParamCount - 1)
+            var elemTy = arrTy2
+            if arrTy2.Length > 2 && arrTy2.EndsWith("[]")
+            {
+                elemTy = arrTy2.substring(0, arrTy2.Length - 2)
+            }
+
+            let tailStart = fixed - 1
+            let tailCount = count - tailStart
+            let packed = Node.MakeCompound("ArrayCreationExpression")
+            packed.Add(Node.MakeToken("type", elemTy))
+            let lit = Node.MakeCompound("LiteralExpression")
+            lit.Add(Node.MakeToken("NumberToken", string(tailCount)))
+            packed.Add(lit)
+            var t = tailStart
+            while t < count
+            {
+                packed.Add(boundArgs[t])
+                t = t + 1
+            }
+
+            boundArgs[tailStart] = packed
+            return tailStart + 1
+        }
+
         /// <summary>命名实参重排：把 CallExpression/MemberCallExpression 的实参按被调函数形参名归位。
         /// 位置实参按出现顺序填入未被命名实参占用的槽；命名实参填入同名形参槽。
         /// fnIdx &lt; 0（未解析到函数）时退化为原顺序。返回绑定后的实参节点数组写入 outArgs。</summary>
@@ -4350,7 +4446,7 @@ _localCount = 0
                     q = q + 1
                 }
 
-                return count
+                return PackParamsTail(fnIdx, paramBase, outArgs, count)
             }
 
             // 有命名实参：先放命名实参到同名形参槽，剩余槽按位置顺序填。
@@ -4412,7 +4508,7 @@ _localCount = 0
                 q = q + 1
             }
 
-            return count
+            return PackParamsTail(fnIdx, paramBase, outArgs, count)
         }
 
         /// <summary>按类名+方法名查成员函数索引（含继承链简化：仅查直接类），找不到返回 -1。</summary>
@@ -5612,7 +5708,19 @@ let k = node.Kind()
                         expected = expected - 1
                     }
 
-                    if expected != args
+                    let hasParams = _functions[fi].HasParams
+                    var arityOk = false
+                    if hasParams
+                    {
+                        // params 末形参吸收 0..N 个实参：实参个数 >= 固定形参数 - 1。
+                        arityOk = args >= expected - 1
+                    }
+                    else
+                    {
+                        arityOk = expected == args
+                    }
+
+                    if !arityOk
                     {
                         ReportError("Function '" + callee + "' requires " + string(expected) + " arguments but was given " + string(args) + ".")
                     }
@@ -5649,7 +5757,18 @@ let k = node.Kind()
                             let ac2 = node.Child(ai2)
                             if ac2 != null ? !ac2.IsToken() : false
                             {
-                                let ptype = fnsig.ParamType(paramBase + argi)
+                                var ptype = fnsig.ParamType(paramBase + argi)
+                                // params 尾参：越过固定形参数后，改按数组元素类型校验。
+                                if hasParams && argi >= expected - 1
+                                {
+                                    let lastIdx = fnsig.ParamCount - 1
+                                    let arrTy = fnsig.ParamType(lastIdx)
+                                    if arrTy.Length > 2 && arrTy.EndsWith("[]")
+                                    {
+                                        ptype = arrTy.substring(0, arrTy.Length - 2)
+                                    }
+                                }
+
                                 let atype = InferTypeOfExpression(ac2)
                                 if atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
                                 {

@@ -21,6 +21,7 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _IsVirtual: bool
         private field _IsAbstract: bool
         private field _ContainingType: string
+        private field _HasParams: bool
 
         public static function Create(name: string, returnType: string): FunctionSymbol
         {
@@ -40,16 +41,20 @@ namespace Cocoa.CodeAnalysis.Symbols
             f._IsVirtual = false
             f._IsAbstract = false
             f._ContainingType = ""
+            f._HasParams = false
             return f
         }
 
         public property IsVirtual: bool { get }
         public property IsAbstract: bool { get }
         public property ContainingType: string { get }
+        // params 可变参数标志：末形参为 `params T[]` 时为 true（调用点尾参打包成数组）。
+        public property HasParams: bool { get }
 
         public function SetVirtual(value: bool): void { _IsVirtual = value }
         public function SetAbstract(value: bool): void { _IsAbstract = value }
         public function SetContainingType(name: string): void { _ContainingType = name }
+        public function SetHasParams(value: bool): void { _HasParams = value }
 
         public function AddParameter(name: string, type: string): void
         {

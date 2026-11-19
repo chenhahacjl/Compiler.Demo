@@ -677,7 +677,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         private function ParseParameter(): Node
         {
             let p = Node.MakeCompound("Parameter")
-            if KindName() == "OutKeyword" || KindName() == "RefKeyword"
+            if KindName() == "OutKeyword" || KindName() == "RefKeyword" || KindName() == "ParamsKeyword"
             {
                 p.Add(Match(KindName()))
             }
