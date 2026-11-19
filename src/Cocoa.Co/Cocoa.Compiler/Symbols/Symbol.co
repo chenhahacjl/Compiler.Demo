@@ -11,15 +11,9 @@ namespace Cocoa.CodeAnalysis.Symbols
             _kind = -1
         }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get { return _name } }
 
-        public function Kind(): i32
-        {
-            return _kind
-        }
+        public property Kind: i32 { get { return _kind } }
 
         public function Describe(): string
         {

@@ -15,15 +15,9 @@ namespace Cocoa.CodeAnalysis.Symbols
             return l
         }
 
-        public function Name(): string
-        {
-            return _name
-        }
+        public property Name: string { get { return _name } }
 
-        public function Type(): string
-        {
-            return _type
-        }
+        public property Type: string { get { return _type } }
 
         public function Describe(): string
         {

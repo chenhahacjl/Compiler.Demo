@@ -29,10 +29,7 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public property IsRef: bool { get }
 
-        public function IsByRef(): bool
-        {
-            return _IsOut || _IsRef
-        }
+        public property IsByRef: bool { get { return _IsOut || _IsRef } }
 
         public function Describe(): string
         {
