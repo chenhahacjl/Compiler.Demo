@@ -2446,6 +2446,22 @@ _localCount = 0
                 return node.ChildCount() > 2 ? InferTypeOfExpression(node.Child(2)) : ""
             }
 
+            if k == "ByRefArgument"
+            {
+                // byref 实参类型 = 其内部表达式类型；内联声明（DeclarationExpression）无类型。
+                if node.ChildCount() > 1
+                {
+                    if node.Child(1).Kind() == "DeclarationExpression"
+                    {
+                        return ""
+                    }
+
+                    return InferTypeOfExpression(node.Child(1))
+                }
+
+                return ""
+            }
+
             if k == "SizeofExpression"
             {
                 return "i32"
@@ -3186,6 +3202,29 @@ _localCount = 0
         private function ParamIsParamsModifier(node: Node): bool
         {
             return node.ChildCount() > 0 && node.Child(0).Kind() == "ParamsKeyword"
+        }
+
+        /// <summary>ByRefArgument 节点若为 `out/ref var r` 内联声明，返回变量名；否则 ""。</summary>
+        private function ByRefDeclName(node: Node): string
+        {
+            if node.Kind() != "ByRefArgument"
+            {
+                return ""
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? c.Kind() == "DeclarationExpression" : false
+                {
+                    return c.ChildCount() > 0 ? c.Child(0).Text() : ""
+                }
+
+                i = i + 1
+            }
+
+            return ""
         }
 
         /// <summary>函数声明的形参里是否有末位 params 形参；有则给 fn 打 HasParams 标志。</summary>
@@ -4873,6 +4912,21 @@ _localCount = 0
                 return node.ChildCount() > 2 ? BuildBound(node.Child(2)) : null
             }
 
+            if k == "ByRefArgument"
+            {
+                let declName = ByRefDeclName(node)
+                if declName.Length > 0
+                {
+                    // out/ref var r：绑定为专门节点，携带变量名；发射侧据此 AllocLocal + Ldloca。
+                    let br = Node.MakeCompound("ByRefDeclExpression")
+                    br.Add(Node.MakeToken("name", declName))
+                    return br
+                }
+
+                // out/ref 已有变量：降级为其值表达式（VariableExpression）。
+                return node.ChildCount() > 1 ? BuildBound(node.Child(1)) : null
+            }
+
             if k == "CallExpression"
             {
                 let calleeName = node.Child(0).Text()
@@ -5769,8 +5823,38 @@ let k = node.Kind()
                                     }
                                 }
 
+                                // out/ref var r 内联声明：用形参类型（去 byref:）声明局部，
+                                // 使 localSig 有正确类型槽（emitter 在实参点 AllocLocal 同序分配）。
+                                let outVarName = ByRefDeclName(ac2)
+                                if outVarName.Length > 0
+                                {
+                                    var elemTy = ptype
+                                    if elemTy.Length > 6 && elemTy.StartsWith("byref:")
+                                    {
+                                        elemTy = elemTy.substring(6, elemTy.Length - 6)
+                                    }
+
+                                    var dupOut = false
+                                    var doi = 0
+                                    while doi < _localCount
+                                    {
+                                        if _locals[doi] == outVarName && _localScopes[doi] == _scopeDepth
+                                        {
+                                            dupOut = true
+                                        }
+
+                                        doi = doi + 1
+                                    }
+
+                                    if !dupOut
+                                    {
+                                        AddLocal(outVarName)
+                                        _currentFunction.AddLocal(outVarName, elemTy)
+                                    }
+                                }
+
                                 let atype = InferTypeOfExpression(ac2)
-                                if atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
+                                if outVarName.Length == 0 && atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
                                 {
                                     let checkArg = IsEnumType(ptype) ? "i32" : ptype
                                     if !TypeRules.IsAssignable(atype, checkArg)
@@ -5993,18 +6077,70 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
-                // receiver（首子）为类型/命名空间名或成员链：M9-a2 无类型面，宽松放行；
-                // 仅下钻实参（子链中的实例变量检查随 M9-a3 类型面收紧）
-                var i = 1
-                while i < node.ChildCount()
+                // out/ref var r 内联声明（成员调用）：按被调方法形参类型声明局部，
+                // 使 localSig 类型就绪（发射侧在实参点 AllocLocal 同序分配）。
+                var mbfnIdx = -1
+                var mbparamBase = 1
+                if k == "MemberCallExpression" && node.ChildCount() > 2
                 {
-                    let child = node.Child(i)
+                    let owner = InferTypeOfExpression(node.Child(0))
+                    let mname = node.Child(2).Text()
+                    mbfnIdx = FindClassMethodFnIndex(owner, mname)
+                    if mbfnIdx < 0 && node.Child(0).Kind() == "ThisExpression" && _currentClass.Length > 0
+                    {
+                        mbfnIdx = FindClassMethodFnIndex(_currentClass, mname)
+                    }
+                }
+
+                var ai4 = 1
+                var margIdx = 0
+                while ai4 < node.ChildCount()
+                {
+                    let child = node.Child(ai4)
                     if child != null ? !child.IsToken() : false
                     {
+                        let odName = ByRefDeclName(child)
+                        if odName.Length > 0
+                        {
+                            var odElem = "i32"
+                            if mbfnIdx >= 0
+                            {
+                                let mbfn = _functions[mbfnIdx]
+                                let pidx = mbparamBase + margIdx
+                                if pidx < mbfn.ParamCount
+                                {
+                                    let pty = mbfn.ParamType(pidx)
+                                    if pty.Length > 6 && pty.StartsWith("byref:")
+                                    {
+                                        odElem = pty.substring(6, pty.Length - 6)
+                                    }
+                                }
+                            }
+
+                            var dupM = false
+                            var dmi = 0
+                            while dmi < _localCount
+                            {
+                                if _locals[dmi] == odName && _localScopes[dmi] == _scopeDepth
+                                {
+                                    dupM = true
+                                }
+
+                                dmi = dmi + 1
+                            }
+
+                            if !dupM
+                            {
+                                AddLocal(odName)
+                                _currentFunction.AddLocal(odName, odElem)
+                            }
+                        }
+
+                        margIdx = margIdx + 1
                         CheckNode(child)
                     }
 
-                    i = i + 1
+                    ai4 = ai4 + 1
                 }
 
                 return

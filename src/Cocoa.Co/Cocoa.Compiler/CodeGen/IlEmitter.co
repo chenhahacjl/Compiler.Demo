@@ -2365,6 +2365,20 @@ private field _pendingCount: i32
         private function EmitByRefArgument(node: Node): void
         {
             let name = VarNameOf(node)
+            // out/ref var r 内联声明：binder 已按源码序登记该局部（localSig 类型就绪）；
+            // 发射侧首次遇到时按同序分配槽位（与 binder 的 _localCount 顺序一致）。
+            if node.Kind() == "ByRefDeclExpression"
+            {
+                var li = LocalIndex(name)
+                if li < 0
+                {
+                    li = AllocLocal(name)
+                }
+
+                _assembler.EmitOperand("Ldloca", 12, li, -1)
+                return
+            }
+
             let li = LocalIndex(name)
             if li >= 0
             {
@@ -2490,6 +2504,20 @@ private field _pendingCount: i32
             }
 
             let k = expr.Kind()
+
+            if k == "ByRefDeclExpression"
+            {
+                // out/ref var r 内联声明：变量地址（LocalIndex 命中已分配槽）。
+                let bname = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                var bli = LocalIndex(bname)
+                if bli < 0
+                {
+                    bli = AllocLocal(bname)
+                }
+
+                _assembler.EmitOperand("Ldloca", 12, bli, -1)
+                return
+            }
 
             if k == "LiteralExpression"
             {

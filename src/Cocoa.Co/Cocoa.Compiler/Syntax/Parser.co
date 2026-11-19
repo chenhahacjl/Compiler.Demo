@@ -691,7 +691,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             return p
         }
 
-        /// <summary>调用实参：`name: expr` → NamedArgument 节点；否则普通表达式。</summary>
+        /// <summary>调用实参：`name: expr` → NamedArgument；`out var r`/`ref var r`/`out r` → ByRefArgument；否则普通表达式。</summary>
         private function ParseArgument(): Node
         {
             if KindName() == "IdentifierToken" && LookKindName() == "ColonToken"
@@ -701,6 +701,25 @@ namespace Cocoa.CodeAnalysis.Syntax
                 na.Add(Match("ColonToken"))
                 na.Add(ParseExpression())
                 return na
+            }
+
+            if KindName() == "OutKeyword" || KindName() == "RefKeyword"
+            {
+                let byref = Node.MakeCompound("ByRefArgument")
+                byref.Add(Match(KindName()))
+                if KindName() == "VarKeyword" || KindName() == "LetKeyword"
+                {
+                    Match(KindName())
+                    let decl = Node.MakeCompound("DeclarationExpression")
+                    decl.Add(Match("IdentifierToken"))
+                    byref.Add(decl)
+                }
+                else
+                {
+                    byref.Add(ParseExpression())
+                }
+
+                return byref
             }
 
             return ParseExpression()
