@@ -94,6 +94,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _enumMemberTotal: i32
         // 异常处理：程序是否含 catch 子句（决定是否追加 System.Exception TypeRef）
         private field _hasCatch: bool
+        // lock 语句：程序是否含 lock（决定是否追加 System.Threading.Monitor TypeRef + Enter/Exit MemberRef）
+        private field _hasLock: bool
         // 函数值：程序是否使用方法组赋值（决定是否注册 Func`/Action` DelegateShape token）
         private field _hasFunctionValue: bool
         private field _topLevelIndexes: i32[]
@@ -189,6 +191,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classInterfaceCounts = new i32[8]
             b._classInterfaceTotal = 0
             b._hasCatch = false
+            b._hasLock = false
             b._hasFunctionValue = false
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
@@ -3726,6 +3729,11 @@ _localCount = 0
             return _hasCatch
         }
 
+        public function HasLock(): bool
+        {
+            return _hasLock
+        }
+
         /// <summary>是否存在以 name 为目标的 is/as 表达式（供 IlDriver 决定是否登记对应 BCL TypeRef）。</summary>
         public function HasIsAsTarget(name: string): bool
         {
@@ -5302,6 +5310,62 @@ _localCount = 0
                     i = i + 1
                 }
 
+                return t
+            }
+
+            if k == "LockStatement"
+            {
+                // lock (expr) { body } → try { Monitor.Enter(expr); body } finally { Monitor.Exit(expr) }
+                _hasLock = true
+                // expr 绑定两次（Enter/Exit 各自持有独立绑定树，避免共享节点重复发射副作用）。
+                let lockExpr = node.ChildCount() > 2 ? node.Child(2) : null
+                let lockBody = node.ChildCount() > 4 ? node.Child(4) : null
+                let t = Node.MakeCompound("TryStatement")
+                t.Add(Node.MakeToken("TryKeyword", "try"))
+                // try 块：Monitor.Enter + body 各语句。
+                let tryBlock = Node.MakeCompound("BlockStatement")
+                if lockExpr != null
+                {
+                    let enter = Node.MakeCompound("MonitorCallExpression")
+                    enter.Add(Node.MakeToken("kind", "Enter"))
+                    enter.Add(BuildBound(lockExpr))
+                    let enterStmt = Node.MakeCompound("ExpressionStatement")
+                    enterStmt.Add(enter)
+                    tryBlock.Add(enterStmt)
+                }
+
+                if lockBody != null
+                {
+                    var bi = 0
+                    while bi < lockBody.ChildCount()
+                    {
+                        let bc = lockBody.Child(bi)
+                        if bc != null ? !bc.IsToken() : false
+                        {
+                            tryBlock.Add(BuildBound(bc))
+                        }
+
+                        bi = bi + 1
+                    }
+                }
+
+                t.Add(tryBlock)
+                // finally 块：Monitor.Exit。FinallyClause 子节点 0=token 1=BlockStatement。
+                let fin = Node.MakeCompound("FinallyClause")
+                fin.Add(Node.MakeToken("FinallyKeyword", "finally"))
+                let finBlock = Node.MakeCompound("BlockStatement")
+                if lockExpr != null
+                {
+                    let exit = Node.MakeCompound("MonitorCallExpression")
+                    exit.Add(Node.MakeToken("kind", "Exit"))
+                    exit.Add(BuildBound(lockExpr))
+                    let exitStmt = Node.MakeCompound("ExpressionStatement")
+                    exitStmt.Add(exit)
+                    finBlock.Add(exitStmt)
+                }
+
+                fin.Add(finBlock)
+                t.Add(fin)
                 return t
             }
 

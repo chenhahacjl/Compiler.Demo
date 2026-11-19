@@ -90,6 +90,9 @@ private field _pendingCount: i32
         private field _boxInt32Token: i32
         private field _boxDoubleToken: i32
         private field _exceptionTypeToken: i32
+        // lock 语句：System.Threading.Monitor.Enter/Exit MemberRef token。
+        private field _monitorEnterToken: i32
+        private field _monitorExitToken: i32
         private field _stringTypeToken: i32   // is/as string 目标：System.String TypeRef token
         private field _int32TypeToken: i32    // is/as i32 目标：System.Int32 TypeRef token
         private field _funcCtorToken: i32
@@ -299,6 +302,12 @@ private field _pendingCount: i32
         public function SetExceptionTypeToken(token: i32): void
         {
             _exceptionTypeToken = token
+        }
+
+        public function SetMonitorTokens(enter: i32, exit: i32): void
+        {
+            _monitorEnterToken = enter
+            _monitorExitToken = exit
         }
 
         /// <summary>is/as 基元目标 TypeRef token（string/i32）。</summary>
@@ -1276,6 +1285,12 @@ private field _pendingCount: i32
 
             // 元素/字段赋值（stelem/stfld）不留栈值 → 语句级不弹栈
             if expr.Kind() == "ElementAssignmentExpression" || expr.Kind() == "MemberAssignmentExpression"
+            {
+                return false
+            }
+
+            // Monitor.Enter/Exit 返回 void → 语句级不弹栈。
+            if expr.Kind() == "MonitorCallExpression"
             {
                 return false
             }
@@ -2504,6 +2519,21 @@ private field _pendingCount: i32
             }
 
             let k = expr.Kind()
+
+            if k == "MonitorCallExpression"
+            {
+                // lock 脱糖：Monitor.Enter/Exit(obj) → obj（栈上）→ call void。
+                let kindName = expr.ChildCount() > 0 ? expr.Child(0).Text() : "Enter"
+                let tok = kindName == "Exit" ? _monitorExitToken : _monitorEnterToken
+                if expr.ChildCount() > 1
+                {
+                    EmitExpression(expr.Child(1))
+                }
+
+                let midx = _assembler.EmitOperand("Call", 7, tok, -1)
+                _assembler.SetCallDelta(midx, 0 - 1)
+                return
+            }
 
             if k == "ByRefDeclExpression"
             {

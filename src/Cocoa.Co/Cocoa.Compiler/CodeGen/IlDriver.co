@@ -180,6 +180,10 @@ namespace Cocoa.CodeGen
             let usesFuncValue = binder.HasFunctionValue()
             if usesFuncValue { typeRefCount = typeRefCount + 1 }
             let funcTypeRow = typeRefCount
+            // lock：System.Threading.Monitor TypeRef，追加在末尾（不挤占既有家长行号）。
+            let usesLock = binder.HasLock()
+            if usesLock { typeRefCount = typeRefCount + 1 }
+            let monitorTypeRow = typeRefCount
             var stringTypeRow = 2
             if hasConsole { stringTypeRow = stringTypeRow + 1 }
             stringTypeRow = stringTypeRow + 1
@@ -468,6 +472,12 @@ namespace Cocoa.CodeGen
             if usesException
             {
                 emitter.SetExceptionTypeToken(0x01000000 + exceptionTypeRow)
+            }
+            if binder.HasLock()
+            {
+                // Monitor MemberRef 行 = 基础 MemberRef 数 + Func 占位（如有）。
+                let lockBaseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0) + (usesFuncValue ? 2 : 0)
+                emitter.SetMonitorTokens(0x0A000000 + lockBaseMr + 1, 0x0A000000 + lockBaseMr + 2)
             }
             // is/as 基元目标 TypeRef token
             emitter.SetIsAsBclTokens(
@@ -800,6 +810,15 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
+            if usesLock
+            {
+                // System.Threading.Monitor：lock 脱糖的 Enter/Exit 定义 TypeRef。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System.Threading"
+                typeRefName[typeRow] = "Monitor"
+                typeRow = typeRow + 1
+            }
+
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
             // + [Object::.ctor（末行，类存在时）；BclToken 行序不受影响]
             var memberRefCount = 1 + bclCount[0]
@@ -807,6 +826,8 @@ namespace Cocoa.CodeGen
             if usesConvert[0] { memberRefCount = memberRefCount + 1 }
             // 函数值：Func`2<int,int> 的 .ctor(object,nint) + Invoke(i32):i32（Parent=TypeSpec tag=4）
             if usesFuncValue { memberRefCount = memberRefCount + 2 }
+            // lock：Monitor.Enter(object) + Monitor.Exit(object) 两个 MemberRef。
+            if usesLock { memberRefCount = memberRefCount + 2 }
             var memberRefParent = new i32[memberRefCount]
             var memberRefName = new string[memberRefCount]
             var memberRefSig = new string[memberRefCount]
@@ -853,10 +874,14 @@ namespace Cocoa.CodeGen
             var funcCtorToken = 0
             var funcInvokeToken = 0
             var funcSpecHex = ""
+            var monitorEnterToken = 0
+            var monitorExitToken = 0
+            // 末尾追加顺序：Func(.ctor/Invoke) → Monitor(Enter/Exit)。Func 行号须前移 lock 预留的 2 行。
+            let lockExtra = usesLock ? 2 : 0
             if usesFuncValue
             {
-                let fCtorRow = memberRefCount - 2
-                let fInvokeRow = memberRefCount - 1
+                let fCtorRow = memberRefCount - 2 - lockExtra
+                let fInvokeRow = memberRefCount - 1 - lockExtra
                 // TypeSpec: GENERICINST CLASS Func`2<Int32,Int32>
                 funcSpecHex = "1512" + MetadataEncode.CompressedHex(funcTypeRow * 4 + 1) + "020808"
                 // .ctor(object, native int) / Invoke(i32):i32，Parent = TypeSpec row 1（tag=4）
@@ -876,6 +901,22 @@ namespace Cocoa.CodeGen
                 memberRefSig[fInvokeRow] = MetadataEncode.EncodeMethodSignatureHex("var:1", invokeP, 1, false)
                 funcCtorToken = 0x0A000000 + fCtorRow + 1
                 funcInvokeToken = 0x0A000000 + fInvokeRow + 1
+            }
+
+            if usesLock
+            {
+                let enterRow = memberRefCount - 2
+                let exitRow = memberRefCount - 1
+                var objPEnter = new string[1]
+                objPEnter[0] = "object"
+                memberRefParent[enterRow] = monitorTypeRow
+                memberRefName[enterRow] = "Enter"
+                memberRefSig[enterRow] = MetadataEncode.EncodeMethodSignatureHex("void", objPEnter, 1, true)
+                memberRefParent[exitRow] = monitorTypeRow
+                memberRefName[exitRow] = "Exit"
+                memberRefSig[exitRow] = MetadataEncode.EncodeMethodSignatureHex("void", objPEnter, 1, true)
+                monitorEnterToken = 0x0A000000 + enterRow + 1
+                monitorExitToken = 0x0A000000 + exitRow + 1
             }
 
             // #US 堆：种子 0 + 各字符串 Utf16Blob

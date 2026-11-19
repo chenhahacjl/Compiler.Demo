@@ -826,6 +826,18 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseTryStatement()
             }
 
+            if IsKeywordText("lock")
+            {
+                // lock (expr) { body } → LockStatement(LockKeyword, expr, BlockStatement)
+                let ls = Node.MakeCompound("LockStatement")
+                ls.Add(Match("LockKeyword"))
+                ls.Add(Match("OpenParenthesisToken"))
+                ls.Add(ParseExpression())
+                ls.Add(Match("CloseParenthesisToken"))
+                ls.Add(ParseBlockStatement())
+                return ls
+            }
+
             if IsKeywordText("foreach")
             {
                 return ParseForeachStatement()
