@@ -30,6 +30,21 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void Lambda_CapturesLocal()
+        {
+            var exit = Run("function Main(): i32\n{\n    let k = 2\n    let f = (x: i32) => x * k\n    return f(21)\n}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
+        public void Lambda_CapturesTwo()
+        {
+            // 捕获两个变量 k、m：env 类有两个字段。
+            var exit = Run("function Main(): i32\n{\n    let k = 6\n    let m = 7\n    let f = (x: i32) => x + k * m\n    return f(0)\n}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
         public void Lambda_ExprBody()
         {
             var exit = Run("function Main(): i32\n{\n    let f = (x: i32) => x + 1\n    return f(41)\n}\n");

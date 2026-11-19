@@ -2520,6 +2520,40 @@ private field _pendingCount: i32
 
             let k = expr.Kind()
 
+            if k == "ClosureExpression"
+            {
+                // 捕获 lambda：构造环境类实例（captured 值→ctor），再 ldftn 实例方法 + newobj Func。
+                let envName = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                let mname = expr.ChildCount() > 1 ? expr.Child(1).Text() : ""
+                // 压入捕获值（实参），newobj 环境类 ctor → 栈上留下 env 实例（作 Func target）。
+                var capIdx = 2
+                while capIdx < expr.ChildCount()
+                {
+                    EmitExpression(expr.Child(capIdx))
+                    capIdx = capIdx + 1
+                }
+
+                let envCtor = CtorToken(envName)
+                if envCtor >= 0
+                {
+                    let eNew = _assembler.EmitOperand("Newobj", 7, envCtor, -1)
+                    _assembler.SetCallDelta(eNew, 1 - (expr.ChildCount() - 2))
+                }
+
+                // ldftn 环境类实例方法（Func target = env 实例已入栈）。
+                let ownerKey = envName + "." + mname
+                let mtok = ClassMethodToken(ownerKey)
+                if mtok >= 0
+                {
+                    let ftn = _assembler.EmitOperand("Ldftn", 7, mtok, -1)
+                    _assembler.SetCallDelta(ftn, 1)
+                }
+
+                let no = _assembler.EmitOperand("Newobj", 7, _funcCtorToken, -1)
+                _assembler.SetCallDelta(no, -1)
+                return
+            }
+
             if k == "MonitorCallExpression"
             {
                 // lock 脱糖：Monitor.Enter/Exit(obj) → obj（栈上）→ call void。

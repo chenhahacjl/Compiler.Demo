@@ -194,6 +194,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._hasLock = false
             b._hasFunctionValue = false
             b._lambdaCounter = 0
+            b._closureCounter = 0
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
@@ -295,11 +296,75 @@ namespace Cocoa.CodeAnalysis.Binding
             return "i32"
         }
 
-        /// <summary>扫描 AST 中所有 LambdaExpression，为每个合成一个顶层函数
-        /// `__lambda_N`（形参/体复用 lambda 节点），并把函数名以 "name" token 记入
-        /// lambda 节点。非捕获 lambda：体不引用外部局部。</summary>
+        /// lambda 节点。捕获局部变量者合成环境类 + 实例方法（display class）。</summary>
         private field _lambdaCounter: i32
-        private function PrepareLambdas(node: Node): void
+        private field _closureCounter: i32
+
+        /// <summary>收集子树里所有 VariableDeclaration 的变量名（用于闭包捕获检测）。</summary>
+        private function CollectLocalNames(node: Node, names: string[], count: i32[]): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "VariableDeclaration"
+            {
+                let vdName = node.ChildCount() > 1 ? node.Child(1).Text() : ""
+                if vdName.Length > 0
+                {
+                    var dup = false
+                    var di = 0
+                    while di < count[0]
+                    {
+                        if names[di] == vdName { dup = true }
+                        di = di + 1
+                    }
+
+                    if !dup && count[0] < names.Length
+                    {
+                        names[count[0]] = vdName
+                        count[0] = count[0] + 1
+                    }
+                }
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                CollectLocalNames(node.Child(i), names, count)
+                i = i + 1
+            }
+        }
+
+        /// <summary>扫描子树里 NameExpression 的名字，返回是否在给定名字表中。</summary>
+        private function SubtreeUsesName(node: Node, name: string): bool
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return false
+            }
+
+            if node.Kind() == "NameExpression"
+            {
+                let nm = node.ChildCount() > 0 ? node.Child(0).Text() : ""
+                if nm == name { return true }
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if SubtreeUsesName(node.Child(i), name) { return true }
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>扫描 AST 中所有 LambdaExpression，按捕获情况合成：
+        /// 非捕获 → 顶层函数 __lambda_N；捕获 → 环境类 __Env_N（字段=捕获局部）+ 实例方法
+        /// __lambda_N（捕获名裸引用即类字段）+ 在 lambda 节点记 "env"/"method"/"captured" tokens。</summary>
+        private function PrepareLambdas(node: Node, outerLocals: string[], outerLocalCount: i32): void
         {
             if !(node != null)
             {
@@ -310,20 +375,21 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 let lname = "__lambda_" + string(_lambdaCounter)
                 _lambdaCounter = _lambdaCounter + 1
-                // 复制形参节点 + 体节点，构造 FunctionDeclaration。
-                let fn = Node.MakeCompound("FunctionDeclaration")
-                fn.Add(Node.MakeToken("FunctionKeyword", "function"))
-                fn.Add(Node.MakeToken("IdentifierToken", lname))
-                // 返回类型：粗推 body（表达式体取表达式，块体取末 return）。
                 var retTy = "i32"
                 var bodyNode: Node = null
+                var paramNames = new string[32]
+                var paramCount = 0
                 var ci = 0
                 while ci < node.ChildCount()
                 {
                     let c = node.Child(ci)
                     if c != null ? c.Kind() == "Parameter" : false
                     {
-                        fn.Add(c)
+                        if paramCount < paramNames.Length
+                        {
+                            paramNames[paramCount] = ParameterName(c)
+                            paramCount = paramCount + 1
+                        }
                     }
                     else if c != null ? !c.IsToken() : false
                     {
@@ -338,61 +404,219 @@ namespace Cocoa.CodeAnalysis.Binding
                     retTy = InferAstExprType(bodyNode)
                 }
 
-                let tc = Node.MakeCompound("TypeClause")
-                tc.Add(Node.MakeToken("ColonToken", ":"))
-                tc.Add(Node.MakeToken("IdentifierToken", retTy))
-                // 函数声明子节点顺序：FunctionKeyword 已加 → name 已加 → TypeClause → params...
-                // 但 params 已在上面 Add，需重排：重建节点。
-                let fn2 = Node.MakeCompound("FunctionDeclaration")
-                fn2.Add(Node.MakeToken("FunctionKeyword", "function"))
-                fn2.Add(Node.MakeToken("IdentifierToken", lname))
-                fn2.Add(tc)
-                fn2.Add(Node.MakeToken("OpenParenthesisToken", "("))
+                // 检测捕获：外层局部中，被 lambda body 使用且非 lambda 形参者。
+                var captured = new string[outerLocalCount]
+                var capCount = 0
                 ci = 0
-                while ci < node.ChildCount()
+                while ci < outerLocalCount
                 {
-                    let c = node.Child(ci)
-                    if c != null ? c.Kind() == "Parameter" : false
+                    let ln = outerLocals[ci]
+                    var isParam = false
+                    var pi = 0
+                    while pi < paramCount
                     {
-                        fn2.Add(c)
+                        if paramNames[pi] == ln { isParam = true }
+                        pi = pi + 1
+                    }
+
+                    if !isParam && bodyNode != null && SubtreeUsesName(bodyNode, ln)
+                    {
+                        captured[capCount] = ln
+                        capCount = capCount + 1
                     }
 
                     ci = ci + 1
                 }
 
-                fn2.Add(Node.MakeToken("CloseParenthesisToken", ")"))
-                if bodyNode != null
+                node.Add(Node.MakeToken("name", lname))
+                node.Add(Node.MakeToken("ret", retTy))
+
+                if capCount == 0
                 {
-                    if bodyNode.Kind() == "BlockStatement"
+                    let fn2 = Node.MakeCompound("FunctionDeclaration")
+                    fn2.Add(Node.MakeToken("FunctionKeyword", "function"))
+                    fn2.Add(Node.MakeToken("IdentifierToken", lname))
+                    let tc = Node.MakeCompound("TypeClause")
+                    tc.Add(Node.MakeToken("ColonToken", ":"))
+                    tc.Add(Node.MakeToken("IdentifierToken", retTy))
+                    fn2.Add(tc)
+                    fn2.Add(Node.MakeToken("OpenParenthesisToken", "("))
+                    ci = 0
+                    while ci < node.ChildCount()
                     {
-                        fn2.Add(bodyNode)
+                        let c = node.Child(ci)
+                        if c != null ? c.Kind() == "Parameter" : false { fn2.Add(c) }
+                        ci = ci + 1
                     }
-                    else
-                    {
-                        // 表达式体 → { return expr }
-                        let blk = Node.MakeCompound("BlockStatement")
-                        let ret = Node.MakeCompound("ReturnStatement")
-                        ret.Add(Node.MakeToken("ReturnKeyword", "return"))
-                        ret.Add(bodyNode)
-                        blk.Add(ret)
-                        fn2.Add(blk)
-                    }
+
+                    fn2.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+                    fn2.Add(MakeLambdaBody(bodyNode))
+                    _root.Add(fn2)
                 }
                 else
                 {
-                    fn2.Add(Node.MakeCompound("BlockStatement"))
+                    let envName = "__Env_" + string(_closureCounter)
+                    _closureCounter = _closureCounter + 1
+                    AddEnvClass(envName, captured, capCount, lname, retTy, node)
+                    node.Add(Node.MakeToken("env", envName))
+                    var capStr = ""
+                    ci = 0
+                    while ci < capCount
+                    {
+                        if ci > 0 { capStr = capStr + "|" }
+                        capStr = capStr + captured[ci]
+                        ci = ci + 1
+                    }
+
+                    node.Add(Node.MakeToken("captured", capStr))
+                }
+            }
+
+            if !node.IsToken() && node.Kind() == "FunctionDeclaration"
+            {
+                var innerLocals = new string[256]
+                var innerCount = new i32[1]
+                innerCount[0] = 0
+                CollectLocalNames(node, innerLocals, innerCount)
+                var j2 = 0
+                while j2 < node.ChildCount()
+                {
+                    PrepareLambdas(node.Child(j2), innerLocals, innerCount[0])
+                    j2 = j2 + 1
                 }
 
-                _root.Add(fn2)
-                node.Add(Node.MakeToken("name", lname))
+                return
             }
 
             var j = 0
             while j < node.ChildCount()
             {
-                PrepareLambdas(node.Child(j))
+                PrepareLambdas(node.Child(j), outerLocals, outerLocalCount)
                 j = j + 1
             }
+        }
+
+        /// <summary>把 lambda 体节点包成函数体 BlockStatement（表达式体 → return expr）。</summary>
+        private function MakeLambdaBody(bodyNode: Node): Node
+        {
+            if bodyNode != null
+            {
+                if bodyNode.Kind() == "BlockStatement"
+                {
+                    return bodyNode
+                }
+
+                let blk = Node.MakeCompound("BlockStatement")
+                let ret = Node.MakeCompound("ReturnStatement")
+                ret.Add(Node.MakeToken("ReturnKeyword", "return"))
+                ret.Add(bodyNode)
+                blk.Add(ret)
+                return blk
+            }
+
+            return Node.MakeCompound("BlockStatement")
+        }
+
+        /// <summary>合成环境类声明：字段=捕获名，ctor 初始化字段，实例方法 lname(lambda 形参)→body。</summary>
+        private function AddEnvClass(envName: string, captured: string[], capCount: i32,
+            lname: string, retTy: string, lambdaNode: Node): void
+        {
+            let cls = Node.MakeCompound("ClassDeclaration")
+            cls.Add(Node.MakeToken("ClassKeyword", "class"))
+            cls.Add(Node.MakeToken("IdentifierToken", envName))
+            cls.Add(Node.MakeToken("OpenBraceToken", "{"))
+            var i = 0
+            while i < capCount
+            {
+                let fld = Node.MakeCompound("ClassFieldDeclaration")
+                fld.Add(Node.MakeToken("PublicKeyword", "public"))
+                fld.Add(Node.MakeToken("IdentifierToken", captured[i]))
+                let ftc = Node.MakeCompound("TypeClause")
+                ftc.Add(Node.MakeToken("ColonToken", ":"))
+                ftc.Add(Node.MakeToken("IdentifierToken", "i32"))
+                fld.Add(ftc)
+                cls.Add(fld)
+                i = i + 1
+            }
+
+            let ctor = Node.MakeCompound("ConstructorDeclaration")
+            ctor.Add(Node.MakeToken("ConstructorKeyword", "constructor"))
+            ctor.Add(Node.MakeToken("OpenParenthesisToken", "("))
+            i = 0
+            while i < capCount
+            {
+                if i > 0 { ctor.Add(Node.MakeToken("CommaToken", ",")) }
+                let p = Node.MakeCompound("Parameter")
+                p.Add(Node.MakeToken("IdentifierToken", "p" + string(i)))
+                let ptc = Node.MakeCompound("TypeClause")
+                ptc.Add(Node.MakeToken("ColonToken", ":"))
+                ptc.Add(Node.MakeToken("IdentifierToken", "i32"))
+                p.Add(ptc)
+                ctor.Add(p)
+                i = i + 1
+            }
+
+            ctor.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+            let cblk = Node.MakeCompound("BlockStatement")
+            i = 0
+            while i < capCount
+            {
+                let es = Node.MakeCompound("ExpressionStatement")
+                let asn = Node.MakeCompound("AssignmentExpression")
+                let ma = Node.MakeCompound("MemberAccessExpression")
+                ma.Add(Node.MakeCompound("ThisExpression"))
+                ma.Add(Node.MakeToken("DotToken", "."))
+                ma.Add(Node.MakeToken("IdentifierToken", captured[i]))
+                asn.Add(ma)
+                asn.Add(Node.MakeToken("EqualsToken", "="))
+                let pv = Node.MakeCompound("NameExpression")
+                pv.Add(Node.MakeToken("IdentifierToken", "p" + string(i)))
+                asn.Add(pv)
+                es.Add(asn)
+                cblk.Add(es)
+                i = i + 1
+            }
+
+            ctor.Add(cblk)
+            cls.Add(ctor)
+            let meth = Node.MakeCompound("FunctionDeclaration")
+            meth.Add(Node.MakeToken("PublicKeyword", "public"))
+            meth.Add(Node.MakeToken("FunctionKeyword", "function"))
+            meth.Add(Node.MakeToken("IdentifierToken", lname))
+            let mtc = Node.MakeCompound("TypeClause")
+            mtc.Add(Node.MakeToken("ColonToken", ":"))
+            mtc.Add(Node.MakeToken("IdentifierToken", retTy))
+            meth.Add(mtc)
+            meth.Add(Node.MakeToken("OpenParenthesisToken", "("))
+            i = 0
+            while i < lambdaNode.ChildCount()
+            {
+                let c = lambdaNode.Child(i)
+                if c != null ? c.Kind() == "Parameter" : false { meth.Add(c) }
+                i = i + 1
+            }
+
+            meth.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+            var bodyNode: Node = null
+            i = 0
+            while i < lambdaNode.ChildCount()
+            {
+                let c = lambdaNode.Child(i)
+                if c != null ? !c.IsToken() : false
+                {
+                    if c.Kind() != "Parameter" && c.Kind() != "name" && c.Kind() != "ret" && c.Kind() != "env" && c.Kind() != "captured"
+                    {
+                        bodyNode = c
+                    }
+                }
+
+                i = i + 1
+            }
+
+            meth.Add(MakeLambdaBody(bodyNode))
+            cls.Add(meth)
+            cls.Add(Node.MakeToken("CloseBraceToken", "}"))
+            _root.Add(cls)
         }
 
         /// <summary>从 AST 表达式节点粗推类型（仅用于 tuple 元素类型签名生成）：
@@ -528,7 +752,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
             PrepareTuples(_root)
-            PrepareLambdas(_root)
+            PrepareLambdas(_root, new string[0], 0)
             WalkClassNames(_root)
 
             var fiState = new i32[1]
@@ -2752,6 +2976,12 @@ _localCount = 0
                     var pi2 = 0
                     while pi2 < GetFunctionParamCount(lfi)
                     {
+                        if GetFunctionParamName(lfi, pi2) == "this"
+                        {
+                            pi2 = pi2 + 1
+                            continue
+                        }
+
                         ft = ft + ":" + GetFunctionParamType(lfi, pi2)
                         pi2 = pi2 + 1
                     }
@@ -5390,20 +5620,40 @@ _localCount = 0
 
             if k == "LambdaExpression"
             {
-                // 非捕获 lambda → 对合成函数的引用（方法组），发射侧走 ldftn+newobj Func。
                 var lname = ""
+                var lenv = ""
+                var lcap = ""
                 var li3 = 0
                 while li3 < node.ChildCount()
                 {
                     let lc = node.Child(li3)
-                    if lc != null ? lc.Kind() == "name" : false
-                    {
-                        lname = lc.Text()
-                    }
-
+                    if lc != null ? lc.Kind() == "name" : false { lname = lc.Text() }
+                    if lc != null ? lc.Kind() == "env" : false { lenv = lc.Text() }
+                    if lc != null ? lc.Kind() == "captured" : false { lcap = lc.Text() }
                     li3 = li3 + 1
                 }
 
+                if lenv.Length > 0
+                {
+                    // 捕获 lambda → ClosureExpression：构造环境类实例 + ldftn 实例方法 + Func。
+                    let ce = Node.MakeCompound("ClosureExpression")
+                    ce.Add(Node.MakeToken("env", lenv))
+                    ce.Add(Node.MakeToken("method", lname))
+                    var caps = new string[64]
+                    let ccnt = SplitPipe(lcap, caps)
+                    var ci4 = 0
+                    while ci4 < ccnt
+                    {
+                        let cv = Node.MakeCompound("VariableExpression")
+                        cv.Add(Node.MakeToken("name", caps[ci4]))
+                        ce.Add(cv)
+                        ci4 = ci4 + 1
+                    }
+
+                    return ce
+                }
+
+                // 非捕获 lambda → 对合成函数的引用（方法组），发射侧走 ldftn+newobj Func。
                 let v = Node.MakeCompound("VariableExpression")
                 v.Add(Node.MakeToken("name", lname))
                 return v
