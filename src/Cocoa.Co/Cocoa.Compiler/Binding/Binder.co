@@ -610,6 +610,74 @@ namespace Cocoa.CodeAnalysis.Binding
             return name
         }
 
+        /// <summary>从实参类型推断泛型类型实参（无显式 &lt;T&gt; 时）。
+        /// 对模板每个类型参数 T，找形参类型为 T 的那个实参，取其推断类型；返回 | 分隔。</summary>
+        private function InferTypeArgsForCall(node: Node, tplIdx: i32): string
+        {
+            var tparams = new string[8]
+            let tpc = SplitPipe(_templateTypeParam[tplIdx], tparams)
+            var argSpec = ""
+            var ti = 0
+            while ti < tpc
+            {
+                let tparam = tparams[ti]
+                var inferred = ""
+                // 扫描模板形参，找类型为 tparam 的形参位置，再取调用点对应实参类型
+                var pcount = _functions[tplIdx].ParamCount()
+                var pi = 0
+                while pi < pcount && inferred.Length == 0
+                {
+                    if _functions[tplIdx].ParamType(pi) == tparam
+                    {
+                        // 调用点第 pi 个实参（跳过 name token 与可能的 TypeArgumentList）
+                        var argIdx = 0
+                        var ci = 1
+                        while ci < node.ChildCount()
+                        {
+                            let ac = node.Child(ci)
+                            if ac != null ? !ac.IsToken() : false
+                            {
+                                if ac.Kind() != "TypeArgumentList"
+                                {
+                                    if argIdx == pi
+                                    {
+                                        inferred = InferTypeOfExpression(ac)
+                                        break
+                                    }
+
+                                    argIdx = argIdx + 1
+                                }
+                            }
+
+                            ci = ci + 1
+                        }
+                    }
+
+                    pi = pi + 1
+                }
+
+                if inferred.Length == 0
+                {
+                    inferred = "object"
+                }
+
+                if inferred == "?"
+                {
+                    inferred = "object"
+                }
+
+                if ti > 0
+                {
+                    argSpec = argSpec + "|"
+                }
+
+                argSpec = argSpec + inferred
+                ti = ti + 1
+            }
+
+            return argSpec
+        }
+
         /// <summary>`Id&lt;i32&gt;(...)`：确保专用实例符号存在，返回其 _functions 索引。</summary>
         private function EnsureGenericInstance(defIdx: i32, argName: string): i32
         {
@@ -2391,6 +2459,18 @@ _localCount = 0
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // 无显式类型实参：模板返回类型须从实参推断后取实例返回类型
+                    let tplIdxI = IndexOfString(_functionNames, _functionCount, fn)
+                    if tplIdxI >= 0
+                    {
+                        if _isGenericTemplate[tplIdxI]
+                        {
+                            let inferredI = InferTypeArgsForCall(node, tplIdxI)
+                            let instI = EnsureGenericInstance(tplIdxI, inferredI)
+                            return _functions[instI].ReturnType()
                         }
                     }
 
@@ -4281,6 +4361,32 @@ _localCount = 0
                                 callName = MakeMangled(calleeName, argSpec)
                             }
                         }
+                        else
+                        {
+                            // 无显式类型实参：若被调者是泛型模板，从实参类型推断
+                            let tplIdxB = IndexOfString(_functionNames, _functionCount, calleeName)
+                            if tplIdxB >= 0
+                            {
+                                if _isGenericTemplate[tplIdxB]
+                                {
+                                    let inferredB = InferTypeArgsForCall(node, tplIdxB)
+                                    callName = MakeMangled(calleeName, inferredB)
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    // 无参调用且被调者是泛型模板（极少）：从空实参推断
+                    let tplIdxB = IndexOfString(_functionNames, _functionCount, calleeName)
+                    if tplIdxB >= 0
+                    {
+                        if _isGenericTemplate[tplIdxB]
+                        {
+                            let inferredB = InferTypeArgsForCall(node, tplIdxB)
+                            callName = MakeMangled(calleeName, inferredB)
+                        }
                     }
                 }
 
@@ -4965,15 +5071,24 @@ let k = node.Kind()
                     }
                 }
 
+                var tplIdxForCall = IndexOfString(_functionNames, _functionCount, callee)
                 if typeArgName.Length > 0
                 {
-                    let tplIdx = IndexOfString(_functionNames, _functionCount, callee)
-                    if tplIdx >= 0
+                    if tplIdxForCall >= 0
                     {
-                        if _isGenericTemplate[tplIdx]
+                        if _isGenericTemplate[tplIdxForCall]
                         {
-                            fi = EnsureGenericInstance(tplIdx, typeArgName)
+                            fi = EnsureGenericInstance(tplIdxForCall, typeArgName)
                         }
+                    }
+                }
+                else if tplIdxForCall >= 0
+                {
+                    if _isGenericTemplate[tplIdxForCall]
+                    {
+                        // 无显式类型实参：从实参类型推断
+                        let inferred = InferTypeArgsForCall(node, tplIdxForCall)
+                        fi = EnsureGenericInstance(tplIdxForCall, inferred)
                     }
                 }
 
