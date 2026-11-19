@@ -856,6 +856,23 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return cs
             }
 
+            if IsKeywordText("yield")
+            {
+                // yield return expr / yield break（AST 预处理降级为数组累积）。
+                Match("YieldKeyword")
+                if IsKeywordText("return")
+                {
+                    let yr = Node.MakeCompound("YieldReturnStatement")
+                    yr.Add(Match("ReturnKeyword"))
+                    yr.Add(ParseExpression())
+                    return yr
+                }
+
+                let yb = Node.MakeCompound("YieldBreakStatement")
+                yb.Add(Match("BreakKeyword"))
+                return yb
+            }
+
             if IsKeywordText("throw")
             {
                 let tnode = Node.MakeCompound("ThrowStatement")

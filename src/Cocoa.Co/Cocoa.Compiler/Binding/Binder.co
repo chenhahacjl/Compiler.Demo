@@ -250,6 +250,167 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>统计子树中 yield return 个数。</summary>
+        private function CountYieldReturns(node: Node, count: i32[]): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "YieldReturnStatement"
+            {
+                count[0] = count[0] + 1
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                CountYieldReturns(node.Child(i), count)
+                i = i + 1
+            }
+        }
+
+        /// <summary>把含 yield 的函数体降级为数组累积：
+        /// 函数体开头插入 `let __yieldArr = new T[N]` + `let __yieldIdx = 0`；
+        /// 每个 `yield return X` → `__yieldArr[__yieldIdx] = X; __yieldIdx = __yieldIdx + 1`；
+        /// `yield break` → `return __yieldArr`；末尾补 `return __yieldArr`。
+        /// T 取函数返回类型去 []（如 i32[] → i32），默认 i32。</summary>
+        private function LowerYieldStatements(stmts: Node, elemType: string): Node
+        {
+            let cnt = new i32[1]
+            cnt[0] = 0
+            CountYieldReturns(stmts, cnt)
+            let n = cnt[0]
+
+            let outBlock = Node.MakeCompound("BlockStatement")
+            // let __yieldArr = new elemType[n]
+            let arrDecl = Node.MakeCompound("VariableDeclaration")
+            arrDecl.Add(Node.MakeToken("LetKeyword", "let"))
+            arrDecl.Add(Node.MakeToken("IdentifierToken", "__yieldArr"))
+            let arrCreate = Node.MakeCompound("ArrayCreationExpression")
+            arrCreate.Add(Node.MakeToken("NewKeyword", "new"))
+            arrCreate.Add(Node.MakeToken("IdentifierToken", elemType))
+            arrCreate.Add(Node.MakeToken("OpenBracketToken", "["))
+            let nlit = Node.MakeCompound("LiteralExpression")
+            nlit.Add(Node.MakeToken("NumberToken", string(n)))
+            arrCreate.Add(nlit)
+            arrCreate.Add(Node.MakeToken("CloseBracketToken", "]"))
+            arrDecl.Add(Node.MakeToken("EqualsToken", "="))
+            arrDecl.Add(arrCreate)
+            outBlock.Add(arrDecl)
+
+            // 每个 yield return X → __yieldArr[ordinal] = X（ordinal 为静态序号，避免可变索引
+            // 被发射器常量折叠；循环内 yield 暂不支持）。
+            var ordinal = 0
+            var i = 0
+            while i < stmts.ChildCount()
+            {
+                let c = stmts.Child(i)
+                if c != null ? c.Kind() == "YieldReturnStatement" : false
+                {
+                    let asn1 = Node.MakeCompound("ExpressionStatement")
+                    let a1 = Node.MakeCompound("AssignmentExpression")
+                    let ea = Node.MakeCompound("ElementAccessExpression")
+                    let nv1 = Node.MakeCompound("NameExpression")
+                    nv1.Add(Node.MakeToken("IdentifierToken", "__yieldArr"))
+                    ea.Add(nv1)
+                    ea.Add(Node.MakeToken("OpenBracketToken", "["))
+                    let idxLit = Node.MakeCompound("LiteralExpression")
+                    idxLit.Add(Node.MakeToken("NumberToken", string(ordinal)))
+                    ea.Add(idxLit)
+                    ea.Add(Node.MakeToken("CloseBracketToken", "]"))
+                    a1.Add(ea)
+                    a1.Add(Node.MakeToken("EqualsToken", "="))
+                    a1.Add(c.Child(1))
+                    asn1.Add(a1)
+                    outBlock.Add(asn1)
+                    ordinal = ordinal + 1
+                }
+                else if c != null ? c.Kind() == "YieldBreakStatement" : false
+                {
+                    let ret = Node.MakeCompound("ReturnStatement")
+                    ret.Add(Node.MakeToken("ReturnKeyword", "return"))
+                    let nv3 = Node.MakeCompound("NameExpression")
+                    nv3.Add(Node.MakeToken("IdentifierToken", "__yieldArr"))
+                    ret.Add(nv3)
+                    outBlock.Add(ret)
+                }
+                else
+                {
+                    outBlock.Add(c)
+                }
+
+                i = i + 1
+            }
+
+            // 末尾 return __yieldArr
+            let finalRet = Node.MakeCompound("ReturnStatement")
+            finalRet.Add(Node.MakeToken("ReturnKeyword", "return"))
+            let nv4 = Node.MakeCompound("NameExpression")
+            nv4.Add(Node.MakeToken("IdentifierToken", "__yieldArr"))
+            finalRet.Add(nv4)
+            outBlock.Add(finalRet)
+            return outBlock
+        }
+
+        /// <summary>扫描函数声明，含 yield 语句者降级其函数体。</summary>
+        private function PrepareYields(node: Node): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "FunctionDeclaration"
+            {
+                // 找函数体 BlockStatement 和返回类型。
+                var bodyIdx = -1
+                var retType = "i32"
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let c = node.Child(i)
+                    if c != null ? c.Kind() == "BlockStatement" : false { bodyIdx = i }
+                    if c != null ? (c.Kind() == "TypeClause" || c.Kind() == "ArrayTypeClause") : false
+                    {
+                        retType = TypeOfClause(c)
+                    }
+
+                    i = i + 1
+                }
+
+                if bodyIdx >= 0
+                {
+                    let cnt = new i32[1]
+                    CountYieldReturns(node.Child(bodyIdx), cnt)
+                    if cnt[0] > 0
+                    {
+                        var elemTy = retType
+                        if retType.Length > 2 && retType.EndsWith("[]")
+                        {
+                            elemTy = retType.substring(0, retType.Length - 2)
+                        }
+
+                        if elemTy == "object" || elemTy == "?" || elemTy.Length == 0
+                        {
+                            elemTy = "i32"
+                        }
+
+                        // 原地替换函数体为数组累积版本。
+                        node.SetChild(bodyIdx, LowerYieldStatements(node.Child(bodyIdx), elemTy))
+                    }
+                }
+            }
+
+            var k = 0
+            while k < node.ChildCount()
+            {
+                PrepareYields(node.Child(k))
+                k = k + 1
+            }
+        }
+
         /// <summary>表达式 AST 粗推类型（lambda 返回/tuple 元素共用）：
         /// 数字→i32、Double→f64、字符串→string、Char→char、true/false→bool；其余 i32。</summary>
         private function InferAstExprType(expr: Node): string
@@ -751,6 +912,7 @@ namespace Cocoa.CodeAnalysis.Binding
             // tuple 预处理：扫描所有 TupleExpression，按元素类型签名合成 tuple 类
 
             // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
+            PrepareYields(_root)
             PrepareTuples(_root)
             PrepareLambdas(_root, new string[0], 0)
             WalkClassNames(_root)

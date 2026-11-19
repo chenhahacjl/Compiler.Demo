@@ -79,6 +79,15 @@ namespace Cocoa.CodeAnalysis.Syntax
             return _items[index]
         }
 
+        /// <summary>原地替换指定子节点（供 AST 预处理如 yield 降级使用）。</summary>
+        public function SetChild(index: i32, child: Node): void
+        {
+            if index >= 0 && index < _count && child != null
+            {
+                _items[index] = child
+            }
+        }
+
         public function Dump(): string
         {
             var sb = "(" + _kind
