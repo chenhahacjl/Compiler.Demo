@@ -193,6 +193,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._hasCatch = false
             b._hasLock = false
             b._hasFunctionValue = false
+            b._lambdaCounter = 0
             b._currentClass = ""
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
@@ -245,6 +246,152 @@ namespace Cocoa.CodeAnalysis.Binding
                 _topLevelIndexes[_topLevelCount] = _instanceInstIdx[ii]
                 _topLevelCount = _topLevelCount + 1
                 ii = ii + 1
+            }
+        }
+
+        /// <summary>表达式 AST 粗推类型（lambda 返回/tuple 元素共用）：
+        /// 数字→i32、Double→f64、字符串→string、Char→char、true/false→bool；其余 i32。</summary>
+        private function InferAstExprType(expr: Node): string
+        {
+            if expr.IsToken()
+            {
+                return "i32"
+            }
+
+            let k = expr.Kind()
+            if k == "LiteralExpression"
+            {
+                let tk = expr.ChildCount() > 0 ? expr.Child(0).Kind() : ""
+                if tk == "StringToken" || tk == "VerbatimStringToken" || tk == "RawStringToken" || tk == "InterpolatedStringToken"
+                {
+                    return "string"
+                }
+
+                if tk == "DoubleToken" { return "f64" }
+                if tk == "CharToken" { return "char" }
+                if tk == "TrueKeyword" || tk == "FalseKeyword" { return "bool" }
+                return "i32"
+            }
+
+            if k == "NameExpression"
+            {
+                let nm = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                let lt = LocalTypeOrParamOf(nm)
+                if lt.Length > 0 && lt != "?" { return lt }
+            }
+
+            if k == "BinaryExpression"
+            {
+                // 比较/逻辑→bool；其余取左操作数类型。
+                let op = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                if op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=" || op == "&&" || op == "||"
+                {
+                    return "bool"
+                }
+
+                if expr.ChildCount() > 1 { return InferAstExprType(expr.Child(1)) }
+            }
+
+            return "i32"
+        }
+
+        /// <summary>扫描 AST 中所有 LambdaExpression，为每个合成一个顶层函数
+        /// `__lambda_N`（形参/体复用 lambda 节点），并把函数名以 "name" token 记入
+        /// lambda 节点。非捕获 lambda：体不引用外部局部。</summary>
+        private field _lambdaCounter: i32
+        private function PrepareLambdas(node: Node): void
+        {
+            if !(node != null)
+            {
+                return
+            }
+
+            if !node.IsToken() && node.Kind() == "LambdaExpression"
+            {
+                let lname = "__lambda_" + string(_lambdaCounter)
+                _lambdaCounter = _lambdaCounter + 1
+                // 复制形参节点 + 体节点，构造 FunctionDeclaration。
+                let fn = Node.MakeCompound("FunctionDeclaration")
+                fn.Add(Node.MakeToken("FunctionKeyword", "function"))
+                fn.Add(Node.MakeToken("IdentifierToken", lname))
+                // 返回类型：粗推 body（表达式体取表达式，块体取末 return）。
+                var retTy = "i32"
+                var bodyNode: Node = null
+                var ci = 0
+                while ci < node.ChildCount()
+                {
+                    let c = node.Child(ci)
+                    if c != null ? c.Kind() == "Parameter" : false
+                    {
+                        fn.Add(c)
+                    }
+                    else if c != null ? !c.IsToken() : false
+                    {
+                        bodyNode = c
+                    }
+
+                    ci = ci + 1
+                }
+
+                if bodyNode != null
+                {
+                    retTy = InferAstExprType(bodyNode)
+                }
+
+                let tc = Node.MakeCompound("TypeClause")
+                tc.Add(Node.MakeToken("ColonToken", ":"))
+                tc.Add(Node.MakeToken("IdentifierToken", retTy))
+                // 函数声明子节点顺序：FunctionKeyword 已加 → name 已加 → TypeClause → params...
+                // 但 params 已在上面 Add，需重排：重建节点。
+                let fn2 = Node.MakeCompound("FunctionDeclaration")
+                fn2.Add(Node.MakeToken("FunctionKeyword", "function"))
+                fn2.Add(Node.MakeToken("IdentifierToken", lname))
+                fn2.Add(tc)
+                fn2.Add(Node.MakeToken("OpenParenthesisToken", "("))
+                ci = 0
+                while ci < node.ChildCount()
+                {
+                    let c = node.Child(ci)
+                    if c != null ? c.Kind() == "Parameter" : false
+                    {
+                        fn2.Add(c)
+                    }
+
+                    ci = ci + 1
+                }
+
+                fn2.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+                if bodyNode != null
+                {
+                    if bodyNode.Kind() == "BlockStatement"
+                    {
+                        fn2.Add(bodyNode)
+                    }
+                    else
+                    {
+                        // 表达式体 → { return expr }
+                        let blk = Node.MakeCompound("BlockStatement")
+                        let ret = Node.MakeCompound("ReturnStatement")
+                        ret.Add(Node.MakeToken("ReturnKeyword", "return"))
+                        ret.Add(bodyNode)
+                        blk.Add(ret)
+                        fn2.Add(blk)
+                    }
+                }
+                else
+                {
+                    fn2.Add(Node.MakeCompound("BlockStatement"))
+                }
+
+                _root.Add(fn2)
+                node.Add(Node.MakeToken("name", lname))
+            }
+
+            var j = 0
+            while j < node.ChildCount()
+            {
+                PrepareLambdas(node.Child(j))
+                j = j + 1
             }
         }
 
@@ -381,6 +528,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
             PrepareTuples(_root)
+            PrepareLambdas(_root)
             WalkClassNames(_root)
 
             var fiState = new i32[1]
@@ -2578,6 +2726,40 @@ _localCount = 0
             {
                 // 命名实参类型 = 其值表达式类型（Child(2) = 值）。
                 return node.ChildCount() > 2 ? InferTypeOfExpression(node.Child(2)) : ""
+            }
+
+            if k == "LambdaExpression"
+            {
+                // 非捕获 lambda 已由 PrepareLambdas 合成函数；类型 = fn:<ret>:<params...>。
+                var lname = ""
+                var li2 = 0
+                while li2 < node.ChildCount()
+                {
+                    let lc = node.Child(li2)
+                    if lc != null ? lc.Kind() == "name" : false
+                    {
+                        lname = lc.Text()
+                    }
+
+                    li2 = li2 + 1
+                }
+
+                let lfi = IndexOfString(_functionNames, _functionCount, lname)
+                if lfi >= 0
+                {
+                    _hasFunctionValue = true
+                    var ft = "fn:" + GetFunctionReturnType(lfi)
+                    var pi2 = 0
+                    while pi2 < GetFunctionParamCount(lfi)
+                    {
+                        ft = ft + ":" + GetFunctionParamType(lfi, pi2)
+                        pi2 = pi2 + 1
+                    }
+
+                    return ft
+                }
+
+                return "?"
             }
 
             if k == "TupleExpression"
@@ -5204,6 +5386,27 @@ _localCount = 0
                 }
 
                 return o
+            }
+
+            if k == "LambdaExpression"
+            {
+                // 非捕获 lambda → 对合成函数的引用（方法组），发射侧走 ldftn+newobj Func。
+                var lname = ""
+                var li3 = 0
+                while li3 < node.ChildCount()
+                {
+                    let lc = node.Child(li3)
+                    if lc != null ? lc.Kind() == "name" : false
+                    {
+                        lname = lc.Text()
+                    }
+
+                    li3 = li3 + 1
+                }
+
+                let v = Node.MakeCompound("VariableExpression")
+                v.Add(Node.MakeToken("name", lname))
+                return v
             }
 
             if k == "TupleExpression"
