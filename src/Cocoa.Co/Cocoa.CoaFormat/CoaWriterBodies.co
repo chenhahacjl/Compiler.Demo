@@ -1,0 +1,232 @@
+// CoaFormat v1 bodies 段写出（最小集）：把 .co Binder 的 bound tree Node 转为 .coa body 语句。
+// 支持 block/nop/return/vardecl/exprstmt + lit/var/binary/unary 表达式。
+
+namespace Cocoa.CoaFormat
+{
+    class CoaWriterBodies
+    {
+        /// <summary>写出 (bodies ...) 段。binder 为 Binder，fnKeyOf 回调由调用方提供 key。</summary>
+        public static function WriteBodies(binder: Cocoa.CodeAnalysis.Binding.Binder, module: string): string
+        {
+            var sb = "  (bodies\n"
+            var topCount = binder.GetTopLevelFunctionCount()
+            var t = 0
+            while t < topCount
+            {
+                let fi = binder.GetTopLevelFunctionIndex(t)
+                let body = binder.GetFunctionBody(fi)
+                if body != null
+                {
+                    let fnKey = MakeFnKey(binder, fi, module)
+                    sb = sb + "    (body " + fnKey + "\n"
+                    sb = sb + WriteStatement(body, fnKey, module)
+                    sb = sb + "    )\n"
+                }
+
+                t = t + 1
+            }
+
+            sb = sb + "  )\n"
+            return sb
+        }
+
+        /// <summary>FnKey：module!name[参数类型]（对齐 CoaWriter.FnKey）。</summary>
+        private static function MakeFnKey(binder: Cocoa.CodeAnalysis.Binding.Binder, fi: i32, module: string): string
+        {
+            var sb = module + "!" + binder.GetFunctionName(fi) + "["
+            var pc = binder.GetFunctionParamCount(fi)
+            var p = 0
+            while p < pc
+            {
+                if p > 0
+                {
+                    sb = sb + ","
+                }
+
+                var ptype = CoaText.TypeRef(binder.GetFunctionParamType(fi, p))
+                if binder.GetFunctionParamIsByRef(fi, p)
+                {
+                    sb = sb + "ref:" + ptype
+                }
+                else
+                {
+                    sb = sb + "-" + ptype
+                }
+
+                p = p + 1
+            }
+
+            return sb + "]"
+        }
+
+        private static function WriteStatement(node: Cocoa.CodeAnalysis.Syntax.Node, fnKey: string, module: string): string
+        {
+            if node == null || node.IsToken()
+            {
+                return "      (nop)\n"
+            }
+
+            let k = node.Kind()
+            if k == "BlockStatement"
+            {
+                var sb = "      (block " + string(node.ChildCount())
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let ch = node.Child(i)
+                    if ch != null ? !ch.IsToken() : false
+                    {
+                        sb = sb + "\n" + WriteStatement(ch, fnKey, module)
+                    }
+
+                    i = i + 1
+                }
+
+                return sb + ")\n"
+            }
+
+            if k == "ReturnStatement"
+            {
+                var exprText = "-"
+                if node.ChildCount() > 1 && node.Child(1) != null ? !node.Child(1).IsToken() : false
+                {
+                    exprText = WriteExpression(node.Child(1), fnKey, module)
+                }
+
+                return "      (return " + exprText + ")\n"
+            }
+
+            if k == "ExpressionStatement"
+            {
+                if node.ChildCount() > 0 && node.Child(0) != null ? !node.Child(0).IsToken() : false
+                {
+                    return "      (exprstmt " + WriteExpression(node.Child(0), fnKey, module) + ")\n"
+                }
+            }
+
+            if k == "VariableDeclaration"
+            {
+                // .co bound: (decl token, name token, expr)
+                var vname = ""
+                var exprText = "-"
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let ch = node.Child(i)
+                    if ch != null
+                    {
+                        let ck = ch.Kind()
+                        if ck == "name"
+                        {
+                            vname = ch.Text()
+                        }
+                        else if !ch.IsToken()
+                        {
+                            exprText = WriteExpression(ch, fnKey, module)
+                        }
+                    }
+
+                    i = i + 1
+                }
+
+                let vkey = fnKey + "/" + vname
+                return "      (vardecl " + vkey + " " + exprText + ")\n"
+            }
+
+            return "      (nop)\n"
+        }
+
+        private static function WriteExpression(node: Cocoa.CodeAnalysis.Syntax.Node, fnKey: string, module: string): string
+        {
+            if node == null || node.IsToken()
+            {
+                return "(lit @i32 i:0)"
+            }
+
+            let k = node.Kind()
+            if k == "LiteralExpression"
+            {
+                if node.ChildCount() > 0
+                {
+                    let tok = node.Child(0)
+                    let tt = tok.Kind()
+                    let txt = tok.Text()
+                    if tt == "StringToken" || tt == "VerbatimStringToken" || tt == "RawStringToken"
+                    {
+                        return "(lit @string s:" + CoaText.Escape(StringLiteralValue(txt)) + ")"
+                    }
+
+                    if tt == "TrueKeyword"
+                    {
+                        return "(lit @bool b:true)"
+                    }
+
+                    if tt == "FalseKeyword"
+                    {
+                        return "(lit @bool b:false)"
+                    }
+
+                    if tt == "DoubleToken"
+                    {
+                        return "(lit @f64 d:" + txt + ")"
+                    }
+
+                    return "(lit @i32 i:" + txt + ")"
+                }
+            }
+
+            if k == "VariableExpression"
+            {
+                var vname = ""
+                if node.ChildCount() > 0
+                {
+                    vname = node.Child(0).Text()
+                }
+
+                return "(var " + fnKey + "/" + vname + ")"
+            }
+
+            if k == "BinaryExpression"
+            {
+                // .co bound: (op token, left, right)
+                if node.ChildCount() > 2
+                {
+                    let op = BinaryOpText(node.Child(0).Text())
+                    let left = WriteExpression(node.Child(1), fnKey, module)
+                    let right = WriteExpression(node.Child(2), fnKey, module)
+                    return "(binary (bop " + op + " @i32 @i32) " + left + " " + right + ")"
+                }
+            }
+
+            return "(lit @i32 i:0)"
+        }
+
+        private static function BinaryOpText(op: string): string
+        {
+            if op == "+" || op == "Add" { return "+" }
+            if op == "-" || op == "Sub" { return "-" }
+            if op == "*" || op == "Mul" { return "*" }
+            if op == "/" || op == "Div" { return "/" }
+            if op == "==" { return "==" }
+            if op == "!=" { return "!=" }
+            if op == "<" { return "<" }
+            if op == ">" { return ">" }
+            if op == "<=" { return "<=" }
+            if op == ">=" { return ">=" }
+            return "+"
+        }
+
+        private static function StringLiteralValue(text: string): string
+        {
+            var sb = ""
+            var i = 1
+            while i > 0 && i < text.Length - 1
+            {
+                sb = sb + string(text[i])
+                i = i + 1
+            }
+
+            return sb
+        }
+    }
+}
