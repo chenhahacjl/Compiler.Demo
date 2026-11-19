@@ -250,6 +250,229 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>深拷贝 AST 节点（合成具体类时用，避免改写模板）。</summary>
+        private function CloneAst(node: Node): Node
+        {
+            if node.IsToken()
+            {
+                return Node.MakeToken(node.Kind(), node.Text())
+            }
+
+            let c = Node.MakeCompound(node.Kind())
+            var i = 0
+            while i < node.ChildCount()
+            {
+                c.Add(CloneAst(node.Child(i)))
+                i = i + 1
+            }
+
+            return c
+        }
+
+        /// <summary>在已克隆的节点树里，把类型子句中的类型参数名替换为具体类型。</summary>
+        private function SubstituteTypeParamIn(node: Node, oldType: string, newType: string): void
+        {
+            if node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "TypeClause" || node.Kind() == "ArrayTypeClause" || node.Kind() == "GenericTypeClause"
+            {
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    let ch = node.Child(i)
+                    if ch != null ? ch.IsToken() : false
+                    {
+                        if ch.Kind() == "IdentifierToken" && ch.Text() == oldType
+                        {
+                            node.SetChild(i, Node.MakeToken("IdentifierToken", newType))
+                        }
+                    }
+
+                    i = i + 1
+                }
+            }
+
+            var j = 0
+            while j < node.ChildCount()
+            {
+                SubstituteTypeParamIn(node.Child(j), oldType, newType)
+                j = j + 1
+            }
+        }
+
+        /// <summary>查表：泛型类名 → 类型参数名（从含 TypeParameterList 的 ClassDeclaration）。</summary>
+        private function FindGenericClassParam(root: Node, className: string): string
+        {
+            if root.IsToken()
+            {
+                return ""
+            }
+
+            if root.Kind() == "ClassDeclaration"
+            {
+                let nm = ClassNameOf(root)
+                if nm == className
+                {
+                    var i = 0
+                    while i < root.ChildCount()
+                    {
+                        let c = root.Child(i)
+                        if c != null ? c.Kind() == "TypeParameterList" : false
+                        {
+                            var j = 0
+                            while j < c.ChildCount()
+                            {
+                                let tp = c.Child(j)
+                                if tp != null ? tp.Kind() == "TypeParameter" : false
+                                {
+                                    return tp.ChildCount() > 0 ? tp.Child(0).Text() : ""
+                                }
+
+                                j = j + 1
+                            }
+                        }
+
+                        i = i + 1
+                    }
+                }
+            }
+
+            var k = 0
+            while k < root.ChildCount()
+            {
+                let r = FindGenericClassParam(root.Child(k), className)
+                if r.Length > 0 { return r }
+                k = k + 1
+            }
+
+            return ""
+        }
+
+        /// <summary>按名找泛型类模板节点。</summary>
+        private function FindGenericClassNode(root: Node, className: string): Node
+        {
+            if root.IsToken()
+            {
+                return null
+            }
+
+            if root.Kind() == "ClassDeclaration" && ClassNameOf(root) == className
+            {
+                return root
+            }
+
+            var k = 0
+            while k < root.ChildCount()
+            {
+                let r = FindGenericClassNode(root.Child(k), className)
+                if r != null { return r }
+                k = k + 1
+            }
+
+            return null
+        }
+
+        /// <summary>合成具体类：克隆模板 → 改类名 → 去 TypeParameterList → 类型参数替换 → 注入根。</summary>
+        private function SynthesizeGenericClass(template: Node, tparam: string, targ: string, mangled: string): void
+        {
+            let cls = CloneAst(template)
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "TypeParameterList" : false
+                {
+                    // 清空 TypeParameterList 子节点（置空名 token，Binder 不识别即忽略）。
+                    cls.SetChild(i, Node.MakeToken("", ""))
+                }
+                else if c != null ? c.Kind() == "IdentifierToken" : false
+                {
+                    if i == ClassNameIndex(cls)
+                    {
+                        cls.SetChild(i, Node.MakeToken("IdentifierToken", mangled))
+                    }
+                }
+
+                i = i + 1
+            }
+
+            SubstituteTypeParamIn(cls, tparam, targ)
+            _root.Add(cls)
+        }
+
+        /// <summary>类声明中类名的子节点下标（首个非属性非修饰的 IdentifierToken）。</summary>
+        private function ClassNameIndex(cls: Node): i32
+        {
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "IdentifierToken" : false { return i }
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        /// <summary>扫描 ObjectCreationExpression 的泛型实例化，合成具体类并改写调用点。</summary>
+        private function PrepareGenericClasses(node: Node): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "ObjectCreationExpression" && node.ChildCount() > 2
+            {
+                let tal = node.Child(2)
+                if tal != null ? tal.Kind() == "TypeArgumentList" : false
+                {
+                    let baseName = node.Child(1).Text()
+                    var targ = ""
+                    if tal.ChildCount() > 1
+                    {
+                        let ta = tal.Child(1)
+                        if ta != null ? ta.Kind() == "TypeClause" : false
+                        {
+                            targ = ta.ChildCount() > 0 ? ta.Child(0).Text() : ""
+                        }
+                        else
+                        {
+                            targ = ta != null ? ta.Text() : ""
+                        }
+                    }
+
+                    if baseName.Length > 0 && targ.Length > 0
+                    {
+                        let tparam = FindGenericClassParam(_root, baseName)
+                        if tparam.Length > 0
+                        {
+                            let mangled = baseName + "__" + targ
+                            let template = FindGenericClassNode(_root, baseName)
+                            if template != null
+                            {
+                                SynthesizeGenericClass(template, tparam, targ, mangled)
+                            }
+
+                            // 改写调用点：类名 → mangled（TypeArgumentList 留在 Child(2)，
+                            // BuildBound ObjectCreation 只从 Child(3) 起收实参，故自动忽略）。
+                            node.SetChild(1, Node.MakeToken("IdentifierToken", mangled))
+                        }
+                    }
+                }
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                PrepareGenericClasses(node.Child(i))
+                i = i + 1
+            }
+        }
+
         /// <summary>统计子树中 yield return 个数。</summary>
         private function CountYieldReturns(node: Node, count: i32[]): void
         {
@@ -912,6 +1135,7 @@ namespace Cocoa.CodeAnalysis.Binding
             // tuple 预处理：扫描所有 TupleExpression，按元素类型签名合成 tuple 类
 
             // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
+            PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
             PrepareLambdas(_root, new string[0], 0)

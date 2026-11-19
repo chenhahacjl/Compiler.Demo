@@ -285,6 +285,10 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             cls.Add(Match("IdentifierToken"))
+            if KindName() == "LessToken"
+            {
+                cls.Add(ParseTypeParameterList())
+            }
 
             if KindName() == "ExtendsKeyword"
             {
