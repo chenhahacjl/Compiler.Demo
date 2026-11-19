@@ -102,8 +102,9 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _instanceInstIdx: i32[]
         private field _instanceCount: i32
         private field _functionNodes: Node[]
-        private field _substFrom: string
-        private field _substTo: string
+        private field _substTableFrom: string[]
+        private field _substTableTo: string[]
+        private field _substCount: i32
 
         public static function Create(source: string): Binder
         {
@@ -138,8 +139,9 @@ namespace Cocoa.CodeAnalysis.Binding
             b._instanceInstIdx = new i32[16]
             b._instanceCount = 0
             b._functionNodes = new Node[8]
-            b._substFrom = ""
-            b._substTo = ""
+            b._substTableFrom = new string[8]
+            b._substTableTo = new string[8]
+            b._substCount = 0
             b._enumNames = new string[8]
             b._enumMemberNames = new string[16]
             b._enumMemberValues = new i32[16]
@@ -198,17 +200,14 @@ namespace Cocoa.CodeAnalysis.Binding
                 let argName = _instanceArgType[processed]
                 let instIdx = _instanceInstIdx[processed]
                 let defNode = _functionNodes[defIdx]
-                let prevFrom = _substFrom
-                let prevTo = _substTo
-                _substFrom = _templateTypeParam[defIdx]
-                _substTo = argName
+                let savedCount = _substCount
+                SetSubstTable(_templateTypeParam[defIdx], argName)
                 if defNode != null
                 {
                     CheckFunctionBody(defNode, _functions[instIdx], instIdx)
                 }
 
-                _substFrom = prevFrom
-                _substTo = prevTo
+                _substCount = savedCount
                 processed = processed + 1
             }
 
@@ -496,14 +495,116 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
+        /// <summary>按 | 拆分字符串为数组（不依赖 string.Split）。</summary>
+        private function SplitPipe(text: string, result: string[]): i32
+        {
+            var count = 0
+            var start = 0
+            var i = 0
+            while i <= text.Length
+            {
+                var atEnd = false
+                if i == text.Length
+                {
+                    atEnd = true
+                }
+
+                var isPipe = false
+                if !atEnd
+                {
+                    if text[i] == '|'
+                    {
+                        isPipe = true
+                    }
+                }
+
+                if atEnd || isPipe
+                {
+                    if i > start
+                    {
+                        result[count] = text.substring(start, i - start)
+                        count = count + 1
+                    }
+
+                    start = i + 1
+                }
+
+                i = i + 1
+            }
+
+            return count
+        }
+
+        /// <summary>mangled 名：name__arg1__arg2（把 argSpec 的 | 换成 __）。</summary>
+        private function MakeMangled(name: string, argSpec: string): string
+        {
+            var sb = name
+            var i = 0
+            while i < argSpec.Length
+            {
+                if argSpec[i] == '|'
+                {
+                    sb = sb + "__"
+                }
+                else
+                {
+                    sb = sb + string(argSpec[i])
+                }
+
+                i = i + 1
+            }
+
+            return sb + "__"
+        }
+
+        /// <summary>激活替换表（paramSpec/argSpec 均为 | 分隔）。</summary>
+        private function SetSubstTable(paramSpec: string, argSpec: string): void
+        {
+            var ps = new string[8]
+            var as2 = new string[8]
+            let pc = SplitPipe(paramSpec, ps)
+            let ac = SplitPipe(argSpec, as2)
+            var i = 0
+            while i < pc && i < ac
+            {
+                _substTableFrom[i] = ps[i]
+                _substTableTo[i] = as2[i]
+                i = i + 1
+            }
+
+            _substCount = i
+        }
+
+        /// <summary>name 是否为 tplSpec（| 分隔）中的一个类型参数名。</summary>
+        private function IsTypeParamName(tplSpec: string, name: string): bool
+        {
+            var names = new string[8]
+            let count = SplitPipe(tplSpec, names)
+            var i = 0
+            while i < count
+            {
+                if names[i] == name
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         private function SubstituteType(name: string): string
         {
-            if _substFrom.Length > 0
+            var i = 0
+            while i < _substCount
             {
-                if name == _substFrom
+                if _substTableFrom[i] == name
                 {
-                    return _substTo
+                    return _substTableTo[i]
                 }
+
+                i = i + 1
             }
 
             return name
@@ -517,7 +618,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return defIdx
             }
 
-            let mangled = _functionNames[defIdx] + "__" + argName
+            let mangled = MakeMangled(_functionNames[defIdx], argName)
             var ki = 0
             while ki < _instanceCount
             {
@@ -530,10 +631,8 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             // 计算替换后的签名
-            let prevFrom = _substFrom
-            let prevTo = _substTo
-            _substFrom = _templateTypeParam[defIdx]
-            _substTo = argName
+            let savedCount = _substCount
+            SetSubstTable(_templateTypeParam[defIdx], argName)
             let newRet = SubstituteType(_functions[defIdx].ReturnType())
             let newFn = FunctionSymbol.Create(mangled, newRet)
             var pi = 0
@@ -544,8 +643,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 pi = pi + 1
             }
 
-            _substFrom = prevFrom
-            _substTo = prevTo
+            _substCount = savedCount
 
             AddFunction(newFn, mangled)
             let instIdx = _functionCount - 1
@@ -1248,8 +1346,12 @@ namespace Cocoa.CodeAnalysis.Binding
                     {
                         if tc.Child(tii).Kind() == "TypeParameter" && tc.Child(tii).ChildCount() > 0
                         {
-                            tplName = tc.Child(tii).Child(0).Text()
-                            break
+                            if tplName.Length > 0
+                            {
+                                tplName = tplName + "|"
+                            }
+
+                            tplName = tplName + tc.Child(tii).Child(0).Text()
                         }
 
                         tii = tii + 1
@@ -1310,7 +1412,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 let k = child.Kind()
                 if k == "TypeClause" || k == "ArrayTypeClause"
                 {
-                    if tplName.Length == 0 || CanonicalType(TypeOfIdentifier(child)) != tplName
+                    if tplName.Length == 0 || !IsTypeParamName(tplName, CanonicalType(TypeOfIdentifier(child)))
                     {
                         CheckTypeClause(child)
                     }
@@ -1323,7 +1425,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         let pc = child.Child(j)
                         if pc.Kind() == "TypeClause" || pc.Kind() == "ArrayTypeClause"
                         {
-                            if tplName.Length == 0 || CanonicalType(TypeOfIdentifier(pc)) != tplName
+                            if tplName.Length == 0 || !IsTypeParamName(tplName, CanonicalType(TypeOfIdentifier(pc)))
                             {
                                 CheckTypeClause(pc)
                             }
@@ -2255,23 +2357,36 @@ _localCount = 0
                         {
                             if tal.Kind() == "TypeArgumentList"
                             {
-                                if tal.ChildCount() > 1
+                                var argSpec2 = ""
+                                var ai4 = 0
+                                while ai4 < tal.ChildCount()
                                 {
-                                    let tc = tal.Child(1)
+                                    let tc = tal.Child(ai4)
                                     if tc != null
                                     {
                                         if tc.Kind() == "TypeClause"
                                         {
-                                            let argName = TypeOfClause(tc)
-                                            let tplIdx = IndexOfString(_functionNames, _functionCount, fn)
-                                            if tplIdx >= 0
+                                            if argSpec2.Length > 0
                                             {
-                                                if _isGenericTemplate[tplIdx]
-                                                {
-                                                    let inst = EnsureGenericInstance(tplIdx, argName)
-                                                    return _functions[inst].ReturnType()
-                                                }
+                                                argSpec2 = argSpec2 + "|"
                                             }
+
+                                            argSpec2 = argSpec2 + TypeOfClause(tc)
+                                        }
+                                    }
+
+                                    ai4 = ai4 + 1
+                                }
+
+                                if argSpec2.Length > 0
+                                {
+                                    let tplIdx = IndexOfString(_functionNames, _functionCount, fn)
+                                    if tplIdx >= 0
+                                    {
+                                        if _isGenericTemplate[tplIdx]
+                                        {
+                                            let inst = EnsureGenericInstance(tplIdx, argSpec2)
+                                            return _functions[inst].ReturnType()
                                         }
                                     }
                                 }
@@ -4071,16 +4186,30 @@ _localCount = 0
                     {
                         if sc.Kind() == "TypeArgumentList"
                         {
-                            if sc.ChildCount() > 1
+                            var argSpec = ""
+                            var ai2 = 0
+                            while ai2 < sc.ChildCount()
                             {
-                                let tc = sc.Child(1)
+                                let tc = sc.Child(ai2)
                                 if tc != null
                                 {
                                     if tc.Kind() == "TypeClause"
                                     {
-                                        callName = calleeName + "__" + TypeOfClause(tc)
+                                        if argSpec.Length > 0
+                                        {
+                                            argSpec = argSpec + "|"
+                                        }
+
+                                        argSpec = argSpec + TypeOfClause(tc)
                                     }
                                 }
+
+                                ai2 = ai2 + 1
+                            }
+
+                            if argSpec.Length > 0
+                            {
+                                callName = MakeMangled(calleeName, argSpec)
                             }
                         }
                     }
@@ -4744,16 +4873,24 @@ let k = node.Kind()
                     {
                         if tal.Kind() == "TypeArgumentList"
                         {
-                            if tal.ChildCount() > 1
+                            var ai3 = 0
+                            while ai3 < tal.ChildCount()
                             {
-                                let tc = tal.Child(1)
+                                let tc = tal.Child(ai3)
                                 if tc != null
                                 {
                                     if tc.Kind() == "TypeClause"
                                     {
-                                        typeArgName = TypeOfClause(tc)
+                                        if typeArgName.Length > 0
+                                        {
+                                            typeArgName = typeArgName + "|"
+                                        }
+
+                                        typeArgName = typeArgName + TypeOfClause(tc)
                                     }
                                 }
+
+                                ai3 = ai3 + 1
                             }
                         }
                     }

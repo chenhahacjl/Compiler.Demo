@@ -1665,14 +1665,24 @@ namespace Cocoa.CodeAnalysis.Syntax
             return node
         }
 
-        /// <summary>前瞻 `&lt;T&gt;(` 形态（单类型实参的显式泛型调用）。</summary>
+        /// <summary>前瞻 `&lt;T&gt;(` 或 `&lt;T,U...` 形态（4-token 窗口）。</summary>
         private function GenericCallAhead(): bool
         {
             if KindName() != "LessToken" { return false }
             if LookKindName() != "IdentifierToken" { return false }
-            if Look2KindName() != "GreaterToken" { return false }
-            if Look3KindName() != "OpenParenthesisToken" { return false }
-            return true
+            // 单参数：_look=Ident, _look2=> , _look3=(
+            if Look2KindName() == "GreaterToken"
+            {
+                return Look3KindName() == "OpenParenthesisToken"
+            }
+
+            // 多参数：_look=Ident, _look2=, , _look3=Ident（后续 > 由 TypeArgumentList 循环消费）
+            if Look2KindName() == "CommaToken"
+            {
+                return true
+            }
+
+            return false
         }
 
         private function ParseIdentifierPostfix(): Node
@@ -1686,9 +1696,21 @@ namespace Cocoa.CodeAnalysis.Syntax
                 call.Add(ident)
                 let tal = Node.MakeCompound("TypeArgumentList")
                 tal.Add(Match("LessToken"))
-                let arg = Node.MakeCompound("TypeClause")
-                arg.Add(Match("IdentifierToken"))
-                tal.Add(arg)
+                while KindName() == "IdentifierToken"
+                {
+                    let arg = Node.MakeCompound("TypeClause")
+                    arg.Add(Match("IdentifierToken"))
+                    tal.Add(arg)
+                    if KindName() == "CommaToken"
+                    {
+                        Match("CommaToken")
+                    }
+                    else
+                    {
+                        break
+                    }
+                }
+
                 tal.Add(Match("GreaterToken"))
                 call.Add(tal)
                 call.Add(Match("OpenParenthesisToken"))
