@@ -1944,9 +1944,31 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseCastExpression()
             }
 
+            Match("OpenParenthesisToken")
+            let first = ParseExpression()
+            if KindName() == "CommaToken"
+            {
+                // tuple 表达式 `(a, b, ...)`：首个表达式 + 逗号分隔的后续元素。
+                let tup = Node.MakeCompound("TupleExpression")
+                tup.Add(first)
+                while KindName() == "CommaToken"
+                {
+                    Match("CommaToken")
+                    if KindName() == "CloseParenthesisToken"
+                    {
+                        break
+                    }
+
+                    tup.Add(ParseExpression())
+                }
+
+                Match("CloseParenthesisToken")
+                // 用 TupleExpression 承载元素，直接返回（外层括号已被消费）。
+                return tup
+            }
+
             let paren = Node.MakeCompound("ParenthesizedExpression")
-            paren.Add(Match("OpenParenthesisToken"))
-            paren.Add(ParseExpression())
+            paren.Add(first)
             paren.Add(Match("CloseParenthesisToken"))
             return paren
         }

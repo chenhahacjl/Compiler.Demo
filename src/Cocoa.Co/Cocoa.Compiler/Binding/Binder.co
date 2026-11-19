@@ -248,8 +248,139 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>从 AST 表达式节点粗推类型（仅用于 tuple 元素类型签名生成）：
+        /// 数字→i32、Double→f64、字符串→string、Char→char、true/false→bool；
+        /// 标识符→从当前函数的局部/参数类型查（若可用），否则 i32 兜底。</summary>
+        private function InferTupleElemType(expr: Node): string
+        {
+            if expr.IsToken()
+            {
+                return "i32"
+            }
+
+            let k = expr.Kind()
+            if k == "LiteralExpression"
+            {
+                let tk = expr.ChildCount() > 0 ? expr.Child(0).Kind() : ""
+                if tk == "StringToken" || tk == "VerbatimStringToken" || tk == "RawStringToken" || tk == "InterpolatedStringToken"
+                {
+                    return "string"
+                }
+
+                if tk == "DoubleToken" { return "f64" }
+                if tk == "CharToken" { return "char" }
+                if tk == "TrueKeyword" || tk == "FalseKeyword" { return "bool" }
+                return "i32"
+            }
+
+            if k == "NameExpression"
+            {
+                let nm = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
+                let lt = LocalTypeOrParamOf(nm)
+                if lt.Length > 0 && lt != "?" { return lt }
+            }
+
+            return "i32"
+        }
+
+        /// <summary>为 tuple 元素类型签名合成一个 full 类声明（字段 Item1..N + ctor），
+        /// 通过 Parser 解析生成的 .co 源，把 ClassDeclaration 注入根 compilation unit。</summary>
+        private function AddTupleClass(className: string, elemTypes: string[], count: i32): void
+        {
+            var src = "class " + className + " {"
+            var i = 0
+            while i < count
+            {
+                src = src + " public field Item" + string(i + 1) + ": " + elemTypes[i]
+                i = i + 1
+            }
+
+            src = src + " public constructor("
+            i = 0
+            while i < count
+            {
+                if i > 0 { src = src + "," }
+                src = src + "p" + string(i + 1) + ": " + elemTypes[i]
+                i = i + 1
+            }
+
+            src = src + ") {"
+            i = 0
+            while i < count
+            {
+                src = src + " this.Item" + string(i + 1) + " = p" + string(i + 1)
+                i = i + 1
+            }
+
+            src = src + " } }"
+            let parsed = Parser.Create(src).ParseCompilationUnit()
+            var mi = 0
+            while mi < parsed.ChildCount()
+            {
+                let m = parsed.Child(mi)
+                if m != null ? m.Kind() == "ClassDeclaration" : false
+                {
+                    _root.Add(m)
+                    return
+                }
+
+                mi = mi + 1
+            }
+        }
+
+        /// <summary>扫描 AST 中所有 TupleExpression，为每个元素类型签名合成一次 tuple 类，
+        /// 并把类名以 "type" token 子节点记入 TupleExpression（BuildBound/InferTypeOf 读取）。</summary>
+        private function PrepareTuples(node: Node): void
+        {
+            if !(node != null)
+            {
+                return
+            }
+
+            if !node.IsToken() && node.Kind() == "TupleExpression"
+            {
+                var count = 0
+                var etypes = new string[node.ChildCount()]
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    if node.Child(i) != null ? !node.Child(i).IsToken() : false
+                    {
+                        etypes[count] = InferTupleElemType(node.Child(i))
+                        count = count + 1
+                    }
+
+                    i = i + 1
+                }
+
+                var sig = ""
+                i = 0
+                while i < count
+                {
+                    if i > 0 { sig = sig + "_" }
+                    sig = sig + etypes[i]
+                    i = i + 1
+                }
+
+                let cname = "__Tuple_" + sig
+                AddTupleClass(cname, etypes, count)
+                node.Add(Node.MakeToken("type", cname))
+            }
+
+            var j = 0
+            while j < node.ChildCount()
+            {
+                PrepareTuples(node.Child(j))
+                j = j + 1
+            }
+        }
+
         public function BindCompilationUnit(): void
         {
+            // tuple 预处理：扫描所有 TupleExpression，按元素类型签名合成 tuple 类
+
+            // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
+            PrepareTuples(_root)
             WalkClassNames(_root)
 
             var fiState = new i32[1]
@@ -2447,6 +2578,24 @@ _localCount = 0
             {
                 // 命名实参类型 = 其值表达式类型（Child(2) = 值）。
                 return node.ChildCount() > 2 ? InferTypeOfExpression(node.Child(2)) : ""
+            }
+
+            if k == "TupleExpression"
+            {
+                // tuple 已由 PrepareTuples 合成类；类型 = 记录在 "type" token 的类名。
+                var ti = 0
+                while ti < node.ChildCount()
+                {
+                    let tc = node.Child(ti)
+                    if tc != null ? tc.Kind() == "type" : false
+                    {
+                        return tc.Text()
+                    }
+
+                    ti = ti + 1
+                }
+
+                return "?"
             }
 
             if k == "ByRefArgument"
@@ -5052,6 +5201,40 @@ _localCount = 0
                     }
 
                     i = i + 1
+                }
+
+                return o
+            }
+
+            if k == "TupleExpression"
+            {
+                // tuple → 对合成 tuple 类的全参 ctor 调用（newobj）。
+                let o = Node.MakeCompound("ObjectCreationExpression")
+                var cname = "?"
+                var ti = 0
+                while ti < node.ChildCount()
+                {
+                    let tc = node.Child(ti)
+                    if tc != null ? tc.Kind() == "type" : false
+                    {
+                        cname = tc.Text()
+                    }
+
+                    ti = ti + 1
+                }
+
+                o.Add(Node.MakeToken("type", cname))
+                ti = 0
+                while ti < node.ChildCount()
+                {
+                    let elem = node.Child(ti)
+                    if elem != null ? !elem.IsToken() : false
+                    {
+                        let built = BuildBound(elem)
+                        o.Add(built != null ? built : elem)
+                    }
+
+                    ti = ti + 1
                 }
 
                 return o
