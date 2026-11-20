@@ -18,6 +18,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         private readonly SourceText _text;
         private readonly ImmutableArray<SyntaxToken> _tokens;
         private int _position;
+        private int _cmpCounter; // 链式比较捕获中间值的隐藏局部唯一序号
 
         /// <summary>`>>` 拆分出的合成 token 队列（嵌套泛型 `List<List<int>>`；仅在泛型实参表解析窗口内非空）。</summary>
         private readonly Queue<SyntaxToken> _syntheticTokens = new Queue<SyntaxToken>();
@@ -355,32 +356,45 @@ namespace Cocoa.CodeAnalysis.Syntax
 
                 var operatorToken = NextToken();
                 var right = ParseBinaryExpression(precedence);
-                var comparison = new BinaryExpressionSyntax(_syntaxTree, left, operatorToken, right);
 
-                // 链式比较：a < b < c 脱糖为 (a < b) && (b < c)（&& 优先级更低，
-                // 故右侧用 ParseBinaryExpression(precedence) 不会吞掉下一个同优先级关系符）。
-                // 中间表达式被复用（复制语法节点）——与 C# 现有 switch arm 降级一致，
-                // 简单变量/字段安全；含副作用的中间表达式会被求值多次（已知限制）。
+                // 链式比较：a < b < c → (a < $cmp0(b)) && ($cmp0 < c)。
+                // 每个被复用的中间表达式包成 CaptureTemp —— binder 求值一次存入隐藏局部，
+                // 后续比较只读该局部，保证副作用只发生一次（Python 语义）。
                 if (IsRelationalKind(operatorToken.Kind) && IsRelationalKind(Current.Kind))
                 {
-                    var chain = comparison;
-                    var prevRight = right;
+                    var capName = "$cmp" + _cmpCounter++;
+                    var capTok = new SyntaxToken(_syntaxTree, SyntaxKind.IdentifierToken,
+                        operatorToken.Position, capName, capName, ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                    var capture = new CaptureTempExpressionSyntax(_syntaxTree, capTok, right);
+                    var bin = new BinaryExpressionSyntax(_syntaxTree, left, operatorToken, capture);
+                    var chain = (ExpressionSyntax)bin;
+                    var prevName = capTok;
                     while (IsRelationalKind(Current.Kind))
                     {
                         var op2 = NextToken();
                         var right2 = ParseBinaryExpression(precedence);
-                        var cmp2 = new BinaryExpressionSyntax(_syntaxTree, prevRight, op2, right2);
+                        var vref = new NameExpressionSyntax(_syntaxTree, prevName);
+                        ExpressionSyntax rhs = right2;
+                        if (IsRelationalKind(Current.Kind))
+                        {
+                            var capName2 = "$cmp" + _cmpCounter++;
+                            var capTok2 = new SyntaxToken(_syntaxTree, SyntaxKind.IdentifierToken,
+                                op2.Position, capName2, capName2, ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                            rhs = new CaptureTempExpressionSyntax(_syntaxTree, capTok2, right2);
+                            prevName = capTok2;
+                        }
+
+                        var cmp2 = new BinaryExpressionSyntax(_syntaxTree, vref, op2, rhs);
                         var andTok = new SyntaxToken(_syntaxTree, SyntaxKind.AmpersandAmpersandToken,
                             op2.Position, "&&", "&&", ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
                         chain = new BinaryExpressionSyntax(_syntaxTree, chain, andTok, cmp2);
-                        prevRight = right2;
                     }
 
                     left = chain;
                 }
                 else
                 {
-                    left = comparison;
+                    left = new BinaryExpressionSyntax(_syntaxTree, left, operatorToken, right);
                 }
             }
 

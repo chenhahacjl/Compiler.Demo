@@ -1441,6 +1441,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 case CoreSyntax.SyntaxKind.ByRefArgument: return BindByRefArgument((ByRefArgumentExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.NamedArgument: return BindNamedArgument((NamedArgumentExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.TupleExpression: return BindTupleExpression((TupleExpressionSyntax)syntax);
+                case CoreSyntax.SyntaxKind.CaptureTempExpression: return BindCaptureTempExpression((CaptureTempExpressionSyntax)syntax);
 
                 default:
                     // 1b/B8：意外的表达式语法报诊断 + ErrorExpression 降级，而非编译器崩溃
@@ -1452,6 +1453,22 @@ namespace Cocoa.CodeAnalysis.Binder
         /// <summary>byref 实参绑定（6e-M23 R3）：实参须为可赋值 lvalue——变量/实例或静态字段（非只读）/数组元素。
         /// `out var v` 声明式实参返回占位，类型由 CheckByRefArgument 按形参推断（对齐 C# out var）。</summary>
         private BoundExpression BindNamedArgument(NamedArgumentExpressionSyntax syntax) => BindExpression(syntax.Expression);
+
+        /// <summary>
+        /// 链式比较中间值捕获：把 `value` 求值一次存入合成局部变量，返回对该变量的引用。
+        /// 合成局部不入查找作用域（避免污染用户符号），由 IL emitter 的 CollectExpressionLocals
+        /// 在 BoundAssignmentExpression 分支按需占槽；解释器和 native 亦按 VariableSymbol 字典读写。
+        /// </summary>
+        private BoundExpression BindCaptureTempExpression(CaptureTempExpressionSyntax syntax)
+        {
+            var value = BindExpression(syntax.Expression);
+            var temp = new LocalVariableSymbol(syntax.Name.Text, isReadOnly: false, value.Type, null);
+            // 声明到当前作用域：后续 $cmpN 名字引用（链中下一比较的左操作数）要能解析到同一变量。
+            _scope.TryDeclareVariable(temp);
+            // 返回赋值表达式本身：它在栈上留下所赋的值（正好供当前比较用），且让 emitter 的
+            // CollectExpressionLocals 看到 BoundAssignmentExpression → 为 temp 分配 local slot。
+            return new BoundAssignmentExpression(syntax, temp, value);
+        }
 
         private BoundExpression BindByRefArgument(ByRefArgumentExpressionSyntax syntax)
         {

@@ -19,6 +19,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         private field _diags: string[]
         private field _diagCount: i32
         private field _switchCounter: i32   // switch 降级生成的临时名/标签名唯一序号
+        private field _cmpCounter: i32      // 链式比较捕获中间值的临时名唯一序号
 
         public static function Create(source: string): Parser
         {
@@ -1547,37 +1548,63 @@ namespace Cocoa.CodeAnalysis.Syntax
                 else
                 {
                     let right = ParseBinary(prec)
-                    let bin = Node.MakeCompound("BinaryExpression")
-                    bin.Add(left)
-                    bin.Add(op)
-                    bin.Add(right)
-                    // 链式比较：a < b < c → (a < b) && (b < c)。
-                    // 中间表达式被复用（复制语法节点），简单变量/字段安全。
+                    // 链式比较：a < b < c → (a < CaptureTemp($cmp0,b)) && ($cmp0 < c)。
+                    // 每个被复用的中间表达式包成 CaptureTemp——发射时求值一次存入隐藏局部，
+                    // 后续比较只读取该局部，保证副作用只发生一次（Python 语义）。
                     if IsRelationalKind(opKind) && IsRelationalKind(KindName())
                     {
+                        let capName = "$cmp" + string(_cmpCounter)
+                        _cmpCounter = _cmpCounter + 1
+                        let cap = Node.MakeCompound("CaptureTempExpression")
+                        cap.Add(Node.MakeToken("name", capName))
+                        cap.Add(right)
+                        let bin = Node.MakeCompound("BinaryExpression")
+                        bin.Add(left)
+                        bin.Add(op)
+                        bin.Add(cap)
                         var chain = bin
-                        var prevRight = right
+                        var prevName = capName
                         while IsRelationalKind(KindName())
                         {
                             let op2 = Node.MakeToken(KindName(), Text())
                             Advance()
                             let right2 = ParseBinary(prec)
+                            let vref = Node.MakeCompound("NameExpression")
+                            vref.Add(Node.MakeToken("IdentifierToken", prevName))
                             let cmp2 = Node.MakeCompound("BinaryExpression")
-                            cmp2.Add(prevRight)
+                            cmp2.Add(vref)
                             cmp2.Add(op2)
-                            cmp2.Add(right2)
+                            // 还有后续比较 → 把 right2 也捕获（四项链需两个 temp）。
+                            if IsRelationalKind(KindName())
+                            {
+                                let capName2 = "$cmp" + string(_cmpCounter)
+                                _cmpCounter = _cmpCounter + 1
+                                let cap2 = Node.MakeCompound("CaptureTempExpression")
+                                cap2.Add(Node.MakeToken("name", capName2))
+                                cap2.Add(right2)
+                                cmp2.Add(cap2)
+                                prevName = capName2
+                            }
+                            else
+                            {
+                                cmp2.Add(right2)
+                            }
+
                             let andBin = Node.MakeCompound("BinaryExpression")
                             andBin.Add(chain)
                             andBin.Add(Node.MakeToken("AmpersandAmpersandToken", "&&"))
                             andBin.Add(cmp2)
                             chain = andBin
-                            prevRight = right2
                         }
 
                         left = chain
                     }
                     else
                     {
+                        let bin = Node.MakeCompound("BinaryExpression")
+                        bin.Add(left)
+                        bin.Add(op)
+                        bin.Add(right)
                         left = bin
                     }
                 }

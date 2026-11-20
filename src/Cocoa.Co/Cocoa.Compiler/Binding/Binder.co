@@ -3332,6 +3332,12 @@ _localCount = 0
         private function InferTypeOfExpression(node: Node): string
         {
             let k = node.Kind()
+            if k == "CaptureTempExpression"
+            {
+                // 捕获中间值节点类型 = 被捕获表达式类型（比较操作数的静态类型）。
+                return node.ChildCount() > 1 ? InferTypeOfExpression(node.Child(1)) : ""
+            }
+
             if k == "NamedArgument"
             {
                 // 命名实参类型 = 其值表达式类型（Child(2) = 值）。
@@ -5882,6 +5888,16 @@ _localCount = 0
                 return node.ChildCount() > 1 ? BuildBound(node.Child(1)) : null
             }
 
+            if k == "CaptureTempExpression"
+            {
+                // 链式比较中间值：与 C# 轨 BindCaptureTempExpression 对称——降级为
+                // 局部赋值（AssignmentExpression = 值 + Dup + Stloc，栈上留值供当前比较）。
+                let a = Node.MakeCompound("AssignmentExpression")
+                a.Add(Node.MakeToken("name", node.Child(0).Text()))
+                a.Add(BuildBound(node.Child(1)))
+                return a
+            }
+
             if k == "CallExpression"
             {
                 let calleeName = node.Child(0).Text()
@@ -6697,6 +6713,30 @@ let k = node.Kind()
 
                 _scopeDepth = _scopeDepth - 1
                 _localCount = _scopeMarks[_scopeDepth]
+                return
+            }
+
+            if k == "CaptureTempExpression"
+            {
+                // 链式比较捕获中间值：先登记隐藏局部（保证 localSig 槽位/类型对齐），再下钻。
+                let nm = node.Child(0).Text()
+                var ty = InferTypeOfExpression(node.Child(1))
+                if ty.Length == 0 || ty == "?" { ty = "i32" }
+                var dupCap = false
+                var di = 0
+                while di < _localCount
+                {
+                    if _locals[di] == nm && _localScopes[di] == _scopeDepth { dupCap = true }
+                    di = di + 1
+                }
+
+                if !dupCap
+                {
+                    AddLocal(nm)
+                    _currentFunction.AddLocal(nm, ty)
+                }
+
+                CheckNode(node.Child(1))
                 return
             }
 

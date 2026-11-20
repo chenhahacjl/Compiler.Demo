@@ -777,6 +777,16 @@ private field _pendingCount: i32
 
         private function ExprTypeOf(expr: Node): string
         {
+            if expr == null
+            {
+                return ""
+            }
+
+            if expr.IsToken()
+            {
+                return ""
+            }
+
             let k = expr.Kind()
             if k == "ThisExpression"
             {
@@ -1562,6 +1572,17 @@ private field _pendingCount: i32
 
         private function EvalConstant(expr: Node): Value
         {
+            // 注意：自举 || 不短路，必须嵌套 if，否则 expr==null 时仍调 IsToken()。
+            if expr == null
+            {
+                return null
+            }
+
+            if expr.IsToken()
+            {
+                return null
+            }
+
             let k = expr.Kind()
             if k == "LiteralExpression"
             {
@@ -2769,9 +2790,18 @@ private field _pendingCount: i32
                     }
                     else
                     {
-                        EmitExpressionAs(expr.Child(1), VarTypeOf(expr.Child(0).Text()))
+                        // 与 C# 轨 CollectExpressionLocals→DeclareLocal 对称：表达式内引入的
+                        // 隐藏局部（如链式比较 $cmpN）没有独立声明语句，在此按需占槽。
+                        let lname = expr.Child(0).Text()
+                        var lslot = LocalIndex(lname)
+                        if lslot < 0
+                        {
+                            lslot = AllocLocal(lname)
+                        }
+
+                        EmitExpressionAs(expr.Child(1), VarTypeOf(lname))
                         _assembler.EmitOperand("Dup", 0, 0, -1)
-                        _assembler.EmitOperand("Stloc", 12, LocalIndex(expr.Child(0).Text()), -1)
+                        _assembler.EmitOperand("Stloc", 12, lslot, -1)
                     }
                 }
             }

@@ -64,6 +64,7 @@ namespace Cocoa.CodeAnalysis.Syntax.Green
                 SyntaxKind.ByRefArgument => BuildByRefArgumentExpression(syntaxTree, position),
                 SyntaxKind.DeclarationExpression => BuildDeclarationExpression(syntaxTree, position),
                 SyntaxKind.NamedArgument => BuildNamedArgument(syntaxTree, position),
+                SyntaxKind.CaptureTempExpression => BuildCaptureTempExpression(syntaxTree, position),
                 SyntaxKind.LocalFunctionDeclaration => BuildLocalFunctionDeclarationStatement(syntaxTree, position),
                 SyntaxKind.EnumDeclaration => BuildEnumDeclaration(syntaxTree, position),
                 SyntaxKind.EnumMember => BuildEnumMember(syntaxTree, position),
@@ -700,6 +701,14 @@ namespace Cocoa.CodeAnalysis.Syntax.Green
             var identifierPosition = position + _green.GetSlot(0)!.Width;
             var identifier = (SyntaxToken)_green.GetSlot(1)!.CreateTypedRed(syntaxTree, identifierPosition);
             return new DeclarationExpressionSyntax(syntaxTree, keyword, identifier);
+        }
+
+        private SyntaxNode BuildCaptureTempExpression(SyntaxTree syntaxTree, int position)
+        {
+            var name = (SyntaxToken)_green.GetSlot(0)!.CreateTypedRed(syntaxTree, position);
+            position += _green.GetSlot(0)!.Width;
+            var expression = (ExpressionSyntax)_green.GetSlot(1)!.CreateTypedRed(syntaxTree, position);
+            return new CaptureTempExpressionSyntax(syntaxTree, name, expression);
         }
 
         private SyntaxNode BuildNamedArgument(SyntaxTree syntaxTree, int position)
