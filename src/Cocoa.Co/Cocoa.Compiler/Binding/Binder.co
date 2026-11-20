@@ -6374,9 +6374,14 @@ _localCount = 0
 
             if k == "LiteralExpression"
             {
-                let l = Node.MakeCompound("LiteralExpression")
-                l.Add(node.Child(0))
-                return l
+                // 照搬 Cs：Binder 直接产出 typed BoundLiteralExpression（继承 Node，Adopt 保留子节点）。
+                let token = node.ChildCount() > 0 ? node.Child(0) : null
+                let tokenKind = token != null ? token.Kind() : ""
+                let tokenText = token != null ? token.Text() : ""
+                let lit = new BoundLiteralExpression(null, tokenText, tokenKind, "")
+                lit.InitCompound("LiteralExpression")
+                if token != null { lit.Add(token) }
+                return lit
             }
 
             if k == "ParenthesizedExpression"
