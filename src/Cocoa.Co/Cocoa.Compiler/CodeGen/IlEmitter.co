@@ -767,7 +767,13 @@ private field _pendingCount: i32
         /// <summary>取一个子表达式节点表示的"类型"（this→当前类、变量→类型表、new→类名、字面量→基元名）；否则空。</summary>
         private function VarNameOf(expr: Node): string
         {
-            // 走 typed BoundVariableExpression 访问器（照搬 Cs 的 BoundVariableExpression.Variable）。
+            // 照搬 Cs 的 BoundVariableExpression.Variable：直接下转型 Binder 产出的 typed 节点。
+            let v = expr as BoundVariableExpression
+            if v != null
+            {
+                return v.VariableName
+            }
+
             return BoundNodeFactory.Variable(expr).VariableName
         }
 
@@ -1028,8 +1034,13 @@ private field _pendingCount: i32
 
             if k == "BinaryExpression"
             {
-                // 走 typed BoundBinaryExpression（照搬 Cs 的 BoundBinaryExpression.Type）。
-                let bnode = BoundNodeFactory.Binary(expr)
+                // 照搬 Cs 的 BoundBinaryExpression：直接下转型 Binder 产出节点，legacy 回退工厂。
+                var bnode = expr as BoundBinaryExpression
+                if bnode == null
+                {
+                    bnode = BoundNodeFactory.Binary(expr)
+                }
+
                 // 二元结果类型：比较→bool；任一 f64→f64；任一 i64/u64→i64；字符串 +→string；其余默认 i32。
                 let bop = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
                 let blNode = bnode.Left
@@ -1066,8 +1077,13 @@ private field _pendingCount: i32
 
             if k == "UnaryExpression"
             {
-                // 走 typed BoundUnaryExpression（照搬 Cs 的 BoundUnaryExpression.Type）。
-                let unode = BoundNodeFactory.Unary(expr)
+                // 照搬 Cs 的 BoundUnaryExpression：直接下转型，legacy 回退工厂。
+                var unode = expr as BoundUnaryExpression
+                if unode == null
+                {
+                    unode = BoundNodeFactory.Unary(expr)
+                }
+
                 // 一元 +/- 不改变类型；! → bool；~ 不改变类型。
                 // 缺此分支时 `-2147483648`（UnaryExpression 包超界字面量）类型返回 ""，
                 // 二元加宽逻辑不触发 → `imm >= -2147483648` 发 i32 Clt Long（ilverify StackUnexpected）。
@@ -2767,8 +2783,13 @@ private field _pendingCount: i32
             }
             else if k == "AssignmentExpression"
             {
-                // 走 typed BoundAssignmentExpression（照搬 Cs 的 BoundAssignmentExpression.Variable）。
-                let anode = BoundNodeFactory.Assignment(expr)
+                // 照搬 Cs 的 BoundAssignmentExpression：直接下转型，legacy 回退工厂。
+                var anode = expr as BoundAssignmentExpression
+                if anode == null
+                {
+                    anode = BoundNodeFactory.Assignment(expr)
+                }
+
                 var tgtName2 = anode.VariableName
 
                 let fldIdx2 = tgtName2.Length > 0 ? CurFieldIndex(tgtName2) : -1
@@ -2846,8 +2867,9 @@ private field _pendingCount: i32
             }
             else if k == "CallExpression"
             {
-                // 走 typed BoundCallExpression（照搬 Cs 的 BoundCallExpression.Function）。
-                let callName = BoundNodeFactory.Call(expr).FunctionName
+                // 照搬 Cs 的 BoundCallExpression.Function：直接下转型，legacy 回退工厂。
+                var cnode = expr as BoundCallExpression
+                let callName = cnode != null ? cnode.FunctionName : BoundNodeFactory.Call(expr).FunctionName
                 // 类型名转换：char(x)/i32(x)/f64(x)… → 发射实参 + 对应 Conv（数值已在同槽位）
                 if expr.ChildCount() > 1 &&
                     (callName == "char" || callName == "i8" ||
@@ -3032,8 +3054,13 @@ private field _pendingCount: i32
             }
             else if k == "MemberCallExpression"
             {
-                // 走 typed BoundMemberCallExpression（照搬 Cs 的 BoundMemberCallExpression.Identifier）。
-                let mcall = BoundNodeFactory.MemberCall(expr)
+                // 照搬 Cs 的 BoundMemberCallExpression.Identifier：直接下转型，legacy 回退工厂。
+                var mcall = expr as BoundMemberCallExpression
+                if mcall == null
+                {
+                    mcall = BoundNodeFactory.MemberCall(expr)
+                }
+
                 let mcallName = mcall.Identifier
                 let target = expr.Child(0)
                 let owner = ExprTypeOf(target)
@@ -3213,8 +3240,9 @@ private field _pendingCount: i32
             }
             else if k == "IsExpression" || k == "AsExpression"
             {
-                // 走 typed BoundIsExpression（照搬 Cs 的 BoundIsExpression.TargetType）。
-                let targetName = BoundNodeFactory.Is(expr).TargetType
+                // 照搬 Cs 的 BoundIsExpression.TargetType：直接下转型，legacy 回退工厂。
+                var inode = expr as BoundIsExpression
+                let targetName = inode != null ? inode.TargetType : BoundNodeFactory.Is(expr).TargetType
                 // is → expr + isinst T + ldnull + cgt.un；as → expr + isinst T
                 EmitExpression(expr.Child(0))
                 var typeTok = UserTypeDefToken(targetName)
@@ -3258,8 +3286,9 @@ private field _pendingCount: i32
             }
             else if k == "ObjectCreationExpression"
             {
-                // 走 typed BoundObjectCreationExpression（照搬 Cs 的 BoundObjectCreationExpression.Type）。
-                let objName = BoundNodeFactory.ObjectCreation(expr).Type
+                // 照搬 Cs 的 BoundObjectCreationExpression.Type：直接下转型，legacy 回退工厂。
+                var onode = expr as BoundObjectCreationExpression
+                let objName = onode != null ? onode.Type : BoundNodeFactory.ObjectCreation(expr).Type
                 // 绑定形状：(ObjectCreationExpression type=ClassName <args>)
                 let ctorToken = CtorToken(objName)
                 if ctorToken < 0
@@ -3288,8 +3317,13 @@ private field _pendingCount: i32
             }
             else if k == "MemberAccessExpression"
             {
-                // 走 typed BoundMemberAccessExpression（照搬 Cs 的 BoundMemberAccessExpression.Identifier）。
-                let macc = BoundNodeFactory.MemberAccess(expr)
+                // 照搬 Cs 的 BoundMemberAccessExpression.Identifier：直接下转型，legacy 回退工厂。
+                var macc = expr as BoundMemberAccessExpression
+                if macc == null
+                {
+                    macc = BoundNodeFactory.MemberAccess(expr)
+                }
+
                 // 字段读：this.v / b.v → <目标> <ldfld token>；数组 .Length → <目标> ldlen conv.i4
                 let owner = ExprTypeOf(expr.Child(0))
                 let memberName = macc.Identifier
