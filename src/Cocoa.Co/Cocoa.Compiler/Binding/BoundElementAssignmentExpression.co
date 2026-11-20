@@ -1,0 +1,25 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundElementAssignmentExpression : BoundExpression。</summary>
+    class BoundElementAssignmentExpression extends BoundExpression
+    {
+        private field _target: BoundExpression
+        private field _index: BoundExpression
+        private field _expression: BoundExpression
+        private field _type: string
+
+        public constructor(target: BoundExpression, index: BoundExpression, expression: BoundExpression, type: string)
+        {
+            _target = target
+            _index = index
+            _expression = expression
+            _type = type
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.ElementAssignmentExpression() } }
+        public override property Type: string { get { return _type } }
+        public property Target: BoundExpression { get { return _target } }
+        public property Index: BoundExpression { get { return _index } }
+        public property Expression: BoundExpression { get { return _expression } }
+    }
+}

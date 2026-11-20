@@ -32,6 +32,12 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function ElementAccessExpression(): i32 { return 61 }
         public static function IsExpression(): i32 { return 62 }
         public static function AsExpression(): i32 { return 63 }
+        public static function ArrayCreationExpression(): i32 { return 64 }
+        public static function ElementAssignmentExpression(): i32 { return 65 }
+        public static function MemberAssignmentExpression(): i32 { return 66 }
+        public static function ClosureExpression(): i32 { return 67 }
+        public static function MonitorCallExpression(): i32 { return 68 }
+        public static function ByRefDeclExpression(): i32 { return 69 }
 
         public static function Name(kind: i32): string
         {
@@ -62,6 +68,12 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 61 { return "ElementAccessExpression" }
             if kind == 62 { return "IsExpression" }
             if kind == 63 { return "AsExpression" }
+            if kind == 64 { return "ArrayCreationExpression" }
+            if kind == 65 { return "ElementAssignmentExpression" }
+            if kind == 66 { return "MemberAssignmentExpression" }
+            if kind == 67 { return "ClosureExpression" }
+            if kind == 68 { return "MonitorCallExpression" }
+            if kind == 69 { return "ByRefDeclExpression" }
             return "Unknown(" + string(kind) + ")"
         }
     }

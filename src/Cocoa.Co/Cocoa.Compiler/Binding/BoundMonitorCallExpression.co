@@ -1,0 +1,22 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>lock 脱糖的 Monitor.Enter/Exit 调用（Co 特有，照搬 Cs BoundCallExpression 形态）。</summary>
+    class BoundMonitorCallExpression extends BoundExpression
+    {
+        private field _kindText: string
+        private field _lockExpression: BoundExpression
+        private field _type: string
+
+        public constructor(kindText: string, lockExpression: BoundExpression, type: string)
+        {
+            _kindText = kindText
+            _lockExpression = lockExpression
+            _type = type
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.MonitorCallExpression() } }
+        public override property Type: string { get { return _type } }
+        public property KindText: string { get { return _kindText } }
+        public property LockExpression: BoundExpression { get { return _lockExpression } }
+    }
+}

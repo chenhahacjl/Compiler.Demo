@@ -1,0 +1,22 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundIfStatement : BoundStatement。</summary>
+    class BoundIfStatement extends BoundStatement
+    {
+        private field _condition: BoundExpression
+        private field _thenStatement: BoundStatement
+        private field _elseStatement: BoundStatement
+
+        public constructor(condition: BoundExpression, thenStatement: BoundStatement, elseStatement: BoundStatement)
+        {
+            _condition = condition
+            _thenStatement = thenStatement
+            _elseStatement = elseStatement
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.IfStatement() } }
+        public property Condition: BoundExpression { get { return _condition } }
+        public property ThenStatement: BoundStatement { get { return _thenStatement } }
+        public property ElseStatement: BoundStatement { get { return _elseStatement } }
+    }
+}

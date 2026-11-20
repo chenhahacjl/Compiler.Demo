@@ -1,0 +1,22 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundArrayCreationExpression : BoundExpression。</summary>
+    class BoundArrayCreationExpression extends BoundExpression
+    {
+        private field _type: string
+        private field _length: BoundExpression
+        private field _elementType: string
+
+        public constructor(type: string, length: BoundExpression, elementType: string)
+        {
+            _type = type
+            _length = length
+            _elementType = elementType
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.ArrayCreationExpression() } }
+        public override property Type: string { get { return _type } }
+        public property Length: BoundExpression { get { return _length } }
+        public property ElementType: string { get { return _elementType } }
+    }
+}

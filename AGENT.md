@@ -93,6 +93,7 @@
 | `virtual`/`override` **property** | 已补全 Cs 前端+Co 发射器后正常 ✅（见 cae3d0bb） |
 | 普通 ctor 实参、字段继承、向上转型、`as` 下转型 | 正常 ✅ | 无需让步 |
 | typed 类 `extends Node` 并在构造中调继承方法（如 `InitCompound`） | 非限定继承方法调用解析失败（`Unresolved method`）→ 实测回退 | 不要走 `extends Node` 路线；typed bound 类保持独立层次 + `Node()` 桥 |
+| 真 `.co` `enum` 作 class field/property 类型 | Cs 真 enum `BoundNodeKind`；Co 探针中 `field x: NodeKind` 解析失败 | Co 沿用仓库惯例 `class BoundNodeKind` + 静态函数返回 i32，`Kind: i32`。成员名与 Cs 一一对应；这是工具链约束下的等价表达 |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
