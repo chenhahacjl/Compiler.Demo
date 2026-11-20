@@ -87,7 +87,7 @@
 
 | Cs 用法 | 现状 | 允许的让步 |
 |---|---|---|
-| `abstract` 方法/属性 | Cs 求值器分派时 `Debug.Assert(value != null)` 崩溃 | 用 `virtual` 默认实现替代 |
+| `abstract` 方法/属性 | ✅ 已补全（fffc9c8e）：根因是 abstract 方法无 body 导致 IlDriver 遍历取 null + 缺 abstract 类型/方法标志；现 Binder 设空 block、TypeDef 0x81、MethodDef 0x546 | 无需让步——typed bound tree 可用真 `abstract` |
 | `: base(args)` 带参基类构造 | Cs 求值器构造链崩溃 | 基类无参构造，派生类自存字段并 `override` |
 | `virtual`/`override` **方法** | 正常 ✅ | 无需让步 |
 | `virtual`/`override` **property** | 已补全 Cs 前端+Co 发射器后正常 ✅（见 cae3d0bb） |
