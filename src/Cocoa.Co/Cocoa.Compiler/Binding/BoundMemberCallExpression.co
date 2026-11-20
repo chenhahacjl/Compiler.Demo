@@ -1,0 +1,22 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>成员调用（照搬 Cs BoundMemberCallExpression : BoundExpression）。</summary>
+    class BoundMemberCallExpression extends BoundExpression
+    {
+        private field _expression: BoundExpression
+        private field _identifier: string
+        private field _type: string
+
+        public constructor(expression: BoundExpression, identifier: string, type: string)
+        {
+            _expression = expression
+            _identifier = identifier
+            _type = type
+        }
+
+        public override function Kind(): i32 { return BoundNodeKind.MemberCallExpression() }
+        public override function Type(): string { return _type }
+        public function Expression(): BoundExpression { return _expression }
+        public function Identifier(): string { return _identifier }
+    }
+}

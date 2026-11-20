@@ -120,5 +120,29 @@ namespace Cocoa.CodeAnalysis.Binding
             expr.SetNode(node)
             return expr
         }
+
+        /// <summary>从 MemberAccessExpression Node 构造 typed BoundMemberAccessExpression。</summary>
+        public static function MemberAccess(node: Node): BoundMemberAccessExpression
+        {
+            var ident = ""
+            var target: BoundExpression = null
+            if node.ChildCount() > 2 { ident = node.Child(2).Text() }
+            if node.ChildCount() > 0 { target = Build(node.Child(0)) }
+            let expr = new BoundMemberAccessExpression(target, ident, "")
+            expr.SetNode(node)
+            return expr
+        }
+
+        /// <summary>从 MemberCallExpression Node 构造 typed BoundMemberCallExpression。</summary>
+        public static function MemberCall(node: Node): BoundMemberCallExpression
+        {
+            var ident = ""
+            var target: BoundExpression = null
+            if node.ChildCount() > 2 { ident = node.Child(2).Text() }
+            if node.ChildCount() > 0 { target = Build(node.Child(0)) }
+            let expr = new BoundMemberCallExpression(target, ident, "")
+            expr.SetNode(node)
+            return expr
+        }
     }
 }

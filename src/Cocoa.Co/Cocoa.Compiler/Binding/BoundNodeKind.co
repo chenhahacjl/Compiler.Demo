@@ -24,6 +24,8 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function UnaryExpression(): i32 { return 53 }
         public static function BinaryExpression(): i32 { return 54 }
         public static function CallExpression(): i32 { return 55 }
+        public static function MemberAccessExpression(): i32 { return 56 }
+        public static function MemberCallExpression(): i32 { return 57 }
 
         public static function Name(kind: i32): string
         {
@@ -46,6 +48,8 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 53 { return "UnaryExpression" }
             if kind == 54 { return "BinaryExpression" }
             if kind == 55 { return "CallExpression" }
+            if kind == 56 { return "MemberAccessExpression" }
+            if kind == 57 { return "MemberCallExpression" }
             return "Unknown(" + string(kind) + ")"
         }
     }

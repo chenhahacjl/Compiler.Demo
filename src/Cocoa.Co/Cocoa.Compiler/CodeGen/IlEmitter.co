@@ -3026,12 +3026,15 @@ private field _pendingCount: i32
             }
             else if k == "MemberCallExpression"
             {
+                // 走 typed BoundMemberCallExpression（照搬 Cs 的 BoundMemberCallExpression.Identifier）。
+                let mcall = BoundNodeFactory.MemberCall(expr)
+                let mcallName = mcall.Identifier()
                 let target = expr.Child(0)
                 let owner = ExprTypeOf(target)
                 var methodToken = -1
                 if owner != ""
                 {
-                    methodToken = ClassMethodToken(owner + "." + expr.Child(2).Text())
+                    methodToken = ClassMethodToken(owner + "." + mcallName)
                 }
 
                 if methodToken >= 0
@@ -3051,11 +3054,11 @@ private field _pendingCount: i32
                         a = a + 1
                     }
 
-                    let retV = ClassMethodReturns(owner + "." + expr.Child(2).Text())
+                    let retV = ClassMethodReturns(owner + "." + mcallName)
                     let idx = _assembler.EmitOperand("Callvirt", 7, methodToken, -1)
                     _assembler.SetCallDelta(idx, (retV ? 1 : 0) - (argCount + 1))
                 }
-                else if expr.Child(2).Text() == "ToString"
+                else if mcallName == "ToString"
                 {
                     // 值类型 .ToString() → Box Convert.ToString(object)；字符串 → 恒等返回
                     EmitExpression(target)
@@ -3083,7 +3086,7 @@ private field _pendingCount: i32
                         a = a + 1
                     }
 
-                    let skey = "String." + expr.Child(2).Text() + string(argCount)
+                    let skey = "String." + mcallName + string(argCount)
                     let stok = BclToken(skey)
                     if stok < 0
                     {
@@ -3101,7 +3104,7 @@ private field _pendingCount: i32
                     let ftype = tgtName.Length > 0 ? CurFieldTypeOf(tgtName) : ""
                     if ftype.Length > 0
                     {
-                        let mtok = ClassMethodToken(ftype + "." + expr.Child(2).Text())
+                        let mtok = ClassMethodToken(ftype + "." + mcallName)
                         if mtok >= 0
                         {
                             EmitExpression(target)
@@ -3118,7 +3121,7 @@ private field _pendingCount: i32
                                 a = a + 1
                             }
 
-                            let retV = ClassMethodReturns(ftype + "." + expr.Child(2).Text())
+                            let retV = ClassMethodReturns(ftype + "." + mcallName)
                             let idx = _assembler.EmitOperand("Callvirt", 7, mtok, -1)
                             _assembler.SetCallDelta(idx, (retV ? 1 : 0) - (argCount + 1))
                             return
