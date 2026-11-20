@@ -68,6 +68,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             const string target = "net9.0";
             IlTarget.TryParse(target, out var ilTarget);
+            // 自举 ManagedPeWriter 固定 PE32+/AMD64（imageBase 0x140000000、SectionAlignment 0x1000）；
+            // 参考产物须同配置，逐字节比对才有意义（默认 net9.0=AnyCPU/PE32 不可比）。
+            ilTarget = ilTarget.With(Architecture.X64);
             var syntaxTree = SyntaxTree.Parse(source);
             var compilation = Compilation.Create(syntaxTree);
             var exePath = Path.Combine(Path.GetTempPath(), "cocoa-mpw-" + Guid.NewGuid().ToString("N") + ".dll");

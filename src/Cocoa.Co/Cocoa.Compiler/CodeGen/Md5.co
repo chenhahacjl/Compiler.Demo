@@ -1,0 +1,136 @@
+namespace Cocoa.CodeGen
+{
+    // 确定性 MD5：PDB GUID = MD5(moduleName) 前 16 字节，对齐 C# PdbWriter.MakeGuid。
+    class Md5
+    {
+        public static function HashAscii(text: string): string
+        {
+            var s = new i32[64]
+            var k = new i32[64]
+            var seed = new i32[] {
+                -680876936,-389564586,606105819,-1044525330,-176418897,1200080426,-1473231341,-45705983,
+                1770035416,-1958414417,-42063,-1990404162,1804603682,-40341101,-1502002290,1236535329,
+                -165796510,-1069501632,643717713,-373897302,-701558691,38016083,-660478335,-405537848,
+                568446438,-1019803690,-187363961,1163531501,-1444681467,-51403784,1735328473,-1926607734,
+                -378558,-2022574463,1839030562,-35309556,-1530992060,1272893353,-155497632,-1094730640,
+                681279174,-358537222,-722521979,76029189,-640364487,-421815835,530742520,-995338651,
+                -198630844,1126891415,-1416354905,-57434055,1700485571,-1894986606,-1051523,-2054922799,
+                1873313359,-30611744,-1560198380,1309151649,-145523070,-1120210379,718787259,-343485551
+            }
+            var shift = new i32[] {
+                7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+                5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+                4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+                6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21 }
+            var i = 0
+            while i < 64
+            {
+                k[i] = seed[i]
+                s[i] = shift[i]
+                i = i + 1
+            }
+
+            var a0: i32 = 0x67452301
+            var b0: i32 = 0xefcdab89
+            var c0: i32 = 0x98badcfe
+            var d0: i32 = 0x10325476
+
+            let origLen: i32 = text.Length
+            let bitLen = origLen * 8
+            let total = ((origLen + 9 + 63) / 64) * 64
+            var padded = new i32[total]
+            i = 0
+            while i < origLen
+            {
+                padded[i] = i32(text[i])
+                i = i + 1
+            }
+
+            padded[origLen] = 0x80
+            padded[total - 8] = bitLen & 0xff
+            padded[total - 7] = (bitLen >> 8) & 0xff
+            padded[total - 6] = (bitLen >> 16) & 0xff
+            padded[total - 5] = (bitLen >> 24) & 0xff
+
+            var off = 0
+            while off < total
+            {
+                var m = new i32[16]
+                var j = 0
+                while j < 16
+                {
+                    m[j] = padded[off + j * 4] | (padded[off + j * 4 + 1] << 8) |
+                           (padded[off + j * 4 + 2] << 16) | (padded[off + j * 4 + 3] << 24)
+                    j = j + 1
+                }
+
+                var a = a0
+                var b = b0
+                var c = c0
+                var d = d0
+                j = 0
+                while j < 64
+                {
+                    var f: i32 = 0
+                    var g = 0
+                    if j < 16
+                    {
+                        f = (b & c) | (~b & d)
+                        g = j
+                    }
+                    else if j < 32
+                    {
+                        f = (d & b) | (~d & c)
+                        g = (5 * j + 1) % 16
+                    }
+                    else if j < 48
+                    {
+                        f = b ^ c ^ d
+                        g = (3 * j + 5) % 16
+                    }
+                    else
+                    {
+                        f = c ^ (b | ~d)
+                        g = (7 * j) % 16
+                    }
+
+                    let tmp = d
+                    d = c
+                    c = b
+                    b = b + Rotl(a + f + k[j] + m[g], s[j])
+                    a = tmp
+                    j = j + 1
+                }
+
+                a0 = a0 + a
+                b0 = b0 + b
+                c0 = c0 + c
+                d0 = d0 + d
+                off = off + 64
+            }
+
+            return Hex8(a0) + Hex8(b0) + Hex8(c0) + Hex8(d0)
+        }
+
+        private static function Rotl(x: i32, n: i32): i32
+        {
+            let mask = (1 << n) - 1
+            return (x << n) | ((x >> (32 - n)) & mask)
+        }
+
+        private static function Hex8(v: i32): string
+        {
+            let digits = "0123456789abcdef"
+            var outStr = ""
+            var i = 0
+            while i < 4
+            {
+                let b = (v >> (i * 8)) & 0xff
+                outStr = outStr + digits.substring((b >> 4) & 0x0f, 1) + digits.substring(b & 0x0f, 1)
+                i = i + 1
+            }
+
+            return outStr
+        }
+    }
+}

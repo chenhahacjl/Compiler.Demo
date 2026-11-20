@@ -216,6 +216,48 @@ namespace Cocoa.CodeGen
             // ---- 回填 CLR 头 ----
             WriteCorHeader(sectionBytes, corHeaderOffset, metadataRva, sectionLen - metadataOffset, entryPointToken)
 
+            // ---- Portable PDB 调试目录（与 C# ManagedPEWriter 对齐）：
+            // 在元数据之后追加 IMAGE_DEBUG_DIRECTORY(28) + RSDS blob，并登记 DataDirectory[6]。
+            // GUID = MD5(moduleName)（对齐 C# PdbWriter.MakeGuid），与 C# 逐字节一致。
+            let debugDirRva = 0x1000 + sectionLen
+            let guidBytes2 = HexToBytes(Cocoa.CodeGen.Md5.HashAscii(moduleName))
+            let pdbName = moduleName + ".pdb"
+            var rsdsLen = 4 + 16 + 4 + pdbName.Length + 1
+            var debugOff = sectionLen
+            // IMAGE_DEBUG_DIRECTORY
+            WriteU32(sectionBytes, debugOff, 0)             // Characteristics
+            WriteU32(sectionBytes, debugOff + 4, 0)         // TimeDateStamp
+            WriteU16(sectionBytes, debugOff + 8, 0)         // MajorVersion
+            WriteU16(sectionBytes, debugOff + 10, 0)        // MinorVersion
+            WriteU32(sectionBytes, debugOff + 12, 2)        // Type = CodeView
+            WriteU32(sectionBytes, debugOff + 16, rsdsLen)  // SizeOfData
+            let rsdsRva = debugDirRva + 28
+            WriteU32(sectionBytes, debugOff + 20, rsdsRva)  // AddressOfRawData
+            WriteU32(sectionBytes, debugOff + 24, 0x400 + (rsdsRva - 0x1000)) // PointerToRawData
+            debugOff = debugOff + 28
+            // RSDS blob
+            WriteU32(sectionBytes, debugOff, 0x53445352)    // "RSDS"
+            debugOff = debugOff + 4
+            var gi = 0
+            while gi < 16
+            {
+                sectionBytes[debugOff + gi] = guidBytes2[gi]
+                gi = gi + 1
+            }
+
+            debugOff = debugOff + 16
+            WriteU32(sectionBytes, debugOff, 1)             // Age
+            debugOff = debugOff + 4
+            gi = 0
+            while gi < pdbName.Length
+            {
+                sectionBytes[debugOff + gi] = i32(pdbName[gi])
+                gi = gi + 1
+            }
+
+            sectionBytes[debugOff + pdbName.Length] = 0
+            sectionLen = sectionLen + 28 + rsdsLen
+
             // 截断 sectionBytes 到实际长度
             var textBytes = new i32[sectionLen]
             var t = 0
@@ -238,8 +280,9 @@ namespace Cocoa.CodeGen
             var sections = new PeSectionSpec[1]
             sections[0] = new PeSectionSpec(".text", textBytes, 0x1000, 0x60000020)
 
-            var dirs = new PeDirEntry[1]
-            dirs[0] = new PeDirEntry(14, corHeaderRva, CorHeaderSize())
+            var dirs = new PeDirEntry[2]
+            dirs[0] = new PeDirEntry(6, debugDirRva, 28)
+            dirs[1] = new PeDirEntry(14, corHeaderRva, CorHeaderSize())
 
             return PeImageBuilder.Build(config, sections, 1, dirs)
         }
@@ -371,7 +414,12 @@ namespace Cocoa.CodeGen
             }
 
             off = off + blob.Length
-            off = Align4(off)
+            // 对齐 C# ManagedPEWriter：metadata 之后、resources 之前按 8 字节对齐（相对元数据根），
+            // metadataSize 含这段 padding。sectionBytes 预清零，推进 off 即等价写 0。
+            while off % 8 != 0
+            {
+                off = off + 1
+            }
 
             return off
         }
