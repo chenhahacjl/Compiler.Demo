@@ -92,7 +92,7 @@
 | `virtual`/`override` **方法** | 正常 ✅ | 无需让步 |
 | `virtual`/`override` **property** | 已补全 Cs 前端+Co 发射器后正常 ✅（见 cae3d0bb） |
 | 普通 ctor 实参、字段继承、向上转型、`as` 下转型 | 正常 ✅ | 无需让步 |
-| typed 类 `extends Node` 成为真树节点 | 三重障碍：①非限定继承方法调用（已在 c767b8f4 修复）②构造链 ③**CollectNodes/ScanArrayElems 的 Child(i) 遍历假定 legacy 子节点布局，typed 节点子节点为空 → NullReferenceException（实测）** | 不可行：不能靠 extends Node 渐进切换。typed 类保持独立层次 + Node() 桥；真正 1:1 必须整体重写 Binder 产出 + 四消费者为 typed 遍历 |
+| typed 类 `extends Node` 成为真树节点 | ✅ 已解决（19b2dcb9）：①非限定继承方法调用（c767b8f4）②构造链用构造体内 InitCompound ③abstract 补全（fffc9c8e）④Adopt 复制 legacy 子节点使 Child(i) 遍历可用 | 可行：typed 节点现已是真树节点（abstract property + extends Node），fixpoint 字节一致 |
 | 真 `.co` `enum` 作 class field/property 类型 | Cs 真 enum `BoundNodeKind`；Co 探针中 `field x: NodeKind` 解析失败 | Co 沿用仓库惯例 `class BoundNodeKind` + 静态函数返回 i32，`Kind: i32`。成员名与 Cs 一一对应；这是工具链约束下的等价表达 |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
