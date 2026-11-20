@@ -99,6 +99,22 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void AsDowncast()
+        {
+            // 照搬 Cs 的 case BoundXxx b：Node as BoundXxx 下转型。
+            var src =
+                "class B\n{\n public function Tag(): i32 { return 1 }\n}\n" +
+                "class D extends B\n{\n public override function Tag(): i32 { return 42 }\n}\n" +
+                "function Main(): i32\n{\n" +
+                "    let n: B = new D()\n" +
+                "    let d = n as D\n" +
+                "    if d == null { return 0 }\n" +
+                "    return d.Tag()\n" +
+                "}\n";
+            Assert.Equal(42, Run(src, "asdown"));
+        }
+
+        [Fact]
         public void VirtualPropertyOverride()
         {
             // 一对一照搬 Cs 的前提：virtual/override property 必须能分派。

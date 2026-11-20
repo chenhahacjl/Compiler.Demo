@@ -2612,8 +2612,14 @@ private field _pendingCount: i32
 
             if k == "LiteralExpression"
             {
-                // 走 typed BoundLiteralExpression 访问器读取 token 文本/kind（照搬 Cs）。
-                let lit = BoundNodeFactory.Literal(expr)
+                // 照搬 Cs 的 `case BoundLiteralExpression lit`：直接下转型 Binder 产出的 typed 节点；
+                // 降级路径（yield/for）仍可能是 legacy Node，回退工厂重建。
+                var lit = expr as BoundLiteralExpression
+                if lit == null
+                {
+                    lit = BoundNodeFactory.Literal(expr)
+                }
+
                 let litKind = lit.TokenKind
                 let litText = lit.Text
 
