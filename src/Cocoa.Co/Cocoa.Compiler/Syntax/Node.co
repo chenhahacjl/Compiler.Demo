@@ -30,6 +30,16 @@ namespace Cocoa.CodeAnalysis.Syntax
             return n
         }
 
+        /// <summary>供派生 typed bound 类初始化 Node 基类字段（构造体内调用）。</summary>
+        public function InitCompound(kind: string): void
+        {
+            _kind = kind
+            _text = ""
+            _isToken = false
+            _items = new Node[16]
+            _count = 0
+        }
+
         public function Add(child: Node): void
         {
             if !(child != null)

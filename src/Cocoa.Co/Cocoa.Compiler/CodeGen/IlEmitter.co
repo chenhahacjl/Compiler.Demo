@@ -1032,8 +1032,8 @@ private field _pendingCount: i32
                 let bnode = BoundNodeFactory.Binary(expr)
                 // 二元结果类型：比较→bool；任一 f64→f64；任一 i64/u64→i64；字符串 +→string；其余默认 i32。
                 let bop = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
-                let blNode = bnode.Left != null ? bnode.Left.Node() : null
-                let brNode = bnode.Right != null ? bnode.Right.Node() : null
+                let blNode = bnode.Left
+                let brNode = bnode.Right
                 let bt0 = blNode != null ? ExprTypeOf(blNode) : ""
                 let bt1 = brNode != null ? ExprTypeOf(brNode) : ""
                 if bop == "==" || bop == "!=" || bop == "<" || bop == "<=" || bop == ">" || bop == ">="
@@ -1077,7 +1077,7 @@ private field _pendingCount: i32
                     return "bool"
                 }
 
-                let opNode = unode.Operand != null ? unode.Operand.Node() : null
+                let opNode = unode.Operand
                 let operand = opNode != null ? ExprTypeOf(opNode) : ""
                 return operand
             }

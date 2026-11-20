@@ -7,6 +7,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor()
         {
+            InitCompound("BlockStatement")
             _statements = new BoundStatement[16]
             _statementCount = 0
         }
@@ -36,3 +37,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public function Statement(index: i32): BoundStatement { return _statements[index] }
     }
 }
+

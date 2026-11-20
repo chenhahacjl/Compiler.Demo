@@ -9,6 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(opKind: i32, left: BoundExpression, right: BoundExpression, type: string)
         {
+            InitCompound("BinaryExpression")
             _opKind = opKind
             _left = left
             _right = right
@@ -22,3 +23,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Right: BoundExpression { get { return _right } }
     }
 }
+

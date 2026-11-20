@@ -9,6 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(variableName: string, isReadOnly: bool, type: string, initializer: BoundExpression)
         {
+            InitCompound("VariableDeclaration")
             _variableName = variableName
             _isReadOnly = isReadOnly
             _type = type
@@ -22,3 +23,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Initializer: BoundExpression { get { return _initializer } }
     }
 }
+

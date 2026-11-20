@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>out/ref 内联声明（照搬 Cs BoundDeclarationPattern/ByRefArgument 职责，Co 降级形态）。</summary>
+    /// <summary>out/ref 内联声明（照�?Cs BoundDeclarationPattern/ByRefArgument 职责，Co 降级形态）�?/summary>
     class BoundByRefDeclExpression extends BoundExpression
     {
         private field _name: string
@@ -8,6 +8,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(name: string, type: string)
         {
+            InitCompound("ByRefDeclExpression")
             _name = name
             _type = type
         }
@@ -17,3 +18,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Name: string { get { return _name } }
     }
 }
+

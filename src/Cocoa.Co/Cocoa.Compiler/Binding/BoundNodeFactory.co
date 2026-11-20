@@ -1,13 +1,28 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
     /// <summary>
-    /// 从 legacy Node（Binder 当前线格式）构造 typed bound 实例的工厂（迁移桥）。
-    /// 照搬 Cs BoundNodeFactory 的职责；随 Binder 逐步产出 typed 实例后，此桥将退场。
-    /// 只读原始 token 文本/kind 转发，不解析、不折叠——保证发射逐字节不变。
+    /// 从 legacy Node 构造 typed bound 实例的工厂（迁移桥）。
+    /// typed 节点继承 Node 且 Adopt 复制 legacy 子节点 ⇒ 本身就是结构完整的树节点：
+    /// 既有 typed property 访问器（照搬 Cs），又能被 Child(i) 遍历，无双表示。
     /// </summary>
     class BoundNodeFactory
     {
-        /// <summary>从 LiteralExpression Node 构造 typed BoundLiteralExpression。</summary>
+        /// <summary>复制 legacy 节点全部子节点到 typed 节点的 Node 基类。</summary>
+        private static function Adopt(typed: Node, legacy: Node): void
+        {
+            if legacy == null
+            {
+                return
+            }
+
+            var i = 0
+            while i < legacy.ChildCount()
+            {
+                typed.Add(legacy.Child(i))
+                i = i + 1
+            }
+        }
+
         public static function Literal(node: Node): BoundLiteralExpression
         {
             var tokenKind = ""
@@ -18,35 +33,26 @@ namespace Cocoa.CodeAnalysis.Binding
                 text = node.Child(0).Text()
             }
 
-            let lit = new BoundLiteralExpression(null, text, tokenKind, "")
-            lit.SetNode(node)
-            return lit
+            let r = new BoundLiteralExpression(null, text, tokenKind, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 VariableExpression Node 构造 typed BoundVariableExpression。</summary>
         public static function Variable(node: Node): BoundVariableExpression
         {
             var name = ""
-            var type = ""
             if node.ChildCount() > 0
             {
                 let n0 = node.Child(0)
-                if n0.ChildCount() > 0
-                {
-                    name = n0.Child(0).Text()
-                }
-                else
-                {
-                    name = n0.Text()
-                }
+                if n0.ChildCount() > 0 { name = n0.Child(0).Text() }
+                else { name = n0.Text() }
             }
 
-            let expr = new BoundVariableExpression(name, type)
-            expr.SetNode(node)
-            return expr
+            let r = new BoundVariableExpression(name, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>递归把 legacy Node 转成 typed BoundExpression（覆盖已建类的 kind）。</summary>
         public static function Build(node: Node): BoundExpression
         {
             if node == null || node.IsToken()
@@ -62,29 +68,26 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
-        /// <summary>从 BinaryExpression Node 构造 typed BoundBinaryExpression（子节点递归 typed）。</summary>
         public static function Binary(node: Node): BoundBinaryExpression
         {
             var left: BoundExpression = null
             var right: BoundExpression = null
             if node.ChildCount() > 1 { left = Build(node.Child(1)) }
             if node.ChildCount() > 2 { right = Build(node.Child(2)) }
-            let expr = new BoundBinaryExpression(0, left, right, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundBinaryExpression(0, left, right, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 UnaryExpression Node 构造 typed BoundUnaryExpression（子节点递归 typed）。</summary>
         public static function Unary(node: Node): BoundUnaryExpression
         {
             var operand: BoundExpression = null
             if node.ChildCount() > 1 { operand = Build(node.Child(1)) }
-            let expr = new BoundUnaryExpression(0, operand, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundUnaryExpression(0, operand, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 AssignmentExpression Node 构造 typed BoundAssignmentExpression。</summary>
         public static function Assignment(node: Node): BoundAssignmentExpression
         {
             var name = ""
@@ -92,23 +95,15 @@ namespace Cocoa.CodeAnalysis.Binding
             if node.ChildCount() > 0
             {
                 let tgt = node.Child(0)
-                if tgt.ChildCount() > 0
-                {
-                    name = tgt.Child(0).Text()
-                }
-                else
-                {
-                    name = tgt.Text()
-                }
+                if tgt.ChildCount() > 0 { name = tgt.Child(0).Text() }
+                else { name = tgt.Text() }
             }
-
             if node.ChildCount() > 1 { value = Build(node.Child(1)) }
-            let expr = new BoundAssignmentExpression(name, value, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundAssignmentExpression(name, value, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 CallExpression Node 构造 typed BoundCallExpression（函数名 + 参数 Node 保留在 Node()）。</summary>
         public static function Call(node: Node): BoundCallExpression
         {
             var name = ""
@@ -116,53 +111,45 @@ namespace Cocoa.CodeAnalysis.Binding
             if node.ChildCount() > 0 { name = node.Child(0).Text() }
             argc = node.ChildCount() - 1
             if argc < 0 { argc = 0 }
-            let expr = new BoundCallExpression(name, null, argc, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundCallExpression(name, null, argc, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 MemberAccessExpression Node 构造 typed BoundMemberAccessExpression。</summary>
         public static function MemberAccess(node: Node): BoundMemberAccessExpression
         {
             var ident = ""
-            var target: BoundExpression = null
             if node.ChildCount() > 2 { ident = node.Child(2).Text() }
-            if node.ChildCount() > 0 { target = Build(node.Child(0)) }
-            let expr = new BoundMemberAccessExpression(target, ident, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundMemberAccessExpression(null, ident, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 MemberCallExpression Node 构造 typed BoundMemberCallExpression。</summary>
         public static function MemberCall(node: Node): BoundMemberCallExpression
         {
             var ident = ""
-            var target: BoundExpression = null
             if node.ChildCount() > 2 { ident = node.Child(2).Text() }
-            if node.ChildCount() > 0 { target = Build(node.Child(0)) }
-            let expr = new BoundMemberCallExpression(target, ident, "")
-            expr.SetNode(node)
-            return expr
+            let r = new BoundMemberCallExpression(null, ident, "")
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 ObjectCreationExpression Node 构造 typed BoundObjectCreationExpression。</summary>
         public static function ObjectCreation(node: Node): BoundObjectCreationExpression
         {
             var type = ""
             if node.ChildCount() > 0 { type = node.Child(0).Text() }
-            let expr = new BoundObjectCreationExpression(type)
-            expr.SetNode(node)
-            return expr
+            let r = new BoundObjectCreationExpression(type)
+            Adopt(r, node)
+            return r
         }
 
-        /// <summary>从 Is/AsExpression Node 构造 typed BoundIsExpression（照搬 Cs BoundIsExpression.TargetType）。</summary>
         public static function Is(node: Node): BoundIsExpression
         {
             var target = ""
             if node.ChildCount() > 2 { target = node.Child(2).Text() }
-            let expr = new BoundIsExpression(target)
-            expr.SetNode(node)
-            return expr
+            let r = new BoundIsExpression(target)
+            Adopt(r, node)
+            return r
         }
     }
 }

@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundMemberAssignmentExpression : BoundExpression。</summary>
+    /// <summary>照搬 Cs BoundMemberAssignmentExpression : BoundExpression�?/summary>
     class BoundMemberAssignmentExpression extends BoundExpression
     {
         private field _target: BoundExpression
@@ -10,6 +10,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(target: BoundExpression, fieldName: string, expression: BoundExpression, type: string)
         {
+            InitCompound("MemberAssignmentExpression")
             _target = target
             _field = fieldName
             _expression = expression
@@ -23,3 +24,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Expression: BoundExpression { get { return _expression } }
     }
 }
+

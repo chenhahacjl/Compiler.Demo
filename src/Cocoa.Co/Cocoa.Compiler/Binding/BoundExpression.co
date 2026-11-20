@@ -1,18 +1,13 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>
-    /// 绑定表达式基类（照搬 Cs BoundExpression : BoundNode）。
-    /// Type / ConstantValue 为 virtual（Cs 是 abstract/virtual）——工具链不支持 abstract。
-    /// </summary>
-    class BoundExpression extends BoundNode
+    /// <summary>绑定表达式基类（照搬 Cs BoundExpression : BoundNode）。</summary>
+    abstract class BoundExpression extends BoundNode
     {
-        public constructor()
+        public constructor(): base()
         {
         }
 
-        public virtual property Type: string { get { return "" } }
-
-        /// <summary>照搬 Cs BoundExpression.ConstantValue，无常量返回 null。</summary>
+        public abstract property Type: string { get }
         public virtual property ConstantValue: object { get { return null } }
     }
 }

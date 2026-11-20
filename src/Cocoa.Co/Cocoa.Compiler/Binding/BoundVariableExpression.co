@@ -7,6 +7,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(variableName: string, type: string)
         {
+            InitCompound("VariableExpression")
             _variableName = variableName
             _type = type
         }
@@ -16,3 +17,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property VariableName: string { get { return _variableName } }
     }
 }
+

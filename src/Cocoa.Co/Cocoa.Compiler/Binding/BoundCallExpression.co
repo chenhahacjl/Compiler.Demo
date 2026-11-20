@@ -9,6 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(functionName: string, arguments: BoundExpression[], argumentCount: i32, type: string)
         {
+            InitCompound("CallExpression")
             _functionName = functionName
             _arguments = arguments
             _argumentCount = argumentCount
@@ -22,3 +23,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public function Argument(index: i32): BoundExpression { return _arguments[index] }
     }
 }
+

@@ -8,6 +8,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(opKind: i32, operand: BoundExpression, type: string)
         {
+            InitCompound("UnaryExpression")
             _opKind = opKind
             _operand = operand
             _type = type
@@ -19,3 +20,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Operand: BoundExpression { get { return _operand } }
     }
 }
+

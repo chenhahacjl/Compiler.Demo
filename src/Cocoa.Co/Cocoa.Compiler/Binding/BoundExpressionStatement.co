@@ -6,6 +6,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(expression: BoundExpression)
         {
+            InitCompound("ExpressionStatement")
             _expression = expression
         }
 
@@ -13,3 +14,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Expression: BoundExpression { get { return _expression } }
     }
 }
+

@@ -8,6 +8,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(target: BoundExpression, identifier: string, type: string)
         {
+            InitCompound("MemberAccessExpression")
             _target = target
             _identifier = identifier
             _type = type
@@ -19,3 +20,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property Identifier: string { get { return _identifier } }
     }
 }
+

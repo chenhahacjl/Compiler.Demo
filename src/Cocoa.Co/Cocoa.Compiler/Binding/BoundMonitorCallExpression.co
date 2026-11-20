@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>lock 脱糖的 Monitor.Enter/Exit 调用（Co 特有，照搬 Cs BoundCallExpression 形态）。</summary>
+    /// <summary>lock 脱糖�?Monitor.Enter/Exit 调用（Co 特有，照�?Cs BoundCallExpression 形态）�?/summary>
     class BoundMonitorCallExpression extends BoundExpression
     {
         private field _kindText: string
@@ -9,6 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(kindText: string, lockExpression: BoundExpression, type: string)
         {
+            InitCompound("MonitorCallExpression")
             _kindText = kindText
             _lockExpression = lockExpression
             _type = type
@@ -20,3 +21,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property LockExpression: BoundExpression { get { return _lockExpression } }
     }
 }
+

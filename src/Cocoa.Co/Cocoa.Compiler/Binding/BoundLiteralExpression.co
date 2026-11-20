@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>绑定字面量表达式（照搬 Cs BoundLiteralExpression : BoundExpression）。</summary>
+    /// <summary>绑定字面量表达式（照�?Cs BoundLiteralExpression : BoundExpression）�?/summary>
     class BoundLiteralExpression extends BoundExpression
     {
         private field _value: object
@@ -8,9 +8,10 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _tokenKind: string
         private field _type: string
 
-        /// <summary>text/tokenKind 保留原始字面量文本与 token 类型（发射逐字节依赖）。</summary>
+        /// <summary>text/tokenKind 保留原始字面量文本与 token 类型（发射逐字节依赖）�?/summary>
         public constructor(value: object, text: string, tokenKind: string, type: string)
         {
+            InitCompound("LiteralExpression")
             _value = value
             _text = text
             _tokenKind = tokenKind
@@ -24,3 +25,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property TokenKind: string { get { return _tokenKind } }
     }
 }
+

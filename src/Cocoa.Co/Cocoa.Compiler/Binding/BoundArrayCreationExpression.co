@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundArrayCreationExpression : BoundExpression。</summary>
+    /// <summary>照搬 Cs BoundArrayCreationExpression : BoundExpression�?/summary>
     class BoundArrayCreationExpression extends BoundExpression
     {
         private field _type: string
@@ -9,6 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(type: string, length: BoundExpression, elementType: string)
         {
+            InitCompound("ArrayCreationExpression")
             _type = type
             _length = length
             _elementType = elementType
@@ -20,3 +21,4 @@ namespace Cocoa.CodeAnalysis.Binding
         public property ElementType: string { get { return _elementType } }
     }
 }
+
