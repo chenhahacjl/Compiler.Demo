@@ -350,6 +350,57 @@ namespace Cocoa.CodeGen
                 ci = ci + 1
             }
 
+            // 继承字段别名：为派生类登记 `Derived.field -> Base.field token`，
+            // 使 `d.a` 能解析到基类字段（照搬 Cs 成员继承）。扫描基类链，含多级。
+            var fieldKeysX = new string[totalFields * 4 + 8]
+            var fieldTokensX = new i32[totalFields * 4 + 8]
+            var fieldTypesX = new string[totalFields * 4 + 8]
+            var fx = 0
+            var fi0 = 0
+            while fi0 < totalFields
+            {
+                fieldKeysX[fx] = fieldKeys[fi0]
+                fieldTokensX[fx] = fieldTokens[fi0]
+                fieldTypesX[fx] = fieldTypes[fi0]
+                fx = fx + 1
+                fi0 = fi0 + 1
+            }
+
+            ci = 0
+            while ci < classCount
+            {
+                let derivedName = binder.GetClassName(ci)
+                var baseName = binder.GetBaseClassName(ci)
+                var guard = 0
+                while baseName.Length > 0 && guard < 64
+                {
+                    let bi = ClassIndexByName(binder, baseName, classCount)
+                    if bi < 0
+                    {
+                        baseName = ""
+                    }
+                    else
+                    {
+                        var bfi = 0
+                        while bfi < binder.GetClassFieldCount(bi)
+                        {
+                            let bn = binder.GetClassFieldName(bi, bfi)
+                            fieldKeysX[fx] = derivedName + "." + bn
+                            fieldTokensX[fx] = fieldTokens[fieldStart[bi] + bfi]
+                            fieldTypesX[fx] = binder.GetClassFieldType(bi, bfi)
+                            fx = fx + 1
+                            bfi = bfi + 1
+                        }
+
+                        baseName = binder.GetBaseClassName(bi)
+                    }
+
+                    guard = guard + 1
+                }
+
+                ci = ci + 1
+            }
+
             var emitter = new IlEmitter()
             var topNames = new string[topCount]
             var topTokens = new i32[topCount]
@@ -503,10 +554,10 @@ namespace Cocoa.CodeGen
                 emitter.SetClassStaticMethods(staticKeys, staticTokens, sc)
             }
 
-            if totalFields > 0
+            if fx > 0
             {
-                emitter.SetClassFields(fieldKeys, fieldTokens, totalFields)
-                emitter.SetGlobalFieldTypes(fieldKeys, fieldTypes, totalFields)
+                emitter.SetClassFields(fieldKeysX, fieldTokensX, fx)
+                emitter.SetGlobalFieldTypes(fieldKeysX, fieldTypesX, fx)
             }
 
             if classCount > 0
@@ -630,6 +681,16 @@ namespace Cocoa.CodeGen
                         {
                             mFlags[r] = 0x1886
                         }
+                        else if binder.GetClassMethodIsOverride(ci, mi2)
+                        {
+                            // 继承 override：public|virtual（不 newslot，按名/签名复用基类 vtable 槽）。
+                            mFlags[r] = 0x046
+                        }
+                        else if binder.GetClassMethodIsVirtual(ci, mi2)
+                        {
+                            // 继承 virtual：public|virtual|newslot（分配新 vtable 槽）。
+                            mFlags[r] = 0x146
+                        }
                         else if binder.GetInterfaceCount(ci) > 0
                         {
                             // 实现接口的类方法：virtual newslot（CLR 接口槽实现要求）
@@ -677,7 +738,19 @@ namespace Cocoa.CodeGen
                         rvaState[0] = mRvas[r]
                         let baseAsm = new IlAssembler()
                         baseAsm.EmitOperand("Ldarg", 12, 0, -1)
-                        let baseCall = baseAsm.EmitOperand("Call", 7, objectCtorToken, -1)
+                        // 继承：派生类 ctor 调基类 ctor（否则基类字段不初始化）；无基类则调 Object::.ctor。
+                        var ctorTok = objectCtorToken
+                        let bcn = binder.GetBaseClassName(ci)
+                        if bcn.Length > 0
+                        {
+                            let bi = ClassIndexByName(binder, bcn, classCount)
+                            if bi >= 0 && bi != ci
+                            {
+                                ctorTok = classCtorTokens[bi]
+                            }
+                        }
+
+                        let baseCall = baseAsm.EmitOperand("Call", 7, ctorTok, -1)
                         baseAsm.SetCallDelta(baseCall, 0 - 1)
                         mBodies[r] = baseAsm.Assemble() + mBodies[r]
                         // base 前缀自身峰值 1（ldarg.0），其后紧接原体 → 峰值取二者较大
@@ -994,6 +1067,25 @@ namespace Cocoa.CodeGen
                 pi = pi + 1
             }
 
+            // 继承：用户类 Extends coded index（基类 TypeDef row = bi+3，coded = row<<2）。
+            var userTypeExtends = new i32[classCount]
+            ci = 0
+            while ci < classCount
+            {
+                userTypeExtends[ci] = 5 // 默认 System.Object
+                let bcn = binder.GetBaseClassName(ci)
+                if bcn.Length > 0
+                {
+                    let bi = ClassIndexByName(binder, bcn, classCount)
+                    if bi >= 0 && bi != ci
+                    {
+                        userTypeExtends[ci] = (bi + 3) << 2
+                    }
+                }
+
+                ci = ci + 1
+            }
+
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
                 memberRefParent, memberRefName, memberRefSig, memberRefParentTag,
@@ -1007,6 +1099,7 @@ namespace Cocoa.CodeGen
                 userTypeIsInterface, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows)
+            builder.SetUserTypeExtends(userTypeExtends)
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()
@@ -1646,6 +1739,22 @@ namespace Cocoa.CodeGen
         }
 
         /// <summary>类内源码 `.ctor` 在 binder class method 序列中的下标；无则 -1。</summary>
+        private static function ClassIndexByName(binder: Binder, name: string, classCount: i32): i32
+        {
+            var i = 0
+            while i < classCount
+            {
+                if binder.GetClassName(i) == name
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
         private static function ClassCtorMethodIndex(binder: Binder, classIndex: i32): i32
         {
             var mi = 0

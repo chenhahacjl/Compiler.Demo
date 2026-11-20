@@ -1805,6 +1805,18 @@ function Main()
             AssertDiagnostics(text, diagnostics);
         }
 
+        [Fact]
+        public void Evaluator_Logical_ShortCircuit()
+        {
+            // && / || 必须短路：右侧含除零，若被求值会抛 DivideByZeroException。
+            // false && <rhs> → 不算 rhs → false；true || <rhs> → 不算 rhs → true。
+            AssertValue("{ var z = 0 return false && (1 / z) == 1 }", false);
+            AssertValue("{ var z = 0 return true || (1 / z) == 1 }", true);
+            // 对照：左侧为真时 && 仍算右侧；左侧为假时 || 仍算右侧。
+            AssertValue("{ var z = 2 return true && (4 / z) == 2 }", true);
+            AssertValue("{ var z = 2 return false || (4 / z) == 2 }", true);
+        }
+
         private static void AssertValue(string text, object expectedValue)
         {
             var syntaxTree = SyntaxTree.Parse(text);

@@ -51,6 +51,9 @@ namespace Cocoa.CodeGen
         private field _userTypeFieldList: i32[]
         private field _userTypeMethodList: i32[]
         private field _userTypeIsInterface: bool[]
+        // 继承：每个用户类的 Extends coded index（TypeDefOrRef），默认 5 = System.Object。
+        private field _userTypeExtendsCoded: i32[]
+        private field _userTypeExtendsSet: bool
         // InterfaceImpl 表（表 0x09）：并行数组 class 行 / interface 行（均为 1-based TypeDef 行）
         private field _ifaceImplClass: i32[]
         private field _ifaceImplInterface: i32[]
@@ -132,6 +135,8 @@ namespace Cocoa.CodeGen
             _userTypeFieldList = userTypeFieldList
             _userTypeMethodList = userTypeMethodList
             _userTypeIsInterface = userTypeIsInterface
+            _userTypeExtendsCoded = new i32[0]
+            _userTypeExtendsSet = false
             _ifaceImplClass = ifaceImplClass
             _ifaceImplInterface = ifaceImplInterface
             _typeSpecSig = typeSpecSig
@@ -160,6 +165,13 @@ namespace Cocoa.CodeGen
             _blobOffsets[0] = 0
             _blobCount = 1
             _blobBytes = 1
+        }
+
+        /// <summary>继承：设置每个用户类的 Extends coded index（TypeDefOrRef），默认 5 = System.Object。</summary>
+        public function SetUserTypeExtends(coded: i32[]): void
+        {
+            _userTypeExtendsCoded = coded
+            _userTypeExtendsSet = true
         }
 
         public function TablesHex(): string
@@ -311,7 +323,18 @@ namespace Cocoa.CodeGen
                     t = t + HexCodec.HexU32(0x00000001)
                     t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
                     t = t + HexCodec.HexU16(GetOrAddString(""))
-                    t = t + HexCodec.HexU16(5)
+                    // 继承：有基类则用其 TypeDef coded index（row<<2），否则 System.Object coded=5。
+                    var extendsCoded = 5
+                    if _userTypeExtendsSet && i < _userTypeExtendsCoded.Length
+                    {
+                        let ec = _userTypeExtendsCoded[i]
+                        if ec > 0
+                        {
+                            extendsCoded = ec
+                        }
+                    }
+
+                    t = t + HexCodec.HexU16(extendsCoded)
                     t = t + HexCodec.HexU16(_userTypeFieldList[i])
                     t = t + HexCodec.HexU16(_userTypeMethodList[i])
                 }

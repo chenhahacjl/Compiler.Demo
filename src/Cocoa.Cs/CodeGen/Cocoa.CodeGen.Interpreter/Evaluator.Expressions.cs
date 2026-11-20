@@ -146,6 +146,30 @@ namespace Cocoa.CodeGen.Interpreter
                 return EvaluateUserDefinedOperator(binary.Syntax, binary.Op.UserDefinedMethod!, binary.Left, binary.Right);
             }
 
+            // && / || 短路求值：先算左操作数，仅在需要时算右操作数（符合 C# 语义）。
+            // 必须在下方两侧统一求值之前处理，否则右侧副作用会被无条件触发。
+            if (binary.Op.Kind == BoundBinaryOperatorKind.LogicalAnd)
+            {
+                var lv = EvaluateExpression(binary.Left);
+                if (!(bool)lv!)
+                {
+                    return false;
+                }
+
+                return (bool)EvaluateExpression(binary.Right)!;
+            }
+
+            if (binary.Op.Kind == BoundBinaryOperatorKind.LogicalOr)
+            {
+                var lv = EvaluateExpression(binary.Left);
+                if ((bool)lv!)
+                {
+                    return true;
+                }
+
+                return (bool)EvaluateExpression(binary.Right)!;
+            }
+
             var left = EvaluateExpression(binary.Left);
             var right = EvaluateExpression(binary.Right);
 

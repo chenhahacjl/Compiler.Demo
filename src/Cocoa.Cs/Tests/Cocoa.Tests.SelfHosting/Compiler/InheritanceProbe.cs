@@ -1,0 +1,84 @@
+using System;
+using System.IO;
+using Cocoa.CodeAnalysis;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Cocoa.Tests.SelfHosting.Compiler
+{
+    // 探针：.co 继承 + virtual/override 是否是 typed bound tree（照搬 Cs）的地基。
+    public class InheritanceProbe
+    {
+        private readonly ITestOutputHelper _o;
+        public InheritanceProbe(ITestOutputHelper o) { _o = o; }
+
+        private int Run(string src, string name)
+        {
+            var hex = SelfHostedEndToEndTests.RunSelfDriver(src);
+            _o.WriteLine("[" + name + "] hex=" + hex.Substring(0, Math.Min(30, hex.Length)));
+            if (hex.StartsWith("ERR:"))
+            {
+                _o.WriteLine("[" + name + "] COMPILE ERR: " + hex.Substring(0, Math.Min(400, hex.Length)));
+                return -999;
+            }
+
+            var dir = Path.Combine(Path.GetTempPath(), "cocoa-inherit", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var dll = Path.Combine(dir, "T.dll");
+            File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
+            File.WriteAllText(Path.Combine(dir, "T.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = dir, RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false
+            };
+            psi.ArgumentList.Add(dll);
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            var err = proc.StandardError.ReadToEnd();
+            var @out = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(60000);
+            _o.WriteLine("[" + name + "] exit=" + proc.ExitCode + " err=" + err.Trim().Substring(0, Math.Min(300, err.Trim().Length)));
+            return proc.ExitCode;
+        }
+
+        [Fact]
+        public void BaseFieldInheritance()
+        {
+            var src =
+                "class Base\n{\n" +
+                "    public field a: i32\n" +
+                "    public constructor() { a = 10 }\n" +
+                "}\n" +
+                "class Derived extends Base\n{\n" +
+                "    public field b: i32\n" +
+                "    public constructor() { b = 32 }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Derived()\n" +
+                "    return d.a\n" +
+                "}\n";
+            Assert.Equal(10, Run(src, "field"));
+        }
+
+        [Fact]
+        public void VirtualOverrideDispatch()
+        {
+            var src =
+                "class Base\n{\n" +
+                "    public field a: i32\n" +
+                "    public constructor() { a = 10 }\n" +
+                "    public virtual function Get(): i32 { return a }\n" +
+                "}\n" +
+                "class Derived extends Base\n{\n" +
+                "    public field b: i32\n" +
+                "    public constructor() { b = 32 }\n" +
+                "    public override function Get(): i32 { return b }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let x: Base = new Derived()\n" +
+                "    return x.Get()\n" +
+                "}\n";
+            Assert.Equal(32, Run(src, "virtual"));
+        }
+    }
+}

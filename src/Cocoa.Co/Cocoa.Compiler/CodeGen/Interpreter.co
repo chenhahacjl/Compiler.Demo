@@ -381,6 +381,32 @@ namespace Cocoa.CodeGen
         private function EvalBinary(node: Node, localNames: string[], localValues: Value[], localCount: i32): Value
         {
             let op = node.Child(0).Text()
+
+            // && / || 短路：先算左操作数，仅在需要时算右操作数（符合 C# 语义）。
+            if op == "&&"
+            {
+                let lv = EvalExpression(node.Child(1), localNames, localValues, localCount)
+                if !lv.ToBool()
+                {
+                    return Value.Bool(false)
+                }
+
+                let rv = EvalExpression(node.Child(2), localNames, localValues, localCount)
+                return Value.Bool(rv.ToBool())
+            }
+
+            if op == "||"
+            {
+                let lv = EvalExpression(node.Child(1), localNames, localValues, localCount)
+                if lv.ToBool()
+                {
+                    return Value.Bool(true)
+                }
+
+                let rv = EvalExpression(node.Child(2), localNames, localValues, localCount)
+                return Value.Bool(rv.ToBool())
+            }
+
             let left = EvalExpression(node.Child(1), localNames, localValues, localCount)
             let right = EvalExpression(node.Child(2), localNames, localValues, localCount)
 
@@ -462,16 +488,6 @@ namespace Cocoa.CodeGen
             if op == ">="
             {
                 return Value.Bool(left.ToDouble() >= right.ToDouble())
-            }
-
-            if op == "&&"
-            {
-                return Value.Bool(left.ToBool() && right.ToBool())
-            }
-
-            if op == "||"
-            {
-                return Value.Bool(left.ToBool() || right.ToBool())
             }
 
             return Value.Null()
