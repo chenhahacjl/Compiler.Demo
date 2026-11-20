@@ -5997,7 +5997,8 @@ _localCount = 0
                 if node.Child(0).Kind() == "ElementAccessExpression"
                 {
                     let ea = node.Child(0)
-                    let e = Node.MakeCompound("ElementAssignmentExpression")
+                    let e = new BoundElementAssignmentExpression(null, null, null, "")
+                    e.InitCompound("ElementAssignmentExpression")
                     let tgt = BuildBound(ea.Child(0))
                     if tgt != null { e.Add(tgt) } else { e.Add(ea.Child(0)) }
                     let idx = BuildBound(ea.Child(2))
@@ -6010,7 +6011,8 @@ _localCount = 0
                 if node.Child(0).Kind() == "MemberAccessExpression"
                 {
                     let ma = node.Child(0)
-                    let m = Node.MakeCompound("MemberAssignmentExpression")
+                    let m = new BoundMemberAssignmentExpression(null, ma.Child(2).Text(), null, "")
+                    m.InitCompound("MemberAssignmentExpression")
                     let tgt = BuildBound(ma.Child(0))
                     if tgt != null { m.Add(tgt) } else { m.Add(ma.Child(0)) }
                     m.Add(Node.MakeToken("name", ma.Child(2).Text()))
@@ -6019,8 +6021,10 @@ _localCount = 0
                     return m
                 }
 
-                let a = Node.MakeCompound("AssignmentExpression")
+                // 照搬 Cs BoundAssignmentExpression。
                 let target = node.Child(0)
+                let a = new BoundAssignmentExpression(target.Child(0).Text(), null, "")
+                a.InitCompound("AssignmentExpression")
                 a.Add(Node.MakeToken("name", target.Child(0).Text()))
                 a.Add(BuildBound(node.Child(2)))
                 return a
@@ -6028,8 +6032,9 @@ _localCount = 0
 
             if k == "ElementAccessExpression"
             {
-                // 元素读 a[i] → (ElementAccessExpression <target> <index>)（目标为变量 → VariableExpression）
-                let e = Node.MakeCompound("ElementAccessExpression")
+                // 照搬 Cs BoundElementAccessExpression。
+                let e = new BoundElementAccessExpression("")
+                e.InitCompound("ElementAccessExpression")
                 let tgt = BuildBound(node.Child(0))
                 if tgt != null { e.Add(tgt) } else { e.Add(node.Child(0)) }
                 let idx = BuildBound(node.Child(2))
@@ -6067,10 +6072,16 @@ _localCount = 0
 
             if k == "BinaryExpression"
             {
-                let b = Node.MakeCompound("BinaryExpression")
+                // 照搬 Cs：Binder 直接产出 typed BoundBinaryExpression（子节点保留 legacy 布局供遍历）。
+                let leftNode = BuildBound(node.Child(0))
+                let rightNode = BuildBound(node.Child(2))
+                let left = BoundNodeFactory.Build(leftNode)
+                let right = BoundNodeFactory.Build(rightNode)
+                let b = new BoundBinaryExpression(0, left, right, "")
+                b.InitCompound("BinaryExpression")
                 b.Add(Node.MakeToken("op", BinaryGlyphOf(node)))
-                b.Add(BuildBound(node.Child(0)))
-                b.Add(BuildBound(node.Child(2)))
+                b.Add(leftNode)
+                b.Add(rightNode)
                 return b
             }
 
@@ -6086,20 +6097,26 @@ _localCount = 0
 
             if k == "UnaryExpression"
             {
-                let u = Node.MakeCompound("UnaryExpression")
-                u.Add(Node.MakeToken("op", UnaryGlyphOf(node)))
+                // 照搬 Cs：Binder 直接产出 typed BoundUnaryExpression。
+                var operand: BoundExpression = null
+                var operandNode: Node = null
                 var i = 0
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)
                     if !child.IsToken()
                     {
-                        u.Add(BuildBound(child))
+                        operandNode = BuildBound(child)
+                        operand = BoundNodeFactory.Build(operandNode)
                     }
 
                     i = i + 1
                 }
 
+                let u = new BoundUnaryExpression(0, operand, "")
+                u.InitCompound("UnaryExpression")
+                u.Add(Node.MakeToken("op", UnaryGlyphOf(node)))
+                if operandNode != null { u.Add(operandNode) }
                 return u
             }
 
@@ -6108,12 +6125,16 @@ _localCount = 0
                 let nm = node.Child(0).Text()
                 if nm == "this"
                 {
-                    let th = Node.MakeCompound("ThisExpression")
+                    // 照搬 Cs BoundThisExpression。
+                    let th = new BoundThisExpression(_currentClass)
+                    th.InitCompound("ThisExpression")
                     th.Add(Node.MakeToken("type", _currentClass))
                     return th
                 }
 
-                let v = Node.MakeCompound("VariableExpression")
+                // 照搬 Cs BoundVariableExpression。
+                let v = new BoundVariableExpression(nm, "")
+                v.InitCompound("VariableExpression")
                 v.Add(Node.MakeToken("name", nm))
                 return v
             }
@@ -6215,7 +6236,9 @@ _localCount = 0
                     }
                 }
 
-                let c = Node.MakeCompound("CallExpression")
+                // 照搬 Cs BoundCallExpression（子节点保留 legacy 布局供遍历）。
+                let c = new BoundCallExpression(callName, null, 0, "")
+                c.InitCompound("CallExpression")
                 c.Add(Node.MakeToken("name", callName))
                 // 命名实参：按被调函数形参名重排绑定后的实参。
                 let bfnIdx = IndexOfString(_functionNames, _functionCount, callName)
@@ -6242,15 +6265,17 @@ _localCount = 0
 
             if k == "ThisExpression"
             {
-                let th = Node.MakeCompound("ThisExpression")
+                let th = new BoundThisExpression(_currentClass)
+                th.InitCompound("ThisExpression")
                 th.Add(Node.MakeToken("type", _currentClass))
                 return th
             }
 
             if k == "ObjectCreationExpression"
             {
-                // 解析形状：(NewKeyword IdentifierToken ( args ) )
-                let o = Node.MakeCompound("ObjectCreationExpression")
+                // 照搬 Cs BoundObjectCreationExpression。
+                let o = new BoundObjectCreationExpression(node.Child(1).Text())
+                o.InitCompound("ObjectCreationExpression")
                 o.Add(Node.MakeToken("type", node.Child(1).Text()))
                 var i = 3
                 while i < node.ChildCount()
@@ -6414,7 +6439,8 @@ _localCount = 0
                         let ev = new i32[1]
                         if TryEnumValue(ename, mname, ev)
                         {
-                            let lit = Node.MakeCompound("LiteralExpression")
+                            let lit = new BoundLiteralExpression(null, string(ev[0]), "NumberToken", "")
+                            lit.InitCompound("LiteralExpression")
                             lit.Add(Node.MakeToken("NumberToken", string(ev[0])))
                             return lit
                         }
@@ -6432,7 +6458,8 @@ _localCount = 0
                     {
                         // Name / FullName 当前均折叠为简单名（命名空间全名需递归查表，
                         // 受 native emitter 热函数栈帧缺陷限制，暂不实现）。
-                        let lit = Node.MakeCompound("LiteralExpression")
+                        let lit = new BoundLiteralExpression(null, "\"" + tname + "\"", "StringToken", "")
+                        lit.InitCompound("LiteralExpression")
                         lit.Add(Node.MakeToken("StringToken", "\"" + tname + "\""))
                         return lit
                     }
