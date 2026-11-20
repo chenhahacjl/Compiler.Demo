@@ -1,12 +1,12 @@
-﻿// Cocoa 自举 Binder —— 阶段 7 增量三（M9-a0 差分基建 + M9-a1 符号声明面 + M9-a2 诊断面）：
-// 自举 Parser 的 Node 树 → 符号（顶层函数 / 全局变量），DescribeSymbols() 与 C# 端
-// BinderDifferentialTests.SymbolDump 逐字节一致（M9 差分口径）。
-// M9-a1 范围：函数符号（名/参数/返回类型）、全局变量（显式类型 + 字面量 var 推断）、main 判定。
-// M9-a2 范围：诊断面（ReportError/DiagnosticCount/DiagnosticAt，`error: ` 前缀对齐 Parser 诊断风格）
-//   + 函数体遍历检查：未定义名/未定义函数/调用 arity/未知类型（签名与局部声明）/重复声明
-//   （参数/全局/函数/局部）。消息句式对齐 C# GetDiagnostics 文本（不逐字锁定，差分口径为双方言同报错）。
-//   Lambda/泛型/Foreach 循环变量收集为宽松处理（M9-a3 起收紧）。
-// 依赖：MiniParser（Node/Parser，树结构已由增量二差分锁定）。
+// Cocoa �Ծ� Binder ���� �׶� 7 ��������M9-a0 ��ֻ���?+ M9-a1 ���������� + M9-a2 ����棩��?
+// �Ծ� Parser �� Node �� �� ���ţ����㺯�� / ȫ�ֱ�������DescribeSymbols() �� C# ��
+// BinderDifferentialTests.SymbolDump ���ֽ�һ�£�M9 ��ֿھ�����?
+// M9-a1 ��Χ���������ţ���/����/�������ͣ���ȫ�ֱ�������ʽ���� + ������ var �ƶϣ���main �ж���
+// M9-a2 ��Χ������棨ReportError/DiagnosticCount/DiagnosticAt��`error: ` ǰ׺���� Parser ��Ϸ��
+//   + �����������飺δ������/δ���庯��/���� arity/δ֪���ͣ�ǩ����ֲ�������?�ظ�����
+//   ������/ȫ��/����/�ֲ�������Ϣ��ʽ���� C# GetDiagnostics �ı�����������������ֿھ�Ϊ˫����ͬ��������?
+//   Lambda/����/Foreach ѭ�������ռ�Ϊ���ɴ�����M9-a3 ���ս�����
+// ������MiniParser��Node/Parser�����ṹ���������������������?
 
 using Cocoa.CodeAnalysis.Syntax
 using Cocoa.CodeAnalysis.Symbols
@@ -34,12 +34,12 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _boundRoots: Node[]
         private field _diags: string[]
         private field _diagCount: i32
-        // 诊断码体系迁移：与 _diags 平行的错误码数组（COC1001…）。码不进诊断字符串，
-        // 故不影响自举双后端逐字节差分；供 CLI --nowarn / 结构化诊断消费。
+        // �������ϵǨ�ƣ���?_diags ƽ�еĴ��������飨COC1001�������벻������ַ�����?
+        // �ʲ�Ӱ���Ծ�˫������ֽڲ�֣��� CLI --nowarn / �ṹ��������ѡ�?
         private field _diagCodes: string[]
-        /// <summary>非致命诊断（与 _diags 分开计数）。type: 推断失败回落成 "?" 时告警——
-        /// 它会被 MetadataEncode 静默编码成 object，若不报出就会生成错误签名却无人知晓
-        /// （阶段 8 曾因此长期藏有 4 条 ilverify 错配）。</summary>
+        /// <summary>��������ϣ���?_diags �ֿ���������type: �ƶ�ʧ�ܻ����?"?" ʱ�澯����
+        /// ���ᱻ MetadataEncode ��Ĭ�����?object�����������ͻ����ɴ���ǩ��ȴ����֪��
+        /// ���׶� 8 ����˳��ڲ���?4 �� ilverify ���䣩��</summary>
         private field _warnings: string[]
         private field _warningCount: i32
         private field _mainName: string
@@ -48,7 +48,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _loopBreakLabels: string[]
         private field _loopContinueLabels: string[]
         private field _loopDepth: i32
-        // 属性元数据（供 IlDriver 写 PropertyMap/Property/MethodSemantics 三表）
+        // ����Ԫ���ݣ��� IlDriver д PropertyMap/Property/MethodSemantics ������
         private field _propNames: string[]
         private field _propTypes: string[]
         private field _propOwners: string[]
@@ -56,10 +56,10 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _propSetterRows: i32[]
         private field _propCount: i32
         private field _classNames: string[]
-        // 继承：与 _classNames 平行的基类类名（"" 表示无基类）。照搬 Cs NamedTypeSymbol.BaseType。
+        // �̳У��� _classNames ƽ�еĻ���������"" ��ʾ�޻��ࣩ���հ� Cs NamedTypeSymbol.BaseType��
         private field _classBaseNames: string[]
-        private field _classMethodVirtual: bool[]   // virtual 方法（含 abstract/override）
-        private field _classMethodOverride: bool[]  // override 方法（复用基类 vtable 槽）
+        private field _classMethodVirtual: bool[]   // virtual �������� abstract/override��
+        private field _classMethodOverride: bool[]  // override ���������û��� vtable �ۣ�
         private field _knownClassNames: string[]
         private field _knownClassCount: i32
         private field _knownInterfaceNames: string[]
@@ -67,7 +67,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classFieldTypes: string[]
         private field _classFieldOffsets: i32[]
         private field _classFieldCounts: i32[]
-        // 字段初始化器：按声明序记录 (类名, 字段名, 初始化表达式)，构造器体前缀注入。
+        // �ֶγ�ʼ����������������?(����, �ֶ���, ��ʼ������ʽ)����������ǰ׺ע�롣
         private field _fieldInitClasses: string[]
         private field _fieldInitNames: string[]
         private field _fieldInitExprs: Node[]
@@ -81,15 +81,15 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodTotal: i32
         private field _classCount: i32
         private field _currentClass: string
-        // 接口分派：与 _classNames 平行的标记（接口也登记为类型，走同一 TypeDef 设施）
+        // �ӿڷ��ɣ��� _classNames ƽ�еı�ǣ��ӿ�Ҳ�Ǽ�Ϊ���ͣ���ͬ�?TypeDef ��ʩ��
         private field _classIsInterface: bool[]
         private field _classIsAbstract: bool[]
-        // 类实现的接口名（扁平：classInterfaceOffsets[ci]/classInterfaceCounts[ci]）
+        // ��ʵ�ֵĽӿ�������ƽ��classInterfaceOffsets[ci]/classInterfaceCounts[ci]��
         private field _classInterfaceNames: string[]
         private field _classInterfaceOffsets: i32[]
         private field _classInterfaceCounts: i32[]
         private field _classInterfaceTotal: i32
-        // 枚举：扁平表（enum 名 + 成员名/值；每个 enum 的起始偏移与成员数）
+        // ö�٣���ƽ����enum �� + ��Ա��/ֵ��ÿ�� enum ����ʼƫ�����Ա����?
         private field _enumNames: string[]
         private field _enumMemberNames: string[]
         private field _enumMemberValues: i32[]
@@ -97,18 +97,18 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _enumCounts: i32[]
         private field _enumCount: i32
         private field _enumMemberTotal: i32
-        // 异常处理：程序是否含 catch 子句（决定是否追加 System.Exception TypeRef）
+        // �쳣�����������Ƿ� catch �Ӿ䣨�����Ƿ�׷�� System.Exception TypeRef��
         private field _hasCatch: bool
-        // lock 语句：程序是否含 lock（决定是否追加 System.Threading.Monitor TypeRef + Enter/Exit MemberRef）
+        // lock ��䣺�����Ƿ�?lock�������Ƿ�׷�� System.Threading.Monitor TypeRef + Enter/Exit MemberRef��
         private field _hasLock: bool
-        // 函数值：程序是否使用方法组赋值（决定是否注册 Func`/Action` DelegateShape token）
+        // ����ֵ�������Ƿ�ʹ�÷����鸳ֵ�������Ƿ�ע�� Func`/Action` DelegateShape token��
         private field _hasFunctionValue: bool
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
-        // 泛型单态化：模板标记 + 每模板的类型参数名 / 每实例的类型实参（与 _functions 平行）
+        // ���͵�̬����ģ���� + ÿģ������Ͳ�����?/ ÿʵ��������ʵ�Σ��� _functions ƽ�У�
         private field _isGenericTemplate: bool[]
         private field _templateTypeParam: string[]
-        // 泛型约束：与函数索引平行，"class"/"struct"/""（对应 where T: class/struct）
+        // ����Լ�����뺯������ƽ�У�"class"/"struct"/""����Ӧ where T: class/struct��
         private field _templateConstraint: string[]
         private field _instanceArgType: string[]
         private field _instanceKeys: string[]
@@ -214,9 +214,9 @@ namespace Cocoa.CodeAnalysis.Binding
             return b
         }
 
-        /// <summary>两遍式绑定：第一遍声明全部顶层符号（前向可见，对齐 C# 全局作用域语义）；
-        /// 第二遍做类型/函数体/初始化表达式检查。</summary>
-        /// <summary>泛型实例体绑定 worklist + 追加到发射清单。</summary>
+        /// <summary>����ʽ�󶨣���һ������ȫ��������ţ�ǰ��ɼ������� C# ȫ�����������壩��
+        /// �ڶ���������/������/��ʼ������ʽ���?/summary>
+        /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
         private function BindGenericInstances(): void
         {
             var processed = 0
@@ -259,7 +259,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>深拷贝 AST 节点（合成具体类时用，避免改写模板）。</summary>
+        /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��?/summary>
         private function CloneAst(node: Node): Node
         {
             if node.IsToken()
@@ -278,7 +278,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return c
         }
 
-        /// <summary>在已克隆的节点树里，把类型子句中的类型参数名替换为具体类型。</summary>
+        /// <summary>���ѿ�¡�Ľڵ�����������Ӿ��е����Ͳ������滻Ϊ�������͡�</summary>
         private function SubstituteTypeParamIn(node: Node, oldType: string, newType: string): void
         {
             if node.IsToken()
@@ -312,7 +312,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>查表：泛型类名 → 类型参数名（从含 TypeParameterList 的 ClassDeclaration）。</summary>
+        /// <summary>�������������?�� ���Ͳ��������Ӻ� TypeParameterList �� ClassDeclaration����</summary>
         private function FindGenericClassParam(root: Node, className: string): string
         {
             if root.IsToken()
@@ -360,7 +360,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return ""
         }
 
-        /// <summary>按名找泛型类模板节点。</summary>
+        /// <summary>�����ҷ�����ģ��ڵ�?/summary>
         private function FindGenericClassNode(root: Node, className: string): Node
         {
             if root.IsToken()
@@ -384,7 +384,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
-        /// <summary>合成具体类：克隆模板 → 改类名 → 去 TypeParameterList → 类型参数替换 → 注入根。</summary>
+        /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����?/summary>
         private function SynthesizeGenericClass(template: Node, tparam: string, targ: string, mangled: string): void
         {
             let cls = CloneAst(template)
@@ -394,7 +394,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 let c = cls.Child(i)
                 if c != null ? c.Kind() == "TypeParameterList" : false
                 {
-                    // 清空 TypeParameterList 子节点（置空名 token，Binder 不识别即忽略）。
+                    // ���?TypeParameterList �ӽڵ㣨�ÿ��� token��Binder ��ʶ�𼴺��ԣ���
                     cls.SetChild(i, Node.MakeToken("", ""))
                 }
                 else if c != null ? c.Kind() == "IdentifierToken" : false
@@ -412,7 +412,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _root.Add(cls)
         }
 
-        /// <summary>类声明中类名的子节点下标（首个非属性非修饰的 IdentifierToken）。</summary>
+        /// <summary>���������������ӽڵ��±꣨�׸������Է����ε� IdentifierToken����</summary>
         private function ClassNameIndex(cls: Node): i32
         {
             var i = 0
@@ -426,7 +426,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return -1
         }
 
-        /// <summary>扫描 ObjectCreationExpression 的泛型实例化，合成具体类并改写调用点。</summary>
+        /// <summary>ɨ�� ObjectCreationExpression �ķ���ʵ�������ϳɾ����ಢ��д���õ㡣</summary>
         private function PrepareGenericClasses(node: Node): void
         {
             if !(node != null) || node.IsToken()
@@ -466,8 +466,8 @@ namespace Cocoa.CodeAnalysis.Binding
                                 SynthesizeGenericClass(template, tparam, targ, mangled)
                             }
 
-                            // 改写调用点：类名 → mangled（TypeArgumentList 留在 Child(2)，
-                            // BuildBound ObjectCreation 只从 Child(3) 起收实参，故自动忽略）。
+                            // ��д���õ㣺���� �� mangled��TypeArgumentList ���� Child(2)��
+                            // BuildBound ObjectCreation ֻ�� Child(3) ����ʵ�Σ����Զ����ԣ���
                             node.SetChild(1, Node.MakeToken("IdentifierToken", mangled))
                         }
                     }
@@ -482,7 +482,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>统计子树中 yield return 个数。</summary>
+        /// <summary>ͳ�������� yield return ������</summary>
         private function CountYieldReturns(node: Node, count: i32[]): void
         {
             if !(node != null) || node.IsToken()
@@ -503,11 +503,11 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>把含 yield 的函数体降级为数组累积：
-        /// 函数体开头插入 `let __yieldArr = new T[N]` + `let __yieldIdx = 0`；
-        /// 每个 `yield return X` → `__yieldArr[__yieldIdx] = X; __yieldIdx = __yieldIdx + 1`；
-        /// `yield break` → `return __yieldArr`；末尾补 `return __yieldArr`。
-        /// T 取函数返回类型去 []（如 i32[] → i32），默认 i32。</summary>
+        /// <summary>�Ѻ� yield �ĺ����彵��Ϊ�����ۻ���
+        /// �����忪ͷ���� `let __yieldArr = new T[N]` + `let __yieldIdx = 0`��
+        /// ÿ�� `yield return X` �� `__yieldArr[__yieldIdx] = X; __yieldIdx = __yieldIdx + 1`��
+        /// `yield break` �� `return __yieldArr`��ĩβ�� `return __yieldArr`��
+        /// T ȡ������������ȥ []���� i32[] �� i32����Ĭ�� i32��</summary>
         private function LowerYieldStatements(stmts: Node, elemType: string): Node
         {
             let cnt = new i32[1]
@@ -532,8 +532,8 @@ namespace Cocoa.CodeAnalysis.Binding
             arrDecl.Add(arrCreate)
             outBlock.Add(arrDecl)
 
-            // 每个 yield return X → __yieldArr[ordinal] = X（ordinal 为静态序号，避免可变索引
-            // 被发射器常量折叠；循环内 yield 暂不支持）。
+            // ÿ�� yield return X �� __yieldArr[ordinal] = X��ordinal Ϊ��̬��ţ�����ɱ�����
+            // �������������۵���ѭ���� yield �ݲ�֧�֣���
             var ordinal = 0
             var i = 0
             while i < stmts.ChildCount()
@@ -576,7 +576,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // 末尾 return __yieldArr
+            // ĩβ return __yieldArr
             let finalRet = Node.MakeCompound("ReturnStatement")
             finalRet.Add(Node.MakeToken("ReturnKeyword", "return"))
             let nv4 = Node.MakeCompound("NameExpression")
@@ -586,7 +586,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return outBlock
         }
 
-        /// <summary>扫描函数声明，含 yield 语句者降级其函数体。</summary>
+        /// <summary>ɨ�躯���������� yield ����߽����亯����?/summary>
         private function PrepareYields(node: Node): void
         {
             if !(node != null) || node.IsToken()
@@ -596,7 +596,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if node.Kind() == "FunctionDeclaration"
             {
-                // 找函数体 BlockStatement 和返回类型。
+                // �Һ����� BlockStatement �ͷ������͡�
                 var bodyIdx = -1
                 var retType = "i32"
                 var i = 0
@@ -629,7 +629,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             elemTy = "i32"
                         }
 
-                        // 原地替换函数体为数组累积版本。
+                        // ԭ���滻������Ϊ�����ۻ��汾��
                         node.SetChild(bodyIdx, LowerYieldStatements(node.Child(bodyIdx), elemTy))
                     }
                 }
@@ -643,8 +643,8 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>表达式 AST 粗推类型（lambda 返回/tuple 元素共用）：
-        /// 数字→i32、Double→f64、字符串→string、Char→char、true/false→bool；其余 i32。</summary>
+        /// <summary>����ʽ AST �������ͣ�lambda ����/tuple Ԫ�ع��ã���
+        /// ���֡�i32��Double��f64���ַ�����string��Char��char��true/false��bool������ i32��</summary>
         private function InferAstExprType(expr: Node): string
         {
             if expr.IsToken()
@@ -676,7 +676,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if k == "BinaryExpression"
             {
-                // 比较/逻辑→bool；其余取左操作数类型。
+                // �Ƚ�/�߼���bool������ȡ����������͡�?
                 let op = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
                 if op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=" || op == "&&" || op == "||"
                 {
@@ -689,11 +689,11 @@ namespace Cocoa.CodeAnalysis.Binding
             return "i32"
         }
 
-        /// lambda 节点。捕获局部变量者合成环境类 + 实例方法（display class）。</summary>
+        /// lambda �ڵ㡣����ֲ������ߺϳɻ�����?+ ʵ��������display class����</summary>
         private field _lambdaCounter: i32
         private field _closureCounter: i32
 
-        /// <summary>收集子树里所有 VariableDeclaration 的变量名（用于闭包捕获检测）。</summary>
+        /// <summary>�ռ����������� VariableDeclaration �ı����������ڱհ������⣩��</summary>
         private function CollectLocalNames(node: Node, names: string[], count: i32[]): void
         {
             if !(node != null) || node.IsToken()
@@ -730,7 +730,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>扫描子树里 NameExpression 的名字，返回是否在给定名字表中。</summary>
+        /// <summary>ɨ�������� NameExpression �����֣������Ƿ��ڸ������ֱ��С�</summary>
         private function SubtreeUsesName(node: Node, name: string): bool
         {
             if !(node != null) || node.IsToken()
@@ -754,9 +754,9 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
-        /// <summary>扫描 AST 中所有 LambdaExpression，按捕获情况合成：
-        /// 非捕获 → 顶层函数 __lambda_N；捕获 → 环境类 __Env_N（字段=捕获局部）+ 实例方法
-        /// __lambda_N（捕获名裸引用即类字段）+ 在 lambda 节点记 "env"/"method"/"captured" tokens。</summary>
+        /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
+        /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
+        /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
         private function PrepareLambdas(node: Node, outerLocals: string[], outerLocalCount: i32): void
         {
             if !(node != null)
@@ -797,7 +797,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     retTy = InferAstExprType(bodyNode)
                 }
 
-                // 检测捕获：外层局部中，被 lambda body 使用且非 lambda 形参者。
+                // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
                 var captured = new string[outerLocalCount]
                 var capCount = 0
                 ci = 0
@@ -889,7 +889,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>把 lambda 体节点包成函数体 BlockStatement（表达式体 → return expr）。</summary>
+        /// <summary>�� lambda ��ڵ���ɺ����� BlockStatement������ʽ�� �� return expr����</summary>
         private function MakeLambdaBody(bodyNode: Node): Node
         {
             if bodyNode != null
@@ -910,7 +910,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return Node.MakeCompound("BlockStatement")
         }
 
-        /// <summary>合成环境类声明：字段=捕获名，ctor 初始化字段，实例方法 lname(lambda 形参)→body。</summary>
+        /// <summary>�ϳɻ������������ֶ�=��������ctor ��ʼ���ֶΣ�ʵ������ lname(lambda �β�)��body��</summary>
         private function AddEnvClass(envName: string, captured: string[], capCount: i32,
             lname: string, retTy: string, lambdaNode: Node): void
         {
@@ -1012,9 +1012,9 @@ namespace Cocoa.CodeAnalysis.Binding
             _root.Add(cls)
         }
 
-        /// <summary>从 AST 表达式节点粗推类型（仅用于 tuple 元素类型签名生成）：
-        /// 数字→i32、Double→f64、字符串→string、Char→char、true/false→bool；
-        /// 标识符→从当前函数的局部/参数类型查（若可用），否则 i32 兜底。</summary>
+        /// <summary>�� AST ����ʽ�ڵ�������ͣ�������?tuple Ԫ������ǩ�����ɣ���
+        /// ���֡�i32��Double��f64���ַ�����string��Char��char��true/false��bool��
+        /// ��ʶ�����ӵ�ǰ�����ľֲ�/�������Ͳ飨�����ã������� i32 ���ס�</summary>
         private function InferTupleElemType(expr: Node): string
         {
             if expr.IsToken()
@@ -1047,8 +1047,8 @@ namespace Cocoa.CodeAnalysis.Binding
             return "i32"
         }
 
-        /// <summary>为 tuple 元素类型签名合成一个 full 类声明（字段 Item1..N + ctor），
-        /// 通过 Parser 解析生成的 .co 源，把 ClassDeclaration 注入根 compilation unit。</summary>
+        /// <summary>Ϊ tuple Ԫ������ǩ���ϳ�һ�� full ���������ֶ� Item1..N + ctor����
+        /// ͨ�� Parser �������ɵ� .co Դ���� ClassDeclaration ע���?compilation unit��</summary>
         private function AddTupleClass(className: string, elemTypes: string[], count: i32): void
         {
             var src = "class " + className + " {"
@@ -1092,8 +1092,8 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>扫描 AST 中所有 TupleExpression，为每个元素类型签名合成一次 tuple 类，
-        /// 并把类名以 "type" token 子节点记入 TupleExpression（BuildBound/InferTypeOf 读取）。</summary>
+        /// <summary>ɨ�� AST ������ TupleExpression��Ϊÿ��Ԫ������ǩ���ϳ�һ�� tuple �࣬
+        /// ���������� "type" token �ӽڵ����?TupleExpression��BuildBound/InferTypeOf ��ȡ����</summary>
         private function PrepareTuples(node: Node): void
         {
             if !(node != null)
@@ -1141,9 +1141,9 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public function BindCompilationUnit(): void
         {
-            // tuple 预处理：扫描所有 TupleExpression，按元素类型签名合成 tuple 类
+            // tuple Ԥ������ɨ������ TupleExpression����Ԫ������ǩ���ϳ� tuple ��
 
-            // （字段 Item1..N + 全参 ctor），注入根 compilation unit，复用普通类流水线。
+            // ���ֶ� Item1..N + ȫ�� ctor����ע���?compilation unit��������ͨ����ˮ�ߡ�
             PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
@@ -1157,13 +1157,13 @@ namespace Cocoa.CodeAnalysis.Binding
             fiState[0] = 0
             WalkTopMembers(2, fiState)
 
-            // 泛型实例体绑定（worklist）+ 追加到发射清单
+            // ����ʵ����󶨣�worklist��+ ׷�ӵ������嵥
             BindGenericInstances()
 
             _currentClass = ""
 
-            // M9-a2：main 函数与全局语句互斥（对齐 C# 端规则，声明序无关；
-            // C# 在 GlobalScope 与 Program 两阶段各报一次，条数对齐）
+            // M9-a2��main ������ȫ����以�⣨����?C# �˹����������޹أ�
+            // C# �� GlobalScope �� Program ���׶θ���һ�Σ��������룩
             if _variableCount > 0 && _mainName != "<none>"
             {
                 ReportError("Cannot declare main function when global statements are used.")
@@ -1171,7 +1171,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-                /// <summary>类名预收集（任意深度下钻，含 namespace）：绑定前登记全部类名，供 phase 1 类型存在性检查前向解析。</summary>
+                /// <summary>����Ԥ�ռ�������������꣬��?namespace������ǰ�Ǽ�ȫ���������� phase 1 ���ʹ����Լ��ǰ�������</summary>
         private function WalkClassNames(node: Node): void
         {
             if !(node != null)
@@ -1231,7 +1231,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>顶层成员遍历（phase 1=声明 / 2=检查），namespace 剥层下钻，保持声明序。</summary>
+        /// <summary>�����Ա������phase 1=���� / 2=��飩��namespace �������꣬����������</summary>
         private function WalkTopMembers(phase: i32, fiState: i32[]): void
         {
             var i = 0
@@ -1242,10 +1242,10 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>收集枚举声明到扁平常量表。成员值：显式字面量数字，否则自增（前一成员 +1）。</summary>
+        /// <summary>�ռ�ö����������ƽ����������Աֵ����ʽ���������֣�����������ǰһ��Ա +1����</summary>
         private function CollectEnumDeclaration(node: Node): void
         {
-            // 名称 = 第一个 IdentifierToken 子（EnumKeyword 之后）
+            // ���� = ��һ�� IdentifierToken �ӣ�EnumKeyword ֮��
             var ename = ""
             var i = 0
             while i < node.ChildCount()
@@ -1265,7 +1265,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
-            // 扩容枚举名表
+            // ����ö������
             if _enumCount >= _enumNames.Length
             {
                 var eg = new string[_enumNames.Length * 2]
@@ -1327,7 +1327,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 if hasExplicit
                 {
                     let vch = ch.Child(2)
-                    // ParseExpression 产出 LiteralExpression 节点（token 在其 Child(0)）
+                    // ParseExpression ���� LiteralExpression �ڵ㣨token ���� Child(0)��
                     let txt = vch != null ? (vch.ChildCount() > 0 ? vch.Child(0).Text() : vch.Text()) : ""
                     var parsed = 0
                     if txt.Length > 0
@@ -1350,7 +1350,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
                 nextValue = mval + 1
 
-                // 扩容成员表
+                // ���ݳ�Ա��
                 if _enumMemberTotal >= _enumMemberNames.Length
                 {
                     var ng = new string[_enumMemberNames.Length * 2]
@@ -1378,7 +1378,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _enumCount = _enumCount + 1
         }
 
-        /// <summary>查枚举成员常量值；返回是否命中（命中时 value 写出）。</summary>
+        /// <summary>��ö�ٳ�Ա����ֵ�������Ƿ����У�����ʱ value д������</summary>
         private function TryEnumValue(ename: string, mname: string, value: i32[]): bool
         {
             var ei = 0
@@ -1408,7 +1408,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
-        /// <summary>按 | 拆分字符串为数组（不依赖 string.Split）。</summary>
+        /// <summary>�� | ����ַ���Ϊ���飨������?string.Split����</summary>
         private function SplitPipe(text: string, result: string[]): i32
         {
             var count = 0
@@ -1448,7 +1448,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return count
         }
 
-        /// <summary>mangled 名：name__arg1__arg2（把 argSpec 的 | 换成 __）。</summary>
+        /// <summary>mangled ����name__arg1__arg2���� argSpec �� | ���� __����</summary>
         private function MakeMangled(name: string, argSpec: string): string
         {
             var sb = name
@@ -1470,7 +1470,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return sb + "__"
         }
 
-        /// <summary>激活替换表（paramSpec/argSpec 均为 | 分隔）。</summary>
+        /// <summary>�����滻����paramSpec/argSpec ��Ϊ | �ָ�����</summary>
         private function SetSubstTable(paramSpec: string, argSpec: string): void
         {
             var ps = new string[8]
@@ -1488,7 +1488,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _substCount = i
         }
 
-        /// <summary>name 是否为 tplSpec（| 分隔）中的一个类型参数名。</summary>
+        /// <summary>name �Ƿ�Ϊ tplSpec��| �ָ����е�һ�����Ͳ�������</summary>
         private function IsTypeParamName(tplSpec: string, name: string): bool
         {
             var names = new string[8]
@@ -1523,8 +1523,8 @@ namespace Cocoa.CodeAnalysis.Binding
             return name
         }
 
-        /// <summary>从实参类型推断泛型类型实参（无显式 &lt;T&gt; 时）。
-        /// 对模板每个类型参数 T，找形参类型为 T 的那个实参，取其推断类型；返回 | 分隔。</summary>
+        /// <summary>��ʵ�������ƶϷ�������ʵ�Σ�����ʽ &lt;T&gt; ʱ����
+        /// ��ģ��ÿ�����Ͳ��� T�����β�����Ϊ T ���Ǹ�ʵ�Σ�ȡ���ƶ����ͣ����� | �ָ���</summary>
         private function InferTypeArgsForCall(node: Node, tplIdx: i32): string
         {
             var tparams = new string[8]
@@ -1535,14 +1535,14 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 let tparam = tparams[ti]
                 var inferred = ""
-                // 扫描模板形参，找类型为 tparam 的形参位置，再取调用点对应实参类型
+                // ɨ��ģ���βΣ�������Ϊ tparam ���β�λ�ã���ȡ���õ��Ӧʵ������?
                 var pcount = _functions[tplIdx].ParamCount
                 var pi = 0
                 while pi < pcount && inferred.Length == 0
                 {
                     if _functions[tplIdx].ParamType(pi) == tparam
                     {
-                        // 调用点第 pi 个实参（跳过 name token 与可能的 TypeArgumentList）
+                        // ���õ��?pi ��ʵ�Σ����� name token ����ܵ�?TypeArgumentList��
                         var argIdx = 0
                         var ci = 1
                         while ci < node.ChildCount()
@@ -1591,7 +1591,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return argSpec
         }
 
-        /// <summary>类型是否实现指定接口（where T: IFoo 约束校验）。</summary>
+        /// <summary>�����Ƿ�ʵ��ָ���ӿڣ�where T: IFoo Լ��У�飩��</summary>
         private function TypeImplementsInterface(typeName: string, ifaceName: string): bool
         {
             var ci = 0
@@ -1619,7 +1619,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
-        /// <summary>`Id&lt;i32&gt;(...)`：确保专用实例符号存在，返回其 _functions 索引。</summary>
+        /// <summary>`Id&lt;i32&gt;(...)`��ȷ��ר��ʵ�����Ŵ��ڣ������� _functions ������</summary>
         private function EnsureGenericInstance(defIdx: i32, argName: string): i32
         {
             if _templateTypeParam[defIdx].Length == 0
@@ -1627,7 +1627,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return defIdx
             }
 
-            // 泛型约束检查（where T: class/struct/IFoo/new()）。
+            // ����Լ����飨where T: class/struct/IFoo/new()����
             var cbuf = new string[16]
             let ccnt = SplitPipe(_templateConstraint[defIdx], cbuf)
             var ci = 0
@@ -1650,11 +1650,11 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else if ct == "new()"
                 {
-                    // 仅语法记录（对齐 C# 侧 HasConstructorConstraint 标志位），不做实例化校验。
+                    // ���﷨��¼������ C# �� HasConstructorConstraint ��־λ��������ʵ����У�顣
                 }
                 else
                 {
-                    // 接口约束：实参类型必须实现该接口。
+                    // �ӿ�Լ����ʵ�����ͱ���ʵ�ָýӿڡ�
                     if !TypeImplementsInterface(argName, ct)
                     {
                         ReportError("The type '" + argName + "' does not satisfy the constraint '" + ct + "' (where T: " + ct + ").")
@@ -1676,7 +1676,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 ki = ki + 1
             }
 
-            // 计算替换后的签名
+            // �����滻���ǩ��?
             let savedCount = _substCount
             SetSubstTable(_templateTypeParam[defIdx], argName)
             let newRet = SubstituteType(_functions[defIdx].ReturnType)
@@ -1721,7 +1721,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _templateConstraint[instIdx] = ""
             _instanceArgType[_instanceCount] = argName
 
-            // 记录待绑定实例（供 BindCompilationUnit 的 worklist 统一重绑）
+            // ��¼����ʵ������ BindCompilationUnit �� worklist ͳһ�ذ�
             if _instanceCount >= _instanceKeys.Length
             {
                 var kg = new string[_instanceKeys.Length * 2]
@@ -1803,7 +1803,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     }
                     else if fidx >= 0
                     {
-                        // 模板不发射但需空 body 供 CollectNodes 遍历
+                        // ģ�岻���䵫���?body �� CollectNodes ����
                         while fidx >= _boundRoots.Length
                         {
                             var bg = new Node[_boundRoots.Length * 2]
@@ -1848,7 +1848,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if k == "EnumDeclaration"
             {
-                // 枚举只作编译期常量表（成员内联为 i32），在 phase 1 收集；无 boundRoot/TypeDef。
+                // ö��ֻ�������ڳ���������Ա����Ϊ i32������ phase 1 �ռ����� boundRoot/TypeDef��
                 if phase == 1
                 {
                     CollectEnumDeclaration(node)
@@ -1865,8 +1865,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else
                 {
-                    // 接口方法无 body（abstract）：给其 boundRoot 设空 Block 节点，
-                    // 避免 IlDriver 的 CollectNodes/ScanArrayElems 取到 null 崩溃。
+                    // �ӿڷ����� body��abstract�������� boundRoot ���?Block �ڵ㣬
+                    // ���� IlDriver �� CollectNodes/ScanArrayElems ȡ�� null ������
                     let iName = ClassNameOf(node)
                     let iRow = FindTypeRow(iName)
                     if iRow >= 0
@@ -1909,7 +1909,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else
                 {
-                    // 类方法体在 class 收集后按方法序回填（this 已作 param 0）
+                    // �෽������ class �ռ��󰴷�������this ���� param 0��
                     var cm = 0
                     while cm < _classCount
                     {
@@ -1946,7 +1946,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>接口分派：接口声明登记为类型（走类表设施），其方法绑为抽象签名（无 body）。</summary>
+        /// <summary>�ӿڷ��ɣ��ӿ������Ǽ�Ϊ���ͣ��������ʩ�����䷽����Ϊ����ǩ������?body����</summary>
         private function BindInterfaceDeclaration(node: Node): void
         {
             let ifaceName = ClassNameOf(node)
@@ -1973,7 +1973,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _classFieldOffsets[ci] = fieldRun
             _classFieldCounts[ci] = 0
             _classMethodCounts[ci] = 0
-            // 接口实现列表为空
+            // �ӿ�ʵ���б�Ϊ��
             _classInterfaceOffsets[ci] = _classInterfaceTotal
             _classInterfaceCounts[ci] = 0
             _classCount = _classCount + 1
@@ -1994,7 +1994,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _currentClass = ""
         }
 
-        /// <summary>扩容类平行数组到可容纳 classIndex（类/接口共用）。</summary>
+        /// <summary>������ƽ�����鵽������ classIndex����/�ӿڹ��ã���</summary>
         private function EnsureClassCapacity(classIndex: i32): void
         {
             if classIndex < _classNames.Length
@@ -2040,7 +2040,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _classInterfaceCounts = ic
         }
 
-        /// <summary>取 `= <expr>` 初始化表达式节点（EqualsToken 之后），无则 null。</summary>
+        /// <summary>ȡ `= <expr>` ��ʼ������ʽ�ڵ㣨EqualsToken ֮�󣩣����� null��</summary>
         private function FieldInitExprOf(node: Node): Node
         {
             var i = 0
@@ -2058,7 +2058,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
-        /// <summary>记录一个字段初始化器（按声明序）。</summary>
+        /// <summary>��¼һ���ֶγ�ʼ�������������򣩡�</summary>
         private function AddFieldInit(className: string, fieldName: string, expr: Node): void
         {
             if _fieldInitCount >= _fieldInitClasses.Length
@@ -2086,7 +2086,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _fieldInitCount = _fieldInitCount + 1
         }
 
-        /// <summary>收集类声明：类名 + 实例字段（名/类型）+ 方法（以 `this` 为 param 0 绑成函数，索引记入类）。</summary>
+        /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��?/summary>
         private function BindClassDeclaration(node: Node): void
         {
             let className = ClassNameOf(node)
@@ -2101,7 +2101,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classNames[classIndex] = className
             _classIsInterface[classIndex] = false
-            // 照搬 Cs：abstract class 需类型级 Abstract 标志（TypeDef flags 0x80）。
+            // �հ� Cs��abstract class �����ͼ� Abstract ��־��TypeDef flags 0x80����
             var clsAbstract = false
             var cmi = 0
             while cmi < node.ChildCount()
@@ -2111,12 +2111,12 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             _classIsAbstract[classIndex] = clsAbstract
-            // 接口实现列表起点（extends 解析在下方填充）
+            // �ӿ�ʵ���б���㣨extends �������·����?
             _classInterfaceOffsets[classIndex] = _classInterfaceTotal
             _classInterfaceCounts[classIndex] = 0
-            // 继承：基类名为 ""（无基类），下方 extends 解析时填入。
+            // �̳У�������Ϊ ""���޻��ࣩ���·� extends ����ʱ���롣
             _classBaseNames[classIndex] = ""
-            // 解析 extends 列表：接口登记为实现；类登记为基类（照搬 Cs NamedTypeSymbol.BaseType）。
+            // ���� extends �б����ӿڵǼ�Ϊʵ�֣���Ǽ�Ϊ���ࣨ�հ�?Cs NamedTypeSymbol.BaseType����
             var ei = 0
             while ei < node.ChildCount()
             {
@@ -2127,12 +2127,12 @@ namespace Cocoa.CodeAnalysis.Binding
                     continue
                 }
 
-                // extends 列表被 Parser 包在 TypeClause 里（首项含 ExtendsKeyword，
-                // 后续项含空 ColonToken），接口名取其中最后一个 IdentifierToken。
+                // extends �б��� Parser ���� TypeClause ���� ExtendsKeyword��
+                // ������� ColonToken�����ӿ���ȡ�������һ��?IdentifierToken��
                 if ech.Kind() == "TypeClause"
                 {
                     let baseName = TypeClauseLastName(ech)
-                    // 继承：已知类登记为基类（第一个生效），照搬 Cs BaseType。
+                    // �̳У���֪��Ǽ�Ϊ���ࣨ��һ����Ч�����հ�?Cs BaseType��
                     if baseName != "" && baseName != className && IsKnownClass(baseName)
                     {
                         if _classBaseNames[classIndex] == ""
@@ -2166,7 +2166,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 ei = ei + 1
             }
 
-            // 字段平铺偏移 = 前序类累计
+            // �ֶ�ƽ��ƫ�� = ǰ�����ۼ�
             var fieldRun = 0
             var p = 0
             while p < classIndex
@@ -2177,9 +2177,9 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classFieldOffsets[classIndex] = fieldRun
             _classFieldCounts[classIndex] = 0
-            // 方法平铺偏移不再按前序类 count 求和（该求和在多类/多轮绑定下会与实际写入顺序错位，
-            // 表现为 _classMethodNames[_classMethodOffsets[X]] 读到别的类的方法名）。
-            // 改为首次为该类登记方法时按实际写入位置固定（见 BindClassMethod / BindClassConstructor）。
+            // ����ƽ��ƫ�Ʋ��ٰ�ǰ���� count ��ͣ�������ڶ���/���ְ��»���ʵ��д��˳���λ��?
+            // ����Ϊ _classMethodNames[_classMethodOffsets[X]] ���������ķ���������
+            // ��Ϊ�״�Ϊ����ǼǷ���ʱ��ʵ��д��λ�ù̶�����?BindClassMethod / BindClassConstructor����
             _classMethodCounts[classIndex] = 0
             _classCount = _classCount + 1
 
@@ -2235,7 +2235,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     let propName = FieldNameOf(child)
                     let propType = FieldTypeOf(child)
-                    // 照搬 Cs：property 的 virtual/override/abstract 修饰符传给合成访问器方法。
+                    // �հ� Cs��property �� virtual/override/abstract ���η������ϳɷ�����������
                     var propVirtual = false
                     var propOverride = false
                     var mi0 = 0
@@ -2344,7 +2344,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             _propSetterRows = psr
                         }
 
-                        // 自动属性（getter 无自定义 body）的 `= <expr>` 初始化器写入 backing field。
+                        // �Զ����ԣ�getter ���Զ��� body���� `= <expr>` ��ʼ����д�� backing field��
                         if getBody == null
                         {
                             let propInit = FieldInitExprOf(child)
@@ -2369,7 +2369,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _currentClass = ""
         }
 
-        /// <summary>类实例方法 → FunctionSymbol（param 0 = `this`，类型为类名）+ 记录函数索引/节点。</summary>
+        /// <summary>��ʵ������ �� FunctionSymbol��param 0 = `this`������Ϊ������+ ��¼��������/�ڵ㡣</summary>
         private function BindClassMethod(node: Node, classIndex: i32): void
         {
             let className = _classNames[classIndex]
@@ -2398,7 +2398,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             let methodIndex = _functionCount
-            // 首次为该类登记方法时，按实际写入位置固定其方法表起点
+            // �״�Ϊ����ǼǷ���ʱ����ʵ��д��λ�ù̶��䷽�������
             if _classMethodCounts[classIndex] == 0
             {
                 _classMethodOffsets[classIndex] = _classMethodTotal
@@ -2445,8 +2445,8 @@ namespace Cocoa.CodeAnalysis.Binding
             AddFunction(fn, methodName)
         }
 
-        /// <summary>类构造器 ConstructorDeclaration → FunctionSymbol（名 `.ctor`，param 0 = this，返回 void）。
-        /// 与 BindClassMethod 同构：登记到 class method 序列，方法体由 phase 2 的 CheckFunctionBody 回填。</summary>
+        /// <summary>�๹���� ConstructorDeclaration �� FunctionSymbol���� `.ctor`��param 0 = this������ void����
+        /// �� BindClassMethod ͬ�����Ǽǵ� class method ���У��������� phase 2 �� CheckFunctionBody ���</summary>
         private function BindClassConstructor(node: Node, classIndex: i32): void
         {
             let className = _classNames[classIndex]
@@ -2467,7 +2467,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             let methodIndex = _functionCount
-            // 首次为该类登记方法时，按实际写入位置固定其方法表起点
+            // �״�Ϊ����ǼǷ���ʱ����ʵ��д��λ�ù̶��䷽�������
             if _classMethodCounts[classIndex] == 0
             {
                 _classMethodOffsets[classIndex] = _classMethodTotal
@@ -2516,7 +2516,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         private function BindFunction(node: Node): i32
         {
-            // 直接子：[mods...] FunctionKeyword IdentifierToken ( Parameter... ) (TypeClause)? (Block)?
+            // ֱ���ӣ�[mods...] FunctionKeyword IdentifierToken ( Parameter... ) (TypeClause)? (Block)?
             var name = ""
             var returnType = "void"
             var paramNames = new string[8]
@@ -2591,7 +2591,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // M9-a2：签名未知类型检查（返回类型 + 各参数类型）
+            // M9-a2��ǩ��δ֪���ͼ�飨��������?+ ���������ͣ�
             i = 0
             while i < node.ChildCount()
             {
@@ -2625,8 +2625,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // 类型系统层 3：允许重载——同名但 arity 不同不算重复。
-            // 先数本次声明的形参数（含 this 的类方法另走 BindClassMethod，不受此处影响）。
+            // ����ϵͳ�� 3���������ء���ͬ���� arity ��ͬ�����ظ���
+            // ���������������β������� this ���෽������ BindClassMethod�����ܴ˴�Ӱ�죩��
             var declArity = 0
             var da = 0
             while da < node.ChildCount()
@@ -2639,8 +2639,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 da = da + 1
             }
 
-            // 层 3 第二步：同签名（同名 + 同 arity + 同参数类型序列）才算重复；
-            // 参数类型不同 → 合法重载。先构造本次声明的参数类型序列。
+            // �� 3 �ڶ�����ͬǩ����ͬ�� + ͬ arity + ͬ�����������У������ظ���
+            // �������Ͳ�ͬ �� �Ϸ����ء��ȹ��챾�������Ĳ����������С�
             var declParamTypes = new string[declArity]
             var dpi = 0
             var dci = 0
@@ -2746,8 +2746,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 _isGenericTemplate[fidx] = true
                 _templateTypeParam[fidx] = tplName
                 _templateConstraint[fidx] = ""
-                // 提取 where 约束（class/struct/接口名/new()，多个用 | 分隔）。
-                // 约束 token 从 Child(3) 起：0=where 1=类型形参名 2=冒号。
+                // ��ȡ where Լ����class/struct/�ӿ���/new()�������?| �ָ�����
+                // Լ�� token �� Child(3) ��0=where 1=�����β��� 2=ð�š�
                 var ci = 0
                 while ci < node.ChildCount()
                 {
@@ -2778,8 +2778,8 @@ namespace Cocoa.CodeAnalysis.Binding
             return fidx
         }
 
-        /// <summary>收集函数级 attribute（`(AttributeList (Attribute name (arg...)) ...)`）→ FunctionSymbol。</summary>
-        /// <summary>字面量 token 原样文本（实参信息用途；框架只依赖属性名）。</summary>
+        /// <summary>�ռ������� attribute��`(AttributeList (Attribute name (arg...)) ...)`���� FunctionSymbol��</summary>
+        /// <summary>������ token ԭ���ı���ʵ����Ϣ��;�����ֻ��������������?/summary>
         private function LiteralText(t: Node): string
         {
             return t.Text()
@@ -2861,7 +2861,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // M9-a2：重复全局名（第一遍声明期检查）
+            // M9-a2���ظ�ȫ��������һ�������ڼ��?
             if IndexOfString(_globalNames, _variableCount, name) >= 0
             {
                 ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
@@ -2887,7 +2887,7 @@ namespace Cocoa.CodeAnalysis.Binding
             AddVariable(VariableSymbol.Create(name, type))
         }
 
-        /// <summary>第二遍：函数体检查（参数名/类型集供体内解析；局部作用域清零；同步构建绑定树）。</summary>
+        /// <summary>�ڶ��飺�������飨������/���ͼ������ڽ������ֲ����������㣻ͬ��������������</summary>
         private function CheckFunctionBody(node: Node, fn: FunctionSymbol, index: i32): void
         {
             _paramNames = new string[fn.ParamCount + 8]
@@ -2913,7 +2913,7 @@ _localCount = 0
                 if child.Kind() == "BlockStatement"
                 {
                     hasBody = true
-                    // 构造器体前缀注入字段初始化器（对齐 C# 轨 WrapFunctionBody）。
+                    // ��������ǰ׺ע���ֶγ�ʼ���������� C# �� WrapFunctionBody����
                     var bodyNode = child
                     if fn.Name == ".ctor" && _fieldInitCount > 0
                     {
@@ -2959,7 +2959,7 @@ _localCount = 0
                 i = i + 1
             }
 
-            // 抽象方法无 body → 设空 Block，避免 IlDriver 遍历取到 null（照搬接口方法处理）。
+            // ���󷽷��� body �� ���?Block������ IlDriver ����ȡ�� null���հ�ӿڷ�����������?
             if !hasBody
             {
                 while index >= _boundRoots.Length
@@ -2981,7 +2981,7 @@ _localCount = 0
             _paramCount = 0
         }
 
-        /// <summary>第二遍：全局变量初始化表达式与类型检查（右值此时全局/函数已全部声明）。</summary>
+        /// <summary>�ڶ��飺ȫ�ֱ�����ʼ������ʽ�����ͼ�飨��ֵ��ʱȫ��?������ȫ����������</summary>
         private function CheckGlobalVariable(node: Node): void
         {
             var i = 0
@@ -3002,13 +3002,13 @@ _localCount = 0
             }
         }
 
-        /// <summary>类型子句 → 规范类型名（对齐 C# TypeSymbol.Name：int/string/void、int[]）。</summary>
+        /// <summary>�����Ӿ� �� �淶������������ C# TypeSymbol.Name��int/string/void��int[]����</summary>
         private function TypeOfClause(node: Node): string
         {
             let k = node.Kind()
             if k == "ArrayTypeClause"
             {
-                // (ArrayTypeClause colon name (TypeClause 元素) [ ])
+                // (ArrayTypeClause colon name (TypeClause Ԫ��) [ ])
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -3027,13 +3027,13 @@ _localCount = 0
             return SubstituteType(CanonicalType(TypeOfIdentifier(node)))
         }
 
-        /// <summary>Cocoa 简写词汇规范名（物理名即简写，恒等直通）。</summary>
+        /// <summary>Cocoa ��д�ʻ�淶��������������д�����ֱͨ����</summary>
         private function CanonicalType(name: string): string
         {
             return name
         }
 
-        /// <summary>基元类型的 sizeof 字节数（对齐 ECMA/C# 语义）。</summary>
+        /// <summary>��Ԫ���͵� sizeof �ֽ��������� ECMA/C# ���壩��</summary>
         private function SizeOfPrimitive(name: string): i32
         {
             if name == "bool" { return 1 }
@@ -3069,7 +3069,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>体内声明的局部类型：显式类型子句优先，否则值表达式推断（M9-a3）。</summary>
+        /// <summary>���������ľֲ����ͣ���ʽ�����Ӿ����ȣ�����ֵ����ʽ�ƶϣ�M9-a3����</summary>
         private function LocalTypeOfDeclaration(node: Node): string
         {
             var i = 0
@@ -3094,11 +3094,11 @@ _localCount = 0
                     let inferred = InferTypeOfExpression(child)
                     if inferred == "?"
                     {
-                        // 推断落空 → MetadataEncode 会静默编码成 object(1c)。
-                        // 这类问题曾长期隐身（阶段 8 的 4 条 A 类错配即由此来），
-                        // 故在此告警：每个不可推断的局部量只报一次，且带函数名 + 变量名。
-                        // 消息用逐步追加而非一长串 + 拼接：多段拼接混三元会触发发射器
-                        // 的「Expected numeric type on the stack」。
+                        // �ƶ����?�� MetadataEncode �ᾲĬ�����?object(1c)��
+                        // ���������������������׶� 8 �� 4 �� A ����伴�ɴ�������?
+                        // ���ڴ˸澯��ÿ�������ƶϵľֲ���ֻ��һ�Σ��Ҵ������� + ��������
+                        // ��Ϣ����׷�Ӷ���һ���� + ƴ�ӣ����ƴ�ӻ���Ԫ�ᴥ��������?
+                        // �ġ�Expected numeric type on the stack����
                         ReportLocalTypeWarning(node, child.Kind())
                     }
 
@@ -3112,7 +3112,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>报告「局部量类型推断落空」。消息分段追加，便于阅读与定位。</summary>
+        /// <summary>���桸�ֲ��������ƶ���ա�����Ϣ�ֶ�׷�ӣ������Ķ��붨λ��?/summary>
         private function ReportLocalTypeWarning(node: Node, initKind: string): void
         {
             var msg = "cannot infer type of local '"
@@ -3136,9 +3136,9 @@ _localCount = 0
             ReportWarning(msg)
         }
 
-        /// <summary>按函数名查返回类型：当前类方法 → 任意类方法（静态/实例均可）→ 顶层函数。
-        /// 优先级与发射侧 ExprTypeOf 的 CallExpression 分支一致
-        /// （CurClassReturnType → TopMethodType → ClassMethodType）。</summary>
+        /// <summary>���������鷵�����ͣ���ǰ�෽�� �� �����෽������̬/ʵ�����ɣ��� ���㺯����
+        /// ���ȼ��뷢���?ExprTypeOf �� CallExpression ��֧һ��
+        /// ��CurClassReturnType �� TopMethodType �� ClassMethodType����</summary>
         private function FunctionReturnTypeOf(fn: string): string
         {
             if fn == ""
@@ -3146,7 +3146,7 @@ _localCount = 0
                 return ""
             }
 
-            // 当前类（含基类链由 _classNames/_classField 之外的类表覆盖）
+            // ��ǰ�ࣨ���������� _classNames/_classField ֮���������ǣ�
             var ci = 0
             while ci < _classCount
             {
@@ -3168,7 +3168,7 @@ _localCount = 0
                 ci = ci + 1
             }
 
-            // 任意类
+            // ������
             ci = 0
             while ci < _classCount
             {
@@ -3187,7 +3187,7 @@ _localCount = 0
                 ci = ci + 1
             }
 
-            // 顶层函数
+            // ���㺯��
             let gi = IndexOfString(_functionNames, _functionCount, fn)
             if gi >= 0
             {
@@ -3197,7 +3197,7 @@ _localCount = 0
             return ""
         }
 
-        /// <summary>取局部声明的变量名（首 token 的文本；复合节点取首子节点）。</summary>
+        /// <summary>ȡ�ֲ������ı��������� token ���ı������Ͻڵ�ȡ���ӽڵ㣩��</summary>
         private function DeclNameOf(node: Node): string
         {
             if node.ChildCount() > 1
@@ -3218,7 +3218,7 @@ _localCount = 0
             return _currentFunction != null ? _currentFunction.Name : ""
         }
 
-        /// <summary>字面量/一元/二元/名称/调用表达式 → 推断类型名（var 无类型标注时；对齐 C# 绑定）。</summary>
+        /// <summary>������/һԪ/��Ԫ/����/���ñ���ʽ �� �ƶ���������var �����ͱ�עʱ������ C# �󶨣���</summary>
         private function LocalTypeOrParamOf(name: string): string
         {
             var i = 0
@@ -3247,7 +3247,7 @@ _localCount = 0
                 }
             }
 
-            // 当前类实例字段类型（_root → Node；_currentFunction → FunctionSymbol）
+            // ��ǰ��ʵ���ֶ����ͣ�_root �� Node��_currentFunction �� FunctionSymbol��
             if _currentClass != ""
             {
                 var ci2 = 0
@@ -3276,11 +3276,11 @@ _localCount = 0
             return ""
         }
 
-        /// <summary>按类名 + 字段名查字段的声明类型（跨类也可用）。
-        /// LocalTypeOrParamOf 的字段段只搜 _currentClass，本 helper 供
-        /// InferTypeOfExpression 的 MemberAccessExpression 分支做 `other.field` 解析。
-        /// 类不存在或字段未命中一律返回 ""（交调用方兜底）。</summary>
-        /// <summary>查属性 getter 的返回类型（class 的 get_&lt;prop&gt; 方法）。供属性访问类型推断。</summary>
+        /// <summary>������ + �ֶ������ֶε��������ͣ�����Ҳ���ã���
+        /// LocalTypeOrParamOf ���ֶζ�ֻ�� _currentClass���� helper ��
+        /// InferTypeOfExpression �� MemberAccessExpression ��֧�� `other.field` ������
+        /// �಻���ڻ��ֶ�δ����һ�ɷ��� ""�������÷����ף���</summary>
+        /// <summary>������ getter �ķ������ͣ�class �� get_&lt;prop&gt; �������������Է��������ƶϡ�</summary>
         private function ClassPropertyTypeOf(className: string, propName: string): string
         {
             if className == "" || propName == ""
@@ -3348,8 +3348,8 @@ _localCount = 0
             return ""
         }
 
-        /// <summary>取「裸调用接收者」的变量名：node.Child(i) → "node"（MemberAccessExpression 的首 token）。
-        /// Token.Text() 仅对 token 有效，compound 返回 ""，故必须逐层下钻。</summary>
+        /// <summary>ȡ������ý����ߡ��ı�������node.Child(i) �� "node"��MemberAccessExpression ���� token����
+        /// Token.Text() ���� token ��Ч��compound ���� ""���ʱ����������?/summary>
         private function ReceiverVarNameOf(tgt: Node): string
         {
             if tgt == null
@@ -3370,10 +3370,10 @@ _localCount = 0
 
             if k == "MemberCallExpression"
             {
-                // 链式调用 `a.B().C()` 的中间节点也是 MemberCallExpression（ParsePostfixChain 产出），
-                // 此前只处理 CallExpression / MemberAccessExpression，导致这类接收者取不到变量名
-                // → 实例方法返回类型查找落空 → return "?" → 局部类型退化为 i32
-                // （阶段 8 的 B 类 14 条：DeclWordOf 等方法的 String 局部被写成 Int32）。
+                // ��ʽ���� `a.B().C()` ���м�ڵ�Ҳ��?MemberCallExpression��ParsePostfixChain ��������
+                // ��ǰֻ���� CallExpression / MemberAccessExpression���������������ȡ����������?
+                // �� ʵ�������������Ͳ������?�� return "?" �� �ֲ������˻�Ϊ i32
+                // ���׶� 8 �� B �� 14 ����DeclWordOf �ȷ����� String �ֲ���д�� Int32����
                 if tgt.ChildCount() == 0
                 {
                     return ""
@@ -3399,11 +3399,11 @@ _localCount = 0
 
             if k == "NameExpression"
             {
-                // NameExpression 是 compound 节点，Node.Text() 对 compound 返回 ""，
-                // 变量名在它的**子节点**里（.co 解析器对裸标识符产出 NameExpression + 标识符 token）。
-                // 此前既缺该分支、误用 tgt.Text()，导致 `node.Child(i).Kind()` 这类链式调用的
-                // 接收者取不到名字 → 实例方法返回类型查找落空 → 局部类型退化为 i32
-                // （阶段 8 的 B 类：DeclWordOf 等方法的 String 局部被写成 Int32）。
+                // NameExpression �� compound �ڵ㣬Node.Text() �� compound ���� ""��
+                // ������������**�ӽڵ�**�.co �����������ʶ������?NameExpression + ��ʶ�� token����
+                // ��ǰ��ȱ�÷�֧������ tgt.Text()������ `node.Child(i).Kind()` ������ʽ���õ�
+                // ������ȡ�������� �� ʵ�������������Ͳ������?�� �ֲ������˻�Ϊ i32
+                // ���׶� 8 �� B �ࣺDeclWordOf �ȷ����� String �ֲ���д�� Int32����
                 if tgt.ChildCount() == 0
                 {
                     return ""
@@ -3420,19 +3420,19 @@ _localCount = 0
             let k = node.Kind()
             if k == "CaptureTempExpression"
             {
-                // 捕获中间值节点类型 = 被捕获表达式类型（比较操作数的静态类型）。
+                // �����м�ֵ�ڵ����� = ���������ʽ���ͣ��Ƚϲ������ľ�̬���ͣ���?
                 return node.ChildCount() > 1 ? InferTypeOfExpression(node.Child(1)) : ""
             }
 
             if k == "NamedArgument"
             {
-                // 命名实参类型 = 其值表达式类型（Child(2) = 值）。
+                // ����ʵ������ = ��ֵ����ʽ���ͣ�Child(2) = ֵ����
                 return node.ChildCount() > 2 ? InferTypeOfExpression(node.Child(2)) : ""
             }
 
             if k == "LambdaExpression"
             {
-                // 非捕获 lambda 已由 PrepareLambdas 合成函数；类型 = fn:<ret>:<params...>。
+                // �ǲ��� lambda ���� PrepareLambdas �ϳɺ��������� = fn:<ret>:<params...>��
                 var lname = ""
                 var li2 = 0
                 while li2 < node.ChildCount()
@@ -3472,7 +3472,7 @@ _localCount = 0
 
             if k == "TupleExpression"
             {
-                // tuple 已由 PrepareTuples 合成类；类型 = 记录在 "type" token 的类名。
+                // tuple ���� PrepareTuples �ϳ��ࣻ���� = ��¼�� "type" token ��������
                 var ti = 0
                 while ti < node.ChildCount()
                 {
@@ -3490,7 +3490,7 @@ _localCount = 0
 
             if k == "ByRefArgument"
             {
-                // byref 实参类型 = 其内部表达式类型；内联声明（DeclarationExpression）无类型。
+                // byref ʵ������ = ���ڲ�����ʽ���ͣ�����������DeclarationExpression�������͡�
                 if node.ChildCount() > 1
                 {
                     if node.Child(1).Kind() == "DeclarationExpression"
@@ -3543,19 +3543,19 @@ _localCount = 0
 
             if k == "ObjectCreationExpression"
             {
-                // (NewKeyword IdentifierToken ( args )) → 类名
+                // (NewKeyword IdentifierToken ( args )) �� ����
                 return node.ChildCount() > 1 ? node.Child(1).Text() : "?"
             }
 
             if k == "ArrayCreationExpression"
             {
-                // (NewKeyword IdentifierToken [ <len> ] ...) → T[]
+                // (NewKeyword IdentifierToken [ <len> ] ...) �� T[]
                 return node.ChildCount() > 1 ? node.Child(1).Text() + "[]" : "?"
             }
 
             if k == "ConditionalExpression"
             {
-                // a ? b : c → true 分支类型（b 在 idx 2；null 分支保守用另一支）
+                // a ? b : c �� true ��֧���ͣ�b �� idx 2��null ��֧��������һ֧��
                 if node.ChildCount() > 2
                 {
                     return InferTypeOfExpression(node.Child(2))
@@ -3597,12 +3597,12 @@ _localCount = 0
 
             if k == "VariableExpression" || k == "NameExpression"
             {
-                // var x = someVar / someField → 参数/局部/当前类字段类型
-                // NameExpression 必须一并匹配：.co 解析器对裸标识符只产出 NameExpression
-                // （Parser.co 的 MakeCompound("NameExpression")），从不产出 VariableExpression。
-                // 此前本分支仅挂 VariableExpression → 裸字段读取永远落空 → return "?"
-                // → 局部量类型回落为 "?" → EncodeTypeHex 静默编码成 object(1c)
-                // → locals 签名与实际 stloc 的值类型不符（阶段 8 剩余 4 条 A 类错配）。
+                // var x = someVar / someField �� ����/�ֲ�/��ǰ���ֶ�����
+                // NameExpression ����һ��ƥ�䣺.co �����������ʶ��ֻ����?NameExpression
+                // ��Parser.co �� MakeCompound("NameExpression")�����Ӳ����� VariableExpression��
+                // ��ǰ����֧���� VariableExpression �� ���ֶζ�ȡ��Զ���?�� return "?"
+                // �� �ֲ������ͻ���Ϊ "?" �� EncodeTypeHex ��Ĭ�����?object(1c)
+                // �� locals ǩ����ʵ�� stloc ��ֵ���Ͳ������׶� 8 ʣ�� 4 �� A ����䣩��?
                 let vn = node.ChildCount() > 0 ? node.Child(0).Text() : node.Text()
                 let vt = LocalTypeOrParamOf(vn)
                 if vt.Length > 0
@@ -3610,7 +3610,7 @@ _localCount = 0
                     return vt
                 }
 
-                // 兜底：扫描全部类字段（_currentClass 在局部推断阶段可能为空）
+                // ���ף�ɨ��ȫ�����ֶΣ�_currentClass �ھֲ��ƶϽ׶ο���Ϊ�գ�
                 var fci2 = 0
                 while fci2 < _classCount
                 {
@@ -3628,13 +3628,13 @@ _localCount = 0
                     fci2 = fci2 + 1
                 }
 
-                // 函数值：裸标识符命中函数名 → 构造 fn:<ret>:<param...> 类型标记
-                // （方法组赋值 let f = Add 的第一步；调用点据此识别间接调用）。
+                // ����ֵ�����ʶ�����к�����?�� ���� fn:<ret>:<param...> ���ͱ��?
+                // �������鸳ֵ let f = Add �ĵ�һ�������õ�ݴ�ʶ���ӵ��ã���?
                 let fi = IndexOfString(_functionNames, _functionCount, vn)
                 if fi >= 0
                 {
-                    // 用 Binder 的 string/i32 查询接口代替 FunctionSymbol 局部变量——
-                    // 后者在 self-host emitter 的 localSig 类型推断下会标错类型（ilverify StackUnexpected）。
+                    // �� Binder �� string/i32 ��ѯ�ӿڴ��� FunctionSymbol �ֲ���������
+                    // ������ self-host emitter �� localSig �����ƶ��»������ͣ�ilverify StackUnexpected����
                     _hasFunctionValue = true
                     var ft = "fn:" + GetFunctionReturnType(fi)
                     var pi = 0
@@ -3658,17 +3658,17 @@ _localCount = 0
 
             if k == "MemberAccessExpression"
             {
-                // this.字段 → 当前类字段类型；X.字段 → 跨类字段类型（ownerType 由接收者递归推断）
-                // 与发射侧 IlEmitter.ExprTypeOf 的同名分支（IlEmitter.co:676-690）保持一致。
-                // AST 形状见 Parser.co 的 ParsePostfixChain：
-                //   Child(0)=接收者 / Child(1)=dot / Child(2)=字段名
+                // this.�ֶ� �� ��ǰ���ֶ����ͣ�X.�ֶ� �� �����ֶ����ͣ�ownerType �ɽ����ߵݹ��ƶϣ�
+                // �뷢���?IlEmitter.ExprTypeOf ��ͬ����֧��IlEmitter.co:676-690������һ�¡�
+                // AST ��״�� Parser.co �� ParsePostfixChain��
+                //   Child(0)=������ / Child(1)=dot / Child(2)=�ֶ���
                 if node.ChildCount() > 2
                 {
                     let tgt0 = node.Child(0)
                     if tgt0 != null
                     {
                         let fname = node.Child(2).Text()
-                        // 枚举成员 E.A → i32（成员值已在 BuildBound 折叠为字面量）
+                        // ö�ٳ�Ա E.A �� i32����Աֵ���� BuildBound �۵�Ϊ��������
                         if tgt0.Kind() == "NameExpression" && tgt0.ChildCount() > 0
                         {
                             let ename = tgt0.Child(0).Text()
@@ -3687,7 +3687,7 @@ _localCount = 0
                                 return tSelf
                             }
 
-                            // 属性 getter 返回类型（this.Prop）
+                            // ���� getter �������ͣ�this.Prop��
                             let pSelf = ClassPropertyTypeOf(_currentClass, fname)
                             if pSelf.Length > 0
                             {
@@ -3705,7 +3705,7 @@ _localCount = 0
                                     return tOther
                                 }
 
-                                // 属性 getter 返回类型（obj.Prop）
+                                // ���� getter �������ͣ�obj.Prop��
                                 let pOther = ClassPropertyTypeOf(ownerType, fname)
                                 if pOther.Length > 0
                                 {
@@ -3721,11 +3721,11 @@ _localCount = 0
 
             if k == "CallExpression"
             {
-                // 裸函数调用 f(...) 的类型 = 被调函数返回类型。
-                // 此前 binder 缺此分支（发射侧 ExprTypeOf 有，IlEmitter.co:695-729），
-                // 于是 `let v = ParseInt(s)` 这类初始化器推断落空 → "?" → 编码成 object。
-                // 当前是潜在风险而非显错误：这些局部量恰好多持有引用，Object 兼容；
-                // 一旦其中某个持有值类型就会静默生成错误签名。
+                // �㺯������ f(...) ������ = ���������������͡�
+                // ��ǰ binder ȱ�˷�֧�������?ExprTypeOf �У�IlEmitter.co:695-729����
+                // ���� `let v = ParseInt(s)` �����ʼ�����ƶ���� �� "?" �� �����?object��
+                // ��ǰ��Ǳ�ڷ��ն����Դ�����Щ�ֲ���ǡ�ö�������ã�Object ���ݣ�
+                // һ������ĳ������ֵ���;ͻᾲĬ���ɴ���ǩ����
                 if node.ChildCount() == 0
                 {
                     return "?"
@@ -3737,10 +3737,10 @@ _localCount = 0
                     fn = node.Child(0).Child(2).Text()
                 }
 
-                // 转换式 string(x) / i32(x) / f64(x) / bool(x) / char(x)：类型就是目标类型本身，
-                // 不能委托给实参——`i32(s[0])` 的实参 `s[0]` 是 string 下标（元素类型未必可推断），
-                // 但转换结果必然是 i32。此前委托实参导致这类初始化器推断落空。
-                // f32/f64/i8/i16/u8/u16/u32/u64 同理：类型名即目标类型。
+                // ת��ʽ string(x) / i32(x) / f64(x) / bool(x) / char(x)�����;���Ŀ�����ͱ�����
+                // ����ί�и�ʵ�Ρ���`i32(s[0])` ��ʵ�� `s[0]` �� string �±꣨Ԫ������δ�ؿ��ƶϣ���
+                // ��ת�������Ȼ��?i32����ǰί��ʵ�ε��������ʼ�����ƶ���ա�
+                // f32/f64/i8/i16/u8/u16/u32/u64 ͬ������������Ŀ�����͡�
                 if fn == "string" || fn == "i32" || fn == "i64" || fn == "f32" || fn == "f64" ||
                    fn == "bool" || fn == "char" || fn == "i8" || fn == "i16" ||
                    fn == "u8" || fn == "u16" || fn == "u32" || fn == "u64"
@@ -3795,7 +3795,7 @@ _localCount = 0
                         }
                     }
 
-                    // 无显式类型实参：模板返回类型须从实参推断后取实例返回类型
+                    // ����ʽ����ʵ�Σ�ģ�巵���������ʵ���ƶϺ�ȡʵ����������?
                     let tplIdxI = IndexOfString(_functionNames, _functionCount, fn)
                     if tplIdxI >= 0
                     {
@@ -3815,7 +3815,7 @@ _localCount = 0
 
             if k == "ElementAccessExpression"
             {
-                // x[i]：x 的参数/局部类型为数组 → 元素类型（args[0] → string）
+                // x[i]��x �Ĳ���/�ֲ�����Ϊ���� �� Ԫ�����ͣ�args[0] �� string��
                 if node.ChildCount() > 0
                 {
                     let tn = node.Child(0).ChildCount() > 0 ? node.Child(0).Child(0).Text() : node.Child(0).Text()
@@ -3825,7 +3825,7 @@ _localCount = 0
                         return at.substring(0, at.Length - 2)
                     }
 
-                    // 字符串下标 s[i] → char（C# 语义；Node.Escape 的 let c = text[i] 依赖此）
+                    // �ַ����±� s[i] �� char��C# ���壻Node.Escape �� let c = text[i] �����ˣ�
                     if at == "string"
                     {
                         return "char"
@@ -3837,7 +3837,7 @@ _localCount = 0
 
             if k == "MemberCallExpression"
             {
-                // 字符串实例成员返回类型：IndexOf/Length → i32；substring → string
+                // �ַ���ʵ����Ա�������ͣ�IndexOf/Length �� i32��substring �� string
                 let m = node.ChildCount() > 2 ? node.Child(2).Text() : ""
                 if m == "Length" || m == "IndexOf"
                 {
@@ -3855,7 +3855,7 @@ _localCount = 0
                     return "bool"
                 }
 
-                // 静态类方法（Parser.Create(...) / Cocoa.CodeGen.IlDriver.BuildDllHex(...)）返回类型：目标为类名 + 成员为静态方法 → 其返回类型
+                // ��̬�෽����Parser.Create(...) / Cocoa.CodeGen.IlDriver.BuildDllHex(...)���������ͣ�Ŀ��Ϊ���� + ��ԱΪ��̬���� �� �䷵������
                 let tgt = node.Child(0)
                 var tgtName = ""
                 if tgt != null
@@ -3894,7 +3894,7 @@ _localCount = 0
                     cii = cii + 1
                 }
 
-                // 类类型变量的实例方法返回类型（var x = node.Child(i) → x: Node）
+                // �����ͱ�����ʵ�������������ͣ�var x = node.Child(i) �� x: Node��
                 var vt = ""
                 let tgtVar = tgt != null ? (tgt.ChildCount() > 0 ? tgt.Child(0).Text() : tgt.Text()) : ""
                 if tgtVar.Length > 0
@@ -3902,8 +3902,8 @@ _localCount = 0
                     vt = LocalTypeOrParamOf(tgtVar)
                 }
 
-                // 裸调用的接收者是 MemberAccessExpression（Token.Text() 对 compound 为 ""），
-                // 上面的取名会落空 → 这里只补这一种形态，不改动既有取值顺序。
+                // ����õĽ�������?MemberAccessExpression��Token.Text() �� compound Ϊ ""����
+                // �����ȡ������� �� ����ֻ����һ����̬�����Ķ�����ȡֵ˳��
                 if vt.Length == 0
                 {
                     let recv = ReceiverVarNameOf(tgt)
@@ -3942,7 +3942,7 @@ _localCount = 0
                     cvi = cvi + 1
                 }
 
-                // 裸类方法（ClassNameOf 等私有助手）→ 当前类方法的返回类型
+                // ���෽����ClassNameOf ��˽�����֣��� ��ǰ�෽���ķ�������
                 if _currentClass != ""
                 {
                     var cci2 = 0
@@ -3967,7 +3967,7 @@ _localCount = 0
                     }
                 }
 
-                // 顶层函数（全局助手）→ 函数返回类型
+                // ���㺯����ȫ�����֣��� ������������
                 var gfi2 = IndexOfString(_functionNames, _functionCount, m)
                 if gfi2 >= 0
                 {
@@ -3979,7 +3979,7 @@ _localCount = 0
 
             if k == "BinaryExpression"
             {
-                // [left, opToken, right]：关系/逻辑 → bool；字符串拼接 → string；数值 → double 参与即 double，否则 int
+                // [left, opToken, right]����ϵ/�߼� �� bool���ַ���ƴ�� �� string����ֵ �� double ���뼴 double������ int
                 var left = "?"
                 var right = "?"
                 var op = ""                var b = 0
@@ -4024,7 +4024,7 @@ _localCount = 0
 
             if k == "NameExpression"
             {
-                // 已声明局部 → 参数 → 全局（推断只发生在函数体内，_currentFunction 已设）
+                // �������ֲ� �� ���� �� ȫ�֣��ƶ�ֻ�����ں������ڣ�_currentFunction ���裩
                 let name = node.Child(0).Text()
                 let localType = _currentFunction.LocalTypeOf(name)
                 if localType != ""
@@ -4076,7 +4076,7 @@ _localCount = 0
 
             if k == "UnaryExpression"
             {
-                // (- expr)：取操作数推断
+                // (- expr)��ȡ�������ƶ�
                 var u = 0
                 while u < node.ChildCount()
                 {
@@ -4093,7 +4093,7 @@ _localCount = 0
                 return "?"
             }
 
-            // LiteralExpression：单子 token kind 决定（规范名对齐 C# TypeSymbol.Name）
+            // LiteralExpression������ token kind �������淶������ C# TypeSymbol.Name��
             if node.ChildCount() == 1
             {
                 let t = node.Child(0).Kind()
@@ -4126,7 +4126,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>构造 TypeClause 节点（供合成访问器的返回/参数类型）。</summary>
+        /// <summary>���� TypeClause �ڵ㣨���ϳɷ������ķ���/�������ͣ���</summary>
         private function MakeTypeClauseNode(typeName: string): Node
         {
             let tc = Node.MakeCompound("TypeClause")
@@ -4135,7 +4135,7 @@ _localCount = 0
             return tc
         }
 
-        /// <summary>构造自动属性的 getter body：return this.&lt;backing&gt;。</summary>
+        /// <summary>�����Զ����Ե� getter body��return this.&lt;backing&gt;��</summary>
         private function MakeGetterBody(backing: string): Node
         {
             let block = Node.MakeCompound("BlockStatement")
@@ -4150,7 +4150,7 @@ _localCount = 0
             return block
         }
 
-        /// <summary>构造自动属性的 setter body：this.&lt;backing&gt; = value。</summary>
+        /// <summary>�����Զ����Ե� setter body��this.&lt;backing&gt; = value��</summary>
         private function MakeSetterBody(backing: string): Node
         {
             let block = Node.MakeCompound("BlockStatement")
@@ -4171,7 +4171,7 @@ _localCount = 0
             return block
         }
 
-        /// <summary>合成 `this.field = <init>` 语句节点（字段初始化器）。</summary>
+        /// <summary>�ϳ� `this.field = <init>` ���ڵ㣨�ֶγ�ʼ��������</summary>
         private function MakeFieldInitStatement(fieldName: string, initExpr: Node): Node
         {
             let es = Node.MakeCompound("ExpressionStatement")
@@ -4187,7 +4187,7 @@ _localCount = 0
             return es
         }
 
-        /// <summary>计算属性 getter：自定义 body（BlockStatement + return）。</summary>
+        /// <summary>�������� getter���Զ��� body��BlockStatement + return����</summary>
         private function MakeComputedGetterNode(name: string, returnType: string, body: Node, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
@@ -4199,7 +4199,7 @@ _localCount = 0
             return fn
         }
 
-        /// <summary>计算属性 setter：value 形参 + 自定义 body。</summary>
+        /// <summary>�������� setter��value �β� + �Զ��� body��</summary>
         private function MakeComputedSetterNode(name: string, paramType: string, body: Node, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
@@ -4215,7 +4215,7 @@ _localCount = 0
             return fn
         }
 
-        /// <summary>构造合成访问器方法节点（供 BindClassMethod 登记）。</summary>
+        /// <summary>����ϳɷ����������ڵ㣨��?BindClassMethod �Ǽǣ���</summary>
         private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
@@ -4235,7 +4235,7 @@ _localCount = 0
             return fn
         }
 
-        /// <summary>Parameter 节点是否带 out/ref 修饰符（Child(0) 为 OutKeyword/RefKeyword token）。</summary>
+        /// <summary>Parameter �ڵ��Ƿ��?out/ref ���η���Child(0) Ϊ OutKeyword/RefKeyword token����</summary>
         private function ParamIsOutModifier(node: Node): bool
         {
             return node.ChildCount() > 0 && node.Child(0).Kind() == "OutKeyword"
@@ -4246,13 +4246,13 @@ _localCount = 0
             return node.ChildCount() > 0 && node.Child(0).Kind() == "RefKeyword"
         }
 
-        /// <summary>Parameter 节点是否带 params 修饰符。</summary>
+        /// <summary>Parameter �ڵ��Ƿ��?params ���η���</summary>
         private function ParamIsParamsModifier(node: Node): bool
         {
             return node.ChildCount() > 0 && node.Child(0).Kind() == "ParamsKeyword"
         }
 
-        /// <summary>ByRefArgument 节点若为 `out/ref var r` 内联声明，返回变量名；否则 ""。</summary>
+        /// <summary>ByRefArgument �ڵ���Ϊ `out/ref var r` �������������ر����������� ""��</summary>
         private function ByRefDeclName(node: Node): string
         {
             if node.Kind() != "ByRefArgument"
@@ -4275,7 +4275,7 @@ _localCount = 0
             return ""
         }
 
-        /// <summary>函数声明的形参里是否有末位 params 形参；有则给 fn 打 HasParams 标志。</summary>
+        /// <summary>�����������β����Ƿ���ĩλ params �βΣ������?fn �� HasParams ��־��</summary>
         private function ApplyParamsFlag(node: Node, fn: FunctionSymbol): void
         {
             var i = 0
@@ -4311,7 +4311,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>取 TypeClause 节点内的类型名（最后一个 IdentifierToken）。</summary>
+        /// <summary>ȡ TypeClause �ڵ��ڵ������������һ��?IdentifierToken����</summary>
         private function TypeClauseLastName(node: Node): string
         {
             var last = ""
@@ -4330,7 +4330,7 @@ _localCount = 0
             return last
         }
 
-        /// <summary>继承：判断名字是否为已声明的类（含前向），供 extends 解析区分基类与接口。</summary>
+        /// <summary>�̳У��ж������Ƿ�Ϊ���������ࣨ��ǰ�򣩣��� extends �������ֻ�����ӿڡ�?/summary>
         private function IsKnownClass(name: string): bool
         {
             var i = 0
@@ -4347,7 +4347,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>接口分派：判断名字是否为已声明的接口（供类 extends 解析）。</summary>
+        /// <summary>�ӿڷ��ɣ��ж������Ƿ�Ϊ�������Ľӿڣ����� extends ��������</summary>
         private function IsKnownInterface(name: string): bool
         {
             var i = 0
@@ -4461,7 +4461,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>继承：方法是否带 virtual 或 override 修饰符（照搬 Cs FunctionSymbol.IsVirtual）。</summary>
+        /// <summary>�̳У������Ƿ��?virtual �� override ���η����հ� Cs FunctionSymbol.IsVirtual����</summary>
         private function MethodIsVirtual(node: Node): bool
         {
             var i = 0
@@ -4557,8 +4557,8 @@ _localCount = 0
             return _functionCount - 1
         }
 
-        /// <summary>库消费：注入外部函数符号（来自 .coa 库），使调用点能解析。
-        /// paramTypes 为 | 分隔的参数类型串；返回函数索引。</summary>
+        /// <summary>�����ѣ�ע���ⲿ�������ţ����� .coa �⣩��ʹ���õ��ܽ�����
+        /// paramTypes Ϊ | �ָ��Ĳ������ʹ������غ���������</summary>
         public function AddExternalFunction(name: string, returnType: string, paramTypes: string): i32
         {
             let fn = FunctionSymbol.Create(name, returnType)
@@ -4573,7 +4573,7 @@ _localCount = 0
 
             AddFunction(fn, name)
             let fidx = _functionCount - 1
-            // 扩容泛型平行表（与 BindFunction 一致）
+            // ���ݷ���ƽ�б����� BindFunction һ�£�
             while fidx >= _isGenericTemplate.Length
             {
                 var gb = new bool[_isGenericTemplate.Length * 2]
@@ -4625,12 +4625,12 @@ _localCount = 0
                 _boundRoots = bg
             }
 
-            // 外部函数无本地 body：设空块，避免 IlDriver.CollectNodes 遍历时空引用。
+            // �ⲿ�����ޱ��� body����տ飬����?IlDriver.CollectNodes ����ʱ�����á�
             _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
             return fidx
         }
 
-        /// <summary>类型系统层 3：按名字 + arity 查找函数（重载决议第一步）。返回函数索引或 -1。</summary>
+        /// <summary>����ϵͳ�� 3�������� + arity ���Һ��������ؾ����һ���������غ���������?-1��</summary>
         private function FindFunctionByArity(name: string, arity: i32): i32
         {
             var i = 0
@@ -4676,7 +4676,7 @@ _localCount = 0
             _variableCount = _variableCount + 1
         }
 
-        /// <summary>全局变量表访问器（驱动/发射用顶层全局数组类型解析）。</summary>
+        /// <summary>ȫ�ֱ�����������������/�����ö���ȫ���������ͽ�������</summary>
         public function GetGlobalVariableCount(): i32
         {
             return _variableCount
@@ -4692,7 +4692,7 @@ _localCount = 0
             return _variables[index].Type
         }
 
-        /// <summary>符号表规范化输出（与 C# SymbolDump 同构）：函数行（+ 局部行缩进 2 空格，仅无诊断时）、变量行、main 行。</summary>
+        /// <summary>���ű��淶���������?C# SymbolDump ͬ�����������У�+ �ֲ������� 2 �ո񣬽������ʱ���������С�main �С�</summary>
         public function DescribeSymbols(): string
         {
             var sb = ""
@@ -4723,9 +4723,9 @@ _localCount = 0
             return sb + "main: " + _mainName + "\n"
         }
 
-        // ── M9-a2：诊断面 + 函数体检查 ──
+        // ���� M9-a2�������?+ �������� ����
 
-        /// <summary>诊断行数与逐条访问（`error: ` 前缀，风格对齐自举 Parser 诊断）。</summary>
+        /// <summary>����������������ʣ�`error: ` ǰ׺���������Ծ� Parser ��ϣ���?/summary>
         public function DiagnosticCount(): i32
         {
             return _diagCount
@@ -4736,9 +4736,9 @@ _localCount = 0
             return _diags[index]
         }
 
-        // ── M9-a5：绑定树构建与规范化 dump（复用 MiniParser.Node：kind=绑定节点名、text=载荷、token 子=载荷）──
+        // ���� M9-a5������������淶��?dump������ MiniParser.Node��kind=�󶨽ڵ�����text=�غɡ�token ��=�غɣ�����
 
-        /// <summary>绑定树规范化 dump：(Kind 载荷 子...) 单行空格分隔；token 子只出 text；无优先级括号。</summary>
+        /// <summary>�����淶�� dump��(Kind �غ� ��...) ���пո�ָ���token ��ֻ�� text�������ȼ����š�</summary>
         public function DescribeBoundTrees(): string
         {
             var sb = ""
@@ -4756,7 +4756,7 @@ _localCount = 0
             return sb
         }
 
-        // --- 结构化绑定树访问器（增量五 M5-a0） ---
+        // --- �ṹ�������������������� M5-a0�� ---
 
         public function GetFunctionCount(): i32
         {
@@ -4768,13 +4768,13 @@ _localCount = 0
             return _topLevelCount
         }
 
-        /// <summary>第 o 个顶层函数的 `_functions` 索引（声明序）。</summary>
+        /// <summary>�� o �����㺯���� `_functions` �����������򣩡�</summary>
         public function GetTopLevelFunctionIndex(ordinal: i32): i32
         {
             return _topLevelIndexes[ordinal]
         }
 
-        /// <summary>函数是否顶层声明（类方法 = false）。</summary>
+        /// <summary>�����Ƿ񶥲��������෽�� = false����</summary>
         public function IsTopLevelFunction(index: i32): bool
         {
             var i = 0
@@ -4846,7 +4846,7 @@ _localCount = 0
             return _hasLock
         }
 
-        /// <summary>是否存在以 name 为目标的 is/as 表达式（供 IlDriver 决定是否登记对应 BCL TypeRef）。</summary>
+        /// <summary>�Ƿ������?name ΪĿ���?is/as ����ʽ���� IlDriver �����Ƿ�ǼǶ��?BCL TypeRef����</summary>
         public function HasIsAsTarget(name: string): bool
         {
             var i = 0
@@ -4961,7 +4961,7 @@ _localCount = 0
             return _classNames[index]
         }
 
-        /// <summary>继承查询：类的直接基类类名（"" 表示无）。</summary>
+        /// <summary>�̳в�ѯ�����ֱ�ӻ���������?" ��ʾ�ޣ���</summary>
         public function GetBaseClassName(index: i32): string
         {
             if index < 0 || index >= _classCount
@@ -4972,7 +4972,7 @@ _localCount = 0
             return _classBaseNames[index]
         }
 
-        /// <summary>继承：src 是否可赋值给 dst（含沿基类链向上转型，照搬 Cs TypeSymbol 继承判定）。</summary>
+        /// <summary>�̳У�src �Ƿ�ɸ�ֵ��?dst�����ػ���������ת�ͣ��հ� Cs TypeSymbol �̳��ж�����</summary>
         public function IsAssignableInherit(src: string, dst: string): bool
         {
             if TypeRules.IsAssignable(src, dst)
@@ -4980,7 +4980,7 @@ _localCount = 0
                 return true
             }
 
-            // 沿 src 的基类链逐层判定；防止循环继承用有限步数。
+            // �� src �Ļ���������ж�����ֹѭ���̳������޲�����?
             var cur = src
             var guard = 0
             while guard < 64
@@ -5009,7 +5009,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>按类名查类索引（-1 表示未知）。</summary>
+        /// <summary>����������������-1 ��ʾδ֪����</summary>
         private function ClassIndexByName(name: string): i32
         {
             var i = 0
@@ -5026,7 +5026,7 @@ _localCount = 0
             return -1
         }
 
-        /// <summary>接口分派查询：类型是否为接口。</summary>
+        /// <summary>�ӿڷ��ɲ�ѯ�������Ƿ�Ϊ�ӿڡ�</summary>
         public function IsInterface(index: i32): bool
         {
             if index < 0 || index >= _classCount
@@ -5067,7 +5067,7 @@ _localCount = 0
             return _classInterfaceNames[_classInterfaceOffsets[index] + ifaceIndex]
         }
 
-        /// <summary>按名字查类型的行号（接口/类）；找不到返回 -1。</summary>
+        /// <summary>�����ֲ����͵��кţ��ӿ�/�ࣩ���Ҳ������� -1��</summary>
         public function FindTypeRow(name: string): i32
         {
             var i = 0
@@ -5157,7 +5157,7 @@ _localCount = 0
             return _functions[index].AttributeArgText(attrIndex)
         }
 
-        // --- lowering：if/while → label/goto/conditionalgoto（对齐 C# Lowerer 输出） ---
+        // --- lowering��if/while �� label/goto/conditionalgoto������ C# Lowerer �����?---
 
         private function MakeLabel(): string
         {
@@ -5362,7 +5362,7 @@ _localCount = 0
             if k == "ForRangeStatement"
             {
                 // for var i = <lower> to <upper> { <body> }
-                // → { var i = <lower>; let upperBound = <upper>; goto condLabel; bodyLabel: <body>; continueLabel: i = i + 1; condLabel: gotoTrue bodyLabel i <= upperBound; breakLabel: }
+                // �� { var i = <lower>; let upperBound = <upper>; goto condLabel; bodyLabel: <body>; continueLabel: i = i + 1; condLabel: gotoTrue bodyLabel i <= upperBound; breakLabel: }
                 let varName = node.Child(0).Text()
                 let lowerExpr = node.Child(1)
                 let upperExpr = node.Child(2)
@@ -5496,7 +5496,7 @@ _localCount = 0
 
             if k == "CheckedStatement"
             {
-                // 保留 checked/unchecked 包装，降低其 body 内的控制流语句。
+                // ���� checked/unchecked ��װ�������� body �ڵĿ��������?
                 let c = Node.MakeCompound("CheckedStatement")
                 c.Add(node.Child(0))
                 if node.ChildCount() > 1
@@ -5520,7 +5520,7 @@ _localCount = 0
             let k = node.Kind()
             if k == "CheckedStatement"
             {
-                // checked/unchecked 块：保留包装节点，递归降低其 body（块内语句仍走 LowerStatement）。
+                // checked/unchecked �飺������װ�ڵ㣬�ݹ齵���� body�������������?LowerStatement����
                 let c = Node.MakeCompound("CheckedStatement")
                 c.Add(node.Child(0))
                 if node.ChildCount() > 1
@@ -5589,10 +5589,10 @@ _localCount = 0
             return sb + ")"
         }
 
-        /// <summary>params 尾参打包：固定形参数 = fn.ParamCount - paramBase（末位 params 形参算 1 个）。
-        /// 若绑定后实参数 count &gt; 固定形参数，把 [固定数-1 .. count-1] 的实参合成为一个
-        /// ArrayCreationExpression 绑定节点（elemType + len + inits），复用现成数组发射路径。
-        /// 返回打包后的实参数。</summary>
+        /// <summary>params β�δ�����̶��β���?= fn.ParamCount - paramBase��ĩλ params �β��� 1 ������
+        /// ���󶨺�ʵ���� count &gt; �̶��β������� [�̶���-1 .. count-1] ��ʵ�κϳ�Ϊһ��
+        /// ArrayCreationExpression �󶨽ڵ㣨elemType + len + inits���������ֳ����鷢��·����
+        /// ���ش�����ʵ������</summary>
         private function PackParamsTail(fnIdx: i32, paramBase: i32, boundArgs: Node[], count: i32): i32
         {
             if fnIdx < 0
@@ -5610,7 +5610,7 @@ _localCount = 0
             if fixed < 1 { fixed = 1 }
             if count <= fixed
             {
-                // 实参数不足固定数：补一个空数组占位（0 个元素）。
+                // ʵ��������̶�������һ��������ռλ��? ��Ԫ�أ���
                 let arrTy = fn.ParamType(fn.ParamCount - 1)
                 var et = arrTy
                 if arrTy.Length > 2 && arrTy.EndsWith("[]")
@@ -5643,7 +5643,7 @@ _localCount = 0
             let tailCount = count - tailStart
             let packed = Node.MakeCompound("ArrayCreationExpression")
             packed.Add(Node.MakeToken("type", elemTy))
-            let lit = Node.MakeCompound("LiteralExpression")
+            let lit = new BoundLiteralExpression(null, "", "StringToken", "") lit.InitCompound("LiteralExpression")
             lit.Add(Node.MakeToken("NumberToken", string(tailCount)))
             packed.Add(lit)
             var t = tailStart
@@ -5657,9 +5657,9 @@ _localCount = 0
             return tailStart + 1
         }
 
-        /// <summary>命名实参重排：把 CallExpression/MemberCallExpression 的实参按被调函数形参名归位。
-        /// 位置实参按出现顺序填入未被命名实参占用的槽；命名实参填入同名形参槽。
-        /// fnIdx &lt; 0（未解析到函数）时退化为原顺序。返回绑定后的实参节点数组写入 outArgs。</summary>
+        /// <summary>����ʵ�����ţ��� CallExpression/MemberCallExpression ��ʵ�ΰ����������β�����λ��
+        /// λ��ʵ�ΰ�����˳������δ������ʵ��ռ�õĲۣ�����ʵ������ͬ���ββۡ�
+        /// fnIdx &lt; 0��δ������������ʱ�˻�Ϊԭ˳�򡣷��ذ󶨺��ʵ�νڵ�����д��?outArgs��</summary>
         private function BuildCallArgs(node: Node, startIndex: i32, fnIdx: i32, paramBase: i32, outArgs: Node[]): i32
         {
             var count = 0
@@ -5679,7 +5679,7 @@ _localCount = 0
                 ai = ai + 1
             }
 
-            // 无函数符号或无命名实参 → 直接按原顺序绑定。
+            // �޺������Ż�������ʵ�� �� ֱ�Ӱ�ԭ˳��󶨡�?
             var hasNamed = false
             var q = 0
             while q < count
@@ -5700,7 +5700,7 @@ _localCount = 0
                 return PackParamsTail(fnIdx, paramBase, outArgs, count)
             }
 
-            // 有命名实参：先放命名实参到同名形参槽，剩余槽按位置顺序填。
+            // ������ʵ�Σ��ȷ�����ʵ�ε�ͬ���ββۣ�ʣ��۰�λ��˳����?
             let fn = _functions[fnIdx]
             var slots = new Node[count]
             var filled = new bool[count]
@@ -5762,7 +5762,7 @@ _localCount = 0
             return PackParamsTail(fnIdx, paramBase, outArgs, count)
         }
 
-        /// <summary>按类名+方法名查成员函数索引（含继承链简化：仅查直接类），找不到返回 -1。</summary>
+        /// <summary>������+���������Ա�������������̳����򻯣�����ֱ���ࣩ���Ҳ�������?-1��</summary>
         private function FindClassMethodFnIndex(className: string, methodName: string): i32
         {
             var ci = 0
@@ -5788,7 +5788,7 @@ _localCount = 0
             return -1
         }
 
-        /// <summary>语法 → 绑定树（首片节点集；不支持类型返回 null——语料与节点集同步扩展）。</summary>
+        /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����?/summary>
         private function BuildBound(node: Node): Node
         {
             let k = node.Kind()
@@ -5852,7 +5852,9 @@ _localCount = 0
 
             if k == "VariableDeclaration"
             {
-                let d = Node.MakeCompound("VariableDeclaration")
+                // �հ� Cs BoundVariableDeclaration��
+                let d = new BoundVariableDeclaration("", false, "", null)
+                d.InitCompound("VariableDeclaration")
                 d.Add(Node.MakeToken("decl", DeclWordOf(node)))
                 var i = 0
                 while i < node.ChildCount()
@@ -5991,9 +5993,9 @@ _localCount = 0
 
             if k == "AssignmentExpression"
             {
-                // 元素赋值 a[i] = e → (ElementAssignmentExpression <target> <index> <value>)；
-                // 字段写 this.v = e / b.v = e → (MemberAssignmentExpression <target> <name> <value>)；
-                // 普通变量 → (AssignmentExpression name <value>)
+                // Ԫ�ظ�ֵ a[i] = e �� (ElementAssignmentExpression <target> <index> <value>)��
+                // �ֶ�д this.v = e / b.v = e �� (MemberAssignmentExpression <target> <name> <value>)��
+                // ��ͨ���� �� (AssignmentExpression name <value>)
                 if node.Child(0).Kind() == "ElementAccessExpression"
                 {
                     let ea = node.Child(0)
@@ -6021,7 +6023,7 @@ _localCount = 0
                     return m
                 }
 
-                // 照搬 Cs BoundAssignmentExpression。
+                // �հ� Cs BoundAssignmentExpression��
                 let target = node.Child(0)
                 let a = new BoundAssignmentExpression(target.Child(0).Text(), null, "")
                 a.InitCompound("AssignmentExpression")
@@ -6032,7 +6034,7 @@ _localCount = 0
 
             if k == "ElementAccessExpression"
             {
-                // 照搬 Cs BoundElementAccessExpression。
+                // �հ� Cs BoundElementAccessExpression��
                 let e = new BoundElementAccessExpression("")
                 e.InitCompound("ElementAccessExpression")
                 let tgt = BuildBound(node.Child(0))
@@ -6044,8 +6046,8 @@ _localCount = 0
 
             if k == "ArrayCreationExpression"
             {
-                // (NewKeyword IdentifierToken [ <len> ] [ { inits } ]) → (ArrayCreationExpression type <len> [inits...])
-                let a = Node.MakeCompound("ArrayCreationExpression")
+                // (NewKeyword IdentifierToken [ <len> ] [ { inits } ]) �� (ArrayCreationExpression type <len> [inits...])
+                let a = new BoundArrayCreationExpression("", null, "") a.InitCompound("ArrayCreationExpression")
                 a.Add(Node.MakeToken("type", node.Child(1).Text()))
                 var i = 3
                 while i < node.ChildCount()
@@ -6072,7 +6074,7 @@ _localCount = 0
 
             if k == "BinaryExpression"
             {
-                // 照搬 Cs：Binder 直接产出 typed BoundBinaryExpression（子节点保留 legacy 布局供遍历）。
+                // �հ� Cs��Binder ֱ�Ӳ��� typed BoundBinaryExpression���ӽڵ㱣�� legacy ���ֹ���������
                 let leftNode = BuildBound(node.Child(0))
                 let rightNode = BuildBound(node.Child(2))
                 let left = BoundNodeFactory.Build(leftNode)
@@ -6087,8 +6089,9 @@ _localCount = 0
 
             if k == "ConditionalExpression"
             {
-                // a ? b : c → [cond, true, false]（token 丢弃，镜像 BinaryExpression 约定）
-                let c = Node.MakeCompound("ConditionalExpression")
+                // �հ� Cs BoundConditionalExpression��a ? b : c �� [cond, true, false]
+                let c = new BoundConditionalExpression("")
+                c.InitCompound("ConditionalExpression")
                 c.Add(BuildBound(node.Child(0)))
                 c.Add(BuildBound(node.Child(2)))
                 c.Add(BuildBound(node.Child(4)))
@@ -6097,7 +6100,7 @@ _localCount = 0
 
             if k == "UnaryExpression"
             {
-                // 照搬 Cs：Binder 直接产出 typed BoundUnaryExpression。
+                // �հ� Cs��Binder ֱ�Ӳ��� typed BoundUnaryExpression��
                 var operand: BoundExpression = null
                 var operandNode: Node = null
                 var i = 0
@@ -6125,14 +6128,14 @@ _localCount = 0
                 let nm = node.Child(0).Text()
                 if nm == "this"
                 {
-                    // 照搬 Cs BoundThisExpression。
+                    // �հ� Cs BoundThisExpression��
                     let th = new BoundThisExpression(_currentClass)
                     th.InitCompound("ThisExpression")
                     th.Add(Node.MakeToken("type", _currentClass))
                     return th
                 }
 
-                // 照搬 Cs BoundVariableExpression。
+                // �հ� Cs BoundVariableExpression��
                 let v = new BoundVariableExpression(nm, "")
                 v.InitCompound("VariableExpression")
                 v.Add(Node.MakeToken("name", nm))
@@ -6141,7 +6144,7 @@ _localCount = 0
 
             if k == "NamedArgument"
             {
-                // 命名实参在绑定树里降级为其值表达式；重排由 BuildCallArgs 完成。
+                // ����ʵ���ڰ����ｵ��Ϊ��ֵ����ʽ�������� BuildCallArgs ��ɡ�?
                 return node.ChildCount() > 2 ? BuildBound(node.Child(2)) : null
             }
 
@@ -6150,21 +6153,23 @@ _localCount = 0
                 let declName = ByRefDeclName(node)
                 if declName.Length > 0
                 {
-                    // out/ref var r：绑定为专门节点，携带变量名；发射侧据此 AllocLocal + Ldloca。
-                    let br = Node.MakeCompound("ByRefDeclExpression")
+                    // out/ref var r����Ϊר�Žڵ㣬Я���������������ݴ� AllocLocal + Ldloca��
+                    let br = new BoundByRefDeclExpression(declName, "")
+                    br.InitCompound("ByRefDeclExpression")
                     br.Add(Node.MakeToken("name", declName))
                     return br
                 }
 
-                // out/ref 已有变量：降级为其值表达式（VariableExpression）。
+                // out/ref ���б���������Ϊ��ֵ����ʽ��VariableExpression����
                 return node.ChildCount() > 1 ? BuildBound(node.Child(1)) : null
             }
 
             if k == "CaptureTempExpression"
             {
-                // 链式比较中间值：与 C# 轨 BindCaptureTempExpression 对称——降级为
-                // 局部赋值（AssignmentExpression = 值 + Dup + Stloc，栈上留值供当前比较）。
-                let a = Node.MakeCompound("AssignmentExpression")
+                // ��ʽ�Ƚ��м�ֵ���� C# �� BindCaptureTempExpression �Գơ�������Ϊ
+                // �ֲ���ֵ��AssignmentExpression = ֵ + Dup + Stloc��ջ����ֵ����ǰ�Ƚϣ���
+                let a = new BoundAssignmentExpression(node.Child(0).Text(), null, "")
+                a.InitCompound("AssignmentExpression")
                 a.Add(Node.MakeToken("name", node.Child(0).Text()))
                 a.Add(BuildBound(node.Child(1)))
                 return a
@@ -6209,7 +6214,7 @@ _localCount = 0
                         }
                         else
                         {
-                            // 无显式类型实参：若被调者是泛型模板，从实参类型推断
+                            // ����ʽ����ʵ�Σ����������Ƿ���ģ�壬��ʵ�������ƶ�
                             let tplIdxB = IndexOfString(_functionNames, _functionCount, calleeName)
                             if tplIdxB >= 0
                             {
@@ -6224,7 +6229,7 @@ _localCount = 0
                 }
                 else
                 {
-                    // 无参调用且被调者是泛型模板（极少）：从空实参推断
+                    // �޲ε����ұ������Ƿ���ģ�壨���٣����ӿ�ʵ���ƶ�
                     let tplIdxB = IndexOfString(_functionNames, _functionCount, calleeName)
                     if tplIdxB >= 0
                     {
@@ -6236,11 +6241,11 @@ _localCount = 0
                     }
                 }
 
-                // 照搬 Cs BoundCallExpression（子节点保留 legacy 布局供遍历）。
+                // �հ� Cs BoundCallExpression���ӽڵ㱣�� legacy ���ֹ���������
                 let c = new BoundCallExpression(callName, null, 0, "")
                 c.InitCompound("CallExpression")
                 c.Add(Node.MakeToken("name", callName))
-                // 命名实参：按被调函数形参名重排绑定后的实参。
+                // ����ʵ�Σ������������β������Ű󶨺��ʵ�Ρ�?
                 let bfnIdx = IndexOfString(_functionNames, _functionCount, callName)
                 var bparamBase = 0
                 if bfnIdx >= 0
@@ -6273,7 +6278,7 @@ _localCount = 0
 
             if k == "ObjectCreationExpression"
             {
-                // 照搬 Cs BoundObjectCreationExpression。
+                // �հ� Cs BoundObjectCreationExpression��
                 let o = new BoundObjectCreationExpression(node.Child(1).Text())
                 o.InitCompound("ObjectCreationExpression")
                 o.Add(Node.MakeToken("type", node.Child(1).Text()))
@@ -6313,8 +6318,8 @@ _localCount = 0
 
                 if lenv.Length > 0
                 {
-                    // 捕获 lambda → ClosureExpression：构造环境类实例 + ldftn 实例方法 + Func。
-                    let ce = Node.MakeCompound("ClosureExpression")
+                    // ���� lambda �� ClosureExpression�����컷����ʵ�� + ldftn ʵ������ + Func��
+                    let ce = new BoundClosureExpression("", "", "") ce.InitCompound("ClosureExpression")
                     ce.Add(Node.MakeToken("env", lenv))
                     ce.Add(Node.MakeToken("method", lname))
                     var caps = new string[64]
@@ -6322,7 +6327,7 @@ _localCount = 0
                     var ci4 = 0
                     while ci4 < ccnt
                     {
-                        let cv = Node.MakeCompound("VariableExpression")
+                        let cv = new BoundVariableExpression("", "") cv.InitCompound("VariableExpression")
                         cv.Add(Node.MakeToken("name", caps[ci4]))
                         ce.Add(cv)
                         ci4 = ci4 + 1
@@ -6331,16 +6336,16 @@ _localCount = 0
                     return ce
                 }
 
-                // 非捕获 lambda → 对合成函数的引用（方法组），发射侧走 ldftn+newobj Func。
-                let v = Node.MakeCompound("VariableExpression")
+                // �ǲ��� lambda �� �Ժϳɺ��������ã������飩���������?ldftn+newobj Func��
+                let v = new BoundVariableExpression("", "") v.InitCompound("VariableExpression")
                 v.Add(Node.MakeToken("name", lname))
                 return v
             }
 
             if k == "TupleExpression"
             {
-                // tuple → 对合成 tuple 类的全参 ctor 调用（newobj）。
-                let o = Node.MakeCompound("ObjectCreationExpression")
+                // tuple �� �Ժϳ� tuple ���ȫ��?ctor ���ã�newobj����
+                let o = new BoundObjectCreationExpression("") o.InitCompound("ObjectCreationExpression")
                 var cname = "?"
                 var ti = 0
                 while ti < node.ChildCount()
@@ -6373,33 +6378,33 @@ _localCount = 0
 
             if k == "ThisExpression"
             {
-                let t = Node.MakeCompound("ThisExpression")
+                let t = new BoundThisExpression(_currentClass) t.InitCompound("ThisExpression")
                 t.Add(Node.MakeToken("this", "this"))
                 return t
             }
 
             if k == "SizeofExpression"
             {
-                // sizeof(基元) 编译期折叠为字节数常量（对齐 C# 轨绑定期折叠语义）。
+                // sizeof(��Ԫ) �������۵�Ϊ�ֽ������������� C# ������۵����壩��?
                 let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
                 let sz = SizeOfPrimitive(tname)
-                let l = Node.MakeCompound("LiteralExpression")
+                let l = new BoundLiteralExpression(null, "", "NumberToken", "") l.InitCompound("LiteralExpression")
                 l.Add(Node.MakeToken("NumberToken", string(sz)))
                 return l
             }
 
             if k == "TypeofExpression"
             {
-                // typeof(T)：编译期折叠为类型名字符串字面量（对齐 C# 轨 Name/FullName/相等语义，Emitter 零改动）。
+                // typeof(T)���������۵�Ϊ�������ַ��������������� C# �� Name/FullName/������壬Emitter ��Ķ�����?
                 let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
-                let lit = Node.MakeCompound("LiteralExpression")
+                let lit = new BoundLiteralExpression(null, "", "StringToken", "") lit.InitCompound("LiteralExpression")
                 lit.Add(Node.MakeToken("StringToken", "\"" + tname + "\""))
                 return lit
             }
 
             if k == "LiteralExpression"
             {
-                // 照搬 Cs：Binder 直接产出 typed BoundLiteralExpression（继承 Node，Adopt 保留子节点）。
+                // �հ� Cs��Binder ֱ�Ӳ��� typed BoundLiteralExpression���̳� Node��Adopt �����ӽڵ㣩��
                 let token = node.ChildCount() > 0 ? node.Child(0) : null
                 let tokenKind = token != null ? token.Kind() : ""
                 let tokenText = token != null ? token.Text() : ""
@@ -6428,7 +6433,7 @@ _localCount = 0
 
             if k == "MemberAccessExpression"
             {
-                // 枚举成员 E.A → i32 字面量（编译期常量内联，Emitter 零改动）。
+                // ö�ٳ�Ա E.A �� i32 �������������ڳ���������Emitter ��Ķ�����?
                 if node.ChildCount() > 2
                 {
                     let etgt = node.Child(0)
@@ -6446,7 +6451,7 @@ _localCount = 0
                         }
                     }
 
-                    // typeof(T).Name / .FullName → 类型名字符串字面量（编译期折叠）。
+                    // typeof(T).Name / .FullName �� �������ַ������������������۵�����
                     let ttgt = node.Child(0)
                     var tname = ""
                     if ttgt != null ? ttgt.Kind() == "TypeofExpression" : false
@@ -6456,8 +6461,8 @@ _localCount = 0
 
                     if tname.Length > 0
                     {
-                        // Name / FullName 当前均折叠为简单名（命名空间全名需递归查表，
-                        // 受 native emitter 热函数栈帧缺陷限制，暂不实现）。
+                        // Name / FullName ��ǰ���۵�Ϊ�����������ռ�ȫ����ݹ�����?
+                        // �� native emitter �Ⱥ���ջ֡ȱ�����ƣ��ݲ�ʵ�֣���
                         let lit = new BoundLiteralExpression(null, "\"" + tname + "\"", "StringToken", "")
                         lit.InitCompound("LiteralExpression")
                         lit.Add(Node.MakeToken("StringToken", "\"" + tname + "\""))
@@ -6468,14 +6473,14 @@ _localCount = 0
 
             if k == "MemberCallExpression"
             {
-                // obj.GetType() → 类型名字符串字面量（与 typeof(T) 折叠值相等，Emitter 零改动）。
+                // obj.GetType() �� �������ַ������������� typeof(T) �۵�ֵ��ȣ�Emitter ��Ķ�����?
                 if node.ChildCount() > 2 && node.Child(2) != null && node.Child(2).Text() == "GetType"
                 {
                     let recv = node.Child(0)
                     let recvType = InferTypeOfExpression(recv)
                     if recvType.Length > 0 && recvType != "?" && recvType != "object"
                     {
-                        let lit = Node.MakeCompound("LiteralExpression")
+                        let lit = new BoundLiteralExpression(null, "", "StringToken", "") lit.InitCompound("LiteralExpression")
                         lit.Add(Node.MakeToken("StringToken", "\"" + recvType + "\""))
                         return lit
                     }
@@ -6487,7 +6492,7 @@ _localCount = 0
                 let m = Node.MakeCompound(k)
                 if k == "MemberCallExpression"
                 {
-                    // 实参在索引 4..ChildCount()-2（0..3 = receiver/dot/member/'('，末子 = ')'）。
+                    // ʵ�������� 4..ChildCount()-2��0..3 = receiver/dot/member/'('��ĩ�� = ')'����
                     var mfnIdx = -1
                     var mname = node.ChildCount() > 2 ? node.Child(2).Text() : ""
                     let owner = InferTypeOfExpression(node.Child(0))
@@ -6555,7 +6560,7 @@ _localCount = 0
                     _hasCatch = true
                 }
 
-                // 异常处理子句：保留结构（token 原样 + block 递归 bound）。
+                // �쳣�����Ӿ䣺�����ṹ��token ԭ�� + block �ݹ� bound����
                 let c = Node.MakeCompound(k)
                 var i = 0
                 while i < node.ChildCount()
@@ -6582,7 +6587,7 @@ _localCount = 0
 
             if k == "CheckedStatement"
             {
-                // checked/unchecked 块：保留结构（关键字 token + body 递归 bound），供 Emitter 设置 ovf 上下文。
+                // checked/unchecked �飺�����ṹ���ؼ��� token + body �ݹ� bound������ Emitter ���� ovf �����ġ�
                 let c = Node.MakeCompound("CheckedStatement")
                 var i = 0
                 while i < node.ChildCount()
@@ -6609,7 +6614,7 @@ _localCount = 0
 
             if k == "TryStatement"
             {
-                // 异常处理：保留 try 语句结构（body 递归 bound），供 IlEmitter 发射 EH 子句。
+                // �쳣���������� try ���ṹ��body �ݹ� bound������ IlEmitter ���� EH �Ӿ䡣
                 let t = Node.MakeCompound("TryStatement")
                 var i = 0
                 while i < node.ChildCount()
@@ -6636,18 +6641,18 @@ _localCount = 0
 
             if k == "LockStatement"
             {
-                // lock (expr) { body } → try { Monitor.Enter(expr); body } finally { Monitor.Exit(expr) }
+                // lock (expr) { body } �� try { Monitor.Enter(expr); body } finally { Monitor.Exit(expr) }
                 _hasLock = true
-                // expr 绑定两次（Enter/Exit 各自持有独立绑定树，避免共享节点重复发射副作用）。
+                // expr �����Σ�Enter/Exit ���Գ��ж������������⹲���ڵ��ظ����丱���ã���
                 let lockExpr = node.ChildCount() > 2 ? node.Child(2) : null
                 let lockBody = node.ChildCount() > 4 ? node.Child(4) : null
                 let t = Node.MakeCompound("TryStatement")
                 t.Add(Node.MakeToken("TryKeyword", "try"))
-                // try 块：Monitor.Enter + body 各语句。
+                // try �飺Monitor.Enter + body �����?
                 let tryBlock = Node.MakeCompound("BlockStatement")
                 if lockExpr != null
                 {
-                    let enter = Node.MakeCompound("MonitorCallExpression")
+                    let enter = new BoundMonitorCallExpression("Enter", null, "") enter.InitCompound("MonitorCallExpression")
                     enter.Add(Node.MakeToken("kind", "Enter"))
                     enter.Add(BuildBound(lockExpr))
                     let enterStmt = Node.MakeCompound("ExpressionStatement")
@@ -6671,13 +6676,13 @@ _localCount = 0
                 }
 
                 t.Add(tryBlock)
-                // finally 块：Monitor.Exit。FinallyClause 子节点 0=token 1=BlockStatement。
+                // finally �飺Monitor.Exit��FinallyClause �ӽڵ� 0=token 1=BlockStatement��
                 let fin = Node.MakeCompound("FinallyClause")
                 fin.Add(Node.MakeToken("FinallyKeyword", "finally"))
                 let finBlock = Node.MakeCompound("BlockStatement")
                 if lockExpr != null
                 {
-                    let exit = Node.MakeCompound("MonitorCallExpression")
+                    let exit = new BoundMonitorCallExpression("Exit", null, "") exit.InitCompound("MonitorCallExpression")
                     exit.Add(Node.MakeToken("kind", "Exit"))
                     exit.Add(BuildBound(lockExpr))
                     let exitStmt = Node.MakeCompound("ExpressionStatement")
@@ -6718,7 +6723,7 @@ _localCount = 0
 
             if k == "GotoStatement" || k == "LabelStatement"
             {
-                // switch 降级生成的跳转/标签：token 子（标签名）原样保留，供 Emitter 发射。
+                // switch �������ɵ���ת/��ǩ��token �ӣ���ǩ����ԭ���������� Emitter ���䡣
                 let g = Node.MakeCompound(k)
                 var i = 0
                 while i < node.ChildCount()
@@ -6732,7 +6737,7 @@ _localCount = 0
 
             if k == "IsExpression" || k == "AsExpression"
             {
-                // is/as：保留节点（左操作数递归 bound，op + 目标类型 token 原样）
+                // is/as�������ڵ㣨��������ݹ�?bound��op + Ŀ������ token ԭ����
                 let ia = Node.MakeCompound(k)
                 if node.ChildCount() > 0
                 {
@@ -6794,12 +6799,12 @@ _localCount = 0
                 if k == "GreaterOrEqualsToken" || k == "GreaterEqualsToken" { return ">=" }
                 if k == "AndKeyword" || k == "AmpersandAmpersandToken" { return "&&" }
                 if k == "OrKeyword" || k == "PipePipeToken" { return "||" }
-                // 位运算符此前**全部漏掉**，落到末尾的 `return "?"`。
-                // 后果：IlEmitter.EmitBinaryOp 收到 op="?"，匹配不到任何分支，
-                // 于是**一个字节都不发** → 栈失衡 → CLR 判 InvalidProgramException。
-                // 实测症状：HexCodec.HexByte/HexU16/HexU32（都含 `v & 0xFF`）三个方法体非法。
-                // 注意：EmitBinaryOp 里已补好对应的 And/Or/Xor/Shl/Shr 分支，
-                // 但在补这里之前那些分支是**死代码**——glyph 根本到不了。
+                // λ��������?*ȫ��©��**���䵽ĩβ�� `return "?"`��
+                // �����IlEmitter.EmitBinaryOp �յ� op="?"��ƥ�䲻���κη�֧��
+                // ����**һ���ֽڶ�����** �� ջʧ�� �� CLR �� InvalidProgramException��
+                // ʵ��֢״��HexCodec.HexByte/HexU16/HexU32������ `v & 0xFF`������������Ƿ���?
+                // ע�⣺EmitBinaryOp ���Ѳ��ö�Ӧ�� And/Or/Xor/Shl/Shr ��֧��
+                // ���ڲ�����֮ǰ��Щ��֧��**������**����glyph ���������ˡ�
                 if k == "AmpersandToken" { return "&" }
                 if k == "PipeToken" { return "|" }
                 if k == "HatToken" { return "^" }
@@ -6833,7 +6838,7 @@ _localCount = 0
             ReportErrorWithCode(message, "")
         }
 
-        /// <summary>带结构化错误码的报告（码不进 _diags 字符串，保持差分逐字节一致）。</summary>
+        /// <summary>���ṹ��������ı��棨�벻��?_diags �ַ��������ֲ�����ֽ�һ�£���?/summary>
         private function ReportErrorWithCode(message: string, code: string): void
         {
             if _diagCount >= _diags.Length
@@ -6857,7 +6862,7 @@ _localCount = 0
             _diagCount = _diagCount + 1
         }
 
-        /// <summary>第 index 条诊断的错误码（COC1001…），无码返回空串。</summary>
+        /// <summary>�� index ����ϵĴ����루COC1001���������뷵�ؿմ���</summary>
         public function DiagnosticCode(index: i32): string
         {
             if index < 0 || index >= _diagCount
@@ -6868,12 +6873,12 @@ _localCount = 0
             return _diagCodes[index]
         }
 
-        /// <summary>非致命诊断。**不进** _diags —— BuildDllHex 用 DiagnosticCount() > 0 决定是否
-        /// 放弃出 DLL，若告警混入该通道会直接阻断自举编译。故独立计数，仅由调用方透出。</summary>
+        /// <summary>��������ϡ�?*����** _diags ���� BuildDllHex �� DiagnosticCount() > 0 �����Ƿ�
+        /// ������ DLL�����澯�����ͨ����ֱ������Ծٱ��롣�ʶ������������ɵ��÷�͸����</summary>
         public function ReportWarning(message: string): void
         {
-            // 去重：绑定过程会多次经过同一局部量（如多轮作用域/重复绑定），
-            // 不去重会让门禁计数被重复登记放大，掩盖真实数量。
+            // ȥ�أ��󶨹��̻��ξ���ͬһ�ֲ����������������?�ظ��󶨣���
+            // ��ȥ�ػ����Ž��������ظ��ǼǷŴ��ڸ���ʵ������
             var seen = 0
             while seen < _warningCount
             {
@@ -6902,7 +6907,7 @@ _localCount = 0
             _warningCount = _warningCount + 1
         }
 
-        /// <summary>非致命诊断条数（供自举回路/门禁读取；当前语义为「应为 0」）。</summary>
+        /// <summary>������������������Ծٻ��?�Ž���ȡ����ǰ����Ϊ��ӦΪ 0������</summary>
         public function WarningCount(): i32
         {
             return _warningCount
@@ -6925,7 +6930,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>语句/表达式递归检查：未定义名、未定义函数、调用 arity、未知类型、局部重复声明。</summary>
+        /// <summary>���?����ʽ�ݹ��飺δ��������δ���庯�������� arity��δ֪���͡��ֲ��ظ�������</summary>
         private function CheckNode(node: Node): void
         {
             if !(node != null)
@@ -6933,13 +6938,13 @@ _localCount = 0
                 return
             }
 let k = node.Kind()
-            // 类型系统层 2：return 表达式可赋值性检查。
-            // 仅对"返回值类型可推断 + 函数返回类型已知 + 明确不可赋值"报错。
+            // ����ϵͳ�� 2��return ����ʽ�ɸ�ֵ�Լ��?
+            // ����"����ֵ���Ϳ��ƶ� + ��������������֪ + ��ȷ���ɸ�ֵ"������
             if k == "ReturnStatement"
             {
                 if _currentFunction != null
                 {
-                    // 表达式是第一个非 token 子节点（Child(0) 通常是 return 关键字 token）。
+                    // ����ʽ�ǵ�һ���� token �ӽڵ㣨Child(0) ͨ���� return �ؼ��� token����
                     var ri2 = 0
                     while ri2 < node.ChildCount()
                     {
@@ -6966,7 +6971,7 @@ let k = node.Kind()
 
             if k == "BlockStatement"
             {
-                // 块作用域：深度 +1 递归；退出截断 _locals 到块入口（兄弟块复用/遮蔽外层合法，同层内重复仍报）
+                // �����������?+1 �ݹ飻�˳��ض� _locals ������ڣ��ֵܿ鸴��?�ڱ����Ϸ���ͬ�����ظ��Ա���
                 if _scopeDepth >= _scopeMarks.Length
                 {
                     var smg = new i32[_scopeMarks.Length * 2]
@@ -7001,7 +7006,7 @@ let k = node.Kind()
 
             if k == "CaptureTempExpression"
             {
-                // 链式比较捕获中间值：先登记隐藏局部（保证 localSig 槽位/类型对齐），再下钻。
+                // ��ʽ�Ƚϲ����м�ֵ���ȵǼ����ؾֲ�����֤ localSig ��λ/���Ͷ��룩�������ꡣ
                 let nm = node.Child(0).Text()
                 var ty = InferTypeOfExpression(node.Child(1))
                 if ty.Length == 0 || ty == "?" { ty = "i32" }
@@ -7037,7 +7042,7 @@ let k = node.Kind()
 
             if k == "CallExpression"
             {
-                // (CallExpression IdentifierToken ( args... ))：实参 = 非 token 子
+                // (CallExpression IdentifierToken ( args... ))��ʵ�� = �� token ��
                 let cnode = node.Child(0)
                 let callee = cnode != null ? cnode.Text() : ""
                 var args = 0
@@ -7057,7 +7062,7 @@ let k = node.Kind()
                 }
 
                 var fi = -1
-                // 当前类方法优先（同类方法遮蔽同名全局/异类方法）
+                // ��ǰ�෽�����ȣ�ͬ�෽���ڱ�ͬ��ȫ��/���෽����
                 if _currentClass != ""
                 {
                     var ccx = 0
@@ -7085,7 +7090,7 @@ let k = node.Kind()
 
                 if fi < 0
                 {
-                    // 类型系统层 3：按 arity 选择重载版本（args = 实参个数）。
+                    // ����ϵͳ�� 3���� arity ѡ�����ذ汾��args = ʵ�θ�������
                     fi = FindFunctionByArity(callee, args)
                     if fi < 0
                     {
@@ -7093,7 +7098,7 @@ let k = node.Kind()
                     }
                 }
 
-                // 泛型显式实例化：CallExpression 的 Child(1) 为 TypeArgumentList 时解析实例。
+                // ������ʽʵ������CallExpression �� Child(1) Ϊ TypeArgumentList ʱ����ʵ����
                 var typeArgName = ""
                 if node.ChildCount() > 1
                 {
@@ -7140,13 +7145,13 @@ let k = node.Kind()
                 {
                     if _isGenericTemplate[tplIdxForCall]
                     {
-                        // 无显式类型实参：从实参类型推断
+                        // ����ʽ����ʵ�Σ���ʵ�������ƶ�
                         let inferred = InferTypeArgsForCall(node, tplIdxForCall)
                         fi = EnsureGenericInstance(tplIdxForCall, inferred)
                     }
                 }
 
-                // 函数值局部变量：let f = Add 后 f(...) 是间接调用，不报 "Function doesn't exist"。
+                // ����ֵ�ֲ�������let f = Add �� f(...) �Ǽ�ӵ��ã�����?"Function doesn't exist"��
                 var callValType = ""
                 if fi < 0
                 {
@@ -7166,7 +7171,7 @@ let k = node.Kind()
                 else if fi >= 0
                 {
                     var expected = _functions[fi].ParamCount
-                    // 实例类方法（param0 = `this`）裸调用省略接收者 → 期望实参 = 参数数 - 1
+                    // ʵ���෽����param0 = `this`�������ʡ�Խ�����?�� ����ʵ�� = ������ - 1
                     if expected > 0 && _functions[fi].ParamName(0) == "this"
                     {
                         expected = expected - 1
@@ -7176,7 +7181,7 @@ let k = node.Kind()
                     var arityOk = false
                     if hasParams
                     {
-                        // params 末形参吸收 0..N 个实参：实参个数 >= 固定形参数 - 1。
+                        // params ĩ�β����� 0..N ��ʵ�Σ�ʵ�θ��� >= �̶��β��� - 1��
                         arityOk = args >= expected - 1
                     }
                     else
@@ -7190,9 +7195,9 @@ let k = node.Kind()
                     }
                     else
                     {
-                        // 类型系统层 2 收尾：调用实参可赋值性检查（COC1009）。
-                        // 重载函数（同名多版本）跳过——发射层已按实参 signature 选最佳版本，
-                        // 此处用 arity-first 选的第一个版本检查会误报（如 G(1.5) 落在 G(i32) 上）。
+                        // ����ϵͳ�� 2 ��β������ʵ�οɸ�ֵ�Լ�飨COC1009����
+                        // ���غ�����ͬ����汾����������������Ѱ�ʵ�� signature ѡ��Ѱ汾��?
+                        // �˴��� arity-first ѡ�ĵ�һ���汾�����󱨣��� G(1.5) ���� G(i32) �ϣ���
                         var overloadCount = 0
                         var oi = 0
                         while oi < _functionCount
@@ -7222,7 +7227,7 @@ let k = node.Kind()
                             if ac2 != null ? !ac2.IsToken() : false
                             {
                                 var ptype = fnsig.ParamType(paramBase + argi)
-                                // params 尾参：越过固定形参数后，改按数组元素类型校验。
+                                // params β�Σ�Խ���̶��β����󣬸İ�����Ԫ������У�顣
                                 if hasParams && argi >= expected - 1
                                 {
                                     let lastIdx = fnsig.ParamCount - 1
@@ -7233,8 +7238,8 @@ let k = node.Kind()
                                     }
                                 }
 
-                                // out/ref var r 内联声明：用形参类型（去 byref:）声明局部，
-                                // 使 localSig 有正确类型槽（emitter 在实参点 AllocLocal 同序分配）。
+                                // out/ref var r �������������β����ͣ�ȥ byref:�������ֲ���
+                                // ʹ localSig ����ȷ���Ͳۣ�emitter ��ʵ�ε� AllocLocal ͬ����䣩��?
                                 let outVarName = ByRefDeclName(ac2)
                                 if outVarName.Length > 0
                                 {
@@ -7299,7 +7304,7 @@ let k = node.Kind()
 
             if k == "VariableDeclaration"
             {
-                // 体内声明：名入局部作用域（先查重）；类型解析并入局部符号；值表达式下钻
+                // ��������������ֲ��������Ȳ��أ������ͽ�������ֲ����ţ�ֵ����ʽ����
                 var name = ""
                 var i = 0
                 while i < node.ChildCount()
@@ -7314,9 +7319,9 @@ let k = node.Kind()
                     i = i + 1
                 }
 
-                // 类型系统层 2：显式类型标注的变量初始化做可赋值性检查。
-                // 仅当声明有显式 TypeClause 且初始化器类型可推断、且不可赋值时报 COC1008。
-                // 推断落空（"?"）与无初始化器跳过——避免误报与告警通道冲突。
+                // ����ϵͳ�� 2����ʽ���ͱ�ע�ı�����ʼ�����ɸ�ֵ�Լ��?
+                // ������������ʽ TypeClause �ҳ�ʼ�������Ϳ��ƶϡ��Ҳ��ɸ�ֵʱ�� COC1008��
+                // �ƶ���գ�??"�����޳�ʼ��������������������澯ͨ����ͻ��?
                 var declType = LocalTypeOfDeclaration(node)
                 var typeClauseFound = false
                 var ci2 = 0
@@ -7331,7 +7336,7 @@ let k = node.Kind()
                     ci2 = ci2 + 1
                 }
 
-                // 声明类型必须是已知类型，否则交给 CheckTypeClause 报 COC1001，此处跳过避免掩盖。
+                // �������ͱ�������֪���ͣ����򽻸� CheckTypeClause �� COC1001���˴����������ڸǡ�
                 var declTypeKnown = declType.Length > 0 ? KnownType(declType) : false
                 if typeClauseFound && declTypeKnown && declType != "?"
                 {
@@ -7410,8 +7415,8 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "IsExpression" && node.ChildCount() > 3
             {
-                // 声明模式 `x is T v`：把 v 登记为类型 T 的局部变量，
-                // 供真分支后续引用（作用域按当前块粗略处理，对齐现有局部变量模型）。
+                // ����ģʽ `x is T v`���� v �Ǽ�Ϊ���� T �ľֲ�������
+                // �����֧�������ã������򰴵�ǰ����Դ������������оֲ�����ģ�ͣ���
                 let varName = node.Child(3).Text()
                 let varType = node.Child(2).Text()
                 if varName.Length > 0 && varType.Length > 0
@@ -7438,7 +7443,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "ExpressionStatement"
             {
-                // M9-a4：对齐 C# 语句校验——赋值目标未定义时追加 statement 消息（先下钻报 Variable 错，再补报）
+                // M9-a4������ C# ���У�顪����ֵĿ��δ����ʱ׷��?statement ��Ϣ�������걨 Variable �����ٲ�����
                 var stmt: Node = null
                 var s = 0
                 while s < node.ChildCount()
@@ -7481,14 +7486,14 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "LambdaExpression"
             {
-                // lambda 参数/闭包作用域：M9-a3 起处理（宽松跳过避免误报）
+                // lambda ����/�հ�������M9-a3 �������������������󱨣�
                 return
             }
 
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
-                // out/ref var r 内联声明（成员调用）：按被调方法形参类型声明局部，
-                // 使 localSig 类型就绪（发射侧在实参点 AllocLocal 同序分配）。
+                // out/ref var r ������������Ա���ã��������������β����������ֲ���
+                // ʹ localSig ���;������������ʵ�ε�?AllocLocal ͬ����䣩��?
                 var mbfnIdx = -1
                 var mbparamBase = 1
                 if k == "MemberCallExpression" && node.ChildCount() > 2
@@ -7558,7 +7563,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "ForeachStatement" || k == "ForRangeStatement"
             {
-                // 循环变量宽松入局部（类型名 token 同收，方向安全只漏报不误报；M9-a3 收紧）
+                // ѭ������������ֲ���������?token ͬ�գ�����ȫֻ©�����󱨣�M9-a3 �ս���
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -7573,7 +7578,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 }
             }
 
-            // 默认：非 token 子下钻；类型子句显式检查（复合子内的类型 token 不触发名字检查）
+            // Ĭ�ϣ��� token �����ꣻ�����Ӿ���ʽ��飨�������ڵ�����?token ���������ּ��?
             var j = 0
             while j < node.ChildCount()
             {
@@ -7581,7 +7586,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 let ck = child != null ? child.Kind() : ""
                 if child == null || child.IsToken()
                 {
-                    // token 子跳过
+                    // token ������
                 }
                 else if ck == "TypeClause" || ck == "ArrayTypeClause"
                 {
@@ -7596,7 +7601,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
         }
 
-        /// <summary>类型子句未知类型检查（数组递归元素；泛型放行待 M9-a3）。</summary>
+        /// <summary>�����Ӿ�δ֪���ͼ�飨����ݹ�Ԫ�أ����ͷ��д� M9-a3����</summary>
         private function CheckTypeClause(node: Node): void
         {
             if !(node != null)
@@ -7635,7 +7640,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
         }
 
-        /// <summary>canonical 名是否为已知类型（数组剥 [] 后比对白名单）。</summary>
+        /// <summary>canonical ���Ƿ�Ϊ��֪���ͣ������?[] ��ȶ԰���������?/summary>
         private function KnownType(name: string): bool
         {
             if name == null
@@ -7644,9 +7649,9 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
 
             var t = name
-            // 剥数组后缀：长度守卫与 substring 分开成嵌套 if，不依赖 && 短路
-            // （自举路径对 && 发射为分支，但嵌套写法对任何实现都安全；
-            //   单字符类名如 `function F(n: N)` 曾算出 startIndex -1）
+            // �������׺������������?substring �ֿ���Ƕ�� if�������� && ��·
+            // ���Ծ�·���� && ����Ϊ��֧����Ƕ��д�����κ�ʵ�ֶ���ȫ��
+            //   ���ַ������� `function F(n: N)` �����?startIndex -1��
             if t.Length > 2
             {
                 if t.substring(t.Length - 2, 2) == "[]"
@@ -7675,7 +7680,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             if t == "i128" { return true }
             if t == "u128" { return true }
             if t == "f128" { return true }
-            // 枚举名是已知类型（成员内联为 i32，类型名用于签名/TypeClause）
+            // ö��������֪���ͣ���Ա����Ϊ i32������������ǩ��/TypeClause��
             var ei = 0
             while ei < _enumCount
             {
@@ -7687,7 +7692,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 ei = ei + 1
             }
 
-            // 已声明类名是已知类型（编译器源码签名/字段引用自身类与依赖类；预收集表含前向类）
+            // ��������������֪���ͣ�������Դ��ǩ��/�ֶ������������������ࣻԤ�ռ�����ǰ���ࣩ
             var ci = 0
             while ci < _classCount
             {
@@ -7735,7 +7740,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return true
             }
 
-            // 当前类的实例字段在方法体作用域内（编译器源码直接引用 `_field` 成员）
+            // ��ǰ���ʵ���ֶ��ڷ������������ڣ�������Դ��ֱ������?`_field` ��Ա��
             if _currentClass != ""
             {
                 var ci = 0
@@ -7804,4 +7809,6 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
         }
     }
 }
+
+
 
