@@ -974,8 +974,13 @@ private field _pendingCount: i32
 
             if k == "LiteralExpression"
             {
-                // 走 typed BoundLiteralExpression 访问器（照搬 Cs 的 BoundLiteralExpression.Type）。
-                let lit = BoundNodeFactory.Literal(expr)
+                // 照搬 Cs 的 BoundLiteralExpression.Type：直接下转型，legacy 回退工厂。
+                var lit = expr as BoundLiteralExpression
+                if lit == null
+                {
+                    lit = BoundNodeFactory.Literal(expr)
+                }
+
                 // 字面量 → 基元类型名（i64 复合二元加宽依赖此分支识别宽/窄侧）。
                 if expr.ChildCount() > 0
                 {
@@ -1607,7 +1612,12 @@ private field _pendingCount: i32
             let k = expr.Kind()
             if k == "LiteralExpression"
             {
-                let lit = BoundNodeFactory.Literal(expr)
+                var lit = expr as BoundLiteralExpression
+                if lit == null
+                {
+                    lit = BoundNodeFactory.Literal(expr)
+                }
+
                 let t = lit.TokenKind
                 if t == "TrueKeyword"
                 {
