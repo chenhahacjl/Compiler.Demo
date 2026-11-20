@@ -90,7 +90,9 @@
 | `abstract` 方法/属性 | Cs 求值器分派时 `Debug.Assert(value != null)` 崩溃 | 用 `virtual` 默认实现替代 |
 | `: base(args)` 带参基类构造 | Cs 求值器构造链崩溃 | 基类无参构造，派生类自存字段并 `override` |
 | `virtual`/`override` **方法** | 正常 ✅ | 无需让步 |
+| `virtual`/`override` **property** | 已补全 Cs 前端+Co 发射器后正常 ✅（见 cae3d0bb） |
 | 普通 ctor 实参、字段继承、向上转型、`as` 下转型 | 正常 ✅ | 无需让步 |
+| typed 类 `extends Node` 并在构造中调继承方法（如 `InitCompound`） | 非限定继承方法调用解析失败（`Unresolved method`）→ 实测回退 | 不要走 `extends Node` 路线；typed bound 类保持独立层次 + `Node()` 桥 |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
