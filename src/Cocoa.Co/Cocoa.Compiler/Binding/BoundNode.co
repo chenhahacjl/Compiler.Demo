@@ -6,8 +6,24 @@ namespace Cocoa.CodeAnalysis.Binding
     /// </summary>
     class BoundNode
     {
+        // 照搬 Cs BoundNode.Syntax：typed 节点保留其来源 Node（迁移期兼作递归桥）。
+        private field _node: Node
+
         public constructor()
         {
+            _node = null
+        }
+
+        /// <summary>设置来源 Node（工厂构造 typed 实例时调用）。</summary>
+        public function SetNode(node: Node): void
+        {
+            _node = node
+        }
+
+        /// <summary>来源 Node（照搬 Cs BoundNode.Syntax）。</summary>
+        public function Node(): Node
+        {
+            return _node
         }
 
         public virtual function Kind(): i32

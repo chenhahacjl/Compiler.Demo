@@ -18,7 +18,9 @@ namespace Cocoa.CodeAnalysis.Binding
                 text = node.Child(0).Text()
             }
 
-            return new BoundLiteralExpression(null, text, tokenKind, "")
+            let lit = new BoundLiteralExpression(null, text, tokenKind, "")
+            lit.SetNode(node)
+            return lit
         }
 
         /// <summary>从 VariableExpression Node 构造 typed BoundVariableExpression。</summary>
@@ -39,7 +41,47 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
             }
 
-            return new BoundVariableExpression(name, type)
+            let expr = new BoundVariableExpression(name, type)
+            expr.SetNode(node)
+            return expr
+        }
+
+        /// <summary>递归把 legacy Node 转成 typed BoundExpression（覆盖已建类的 kind）。</summary>
+        public static function Build(node: Node): BoundExpression
+        {
+            if node == null || node.IsToken()
+            {
+                return null
+            }
+
+            let k = node.Kind()
+            if k == "LiteralExpression" { return Literal(node) }
+            if k == "VariableExpression" { return Variable(node) }
+            if k == "BinaryExpression" { return Binary(node) }
+            if k == "UnaryExpression" { return Unary(node) }
+            return null
+        }
+
+        /// <summary>从 BinaryExpression Node 构造 typed BoundBinaryExpression（子节点递归 typed）。</summary>
+        public static function Binary(node: Node): BoundBinaryExpression
+        {
+            var left: BoundExpression = null
+            var right: BoundExpression = null
+            if node.ChildCount() > 1 { left = Build(node.Child(1)) }
+            if node.ChildCount() > 2 { right = Build(node.Child(2)) }
+            let expr = new BoundBinaryExpression(0, left, right, "")
+            expr.SetNode(node)
+            return expr
+        }
+
+        /// <summary>从 UnaryExpression Node 构造 typed BoundUnaryExpression（子节点递归 typed）。</summary>
+        public static function Unary(node: Node): BoundUnaryExpression
+        {
+            var operand: BoundExpression = null
+            if node.ChildCount() > 1 { operand = Build(node.Child(1)) }
+            let expr = new BoundUnaryExpression(0, operand, "")
+            expr.SetNode(node)
+            return expr
         }
     }
 }

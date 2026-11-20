@@ -401,6 +401,67 @@ namespace Cocoa.CodeGen
                 ci = ci + 1
             }
 
+            // 继承方法别名：为派生类登记 `Derived.method -> Base.method token`，
+            // 使在派生类实例上调用基类继承方法（如 typed BoundNode.SetNode）能解析。
+            var methodKeysX = new string[totalClassMethods * 4 + 8]
+            var methodTokensX = new i32[totalClassMethods * 4 + 8]
+            var methodReturnsX = new bool[totalClassMethods * 4 + 8]
+            var typeKeysX = new string[totalClassMethods * 4 + 8]
+            var typeValsX = new string[totalClassMethods * 4 + 8]
+            var cmx = 0
+            var cm0 = 0
+            while cm0 < totalClassMethods
+            {
+                methodKeysX[cmx] = classKeys[cm0]
+                methodTokensX[cmx] = classTokens[cm0]
+                methodReturnsX[cmx] = classReturns[cm0]
+                typeKeysX[cmx] = typeKeys[cm0]
+                typeValsX[cmx] = typeVals[cm0]
+                cmx = cmx + 1
+                cm0 = cm0 + 1
+            }
+
+            ci = 0
+            while ci < classCount
+            {
+                let derivedName = binder.GetClassName(ci)
+                var baseNameM = binder.GetBaseClassName(ci)
+                var guardM = 0
+                while baseNameM.Length > 0 && guardM < 64
+                {
+                    let bi = ClassIndexByName(binder, baseNameM, classCount)
+                    if bi < 0
+                    {
+                        baseNameM = ""
+                    }
+                    else
+                    {
+                        var bmi = 0
+                        while bmi < binder.GetClassMethodCount(bi)
+                        {
+                            let mn = binder.GetClassMethodName(bi, bmi)
+                            if mn != ".ctor"
+                            {
+                                methodKeysX[cmx] = derivedName + "." + mn
+                                methodTokensX[cmx] = 0x06000000 + classStartRow[bi] + ClassMethodRowOffset(binder, bi, bmi) + 1
+                                methodReturnsX[cmx] = true
+                                typeKeysX[cmx] = derivedName + "." + mn
+                                typeValsX[cmx] = ""
+                                cmx = cmx + 1
+                            }
+
+                            bmi = bmi + 1
+                        }
+
+                        baseNameM = binder.GetBaseClassName(bi)
+                    }
+
+                    guardM = guardM + 1
+                }
+
+                ci = ci + 1
+            }
+
             var emitter = new IlEmitter()
             var topNames = new string[topCount]
             var topTokens = new i32[topCount]
@@ -542,10 +603,10 @@ namespace Cocoa.CodeGen
                 emitter.SetFunctionValueTokens(0x0A000000 + baseMr + 1, 0x0A000000 + baseMr + 2)
                 emitter.SetFuncTypeDefRow(funcTypeRow)
             }
-            if totalClassMethods > 0
+            if cmx > 0
             {
-                emitter.SetClassMethods(classKeys, classTokens, classReturns, totalClassMethods)
-                emitter.SetClassMethodTypes(typeKeys, typeVals, totalClassMethods)
+                emitter.SetClassMethods(methodKeysX, methodTokensX, methodReturnsX, cmx)
+                emitter.SetClassMethodTypes(typeKeysX, typeValsX, cmx)
                 emitter.SetClassStaticMethodTypes(staticKeys, staticTypeVals, sc)
             }
 
