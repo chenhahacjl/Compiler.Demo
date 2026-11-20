@@ -187,7 +187,9 @@ namespace Cocoa.CodeAnalysis.Syntax
         {
             foreach (var child in node.GetChildren())
             {
-                result.Add(child, node);
+                // 语法层脱糖（如链式比较 a<b<c → (a<b)&&(b<c)）会复用中间表达式节点，
+                // 使语法树成为 DAG；同一节点可出现在多个父下，用索引赋值取代 Add 避免重复键。
+                result[child] = node;
                 CreateParentsDictionary(result, child);
             }
         }

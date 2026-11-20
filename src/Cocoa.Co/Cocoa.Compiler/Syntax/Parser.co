@@ -1509,6 +1509,13 @@ namespace Cocoa.CodeAnalysis.Syntax
             return 0
         }
 
+        /// <summary>严格顺序关系运算符（链式比较参与运算的一类）。</summary>
+        private function IsRelationalKind(k: string): bool
+        {
+            return k == "LessToken" || k == "LessOrEqualsToken" ||
+                   k == "GreaterToken" || k == "GreaterOrEqualsToken"
+        }
+
         private function ParseBinary(parentPrec: i32): Node
         {
             var left = ParseUnary()
@@ -1544,7 +1551,35 @@ namespace Cocoa.CodeAnalysis.Syntax
                     bin.Add(left)
                     bin.Add(op)
                     bin.Add(right)
-                    left = bin
+                    // 链式比较：a < b < c → (a < b) && (b < c)。
+                    // 中间表达式被复用（复制语法节点），简单变量/字段安全。
+                    if IsRelationalKind(opKind) && IsRelationalKind(KindName())
+                    {
+                        var chain = bin
+                        var prevRight = right
+                        while IsRelationalKind(KindName())
+                        {
+                            let op2 = Node.MakeToken(KindName(), Text())
+                            Advance()
+                            let right2 = ParseBinary(prec)
+                            let cmp2 = Node.MakeCompound("BinaryExpression")
+                            cmp2.Add(prevRight)
+                            cmp2.Add(op2)
+                            cmp2.Add(right2)
+                            let andBin = Node.MakeCompound("BinaryExpression")
+                            andBin.Add(chain)
+                            andBin.Add(Node.MakeToken("AmpersandAmpersandToken", "&&"))
+                            andBin.Add(cmp2)
+                            chain = andBin
+                            prevRight = right2
+                        }
+
+                        left = chain
+                    }
+                    else
+                    {
+                        left = bin
+                    }
                 }
             }
 

@@ -13,6 +13,15 @@ namespace Cocoa.Tests.CodeAnalysis.Syntax
         [MemberData(nameof(GetBinaryOperatorPairsData))]
         public void Parser_BinaryExpression_HonorsPrecedences(SyntaxKind op1, SyntaxKind op2)
         {
+            // 链式比较 a < b < c 解析为 (a < b) && (b < c)（根为 &&），不再是左结合关系树；
+            // 该形态由 ChainedComparisonProbe 专测，通用 precedence 断言跳过关系-关系对。
+            bool IsRel(SyntaxKind k) => k == SyntaxKind.LessToken || k == SyntaxKind.LessOrEqualsToken ||
+                                        k == SyntaxKind.GreaterToken || k == SyntaxKind.GreaterOrEqualsToken;
+            if (IsRel(op1) && IsRel(op2))
+            {
+                return;
+            }
+
             var op1Precedence = SyntaxFacts.GetBinaryOperatorPrecedence(op1);
             var op2Precedence = SyntaxFacts.GetBinaryOperatorPrecedence(op2);
             var op1Text = SyntaxFacts.GetText(op1);

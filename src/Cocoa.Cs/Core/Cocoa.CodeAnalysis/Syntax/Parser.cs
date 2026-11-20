@@ -243,6 +243,11 @@ namespace Cocoa.CodeAnalysis.Syntax
             return new ConditionalExpressionSyntax(_syntaxTree, condition, questionToken, whenTrue, colonToken, whenFalse);
         }
 
+        /// <summary>严格顺序关系运算符（链式比较参与运算的一类）。</summary>
+        private static bool IsRelationalKind(SyntaxKind k) =>
+            k == SyntaxKind.LessToken || k == SyntaxKind.LessOrEqualsToken ||
+            k == SyntaxKind.GreaterToken || k == SyntaxKind.GreaterOrEqualsToken;
+
         private ExpressionSyntax ParseBinaryExpression(int parentPrecedence = 0)
         {
             ExpressionSyntax left;
@@ -350,7 +355,33 @@ namespace Cocoa.CodeAnalysis.Syntax
 
                 var operatorToken = NextToken();
                 var right = ParseBinaryExpression(precedence);
-                left = new BinaryExpressionSyntax(_syntaxTree, left, operatorToken, right);
+                var comparison = new BinaryExpressionSyntax(_syntaxTree, left, operatorToken, right);
+
+                // 链式比较：a < b < c 脱糖为 (a < b) && (b < c)（&& 优先级更低，
+                // 故右侧用 ParseBinaryExpression(precedence) 不会吞掉下一个同优先级关系符）。
+                // 中间表达式被复用（复制语法节点）——与 C# 现有 switch arm 降级一致，
+                // 简单变量/字段安全；含副作用的中间表达式会被求值多次（已知限制）。
+                if (IsRelationalKind(operatorToken.Kind) && IsRelationalKind(Current.Kind))
+                {
+                    var chain = comparison;
+                    var prevRight = right;
+                    while (IsRelationalKind(Current.Kind))
+                    {
+                        var op2 = NextToken();
+                        var right2 = ParseBinaryExpression(precedence);
+                        var cmp2 = new BinaryExpressionSyntax(_syntaxTree, prevRight, op2, right2);
+                        var andTok = new SyntaxToken(_syntaxTree, SyntaxKind.AmpersandAmpersandToken,
+                            op2.Position, "&&", "&&", ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
+                        chain = new BinaryExpressionSyntax(_syntaxTree, chain, andTok, cmp2);
+                        prevRight = right2;
+                    }
+
+                    left = chain;
+                }
+                else
+                {
+                    left = comparison;
+                }
             }
 
             return left;
