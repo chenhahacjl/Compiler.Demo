@@ -3251,11 +3251,13 @@ private field _pendingCount: i32
             }
             else if k == "ObjectCreationExpression"
             {
+                // 走 typed BoundObjectCreationExpression（照搬 Cs 的 BoundObjectCreationExpression.Type）。
+                let objName = BoundNodeFactory.ObjectCreation(expr).Type()
                 // 绑定形状：(ObjectCreationExpression type=ClassName <args>)
-                let ctorToken = CtorToken(expr.Child(0).Text())
+                let ctorToken = CtorToken(objName)
                 if ctorToken < 0
                 {
-                    _error = "Unresolved class ctor: " + expr.Child(0).Text()
+                    _error = "Unresolved class ctor: " + objName
                     return
                 }
 
