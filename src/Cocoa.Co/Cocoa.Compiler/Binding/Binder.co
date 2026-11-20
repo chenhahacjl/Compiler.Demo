@@ -6506,6 +6506,7 @@ _localCount = 0
                 if k == "HatToken" { return "^" }
                 if k == "ShiftLeftToken" { return "<<" }
                 if k == "ShiftRightToken" { return ">>" }
+                if k == "UnsignedShiftRightToken" { return ">>>" }
                 i = i + 1
             }
 

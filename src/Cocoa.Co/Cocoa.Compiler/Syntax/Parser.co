@@ -1483,7 +1483,8 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return 5
             }
 
-            if k == "PlusToken" || k == "MinusToken" || k == "ShiftLeftToken" || k == "ShiftRightToken"
+            if k == "PlusToken" || k == "MinusToken" || k == "ShiftLeftToken" || k == "ShiftRightToken" ||
+               k == "UnsignedShiftRightToken"
             {
                 return 4
             }
@@ -2228,6 +2229,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             if text == ">" { return "GreaterToken" }
             if text == ">=" { return "GreaterOrEqualsToken" }
             if text == ">>" { return "ShiftRightToken" }
+            if text == ">>>" { return "UnsignedShiftRightToken" }
             if text == ">>=" { return "ShiftRightEqualsToken" }
             if text == "%" { return "PercentToken" }
             if text == "%=" { return "PercentEqualsToken" }

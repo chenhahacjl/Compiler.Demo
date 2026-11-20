@@ -114,8 +114,9 @@ namespace Cocoa.CodeGen
 
         private static function Rotl(x: i32, n: i32): i32
         {
-            let mask = (1 << n) - 1
-            return (x << n) | ((x >> (32 - n)) & mask)
+            // 32 位循环左移：右半用 >>>（逻辑右移，与 C# uint 版 Rotl 同义）。
+            // 自举 >> 是算术右移（IL Shr，与 C# >> 对 i32 一致），不能直接用于循环移位。
+            return (x << n) | (x >>> (32 - n))
         }
 
         private static function Hex8(v: i32): string

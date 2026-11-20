@@ -3625,8 +3625,13 @@ private field _pendingCount: i32
             }
             else if op == ">>"
             {
-                // i32 算术右移（IL Shr 是算术右移，C# 的 >> 对 i32 同为算术右移）
+                // i32 算术右移（IL Shr 算术，与 C# >> 对 i32 一致）
                 _assembler.EmitOperand("Shr", 0, 0, -1)
+            }
+            else if op == ">>>"
+            {
+                // 无符号右移（IL Shr_Un 恒逻辑，高位补 0；与 C# >>> 一致）
+                _assembler.EmitOperand("Shr_Un", 0, 0, -1)
             }
             // 注意：这里**故意不加 else 报错分支**。实测 `v & 1` 走到这里时
             // op 是 "?" 而不是 "&"——上游还有一层缺陷（& 的 token 文本不对）。

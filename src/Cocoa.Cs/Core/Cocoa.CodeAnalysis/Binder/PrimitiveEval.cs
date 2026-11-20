@@ -349,7 +349,15 @@ namespace Cocoa.CodeAnalysis.Binder
                         return PrimitiveEvalStatus.Computed;
                     case BoundBinaryOperatorKind.ShiftLeft: result = NumericBox.Box(type, a << ((int)b & (type.BitWidth - 1))); return PrimitiveEvalStatus.Computed;
                     case BoundBinaryOperatorKind.ShiftRight: result = NumericBox.Box(type, a >> ((int)b & (type.BitWidth - 1))); return PrimitiveEvalStatus.Computed;
-                    case BoundBinaryOperatorKind.UnsignedShiftRight: result = NumericBox.Box(type, (long)(((ulong)a) >> ((int)b & (type.BitWidth - 1)))); return PrimitiveEvalStatus.Computed;
+                    case BoundBinaryOperatorKind.UnsignedShiftRight:
+                    {
+                        // 32 位须先截断到 32 位无符号域：i32 -1 被 sign-extend 成 -1L，
+                        // 直接 (ulong)a 得 64 位全 1，>>31 后低 32 位仍全 1（错等于算术右移）。
+                        // 先转 uint 再逻辑右移才是 CLR Shr_Un 对 i32 的语义。
+                        ulong ua = type.BitWidth == 32 ? (uint)a : (ulong)a;
+                        result = NumericBox.Box(type, (long)(ua >> ((int)b & (type.BitWidth - 1))));
+                        return PrimitiveEvalStatus.Computed;
+                    }
                     case BoundBinaryOperatorKind.BitwiseAnd: result = NumericBox.Box(type, a & b); return PrimitiveEvalStatus.Computed;
                     case BoundBinaryOperatorKind.BitwiseOr: result = NumericBox.Box(type, a | b); return PrimitiveEvalStatus.Computed;
                     case BoundBinaryOperatorKind.BitwiseXor: result = NumericBox.Box(type, a ^ b); return PrimitiveEvalStatus.Computed;

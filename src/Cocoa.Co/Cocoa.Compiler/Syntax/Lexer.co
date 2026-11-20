@@ -1005,6 +1005,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             let cc = Peek(2)
             if a == '<' && b == '<' && cc == '=' { return "<<=" }
             if a == '>' && b == '>' && cc == '=' { return ">>=" }
+            if a == '>' && b == '>' && cc == '>' { return ">>>" }
             if a == '?' && b == '?' && cc == '=' { return "??=" }
             return ""
         }
