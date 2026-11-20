@@ -2761,8 +2761,9 @@ private field _pendingCount: i32
             }
             else if k == "AssignmentExpression"
             {
-                let tgt2 = expr.Child(0)
-                var tgtName2 = tgt2.ChildCount() > 0 ? tgt2.Child(0).Text() : tgt2.Text()
+                // 走 typed BoundAssignmentExpression（照搬 Cs 的 BoundAssignmentExpression.Variable）。
+                let anode = BoundNodeFactory.Assignment(expr)
+                var tgtName2 = anode.VariableName()
 
                 let fldIdx2 = tgtName2.Length > 0 ? CurFieldIndex(tgtName2) : -1
                 if fldIdx2 >= 0

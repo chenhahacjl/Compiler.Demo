@@ -83,5 +83,29 @@ namespace Cocoa.CodeAnalysis.Binding
             expr.SetNode(node)
             return expr
         }
+
+        /// <summary>从 AssignmentExpression Node 构造 typed BoundAssignmentExpression。</summary>
+        public static function Assignment(node: Node): BoundAssignmentExpression
+        {
+            var name = ""
+            var value: BoundExpression = null
+            if node.ChildCount() > 0
+            {
+                let tgt = node.Child(0)
+                if tgt.ChildCount() > 0
+                {
+                    name = tgt.Child(0).Text()
+                }
+                else
+                {
+                    name = tgt.Text()
+                }
+            }
+
+            if node.ChildCount() > 1 { value = Build(node.Child(1)) }
+            let expr = new BoundAssignmentExpression(name, value, "")
+            expr.SetNode(node)
+            return expr
+        }
     }
 }
