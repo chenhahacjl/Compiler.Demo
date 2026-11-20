@@ -767,13 +767,8 @@ private field _pendingCount: i32
         /// <summary>取一个子表达式节点表示的"类型"（this→当前类、变量→类型表、new→类名、字面量→基元名）；否则空。</summary>
         private function VarNameOf(expr: Node): string
         {
-            let n0 = expr.ChildCount() > 0 ? expr.Child(0) : null
-            if n0 != null ? n0.ChildCount() > 0 : false
-            {
-                return n0.Child(0).Text()
-            }
-
-            return n0 != null ? n0.Text() : ""
+            // 走 typed BoundVariableExpression 访问器（照搬 Cs 的 BoundVariableExpression.Variable）。
+            return BoundNodeFactory.Variable(expr).VariableName()
         }
 
         private function ExprTypeOf(expr: Node): string

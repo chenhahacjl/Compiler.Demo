@@ -20,5 +20,26 @@ namespace Cocoa.CodeAnalysis.Binding
 
             return new BoundLiteralExpression(null, text, tokenKind, "")
         }
+
+        /// <summary>从 VariableExpression Node 构造 typed BoundVariableExpression。</summary>
+        public static function Variable(node: Node): BoundVariableExpression
+        {
+            var name = ""
+            var type = ""
+            if node.ChildCount() > 0
+            {
+                let n0 = node.Child(0)
+                if n0.ChildCount() > 0
+                {
+                    name = n0.Child(0).Text()
+                }
+                else
+                {
+                    name = n0.Text()
+                }
+            }
+
+            return new BoundVariableExpression(name, type)
+        }
     }
 }
