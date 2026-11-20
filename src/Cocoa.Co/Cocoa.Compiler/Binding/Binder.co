@@ -83,6 +83,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _currentClass: string
         // 接口分派：与 _classNames 平行的标记（接口也登记为类型，走同一 TypeDef 设施）
         private field _classIsInterface: bool[]
+        private field _classIsAbstract: bool[]
         // 类实现的接口名（扁平：classInterfaceOffsets[ci]/classInterfaceCounts[ci]）
         private field _classInterfaceNames: string[]
         private field _classInterfaceOffsets: i32[]
@@ -193,6 +194,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classMethodTotal = 0
             b._classCount = 0
             b._classIsInterface = new bool[8]
+            b._classIsAbstract = new bool[8]
             b._classInterfaceNames = new string[8]
             b._classInterfaceOffsets = new i32[8]
             b._classInterfaceCounts = new i32[8]
@@ -1959,6 +1961,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classNames[ci] = ifaceName
             _classIsInterface[ci] = true
+            _classIsAbstract[ci] = true
             var fieldRun = 0
             var p = 0
             while p < ci
@@ -2002,6 +2005,7 @@ namespace Cocoa.CodeAnalysis.Binding
             var bn = new string[_classNames.Length * 2]
             var bbase = new string[_classNames.Length * 2]
             var bi = new bool[_classIsInterface.Length * 2]
+            var ba = new bool[_classIsAbstract.Length * 2]
             var bo = new i32[_classFieldOffsets.Length * 2]
             var bc = new i32[_classFieldCounts.Length * 2]
             var mo = new i32[_classMethodOffsets.Length * 2]
@@ -2014,6 +2018,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 bn[g] = _classNames[g]
                 bbase[g] = _classBaseNames[g]
                 bi[g] = _classIsInterface[g]
+            ba[g] = _classIsAbstract[g]
                 bo[g] = _classFieldOffsets[g]
                 bc[g] = _classFieldCounts[g]
                 mo[g] = _classMethodOffsets[g]
@@ -2026,6 +2031,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _classNames = bn
             _classBaseNames = bbase
             _classIsInterface = bi
+            _classIsAbstract = ba
             _classFieldOffsets = bo
             _classFieldCounts = bc
             _classMethodOffsets = mo
@@ -2095,6 +2101,16 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classNames[classIndex] = className
             _classIsInterface[classIndex] = false
+            // 照搬 Cs：abstract class 需类型级 Abstract 标志（TypeDef flags 0x80）。
+            var clsAbstract = false
+            var cmi = 0
+            while cmi < node.ChildCount()
+            {
+                if node.Child(cmi).Kind() == "AbstractKeyword" { clsAbstract = true }
+                cmi = cmi + 1
+            }
+
+            _classIsAbstract[classIndex] = clsAbstract
             // 接口实现列表起点（extends 解析在下方填充）
             _classInterfaceOffsets[classIndex] = _classInterfaceTotal
             _classInterfaceCounts[classIndex] = 0
@@ -2889,12 +2905,14 @@ namespace Cocoa.CodeAnalysis.Binding
 _localCount = 0
             _scopeDepth = 0
             _labelCount = 0
+            var hasBody = false
             i = 0
             while i < node.ChildCount()
             {
                 let child = node.Child(i)
                 if child.Kind() == "BlockStatement"
                 {
+                    hasBody = true
                     // 构造器体前缀注入字段初始化器（对齐 C# 轨 WrapFunctionBody）。
                     var bodyNode = child
                     if fn.Name == ".ctor" && _fieldInitCount > 0
@@ -2939,6 +2957,25 @@ _localCount = 0
                 }
 
                 i = i + 1
+            }
+
+            // 抽象方法无 body → 设空 Block，避免 IlDriver 遍历取到 null（照搬接口方法处理）。
+            if !hasBody
+            {
+                while index >= _boundRoots.Length
+                {
+                    var bigger2 = new Node[_boundRoots.Length * 2]
+                    var z2 = 0
+                    while z2 < _boundRoots.Length
+                    {
+                        bigger2[z2] = _boundRoots[z2]
+                        z2 = z2 + 1
+                    }
+
+                    _boundRoots = bigger2
+                }
+
+                _boundRoots[index] = Node.MakeCompound("BlockStatement")
             }
 
             _paramCount = 0
@@ -4408,6 +4445,22 @@ _localCount = 0
             return false
         }
 
+        private function MethodIsAbstract(node: Node): bool
+        {
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if node.Child(i).Kind() == "AbstractKeyword"
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         /// <summary>继承：方法是否带 virtual 或 override 修饰符（照搬 Cs FunctionSymbol.IsVirtual）。</summary>
         private function MethodIsVirtual(node: Node): bool
         {
@@ -4984,6 +5037,16 @@ _localCount = 0
             return _classIsInterface[index]
         }
 
+        public function IsAbstract(index: i32): bool
+        {
+            if index < 0 || index >= _classCount
+            {
+                return false
+            }
+
+            return _classIsAbstract[index]
+        }
+
         public function GetInterfaceCount(index: i32): i32
         {
             if index < 0 || index >= _classCount
@@ -5070,6 +5133,13 @@ _localCount = 0
         public function GetClassMethodIsOverride(index: i32, methodIndex: i32): bool
         {
             return _classMethodOverride[_classMethodOffsets[index] + methodIndex]
+        }
+
+        public function GetClassMethodIsAbstract(index: i32, methodIndex: i32): bool
+        {
+            let node = _classMethodNodes[_classMethodOffsets[index] + methodIndex]
+            if node == null { return false }
+            return MethodIsAbstract(node)
         }
 
         public function GetFunctionAttributeCount(index: i32): i32

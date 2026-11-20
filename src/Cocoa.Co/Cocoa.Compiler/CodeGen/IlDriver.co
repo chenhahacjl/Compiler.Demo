@@ -288,6 +288,7 @@ namespace Cocoa.CodeGen
             var userTypeFieldLists = new i32[classCount]
             var userTypeMethodLists = new i32[classCount]
             var userTypeIsInterface = new bool[classCount]
+            var userTypeIsAbstract = new bool[classCount]
             var userTypeDefTokens = new i32[classCount]
 
             var cmc = 0
@@ -298,6 +299,7 @@ namespace Cocoa.CodeGen
                 let className = binder.GetClassName(ci)
                 userTypeNames[ci] = className
                 userTypeIsInterface[ci] = binder.IsInterface(ci)
+                userTypeIsAbstract[ci] = binder.IsAbstract(ci)
                 // TypeDef 行 = ci + 3（<Module>=1、<CocoaTopLevel>=2、用户类型从 3 起）
                 userTypeDefTokens[ci] = 0x02000000 | (ci + 3)
                 userTypeMethodLists[ci] = classStartRow[ci] + 1
@@ -781,6 +783,16 @@ namespace Cocoa.CodeGen
                         mSigBlobs[r] = ""
                         mSigTokens[r] = 0
                     }
+                    else if binder.GetClassMethodIsAbstract(ci, mi2)
+                    {
+                        // 抽象类方法：abstract virtual newslot，无方法体/RVA（照搬接口方法处理）。
+                        mFlags[r] = 0x546
+                        mBodies[r] = ""
+                        mMaxStacks[r] = 0
+                        mRvas[r] = 0
+                        mSigBlobs[r] = ""
+                        mSigTokens[r] = 0
+                    }
                     else
                     {
                         err2 = EmitBody(fidx, binder, emitter, rvaState, sigState,
@@ -1155,7 +1167,7 @@ namespace Cocoa.CodeGen
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
                 userTypeNames, userTypeFieldLists, userTypeMethodLists,
-                userTypeIsInterface, ifaceImplClass, ifaceImplInterface,
+                userTypeIsInterface, userTypeIsAbstract, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows)
             builder.SetUserTypeExtends(userTypeExtends)
@@ -1475,6 +1487,11 @@ namespace Cocoa.CodeGen
         private static function ScanArrayElems(node: Node, needsInt32: bool[], needsStringArray: bool[], needsBool: bool[], needsChar: bool[], usesConvert: bool[],
             classElems: string[], classElemsCount: i32[]): void
         {
+            // 抽象方法无 body → null，跳过。
+            if node == null || node.IsToken()
+            {
+                return
+            }
             if node.Kind() == "ArrayCreationExpression"
             {
                 let elemType = node.Child(0).Text()
@@ -1543,6 +1560,12 @@ namespace Cocoa.CodeGen
             bclKeys: string[], bclTokens: i32[], bclParents: i32[], bclSigs: string[], bclNames: string[], bclCount: i32[],
             usTexts: string[], usTokens: i32[], usCount: i32[], usBytes: i32[]): void
         {
+            // 抽象方法无 body → GetFunctionBody 返回 null；跳过（照搬 Cs 不发射 abstract 方法体）。
+            if node == null || node.IsToken()
+            {
+                return
+            }
+
             let k = node.Kind()
 
             if k == "MemberCallExpression"

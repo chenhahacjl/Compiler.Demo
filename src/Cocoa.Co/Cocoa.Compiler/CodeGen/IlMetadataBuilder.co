@@ -51,6 +51,7 @@ namespace Cocoa.CodeGen
         private field _userTypeFieldList: i32[]
         private field _userTypeMethodList: i32[]
         private field _userTypeIsInterface: bool[]
+        private field _userTypeIsAbstract: bool[]
         // 继承：每个用户类的 Extends coded index（TypeDefOrRef），默认 5 = System.Object。
         private field _userTypeExtendsCoded: i32[]
         private field _userTypeExtendsSet: bool
@@ -89,7 +90,7 @@ namespace Cocoa.CodeGen
             mvidHex: string, usHex: string, localSigBlobs: string[],
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
             userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
-            userTypeIsInterface: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[],
+            userTypeIsInterface: bool[], userTypeIsAbstract: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[],
             typeSpecSig: string[],
             propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[])
         {
@@ -135,6 +136,7 @@ namespace Cocoa.CodeGen
             _userTypeFieldList = userTypeFieldList
             _userTypeMethodList = userTypeMethodList
             _userTypeIsInterface = userTypeIsInterface
+            _userTypeIsAbstract = userTypeIsAbstract
             _userTypeExtendsCoded = new i32[0]
             _userTypeExtendsSet = false
             _ifaceImplClass = ifaceImplClass
@@ -320,7 +322,9 @@ namespace Cocoa.CodeGen
                 }
                 else
                 {
-                    t = t + HexCodec.HexU32(0x00000001)
+                    // abstract class：Public(1) | Abstract(0x80) = 0x81（照搬 Cs TypeAttributes.Abstract）。
+                    let clsFlags = _userTypeIsAbstract[i] ? 0x00000081 : 0x00000001
+                    t = t + HexCodec.HexU32(clsFlags)
                     t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
                     t = t + HexCodec.HexU16(GetOrAddString(""))
                     // 继承：有基类则用其 TypeDef coded index（row<<2），否则 System.Object coded=5。

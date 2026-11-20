@@ -79,6 +79,26 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void AbstractMethodDispatch()
+        {
+            var src =
+                "abstract class Shape\n{\n" +
+                "    public abstract function Area(): i32\n" +
+                "    public function Twice(): i32 { return this.Area() * 2 }\n" +
+                "}\n" +
+                "class Sq extends Shape\n{\n" +
+                "    private field s: i32\n" +
+                "    public constructor(v: i32) { s = v }\n" +
+                "    public override function Area(): i32 { return s * s }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let x: Shape = new Sq(4)\n" +
+                "    return x.Twice()\n" +
+                "}\n";
+            Assert.Equal(32, Run(src, "abstract"));
+        }
+
+        [Fact]
         public void VirtualPropertyOverride()
         {
             // 一对一照搬 Cs 的前提：virtual/override property 必须能分派。
