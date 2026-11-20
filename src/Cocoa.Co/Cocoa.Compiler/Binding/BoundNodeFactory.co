@@ -107,5 +107,18 @@ namespace Cocoa.CodeAnalysis.Binding
             expr.SetNode(node)
             return expr
         }
+
+        /// <summary>从 CallExpression Node 构造 typed BoundCallExpression（函数名 + 参数 Node 保留在 Node()）。</summary>
+        public static function Call(node: Node): BoundCallExpression
+        {
+            var name = ""
+            var argc = 0
+            if node.ChildCount() > 0 { name = node.Child(0).Text() }
+            argc = node.ChildCount() - 1
+            if argc < 0 { argc = 0 }
+            let expr = new BoundCallExpression(name, null, argc, "")
+            expr.SetNode(node)
+            return expr
+        }
     }
 }

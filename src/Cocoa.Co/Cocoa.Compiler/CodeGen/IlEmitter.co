@@ -2840,17 +2840,19 @@ private field _pendingCount: i32
             }
             else if k == "CallExpression"
             {
+                // 走 typed BoundCallExpression（照搬 Cs 的 BoundCallExpression.Function）。
+                let callName = BoundNodeFactory.Call(expr).FunctionName()
                 // 类型名转换：char(x)/i32(x)/f64(x)… → 发射实参 + 对应 Conv（数值已在同槽位）
                 if expr.ChildCount() > 1 &&
-                    (expr.Child(0).Text() == "char" || expr.Child(0).Text() == "i8" ||
-                     expr.Child(0).Text() == "i16" || expr.Child(0).Text() == "i32" ||
-                     expr.Child(0).Text() == "i64" || expr.Child(0).Text() == "f32" ||
-                     expr.Child(0).Text() == "f64" || expr.Child(0).Text() == "u8" ||
-                     expr.Child(0).Text() == "u16" || expr.Child(0).Text() == "u32" ||
-                     expr.Child(0).Text() == "u64" || expr.Child(0).Text() == "bool")
+                    (callName == "char" || callName == "i8" ||
+                     callName == "i16" || callName == "i32" ||
+                     callName == "i64" || callName == "f32" ||
+                     callName == "f64" || callName == "u8" ||
+                     callName == "u16" || callName == "u32" ||
+                     callName == "u64" || callName == "bool")
                 {
                     EmitExpression(expr.Child(1))
-                    let cname = expr.Child(0).Text()
+                    let cname = callName
                     if cname == "char"
                     {
                         _assembler.EmitOperand("Conv_U2", 0, 0, -1)
