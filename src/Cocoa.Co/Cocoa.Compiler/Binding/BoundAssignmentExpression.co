@@ -1,20 +1,20 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    class BoundAssignmentExpression
+    class BoundAssignmentExpression extends BoundExpression
     {
-        private field _inner: BoundExpression
         private field _variableName: string
         private field _expression: BoundExpression
+        private field _type: string
 
         public constructor(variableName: string, expression: BoundExpression, type: string)
         {
-            _inner = new BoundExpression(BoundNodeKind.AssignmentExpression(), type)
             _variableName = variableName
             _expression = expression
+            _type = type
         }
 
-        public function Kind(): i32 { return _inner.Kind() }
-        public function Type(): string { return _inner.Type() }
+        public override function Kind(): i32 { return BoundNodeKind.AssignmentExpression() }
+        public override function Type(): string { return _type }
         public function VariableName(): string { return _variableName }
         public function Expression(): BoundExpression { return _expression }
     }

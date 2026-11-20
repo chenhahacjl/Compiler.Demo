@@ -1,18 +1,26 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    class BoundLiteralExpression
+    /// <summary>绑定字面量表达式（照搬 Cs BoundLiteralExpression : BoundExpression）。</summary>
+    class BoundLiteralExpression extends BoundExpression
     {
-        private field _inner: BoundExpression
         private field _value: object
+        private field _text: string
+        private field _tokenKind: string
+        private field _type: string
 
-        public constructor(value: object, type: string)
+        /// <summary>text/tokenKind 保留原始字面量文本与 token 类型（发射逐字节依赖）。</summary>
+        public constructor(value: object, text: string, tokenKind: string, type: string)
         {
-            _inner = new BoundExpression(BoundNodeKind.LiteralExpression(), type)
             _value = value
+            _text = text
+            _tokenKind = tokenKind
+            _type = type
         }
 
-        public function Kind(): i32 { return _inner.Kind() }
-        public function Type(): string { return _inner.Type() }
+        public override function Kind(): i32 { return BoundNodeKind.LiteralExpression() }
+        public override function Type(): string { return _type }
         public function Value(): object { return _value }
+        public function Text(): string { return _text }
+        public function TokenKind(): string { return _tokenKind }
     }
 }

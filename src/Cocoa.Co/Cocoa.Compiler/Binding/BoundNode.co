@@ -1,17 +1,18 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
+    /// <summary>
+    /// 绑定节点基类（照搬 Cs BoundNode）。
+    /// 工具链约束：Cs 求值器不支持 abstract 方法，故 Kind 用 virtual 默认实现。
+    /// </summary>
     class BoundNode
     {
-        private field _kind: i32
-
-        public constructor(kind: i32)
+        public constructor()
         {
-            _kind = kind
         }
 
-        public function Kind(): i32
+        public virtual function Kind(): i32
         {
-            return _kind
+            return -1
         }
     }
 }

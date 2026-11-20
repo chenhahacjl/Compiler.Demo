@@ -1,8 +1,7 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    class BoundVariableDeclaration
+    class BoundVariableDeclaration extends BoundStatement
     {
-        private field _inner: BoundStatement
         private field _variableName: string
         private field _isReadOnly: bool
         private field _type: string
@@ -10,14 +9,13 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public constructor(variableName: string, isReadOnly: bool, type: string, initializer: BoundExpression)
         {
-            _inner = new BoundStatement(BoundNodeKind.VariableDeclaration())
             _variableName = variableName
             _isReadOnly = isReadOnly
             _type = type
             _initializer = initializer
         }
 
-        public function Kind(): i32 { return _inner.Kind() }
+        public override function Kind(): i32 { return BoundNodeKind.VariableDeclaration() }
         public function VariableName(): string { return _variableName }
         public function IsReadOnly(): bool { return _isReadOnly }
         public function Type(): string { return _type }

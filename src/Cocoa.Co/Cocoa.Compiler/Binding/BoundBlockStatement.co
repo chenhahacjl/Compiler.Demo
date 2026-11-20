@@ -1,19 +1,17 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    class BoundBlockStatement
+    class BoundBlockStatement extends BoundStatement
     {
-        private field _inner: BoundStatement
         private field _statements: BoundStatement[]
         private field _statementCount: i32
 
         public constructor()
         {
-            _inner = new BoundStatement(BoundNodeKind.BlockStatement())
             _statements = new BoundStatement[16]
             _statementCount = 0
         }
 
-        public function Kind(): i32 { return _inner.Kind() }
+        public override function Kind(): i32 { return BoundNodeKind.BlockStatement() }
 
         public function AddStatement(stmt: BoundStatement): void
         {
