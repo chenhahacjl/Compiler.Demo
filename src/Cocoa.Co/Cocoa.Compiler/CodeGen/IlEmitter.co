@@ -3279,9 +3279,11 @@ private field _pendingCount: i32
             }
             else if k == "MemberAccessExpression"
             {
+                // 走 typed BoundMemberAccessExpression（照搬 Cs 的 BoundMemberAccessExpression.Identifier）。
+                let macc = BoundNodeFactory.MemberAccess(expr)
                 // 字段读：this.v / b.v → <目标> <ldfld token>；数组 .Length → <目标> ldlen conv.i4
                 let owner = ExprTypeOf(expr.Child(0))
-                let memberName = expr.Child(2).Text()
+                let memberName = macc.Identifier()
                 if owner.IndexOf("[]") == owner.Length - 2 && memberName == "Length"
                 {
                     EmitExpression(expr.Child(0))
@@ -3310,7 +3312,7 @@ private field _pendingCount: i32
                         return
                     }
 
-                    let name = expr.Child(2).Text()
+                    let name = macc.Identifier()
                     let token = FieldToken(owner + "." + name)
                     if token < 0
                     {
