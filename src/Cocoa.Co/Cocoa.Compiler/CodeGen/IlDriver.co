@@ -1242,68 +1242,92 @@ namespace Cocoa.CodeGen
                     csl = csl + 1
                 }
 
-                // 当前类方法表跳过 .ctor（只能经 newobj 调用）
-                let mcnt = binder.GetClassMethodCount(cfn) - (ClassCtorMethodIndex(binder, cfn) >= 0 ? 1 : 0)
-                var ck = new string[mcnt]
-                var ct = new i32[mcnt]
-                var ci2 = new bool[mcnt]
-                var cr = new bool[mcnt]
-                var crt = new string[mcnt]
+                // 当前类方法表 + 基类继承方法（无 `this.` 的裸调用可解析继承方法）。
+                // 先数总方法数（当前类 + 基类链各自跳过 .ctor）。
+                var mcntTotal = binder.GetClassMethodCount(cfn) - (ClassCtorMethodIndex(binder, cfn) >= 0 ? 1 : 0)
+                var bci = ClassIndexByName(binder, binder.GetBaseClassName(cfn), binder.GetClassCount())
+                var chainGuard = 0
+                while bci >= 0 && chainGuard < 64
+                {
+                    mcntTotal = mcntTotal + binder.GetClassMethodCount(bci) - (ClassCtorMethodIndex(binder, bci) >= 0 ? 1 : 0)
+                    bci = ClassIndexByName(binder, binder.GetBaseClassName(bci), binder.GetClassCount())
+                    chainGuard = chainGuard + 1
+                }
+
+                var ck = new string[mcntTotal]
+                var ct = new i32[mcntTotal]
+                var ci2 = new bool[mcntTotal]
+                var cr = new bool[mcntTotal]
+                var crt = new string[mcntTotal]
                 // 当前类方法形参类型表（扁平：先数总形参数，再填充）。
                 // 实例方法的 param 0 是隐藏 this（类型=类名），须跳过（MethodSig 同口径）。
                 var cTotal = 0
-                var cPre = 0
-                var cSrc = 0
-                while cPre < mcnt
+                var chain2 = cfn
+                var guard2 = 0
+                while chain2 >= 0 && guard2 < 64
                 {
-                    while cSrc < binder.GetClassMethodCount(cfn) && binder.GetClassMethodName(cfn, cSrc) == ".ctor"
+                    var cpreMi = 0
+                    while cpreMi < binder.GetClassMethodCount(chain2)
                     {
-                        cSrc = cSrc + 1
+                        if binder.GetClassMethodName(chain2, cpreMi) != ".ctor"
+                        {
+                            let fPre = binder.GetClassMethodIndex(chain2, cpreMi)
+                            let skipPre = binder.GetClassMethodIsStatic(chain2, cpreMi) ? 0 : 1
+                            cTotal = cTotal + binder.GetFunctionParamCount(fPre) - skipPre
+                        }
+
+                        cpreMi = cpreMi + 1
                     }
 
-                    let fPre = binder.GetClassMethodIndex(cfn, cSrc)
-                    let skipPre = binder.GetClassMethodIsStatic(cfn, cSrc) ? 0 : 1
-                    cTotal = cTotal + binder.GetFunctionParamCount(fPre) - skipPre
-                    cSrc = cSrc + 1
-                    cPre = cPre + 1
+                    chain2 = ClassIndexByName(binder, binder.GetBaseClassName(chain2), binder.GetClassCount())
+                    guard2 = guard2 + 1
                 }
 
                 var cpt = new string[cTotal]
-                var cpoff = new i32[mcnt]
-                var cpcount = new i32[mcnt]
+                var cpoff = new i32[mcntTotal]
+                var cpcount = new i32[mcntTotal]
                 var cpos = 0
                 var cm4 = 0
-                var srcMi = 0
-                while cm4 < mcnt
+                // 当前类在前、基类在后（确保 override 遮蔽基类同名方法）。
+                var chainCi = cfn
+                var chainG = 0
+                while chainCi >= 0 && chainG < 64
                 {
-                    while srcMi < binder.GetClassMethodCount(cfn) && binder.GetClassMethodName(cfn, srcMi) == ".ctor"
+                    var chainRow = ClassRowStart(binder, chainCi)
+                    var srcMi = 0
+                    while srcMi < binder.GetClassMethodCount(chainCi)
                     {
+                        if binder.GetClassMethodName(chainCi, srcMi) != ".ctor"
+                        {
+                            let fidx = binder.GetClassMethodIndex(chainCi, srcMi)
+                            ck[cm4] = binder.GetClassMethodName(chainCi, srcMi)
+                            ct[cm4] = 0x06000000 + chainRow + ClassMethodRowOffset(binder, chainCi, srcMi) + 1
+                            ci2[cm4] = !binder.GetClassMethodIsStatic(chainCi, srcMi)
+                            cr[cm4] = binder.GetFunctionReturnType(fidx) != "void"
+                            crt[cm4] = binder.GetFunctionReturnType(fidx)
+                            cpoff[cm4] = cpos
+                            let cpcTotal = binder.GetFunctionParamCount(fidx)
+                            let skipThis = binder.GetClassMethodIsStatic(chainCi, srcMi) ? 0 : 1
+                            cpcount[cm4] = cpcTotal - skipThis
+                            var cp2 = skipThis
+                            while cp2 < cpcTotal
+                            {
+                                cpt[cpos] = binder.GetFunctionParamType(fidx, cp2)
+                                cpos = cpos + 1
+                                cp2 = cp2 + 1
+                            }
+
+                            cm4 = cm4 + 1
+                        }
+
                         srcMi = srcMi + 1
                     }
 
-                    let fidx = binder.GetClassMethodIndex(cfn, srcMi)
-                    ck[cm4] = binder.GetClassMethodName(cfn, srcMi)
-                    ct[cm4] = 0x06000000 + csr + ClassMethodRowOffset(binder, cfn, srcMi) + 1
-                    ci2[cm4] = !binder.GetClassMethodIsStatic(cfn, srcMi)
-                    cr[cm4] = binder.GetFunctionReturnType(fidx) != "void"
-                    crt[cm4] = binder.GetFunctionReturnType(fidx)
-                    cpoff[cm4] = cpos
-                    let cpcTotal = binder.GetFunctionParamCount(fidx)
-                    let skipThis = binder.GetClassMethodIsStatic(cfn, srcMi) ? 0 : 1
-                    cpcount[cm4] = cpcTotal - skipThis
-                    var cp2 = skipThis
-                    while cp2 < cpcTotal
-                    {
-                        cpt[cpos] = binder.GetFunctionParamType(fidx, cp2)
-                        cpos = cpos + 1
-                        cp2 = cp2 + 1
-                    }
-
-                    srcMi = srcMi + 1
-                    cm4 = cm4 + 1
+                    chainCi = ClassIndexByName(binder, binder.GetBaseClassName(chainCi), binder.GetClassCount())
+                    chainG = chainG + 1
                 }
 
-                emitter.SetCurrentClassMethods(ck, ct, ci2, cr, mcnt, binder.GetClassName(cfn), crt)
+                emitter.SetCurrentClassMethods(ck, ct, ci2, cr, cm4, binder.GetClassName(cfn), crt)
                 emitter.SetCurrentClassParamTypes(cpt, cpoff, cpcount)
 
                 // 当前类字段表（名 → FieldDef token + 类型）
@@ -1832,6 +1856,20 @@ namespace Cocoa.CodeGen
 
         /// <summary>第 mi 个 class method 相对 classStartRow 的行偏移。
         /// 布局：+0 = ctor 行（源码 ctor 或隐式）；非 ctor 方法依次 +1, +2, …。</summary>
+        /// <summary>类ci 的第一个 MethodDef 行（= 顶层函数数 + 前序类各自的方法行数）。</summary>
+        private static function ClassRowStart(binder: Binder, ci: i32): i32
+        {
+            var row = binder.GetTopLevelFunctionCount()
+            var k = 0
+            while k < ci
+            {
+                row = row + 1 + binder.GetClassMethodCount(k) - (ClassCtorMethodIndex(binder, k) >= 0 ? 1 : 0)
+                k = k + 1
+            }
+
+            return row
+        }
+
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32
         {
             if binder.IsInterface(classIndex)

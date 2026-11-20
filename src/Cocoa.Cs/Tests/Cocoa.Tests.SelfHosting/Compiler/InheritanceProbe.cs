@@ -61,6 +61,24 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void UnqualifiedInheritedMethod()
+        {
+            // 补功能：派生类方法体内裸调用基类继承方法（无 this. 前缀）。
+            var src =
+                "class Base\n{\n" +
+                "    public function Help(): i32 { return 42 }\n" +
+                "}\n" +
+                "class Derived extends Base\n{\n" +
+                "    public function Run(): i32 { return Help() }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Derived()\n" +
+                "    return d.Run()\n" +
+                "}\n";
+            Assert.Equal(42, Run(src, "unqual"));
+        }
+
+        [Fact]
         public void VirtualPropertyOverride()
         {
             // 一对一照搬 Cs 的前提：virtual/override property 必须能分派。
