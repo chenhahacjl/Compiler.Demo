@@ -5,6 +5,7 @@
 // 对齐 C# IlEmitter：长形式 + 比较序列（!=→Ceq,Ldc_I4_0,Ceq 等）；常量折叠为后续扩展。
 
 using Cocoa.CodeAnalysis.Syntax
+using Cocoa.CodeAnalysis.Binding
 
 namespace Cocoa.CodeGen
 {
@@ -972,14 +973,16 @@ private field _pendingCount: i32
 
             if k == "LiteralExpression"
             {
+                // 走 typed BoundLiteralExpression 访问器（照搬 Cs 的 BoundLiteralExpression.Type）。
+                let lit = BoundNodeFactory.Literal(expr)
                 // 字面量 → 基元类型名（i64 复合二元加宽依赖此分支识别宽/窄侧）。
                 if expr.ChildCount() > 0
                 {
-                    let tk = expr.Child(0).Kind()
+                    let tk = lit.TokenKind()
                     if tk == "NumberToken"
                     {
                         // 宽度规则与 EmitNumericLiteral 保持一致：l/L 后缀或超 i32 → i64
-                        let text = expr.Child(0).Text()
+                        let text = lit.Text()
                         if NumericLiteral.HasLongSuffix(text)
                         {
                             return "i64"
@@ -1001,7 +1004,7 @@ private field _pendingCount: i32
 
                     if tk == "DoubleToken"
                     {
-                        if NumericLiteral.HasFloatSuffix(expr.Child(0).Text())
+                        if NumericLiteral.HasFloatSuffix(lit.Text())
                         {
                             return "f32"
                         }
@@ -1586,7 +1589,8 @@ private field _pendingCount: i32
             let k = expr.Kind()
             if k == "LiteralExpression"
             {
-                let t = expr.Child(0).Kind()
+                let lit = BoundNodeFactory.Literal(expr)
+                let t = lit.TokenKind()
                 if t == "TrueKeyword"
                 {
                     return Value.Bool(true)
@@ -1599,7 +1603,7 @@ private field _pendingCount: i32
 
                 if t == "NumberToken"
                 {
-                    let text = expr.Child(0).Text()
+                    let text = lit.Text()
                     if EvaluatorRuntime.HasDot(text)
                     {
                         return null
@@ -1628,7 +1632,7 @@ private field _pendingCount: i32
 
                 if t == "DoubleToken"
                 {
-                    let dtext = expr.Child(0).Text()
+                    let dtext = lit.Text()
                     // f32 字面量（f/F 后缀）不折叠：Value 只有 double 一种浮点 kind，
                     // 折叠会把 4 字节 Ldc_R4 退化成 8 字节 Ldc_R8。
                     if NumericLiteral.HasFloatSuffix(dtext)
@@ -2606,26 +2610,30 @@ private field _pendingCount: i32
 
             if k == "LiteralExpression"
             {
+                // 走 typed BoundLiteralExpression 访问器读取 token 文本/kind（照搬 Cs）。
+                let lit = BoundNodeFactory.Literal(expr)
+                let litKind = lit.TokenKind()
+                let litText = lit.Text()
+
                 let folded = EvalConstant(expr)
                 if folded != null
                 {
                     EmitConstantValue(folded)
                 }
-                else if expr.Child(0).Kind() == "StringToken"
+                else if litKind == "StringToken"
                 {
                     // 字符串字面量 → Ldstr <#US token>（token 由驱动预注册）
-                    let token = UsToken(StringLiteralValue(expr.Child(0).Text()))
+                    let token = UsToken(StringLiteralValue(litText))
                     _assembler.EmitOperand("Ldstr", 6, token, -1)
                 }
-                else if expr.Child(0).Kind() == "NullKeyword"
+                else if litKind == "NullKeyword"
                 {
                     _assembler.EmitOperand("Ldnull", 0, 0, -1)
                 }
                 else
                 {
                     // 数值字面量：按文本自带的宽度/后缀走 Ldc_I4 / Ldc_I8 / Ldc_R4 / Ldc_R8。
-                    // 此前的兜底全走 ParseInt + Ldc_I4——double 与超出 i32 的整型都被截成 32 位。
-                    EmitNumericLiteral(expr.Child(0).Kind(), expr.Child(0).Text())
+                    EmitNumericLiteral(litKind, litText)
                 }
             }
             else if k == "VariableExpression"

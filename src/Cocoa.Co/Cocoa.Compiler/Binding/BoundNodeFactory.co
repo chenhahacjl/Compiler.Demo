@@ -1,0 +1,24 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 从 legacy Node（Binder 当前线格式）构造 typed bound 实例的工厂（迁移桥）。
+    /// 照搬 Cs BoundNodeFactory 的职责；随 Binder 逐步产出 typed 实例后，此桥将退场。
+    /// 只读原始 token 文本/kind 转发，不解析、不折叠——保证发射逐字节不变。
+    /// </summary>
+    class BoundNodeFactory
+    {
+        /// <summary>从 LiteralExpression Node 构造 typed BoundLiteralExpression。</summary>
+        public static function Literal(node: Node): BoundLiteralExpression
+        {
+            var tokenKind = ""
+            var text = ""
+            if node.ChildCount() > 0
+            {
+                tokenKind = node.Child(0).Kind()
+                text = node.Child(0).Text()
+            }
+
+            return new BoundLiteralExpression(null, text, tokenKind, "")
+        }
+    }
+}
