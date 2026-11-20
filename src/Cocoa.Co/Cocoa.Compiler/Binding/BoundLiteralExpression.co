@@ -17,10 +17,10 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.LiteralExpression() }
-        public override function Type(): string { return _type }
-        public function Value(): object { return _value }
-        public function Text(): string { return _text }
-        public function TokenKind(): string { return _tokenKind }
+        public override property Kind: i32 { get { return BoundNodeKind.LiteralExpression() } }
+        public override property Type: string { get { return _type } }
+        public property Value: object { get { return _value } }
+        public property Text: string { get { return _text } }
+        public property TokenKind: string { get { return _tokenKind } }
     }
 }

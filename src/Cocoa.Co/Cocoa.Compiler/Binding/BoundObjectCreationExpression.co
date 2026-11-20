@@ -1,6 +1,5 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>对象创建（照搬 Cs BoundObjectCreationExpression : BoundExpression）。</summary>
     class BoundObjectCreationExpression extends BoundExpression
     {
         private field _type: string
@@ -10,7 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.ObjectCreationExpression() }
-        public override function Type(): string { return _type }
+        public override property Kind: i32 { get { return BoundNodeKind.ObjectCreationExpression() } }
+        public override property Type: string { get { return _type } }
     }
 }

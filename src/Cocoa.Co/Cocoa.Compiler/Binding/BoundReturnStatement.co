@@ -9,8 +9,8 @@ namespace Cocoa.CodeAnalysis.Binding
             _expression = expression
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.ReturnStatement() }
-        public function Expression(): BoundExpression { return _expression }
-        public function HasExpression(): bool { return _expression != null }
+        public override property Kind: i32 { get { return BoundNodeKind.ReturnStatement() } }
+        public property Expression: BoundExpression { get { return _expression } }
+        public property HasExpression: bool { get { return _expression != null } }
     }
 }

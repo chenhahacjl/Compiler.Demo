@@ -1,0 +1,16 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    class BoundIsExpression extends BoundExpression
+    {
+        private field _targetType: string
+
+        public constructor(targetType: string)
+        {
+            _targetType = targetType
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.IsExpression() } }
+        public override property Type: string { get { return "bool" } }
+        public property TargetType: string { get { return _targetType } }
+    }
+}

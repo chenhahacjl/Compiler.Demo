@@ -61,6 +61,25 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void VirtualPropertyOverride()
+        {
+            // 一对一照搬 Cs 的前提：virtual/override property 必须能分派。
+            var src =
+                "class Base\n{\n" +
+                "    public virtual property Value: i32 { get { return 10 } }\n" +
+                "    public function Twice(): i32 { return this.Value * 2 }\n" +
+                "}\n" +
+                "class Derived extends Base\n{\n" +
+                "    public override property Value: i32 { get { return 16 } }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let x: Base = new Derived()\n" +
+                "    return x.Twice()\n" +
+                "}\n";
+            Assert.Equal(32, Run(src, "vprop"));
+        }
+
+        [Fact]
         public void VirtualOverrideDispatch()
         {
             var src =

@@ -2219,6 +2219,18 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     let propName = FieldNameOf(child)
                     let propType = FieldTypeOf(child)
+                    // 照搬 Cs：property 的 virtual/override/abstract 修饰符传给合成访问器方法。
+                    var propVirtual = false
+                    var propOverride = false
+                    var mi0 = 0
+                    while mi0 < child.ChildCount()
+                    {
+                        let mk = child.Child(mi0).Kind()
+                        if mk == "VirtualKeyword" || mk == "AbstractKeyword" { propVirtual = true }
+                        if mk == "OverrideKeyword" { propOverride = true propVirtual = true }
+                        mi0 = mi0 + 1
+                    }
+
                     if propName.Length > 0
                     {
                         let backing = "_" + propName
@@ -2267,11 +2279,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             if getBody != null
                             {
-                                BindClassMethod(MakeComputedGetterNode("get_" + propName, propType, getBody), classIndex)
+                                BindClassMethod(MakeComputedGetterNode("get_" + propName, propType, getBody, propVirtual, propOverride), classIndex)
                             }
                             else
                             {
-                                BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType), classIndex)
+                                BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType, propVirtual, propOverride), classIndex)
                             }
 
                             getterRow = _classMethodCounts[classIndex]
@@ -2281,11 +2293,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             if setBody != null
                             {
-                                BindClassMethod(MakeComputedSetterNode("set_" + propName, propType, setBody), classIndex)
+                                BindClassMethod(MakeComputedSetterNode("set_" + propName, propType, setBody, propVirtual, propOverride), classIndex)
                             }
                             else
                             {
-                                BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType), classIndex)
+                                BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType, propVirtual, propOverride), classIndex)
                             }
 
                             setterRow = _classMethodCounts[classIndex]
@@ -4139,9 +4151,11 @@ _localCount = 0
         }
 
         /// <summary>计算属性 getter：自定义 body（BlockStatement + return）。</summary>
-        private function MakeComputedGetterNode(name: string, returnType: string, body: Node): Node
+        private function MakeComputedGetterNode(name: string, returnType: string, body: Node, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
+            if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
             fn.Add(MakeTypeClauseNode(returnType))
             fn.Add(body)
@@ -4149,9 +4163,11 @@ _localCount = 0
         }
 
         /// <summary>计算属性 setter：value 形参 + 自定义 body。</summary>
-        private function MakeComputedSetterNode(name: string, paramType: string, body: Node): Node
+        private function MakeComputedSetterNode(name: string, paramType: string, body: Node, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
+            if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
             fn.Add(MakeTypeClauseNode("void"))
             let param = Node.MakeCompound("Parameter")
@@ -4163,9 +4179,11 @@ _localCount = 0
         }
 
         /// <summary>构造合成访问器方法节点（供 BindClassMethod 登记）。</summary>
-        private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string): Node
+        private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
+            if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
             fn.Add(MakeTypeClauseNode(returnType))
             if isSetter

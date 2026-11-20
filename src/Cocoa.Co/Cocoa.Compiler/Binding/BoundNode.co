@@ -2,11 +2,10 @@ namespace Cocoa.CodeAnalysis.Binding
 {
     /// <summary>
     /// 绑定节点基类（照搬 Cs BoundNode）。
-    /// 工具链约束：Cs 求值器不支持 abstract 方法，故 Kind 用 virtual 默认实现。
+    /// 工具链约束：Cs 求值器不支持 abstract 方法/属性分派，故 virtual 默认实现。
     /// </summary>
     class BoundNode
     {
-        // 照搬 Cs BoundNode.Syntax：typed 节点保留其来源 Node（迁移期兼作递归桥）。
         private field _node: Node
 
         public constructor()
@@ -14,21 +13,15 @@ namespace Cocoa.CodeAnalysis.Binding
             _node = null
         }
 
-        /// <summary>设置来源 Node（工厂构造 typed 实例时调用）。</summary>
+        /// <summary>来源 Node（照搬 Cs BoundNode.Syntax；过渡期兼作递归桥）。</summary>
+        public function Node(): Node { return _node }
+
         public function SetNode(node: Node): void
         {
             _node = node
         }
 
-        /// <summary>来源 Node（照搬 Cs BoundNode.Syntax）。</summary>
-        public function Node(): Node
-        {
-            return _node
-        }
-
-        public virtual function Kind(): i32
-        {
-            return -1
-        }
+        /// <summary>照搬 Cs BoundNode.Kind（virtual 默认实现，代替 abstract）。</summary>
+        public virtual property Kind: i32 { get { return -1 } }
     }
 }

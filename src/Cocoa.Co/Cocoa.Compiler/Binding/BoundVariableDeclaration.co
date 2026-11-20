@@ -15,10 +15,10 @@ namespace Cocoa.CodeAnalysis.Binding
             _initializer = initializer
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.VariableDeclaration() }
-        public function VariableName(): string { return _variableName }
-        public function IsReadOnly(): bool { return _isReadOnly }
-        public function Type(): string { return _type }
-        public function Initializer(): BoundExpression { return _initializer }
+        public override property Kind: i32 { get { return BoundNodeKind.VariableDeclaration() } }
+        public property VariableName: string { get { return _variableName } }
+        public property IsReadOnly: bool { get { return _isReadOnly } }
+        public property Type: string { get { return _type } }
+        public property Initializer: BoundExpression { get { return _initializer } }
     }
 }

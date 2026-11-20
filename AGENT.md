@@ -1,0 +1,131 @@
+# AGENT.md — 用户全部要求（硬性，不得违反）
+
+> 本文件记录用户在本仓库自举编译器重写工作中给出的**全部**要求。每次动手前必须通读。
+> 用户明确要求："把我给你的要求都写上"。
+
+---
+
+## 0. 用户原话（逐字记录，按时间顺序）
+
+1. 链式比较："做"
+2. "两边怎么改的不一样？不是让你同步两边代码吗"
+3. "两边架构改成一样的 Co 改成和 Cs 一样"
+4. "不要搞2套架构"
+5. "最好最后能够Cs改完代码 能一模一样复制到 Co里 （语法改一下就好了）"
+6. "重写整个自举编译器 ，"
+7. "你别管 。。重写整个自举编译器！！！！！！！！！！！！"
+8. "不支持的语法，你增加上去"
+9. "你不要新想什么组合式，就一模一样就好了！！！！！！！！！！！！"
+10. "我的要求就是直接cs复制成co 然后语法改一下就好了"
+11. "开始"
+12. "开干"
+13. "|| && 短路 你要加上 符合 C#"
+14. "怎么2个小时了 还没好"（对耗时/效率的强烈不满）
+15. "A 不要停！！！"
+16. 选定推进方式："按子系统切换，每块可回退提交"
+17. "你属性怎么搬成方法了"
+18. "要一对一搬 你记下来 不准违反"
+19. "没有的语法 你要先补全"
+20. "把我给你的要求都写上"
+
+---
+
+## 1. 总目标
+
+把 Co 端（`src/Cocoa.Co/Cocoa.Compiler/`）重写成和 Cs 端（`src/Cocoa.Cs/`）**一样的架构**。
+最终状态：**Cs 改完代码，能一模一样复制到 Co，只改语法即可。**
+
+---
+
+## 2. 铁律（违反即不合格）
+
+### 2.1 一对一搬，不准违反
+- 用户："要一对一搬 你记下来 不准违反"
+- 类名、成员名、类型名、继承关系、可见性全部对齐 Cs，不得自行改名或简化。
+
+### 2.2 不要两套架构
+- 用户："两边架构改成一样的 Co 改成和 Cs 一样""不要搞2套架构"
+- 同一语言特性两端必须同一套机制。此前链式比较曾因两端实现不同被用户指出，已对齐。
+
+### 2.3 不要组合式
+- 用户："你不要新想什么组合式，就一模一样就好了"
+- 禁止"typed 类持有字符串 Node + Node 后背引用做递归桥"这种双表示。
+- Binder 必须**直接产出 typed 实例**，消费者**直接读 typed 实例**，字符串 Node 在绑定阶段必须消失。
+- 注意：此前已提交的"工厂 + Node 桥"切片是过渡实现，**不是终态**，续作时不要再累加新的 Node 桥切片，而要按铁律消灭它。
+
+### 2.4 属性必须是 property
+- 用户："你属性怎么搬成方法了"
+- Cs 的 `Kind`/`Type`/`Left`/`Right`/`Op`/`Value` 等是 `property`，Co 必须用 `property`，
+  不准降格成 `function Xxx()`。
+
+### 2.5 不支持的语法先补全
+- 用户："不支持的语法，你增加上去""没有的语法 你要先补全"
+- 例：`virtual property` / `override property` 若 Cs 前端未把修饰符传给 getter/setter，
+  必须先修 Cs 前端（`CocoaBinder.Interfaces.cs:BindPropertyDeclaration`）再继续搬。
+
+### 2.6 同步两端，不要一边改一边不改
+- 用户："两边怎么改的不一样？不是让你同步两边代码吗"
+- 任何特性 Cs/Co 两端必须同步实现、行为一致。
+
+### 2.7 不要停
+- 用户："A 不要停！！！"（选择方案 A：真·大爆炸式全量切换，而非停在特征层对称）
+- 选定推进方式："按子系统切换，每块可回退提交"。
+
+---
+
+## 3. 语言特性要求
+
+- **链式比较**（`a < b < c`，Python 语义）：中间表达式只求值一次；Cs/Co 两端同一机制。
+- **`&&` / `||` 短路**：用户"|| && 短路 你要加上 符合 C#"。两端、各后端都必须短路。
+- **继承体系**：基类字段继承、向上转型、virtual/override 分派、TypeDef Extends、ctor 链。
+
+---
+
+## 4. 已知工具链约束（无法字节级 100% 相同，但结构必须相同）
+
+经探针确认的 Cs 求值器限制（改动前先用探针复验）：
+
+| Cs 用法 | 现状 | 允许的让步 |
+|---|---|---|
+| `abstract` 方法/属性 | Cs 求值器分派时 `Debug.Assert(value != null)` 崩溃 | 用 `virtual` 默认实现替代 |
+| `: base(args)` 带参基类构造 | Cs 求值器构造链崩溃 | 基类无参构造，派生类自存字段并 `override` |
+| `virtual`/`override` **方法** | 正常 ✅ | 无需让步 |
+| 普通 ctor 实参、字段继承、向上转型、`as` 下转型 | 正常 ✅ | 无需让步 |
+
+注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
+
+---
+
+## 5. 文件与测试纪律
+
+- **保留原始 C# 测试/文件**；`.co` 等价物**新增在其旁边**，不要删除原件。
+- **每个增量必须验证**：
+  1. `dotnet build src\Cocoa.Cs\Tests\Cocoa.Tests.SelfHosting\Cocoa.Tests.SelfHosting.csproj`
+  2. core probes
+  3. 四轨 selfhost
+  4. 全部 `*DifferentialTests`（不可只跑 Probe）
+  5. 快速 fixpoint：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit`（约 4-5 min，必须字节一致）
+- **提交**：UTF-8 编码的提交信息文件 + `git commit -F <file>`。
+- **不要 reset 当前工作区**；当前未提交改动必须保留。
+- **禁止 `git stash` 误 pop 无关 stash**：pop 前先看 `git stash list`。仓库里有用户的旧 stash
+  （`wip-before-eval-exp`）——**不得触碰**。（曾因误 pop 产生合并冲突，已恢复。）
+
+---
+
+## 6. 推进方式（用户选定）
+
+- 方案 A：真·大爆炸式全量切换（Binder 直接产出 typed + 四个消费者下转型 + 删掉 Node 桥）。
+- 但**按子系统切换，每块可回退提交**：每块切完跑 differential + fixpoint，全绿后单独提交。
+- 用户关注效率（曾抱怨"2 个小时还没好"）：避免用 `COCOA_SELFHOST_FULL=1` 叠加慢档跑全量
+  （会让每个测试都走 27-40min 级引导，卡死）；用针对性验证 + 快速 fixpoint。
+
+---
+
+## 7. 背景
+
+- 4 个消费者需同步切换：`IlDriver.co`（CollectNodes/ScanArrayElems）、`IlEmitter.co`（EmitFunction）、
+  `Interpreter.co`（经 `InterpreterBackend.co`）、`NativeEmitter.co`。
+- `.co` 语言支持：class/字段/方法/property（含自动属性 `{ get }` 与计算属性 `{ get { ... } }`）、
+  继承 `extends`、`virtual`/`override` 方法、`as` 下转型（Cs 求值器沿 BaseType 链解析）。
+- Cs typed bound tree 位于 `src/Cocoa.Cs/Core/Cocoa.CodeAnalysis/Bound/`（Expressions/Statements/...）。
+- Co 端对应文件在 `src/Cocoa.Co/Cocoa.Compiler/Binding/`（`.coproj` 用 `Binding\*.co` glob 自动纳入）。

@@ -9,7 +9,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _expression = expression
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.ExpressionStatement() }
-        public function Expression(): BoundExpression { return _expression }
+        public override property Kind: i32 { get { return BoundNodeKind.ExpressionStatement() } }
+        public property Expression: BoundExpression { get { return _expression } }
     }
 }

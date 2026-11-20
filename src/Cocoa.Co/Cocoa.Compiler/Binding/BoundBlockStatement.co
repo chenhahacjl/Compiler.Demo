@@ -11,7 +11,8 @@ namespace Cocoa.CodeAnalysis.Binding
             _statementCount = 0
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.BlockStatement() }
+        public override property Kind: i32 { get { return BoundNodeKind.BlockStatement() } }
+        public property StatementCount: i32 { get { return _statementCount } }
 
         public function AddStatement(stmt: BoundStatement): void
         {
@@ -32,7 +33,6 @@ namespace Cocoa.CodeAnalysis.Binding
             _statementCount = _statementCount + 1
         }
 
-        public function StatementCount(): i32 { return _statementCount }
         public function Statement(index: i32): BoundStatement { return _statements[index] }
     }
 }

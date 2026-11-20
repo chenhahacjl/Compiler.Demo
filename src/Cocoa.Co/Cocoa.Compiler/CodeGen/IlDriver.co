@@ -738,6 +738,8 @@ namespace Cocoa.CodeGen
                     }
                     else
                     {
+                        let isAccessor = mname.StartsWith("get_") || mname.StartsWith("set_")
+                        let specialBit = isAccessor ? 0x0800 : 0
                         if mname == ".ctor"
                         {
                             mFlags[r] = 0x1886
@@ -745,26 +747,22 @@ namespace Cocoa.CodeGen
                         else if binder.GetClassMethodIsOverride(ci, mi2)
                         {
                             // 继承 override：public|virtual（不 newslot，按名/签名复用基类 vtable 槽）。
-                            mFlags[r] = 0x046
+                            mFlags[r] = 0x046 | specialBit
                         }
                         else if binder.GetClassMethodIsVirtual(ci, mi2)
                         {
                             // 继承 virtual：public|virtual|newslot（分配新 vtable 槽）。
-                            mFlags[r] = 0x146
+                            mFlags[r] = 0x146 | specialBit
                         }
                         else if binder.GetInterfaceCount(ci) > 0
                         {
                             // 实现接口的类方法：virtual newslot（CLR 接口槽实现要求）
-                            mFlags[r] = 0x1C6
-                        }
-                        else if mname.StartsWith("get_") || mname.StartsWith("set_")
-                        {
-                            // 属性访问器：public + SpecialName(0x0800)
-                            mFlags[r] = 0x086 | 0x0800
+                            mFlags[r] = 0x1C6 | specialBit
                         }
                         else
                         {
-                            mFlags[r] = 0x86
+                            // 普通方法 0x86；属性访问器额外 +SpecialName(0x0800)。
+                            mFlags[r] = 0x86 | specialBit
                         }
 
                         mParamCounts[r] = binder.GetFunctionParamCount(fidx) - 1

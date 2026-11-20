@@ -1,6 +1,5 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>成员调用（照搬 Cs BoundMemberCallExpression : BoundExpression）。</summary>
     class BoundMemberCallExpression extends BoundExpression
     {
         private field _expression: BoundExpression
@@ -14,9 +13,9 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.MemberCallExpression() }
-        public override function Type(): string { return _type }
-        public function Expression(): BoundExpression { return _expression }
-        public function Identifier(): string { return _identifier }
+        public override property Kind: i32 { get { return BoundNodeKind.MemberCallExpression() } }
+        public override property Type: string { get { return _type } }
+        public property Expression: BoundExpression { get { return _expression } }
+        public property Identifier: string { get { return _identifier } }
     }
 }

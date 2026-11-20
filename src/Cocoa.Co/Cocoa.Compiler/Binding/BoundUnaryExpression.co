@@ -13,9 +13,9 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.UnaryExpression() }
-        public override function Type(): string { return _type }
-        public function OpKind(): i32 { return _opKind }
-        public function Operand(): BoundExpression { return _operand }
+        public override property Kind: i32 { get { return BoundNodeKind.UnaryExpression() } }
+        public override property Type: string { get { return _type } }
+        public property OpKind: i32 { get { return _opKind } }
+        public property Operand: BoundExpression { get { return _operand } }
     }
 }

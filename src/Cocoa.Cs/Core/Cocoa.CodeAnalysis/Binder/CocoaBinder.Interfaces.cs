@@ -474,6 +474,13 @@ namespace Cocoa.CodeAnalysis.Binder
             var visibility = GetVisibility(syntax.Modifiers, Visibility.Private);
             var isStatic = isIndexer ? false : syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.StaticKeyword);
             var isAuto = syntax.IsAuto;
+            // virtual/override/abstract/sealed 修饰符必须传给访问器方法（照搬 C# 语义）：
+            // override 校验（BindMethodDeclaration 路径）按 get_X 名字找基类 virtual 方法，
+            // 缺这些标记时 override property 会报"基类中找不到可重写的 virtual/abstract 方法"。
+            var isVirtualProp = syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.VirtualKeyword);
+            var isOverrideProp = syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.OverrideKeyword);
+            var isAbstractProp = syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.AbstractKeyword);
+            var isSealedProp = syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.SealedKeyword);
 
             if (isIndexer && isAuto)
             {
@@ -518,7 +525,14 @@ namespace Cocoa.CodeAnalysis.Binder
                 }
 
                 getter = new FunctionSymbol(isIndexer ? "get_Item" : "get_" + syntax.Identifier.Text, getterParams, propertyType!, null,
-                    syntax: syntax.Getter, containingClass: classType, visibility: getterVisibility) { IsStatic = isStatic || lower, IsPropertyAccessor = true };
+                    syntax: syntax.Getter, containingClass: classType, visibility: getterVisibility)
+                {
+                    IsStatic = isStatic || lower, IsPropertyAccessor = true,
+                    IsVirtual = isVirtualProp || isOverrideProp || isAbstractProp,
+                    IsOverride = isOverrideProp,
+                    IsAbstract = isAbstractProp,
+                    IsSealed = isSealedProp,
+                };
                 classType.AddMethod(getter);
                 classFunctions.Add(getter);
             }
@@ -542,7 +556,14 @@ namespace Cocoa.CodeAnalysis.Binder
                 }
 
                 setter = new FunctionSymbol(isIndexer ? "set_Item" : "set_" + syntax.Identifier.Text, setterParams, TypeSymbol.Void, null,
-                    syntax: syntax.Setter, containingClass: classType, visibility: setterVisibility) { IsStatic = isStatic || lower, IsPropertyAccessor = true, IsInitAccessor = syntax.Setter.IsInit };
+                    syntax: syntax.Setter, containingClass: classType, visibility: setterVisibility)
+                {
+                    IsStatic = isStatic || lower, IsPropertyAccessor = true, IsInitAccessor = syntax.Setter.IsInit,
+                    IsVirtual = isVirtualProp || isOverrideProp || isAbstractProp,
+                    IsOverride = isOverrideProp,
+                    IsAbstract = isAbstractProp,
+                    IsSealed = isSealedProp,
+                };
                 classType.AddMethod(setter);
                 classFunctions.Add(setter);
             }

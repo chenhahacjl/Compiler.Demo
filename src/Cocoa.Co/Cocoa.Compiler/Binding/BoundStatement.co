@@ -3,16 +3,8 @@ namespace Cocoa.CodeAnalysis.Binding
     /// <summary>绑定语句基类（照搬 Cs BoundStatement : BoundNode）。</summary>
     class BoundStatement extends BoundNode
     {
-        private field _kind: i32
-
-        public constructor(kind: i32)
+        public constructor()
         {
-            _kind = kind
-        }
-
-        public override function Kind(): i32
-        {
-            return _kind
         }
     }
 }

@@ -15,10 +15,10 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
-        public override function Kind(): i32 { return BoundNodeKind.BinaryExpression() }
-        public override function Type(): string { return _type }
-        public function OpKind(): i32 { return _opKind }
-        public function Left(): BoundExpression { return _left }
-        public function Right(): BoundExpression { return _right }
+        public override property Kind: i32 { get { return BoundNodeKind.BinaryExpression() } }
+        public override property Type: string { get { return _type } }
+        public property OpKind: i32 { get { return _opKind } }
+        public property Left: BoundExpression { get { return _left } }
+        public property Right: BoundExpression { get { return _right } }
     }
 }
