@@ -3,6 +3,19 @@
 > 本文件记录用户在本仓库自举编译器重写工作中给出的**全部**要求。每次动手前必须通读。
 > 用户明确要求："把我给你的要求都写上"。
 
+## ✅ 1:1 达成状态（2026-11-21）
+
+typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
+- abstract class 层次（BoundNode/BoundExpression/BoundStatement）+ property（Kind/Type）
+- Binder.BuildBound 直接产出 typed `new BoundXxx(...)` 实例
+- 消费者用 `as BoundXxx` 下转型直读（Cs `case BoundXxx b` 等价）
+- typed 节点继承 Node + Adopt 复制子节点，Child(i) 遍历照常工作
+- 前置能力补全：abstract（fffc9c8e）、继承方法调用（c767b8f4）、extends Node（19b2dcb9）
+- BoundNodeFactory 仅剩 legacy lowering 节点的回退
+- 唯一工具链让步：Kind 用 i32 + `BoundNodeKind.Xxx()` 静态函数（非真 enum，见下表）
+
+剩余可选收尾：把 Interpreter/NativeEmitter/IlDriver 的表达式读取也从 Child(i) 改成 as 下转型（不影响功能，纯一致性）。
+
 ---
 
 ## 0. 用户原话（逐字记录，按时间顺序）
