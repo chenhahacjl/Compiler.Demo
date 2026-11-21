@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>lock 脱糖�?Monitor.Enter/Exit 调用（Co 特有，照�?Cs BoundCallExpression 形态）�?/summary>
+    /// <summary>lock 脱糖�?Monitor.Enter/Exit 调用（Co 特有，照�?Cs BoundCallExpression 形态）�</summary>
     class BoundMonitorCallExpression extends BoundExpression
     {
         private field _kindText: string

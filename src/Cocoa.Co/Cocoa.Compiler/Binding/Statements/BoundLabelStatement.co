@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundLabelStatement : BoundStatement（Label �?string 名，Co 标签为字符串）�?/summary>
+    /// <summary>照搬 Cs BoundLabelStatement : BoundStatement（Label �?string 名，Co 标签为字符串）�</summary>
     class BoundLabelStatement extends BoundStatement
     {
         private field _label: string

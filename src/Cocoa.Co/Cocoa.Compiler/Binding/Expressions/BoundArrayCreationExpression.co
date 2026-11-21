@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundArrayCreationExpression : BoundExpression�?/summary>
+    /// <summary>照搬 Cs BoundArrayCreationExpression : BoundExpression�</summary>
     class BoundArrayCreationExpression extends BoundExpression
     {
         private field _type: string

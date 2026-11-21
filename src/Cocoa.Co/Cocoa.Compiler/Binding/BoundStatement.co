@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>绑定语句基类（照�?Cs BoundStatement : BoundNode）�?/summary>
+    /// <summary>绑定语句基类（照�?Cs BoundStatement : BoundNode）�</summary>
     abstract class BoundStatement extends BoundNode
     {
         public constructor()

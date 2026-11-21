@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundCatchClause : BoundNode（Co �?BoundStatement 中转以规�?base() 参数作用域工具链限制）�?/summary>
+    /// <summary>照搬 Cs BoundCatchClause : BoundNode（Co �?BoundStatement 中转以规�?base() 参数作用域工具链限制）�</summary>
     class BoundCatchClause extends BoundStatement
     {
         private field _variableName: string

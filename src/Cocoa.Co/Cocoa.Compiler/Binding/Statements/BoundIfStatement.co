@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundIfStatement : BoundStatement�?/summary>
+    /// <summary>照搬 Cs BoundIfStatement : BoundStatement�</summary>
     class BoundIfStatement extends BoundStatement
     {
         private field _condition: BoundExpression

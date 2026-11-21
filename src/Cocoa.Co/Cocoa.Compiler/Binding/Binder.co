@@ -215,7 +215,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>����ʽ�󶨣���һ������ȫ��������ţ�ǰ��ɼ������� C# ȫ�����������壩��
-        /// �ڶ���������/������/��ʼ������ʽ���?/summary>
+        /// �ڶ���������/������/��ʼ������ʽ���</summary>
         /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
         private function BindGenericInstances(): void
         {
@@ -259,7 +259,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��?/summary>
+        /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��</summary>
         private function CloneAst(node: Node): Node
         {
             if node.IsToken()
@@ -360,7 +360,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return ""
         }
 
-        /// <summary>�����ҷ�����ģ��ڵ�?/summary>
+        /// <summary>�����ҷ�����ģ��ڵ�</summary>
         private function FindGenericClassNode(root: Node, className: string): Node
         {
             if root.IsToken()
@@ -384,7 +384,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
-        /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����?/summary>
+        /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����</summary>
         private function SynthesizeGenericClass(template: Node, tparam: string, targ: string, mangled: string): void
         {
             let cls = CloneAst(template)
@@ -586,7 +586,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return outBlock
         }
 
-        /// <summary>ɨ�躯���������� yield ����߽����亯����?/summary>
+        /// <summary>ɨ�躯���������� yield ����߽����亯����</summary>
         private function PrepareYields(node: Node): void
         {
             if !(node != null) || node.IsToken()
@@ -2086,7 +2086,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _fieldInitCount = _fieldInitCount + 1
         }
 
-        /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��?/summary>
+        /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��</summary>
         private function BindClassDeclaration(node: Node): void
         {
             let className = ClassNameOf(node)
@@ -2779,7 +2779,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ռ������� attribute��`(AttributeList (Attribute name (arg...)) ...)`���� FunctionSymbol��</summary>
-        /// <summary>������ token ԭ���ı���ʵ����Ϣ��;�����ֻ��������������?/summary>
+        /// <summary>������ token ԭ���ı���ʵ����Ϣ��;�����ֻ��������������</summary>
         private function LiteralText(t: Node): string
         {
             return t.Text()
@@ -3112,7 +3112,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>���桸�ֲ��������ƶ���ա�����Ϣ�ֶ�׷�ӣ������Ķ��붨λ��?/summary>
+        /// <summary>���桸�ֲ��������ƶ���ա�����Ϣ�ֶ�׷�ӣ������Ķ��붨λ��</summary>
         private function ReportLocalTypeWarning(node: Node, initKind: string): void
         {
             var msg = "cannot infer type of local '"
@@ -3349,7 +3349,7 @@ _localCount = 0
         }
 
         /// <summary>ȡ������ý����ߡ��ı�������node.Child(i) �� "node"��MemberAccessExpression ���� token����
-        /// Token.Text() ���� token ��Ч��compound ���� ""���ʱ����������?/summary>
+        /// Token.Text() ���� token ��Ч��compound ���� ""���ʱ����������</summary>
         private function ReceiverVarNameOf(tgt: Node): string
         {
             if tgt == null
@@ -4351,7 +4351,7 @@ _localCount = 0
             return last
         }
 
-        /// <summary>�̳У��ж������Ƿ�Ϊ���������ࣨ��ǰ�򣩣��� extends �������ֻ�����ӿڡ�?/summary>
+        /// <summary>�̳У��ж������Ƿ�Ϊ���������ࣨ��ǰ�򣩣��� extends �������ֻ�����ӿڡ�</summary>
         private function IsKnownClass(name: string): bool
         {
             var i = 0
@@ -4746,7 +4746,7 @@ _localCount = 0
 
         // ���� M9-a2�������?+ �������� ����
 
-        /// <summary>����������������ʣ�`error: ` ǰ׺���������Ծ� Parser ��ϣ���?/summary>
+        /// <summary>����������������ʣ�`error: ` ǰ׺���������Ծ� Parser ��ϣ���</summary>
         public function DiagnosticCount(): i32
         {
             return _diagCount
@@ -5810,7 +5810,7 @@ _localCount = 0
             return -1
         }
 
-        /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����?/summary>
+        /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����</summary>
         private function BuildBound(node: Node): Node
         {
             let k = node.Kind()
@@ -6870,7 +6870,7 @@ _localCount = 0
             ReportErrorWithCode(message, "")
         }
 
-        /// <summary>���ṹ��������ı��棨�벻��?_diags �ַ��������ֲ�����ֽ�һ�£���?/summary>
+        /// <summary>���ṹ��������ı��棨�벻��?_diags �ַ��������ֲ�����ֽ�һ�£���</summary>
         private function ReportErrorWithCode(message: string, code: string): void
         {
             if _diagCount >= _diags.Length
@@ -7672,7 +7672,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
         }
 
-        /// <summary>canonical ���Ƿ�Ϊ��֪���ͣ������?[] ��ȶ԰���������?/summary>
+        /// <summary>canonical ���Ƿ�Ϊ��֪���ͣ������?[] ��ȶ԰���������</summary>
         private function KnownType(name: string): bool
         {
             if name == null

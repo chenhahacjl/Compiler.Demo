@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundTryStatement : BoundStatement（子句经 Adopt 子节点遍历）�?/summary>
+    /// <summary>照搬 Cs BoundTryStatement : BoundStatement（子句经 Adopt 子节点遍历）�</summary>
     class BoundTryStatement extends BoundStatement
     {
         public constructor()

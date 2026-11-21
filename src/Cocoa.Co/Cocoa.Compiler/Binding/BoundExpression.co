@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>绑定表达式基类（照搬 Cs BoundExpression : BoundNode）�?/summary>
+    /// <summary>绑定表达式基类（照搬 Cs BoundExpression : BoundNode）�</summary>
     abstract class BoundExpression extends BoundNode
     {
         public constructor()

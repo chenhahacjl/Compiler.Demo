@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundConditionalGotoStatement : BoundStatement�?/summary>
+    /// <summary>照搬 Cs BoundConditionalGotoStatement : BoundStatement�</summary>
     class BoundConditionalGotoStatement extends BoundStatement
     {
         private field _label: string

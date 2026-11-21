@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>闭包表达式（照搬 Cs BoundFunctionValueExpression 的职责，Co 降级形态）�?/summary>
+    /// <summary>闭包表达式（照搬 Cs BoundFunctionValueExpression 的职责，Co 降级形态）�</summary>
     class BoundClosureExpression extends BoundExpression
     {
         private field _environment: string

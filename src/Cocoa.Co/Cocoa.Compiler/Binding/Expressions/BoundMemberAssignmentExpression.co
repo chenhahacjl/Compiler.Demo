@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundMemberAssignmentExpression : BoundExpression�?/summary>
+    /// <summary>照搬 Cs BoundMemberAssignmentExpression : BoundExpression�</summary>
     class BoundMemberAssignmentExpression extends BoundExpression
     {
         private field _target: BoundExpression
