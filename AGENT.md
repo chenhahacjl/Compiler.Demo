@@ -15,6 +15,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - BoundNodeFactory 仅剩 legacy lowering 节点的回退
 - **类数量对齐：Cs 79 个 bound 类全部在 Co 有 1:1 对应（Co 额外 4 个降级节点），0 缺失**（81184df3）
 - 7 个 visitor/utility 类（NodeChildren/Schema/TreeWalker/TreeRewriter/TreeSubstituter/NodePrinter/BoundScope）以结构骨架对齐（功能由 Co Node 树 + Binder helpers 承担）
+- **文件树 1:1（90bdf313）**：Co `Binding/` 按 Cs 的 7 个子目录（Expressions/Statements/Operators/Patterns/Types/Visitors + root）归类；coproj glob 改 `Binding\**\*.co` 递归
 
 工具链让步（均记录于下表）：Kind 用 i32 静态函数（非真 enum）；构造函数不写 `: base()`；不用 object[]。
 
