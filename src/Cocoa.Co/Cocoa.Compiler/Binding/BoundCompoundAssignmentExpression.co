@@ -1,0 +1,20 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundCompoundAssignmentExpression（1:1 数据持有类）。</summary>
+    class BoundCompoundAssignmentExpression extends BoundExpression
+    {
+        private field _variableName: string
+        private field _expression: BoundExpression
+        public constructor(variableName: string, expression: BoundExpression)
+        {
+            InitCompound("CompoundAssignmentExpression")
+            _variableName = variableName
+            _expression = expression
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.CompoundAssignmentExpression() } }
+        public override property Type: string { get { return "" } }
+        public property VariableName: string { get { return _variableName } }
+        public property Expression: BoundExpression { get { return _expression } }
+    }
+}
+

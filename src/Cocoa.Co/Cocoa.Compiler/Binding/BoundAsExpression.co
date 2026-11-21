@@ -1,0 +1,20 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundAsExpression（1:1 数据持有类）。</summary>
+    class BoundAsExpression extends BoundExpression
+    {
+        private field _expression: BoundExpression
+        private field _targetType: string
+        public constructor(expression: BoundExpression, targetType: string)
+        {
+            InitCompound("AsExpression")
+            _expression = expression
+            _targetType = targetType
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.AsExpression() } }
+        public override property Type: string { get { return _targetType } }
+        public property Expression: BoundExpression { get { return _expression } }
+        public property TargetType: string { get { return _targetType } }
+    }
+}
+

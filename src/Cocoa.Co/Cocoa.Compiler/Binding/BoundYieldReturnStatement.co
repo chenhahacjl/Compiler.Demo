@@ -1,0 +1,16 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundYieldReturnStatement（1:1 数据持有类）。</summary>
+    class BoundYieldReturnStatement extends BoundStatement
+    {
+        private field _expression: BoundExpression
+        public constructor(expression: BoundExpression)
+        {
+            InitCompound("YieldReturnStatement")
+            _expression = expression
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.YieldReturnStatement() } }
+        public property Expression: BoundExpression { get { return _expression } }
+    }
+}
+

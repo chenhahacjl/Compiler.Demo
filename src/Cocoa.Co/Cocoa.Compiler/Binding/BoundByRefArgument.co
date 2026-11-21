@@ -1,0 +1,20 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundByRefArgument（1:1 数据持有类）。</summary>
+    class BoundByRefArgument extends BoundExpression
+    {
+        private field _expression: BoundExpression
+        private field _isRef: bool
+        public constructor(expression: BoundExpression, isRef: bool)
+        {
+            InitCompound("ByRefArgument")
+            _expression = expression
+            _isRef = isRef
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.ByRefArgument() } }
+        public override property Type: string { get { return "" } }
+        public property Expression: BoundExpression { get { return _expression } }
+        public property IsRef: bool { get { return _isRef } }
+    }
+}
+

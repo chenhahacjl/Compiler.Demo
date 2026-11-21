@@ -1,0 +1,17 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundArraySpreadExpression（1:1 数据持有类）。</summary>
+    class BoundArraySpreadExpression extends BoundExpression
+    {
+        private field _array: BoundExpression
+        public constructor(array: BoundExpression)
+        {
+            InitCompound("ArraySpreadExpression")
+            _array = array
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.ArraySpreadExpression() } }
+        public override property Type: string { get { return "" } }
+        public property Array: BoundExpression { get { return _array } }
+    }
+}
+

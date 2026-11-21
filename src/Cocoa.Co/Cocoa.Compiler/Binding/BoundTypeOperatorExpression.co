@@ -1,0 +1,17 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundTypeOperatorExpression（1:1 数据持有类）。</summary>
+    class BoundTypeOperatorExpression extends BoundExpression
+    {
+        private field _isTypeOf: bool
+        public constructor(isTypeOf: bool)
+        {
+            InitCompound("TypeOperatorExpression")
+            _isTypeOf = isTypeOf
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.TypeOperatorExpression() } }
+        public override property Type: string { get { return "" } }
+        public property IsTypeOf: bool { get { return _isTypeOf } }
+    }
+}
+

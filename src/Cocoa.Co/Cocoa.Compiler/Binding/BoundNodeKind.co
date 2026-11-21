@@ -43,6 +43,19 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function ClosureExpression(): i32 { return 67 }
         public static function MonitorCallExpression(): i32 { return 68 }
         public static function ByRefDeclExpression(): i32 { return 69 }
+        public static function ArraySpreadExpression(): i32 { return 80 }
+        public static function BaseExpression(): i32 { return 82 }
+        public static function ByRefArgument(): i32 { return 83 }
+        public static function CompoundAssignmentExpression(): i32 { return 84 }
+        public static function ConditionalAccessExpression(): i32 { return 85 }
+        public static function ErrorExpression(): i32 { return 86 }
+        public static function ConversionExpression(): i32 { return 87 }
+        public static function InvocationExpression(): i32 { return 88 }
+        public static function StaticTypeExpression(): i32 { return 89 }
+        public static function FormatExpression(): i32 { return 90 }
+        public static function TypeOperatorExpression(): i32 { return 91 }
+        public static function YieldReturnStatement(): i32 { return 92 }
+        public static function YieldBreakStatement(): i32 { return 93 }
 
         public static function Name(kind: i32): string
         {
@@ -84,6 +97,19 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 67 { return "ClosureExpression" }
             if kind == 68 { return "MonitorCallExpression" }
             if kind == 69 { return "ByRefDeclExpression" }
+            if kind == 80 { return "ArraySpreadExpression" }
+            if kind == 82 { return "BaseExpression" }
+            if kind == 83 { return "ByRefArgument" }
+            if kind == 84 { return "CompoundAssignmentExpression" }
+            if kind == 85 { return "ConditionalAccessExpression" }
+            if kind == 86 { return "ErrorExpression" }
+            if kind == 87 { return "ConversionExpression" }
+            if kind == 88 { return "InvocationExpression" }
+            if kind == 89 { return "StaticTypeExpression" }
+            if kind == 90 { return "FormatExpression" }
+            if kind == 91 { return "TypeOperatorExpression" }
+            if kind == 92 { return "YieldReturnStatement" }
+            if kind == 93 { return "YieldBreakStatement" }
             return "Unknown(" + string(kind) + ")"
         }
     }

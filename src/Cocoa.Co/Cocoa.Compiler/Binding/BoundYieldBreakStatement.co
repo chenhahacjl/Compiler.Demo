@@ -1,0 +1,13 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundYieldBreakStatement（1:1 数据持有类）。</summary>
+    class BoundYieldBreakStatement extends BoundStatement
+    {
+        public constructor()
+        {
+            InitCompound("YieldBreakStatement")
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.YieldBreakStatement() } }
+    }
+}
+

@@ -1,0 +1,14 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundLabel（1:1 数据持有类）。</summary>
+    class BoundLabel
+    {
+        private field _name: string
+        public constructor(name: string)
+        {
+            _name = name
+        }
+        public property Name: string { get { return _name } }
+    }
+}
+

@@ -1,0 +1,16 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundStaticTypeExpression（1:1 数据持有类）。</summary>
+    class BoundStaticTypeExpression extends BoundExpression
+    {
+        private field _type: string
+        public constructor(type: string)
+        {
+            InitCompound("StaticTypeExpression")
+            _type = type
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.StaticTypeExpression() } }
+        public override property Type: string { get { return _type } }
+    }
+}
+
