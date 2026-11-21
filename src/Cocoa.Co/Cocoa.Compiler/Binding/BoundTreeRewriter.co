@@ -1,9 +1,10 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
     /// <summary>
-    /// 照搬 Cs BoundTreeRewriter（结构占位）：绑定树重写器。
-    /// Cs 用 ~50 个 RewriteXxx 虚方法 + switch(Kind) 分派；Co 侧保留类与核心入口 API 形状，
-    /// 实际树改写由 Co Binder 的 LowerBound/专用脱糖承担。
+    /// 照搬 Cs BoundTreeRewriter：绑定树重写器。
+    /// Cs 用 switch(Kind) 分派到各 RewriteXxx（~50 个虚方法）；
+    /// Co 的 typed 节点继承 Node，以通用子节点递归重写实现等价语义，
+    /// 派生类可 override RewriteNode 定制。
     /// </summary>
     class BoundTreeRewriter
     {
@@ -13,17 +14,36 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public virtual function RewriteNode(node: BoundNode): BoundNode
         {
+            if node == null
+            {
+                return null
+            }
+
+            // 默认递归重写子节点（原地；Co Node 可变），SetChild 替换。
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child != null && !child.IsToken()
+                {
+                    let rewritten = RewriteNode(child as BoundNode)
+                    node.SetChild(i, rewritten)
+                }
+
+                i = i + 1
+            }
+
             return node
         }
 
         public virtual function RewriteStatement(node: BoundStatement): BoundStatement
         {
-            return node
+            return RewriteNode(node) as BoundStatement
         }
 
         public virtual function RewriteExpression(node: BoundExpression): BoundExpression
         {
-            return node
+            return RewriteNode(node) as BoundExpression
         }
     }
 }

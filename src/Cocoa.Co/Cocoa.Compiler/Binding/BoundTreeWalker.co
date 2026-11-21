@@ -1,9 +1,39 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>照搬 Cs BoundTreeWalker（占位；Co 遍历由 Node 树 + BoundNodeSchema 承担）。</summary>
+    /// <summary>
+    /// 照搬 Cs BoundTreeWalker：只读深度优先遍历，派生类实现 VisitNode 钩子。
+    /// 经 BoundNodeSchema 的子节点表递归（Cs 经 BoundTreeRewriter 驱动，等价）。
+    /// </summary>
     class BoundTreeWalker
     {
         public constructor()
+        {
+        }
+
+        /// <summary>遍历入口（根可为语句或表达式）。</summary>
+        public function Walk(root: BoundNode): void
+        {
+            if root == null
+            {
+                return
+            }
+
+            VisitNode(root)
+            let children = BoundNodeSchema.ChildrenOf(root)
+            var i = 0
+            while i < children.Length
+            {
+                if children[i] != null
+                {
+                    Walk(children[i])
+                }
+
+                i = i + 1
+            }
+        }
+
+        /// <summary>访问钩子（照搬 Cs VisitStatement/VisitExpression）。</summary>
+        public virtual function VisitNode(node: BoundNode): void
         {
         }
     }
