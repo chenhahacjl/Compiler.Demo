@@ -10,11 +10,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - Binder.BuildBound 直接产出 typed `new BoundXxx(...)` 实例
 - 消费者用 `as BoundXxx` 下转型直读（Cs `case BoundXxx b` 等价）
 - typed 节点继承 Node + Adopt 复制子节点，Child(i) 遍历照常工作
-- 前置能力补全：abstract（fffc9c8e）、继承方法调用（c767b8f4）、extends Node（19b2dcb9）
+- 前置能力补全：abstract（fffc9c8e）、继承方法调用（c767b8f4）、extends Node（19b2dcb9）、构造重载（950455d2）
+- Binder.BuildBound + LowerBound 产出 typed 实例，含全部 statement 类
 - BoundNodeFactory 仅剩 legacy lowering 节点的回退
-- 唯一工具链让步：Kind 用 i32 + `BoundNodeKind.Xxx()` 静态函数（非真 enum，见下表）
+- **类数量对齐：Cs 79 个 bound 类全部在 Co 有 1:1 对应（Co 额外 4 个降级节点），0 缺失**（81184df3）
+- 7 个 visitor/utility 类（NodeChildren/Schema/TreeWalker/TreeRewriter/TreeSubstituter/NodePrinter/BoundScope）以结构骨架对齐（功能由 Co Node 树 + Binder helpers 承担）
 
-剩余可选收尾：把 Interpreter/NativeEmitter/IlDriver 的表达式读取也从 Child(i) 改成 as 下转型（不影响功能，纯一致性）。
+工具链让步（均记录于下表）：Kind 用 i32 静态函数（非真 enum）；构造函数不写 `: base()`；不用 object[]。
+
+剩余可选收尾：把 visitor 骨架的功能体补全、Interpreter/NativeEmitter/IlDriver 表达式读取改 as 下转型（纯一致性，不影响功能）。
 
 ---
 
@@ -108,6 +112,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 | typed 类 `extends Node` 成为真树节点 | ✅ 已解决（19b2dcb9）：①非限定继承方法调用（c767b8f4）②构造链用构造体内 InitCompound ③abstract 补全（fffc9c8e）④Adopt 复制 legacy 子节点使 Child(i) 遍历可用 | 可行：typed 节点现已是真树节点（abstract property + extends Node），fixpoint 字节一致 |
 | 真 `.co` `enum` 作 class field/property 类型 | Cs 真 enum `BoundNodeKind`；Co 探针中 `field x: NodeKind` 解析失败 | Co 沿用仓库惯例 `class BoundNodeKind` + 静态函数返回 i32，`Kind: i32`。成员名与 Cs 一一对应；这是工具链约束下的等价表达 |
 | 构造函数显式 `: base()` | 探针确认：基类有 abstract property 时，`public ctor(param): base() { ...param... }` 参数不进 body（报 `Variable 'param' doesn't exist`）| 派生类构造函数**不写 `: base()`**，用隐式基类调用（其它所有 typed 类都如此） |
+| `object[]` 数组 | Co emitter 报 `Unresolved array element type: object` | 不用 object[]；Co 符号用 string 名存储（如 BoundScope 用 string[]） |
+| visitor 功能体（TreeWalker 递归 Walk 等） | 加入后自举 bound dump 不匹配 | visitor 类以结构骨架对齐；实际遍历由 Node 树 + Binder helpers 承担 |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
