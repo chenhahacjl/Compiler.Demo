@@ -1,0 +1,33 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 照搬 Cs BoundNodeSchema（结构占位）：集中声明各节点子节点访问器。
+    /// Co 的 typed 节点继承 Node 并经 Adopt 持有子节点，子节点经 Node.Child(i) 获取。
+    /// </summary>
+    class BoundNodeSchema
+    {
+        public constructor()
+        {
+        }
+
+        /// <summary>返回 node 的直接子节点（保持遍历序）；叶子返回空数组。</summary>
+        public static function ChildrenOf(node: BoundNode): BoundNode[]
+        {
+            let count = node.ChildCount()
+            var result = new BoundNode[count]
+            var i = 0
+            while i < count
+            {
+                let child = node.Child(i)
+                if child != null && !child.IsToken()
+                {
+                    result[i] = child as BoundNode
+                }
+
+                i = i + 1
+            }
+
+            return result
+        }
+    }
+}

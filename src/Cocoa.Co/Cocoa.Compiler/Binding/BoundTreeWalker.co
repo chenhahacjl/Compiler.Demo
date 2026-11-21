@@ -1,0 +1,10 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundTreeWalker（占位；Co 遍历由 Node 树 + BoundNodeSchema 承担）。</summary>
+    class BoundTreeWalker
+    {
+        public constructor()
+        {
+        }
+    }
+}

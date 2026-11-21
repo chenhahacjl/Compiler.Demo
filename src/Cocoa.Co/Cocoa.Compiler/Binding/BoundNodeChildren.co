@@ -1,0 +1,12 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundNodeChildren：返回绑定节点的直接子节点。</summary>
+    class BoundNodeChildren
+    {
+        /// <summary>返回 node 的直接子节点（保持遍历序）；叶子返回空数组。</summary>
+        public static function Of(node: BoundNode): BoundNode[]
+        {
+            return BoundNodeSchema.ChildrenOf(node)
+        }
+    }
+}

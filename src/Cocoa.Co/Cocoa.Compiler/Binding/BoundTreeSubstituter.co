@@ -1,0 +1,22 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 照搬 Cs BoundTreeSubstituter：单态化替换器（继承 BoundTreeRewriter）。
+    /// Cs 用类型/变量/字段/方法映射改写开放绑定体；Co 侧保留继承与入口 API 形状，
+    /// 具体泛型实例化映射由 Co 的 Mangler/单态化路径承担。
+    /// </summary>
+    class BoundTreeSubstituter extends BoundTreeRewriter
+    {
+        private field _definitionName: string
+        private field _instantiatedName: string
+
+        public constructor(definitionName: string, instantiatedName: string)
+        {
+            _definitionName = definitionName
+            _instantiatedName = instantiatedName
+        }
+
+        public function DefinitionName(): string { return _definitionName }
+        public function InstantiatedName(): string { return _instantiatedName }
+    }
+}

@@ -1,0 +1,29 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 照搬 Cs BoundTreeRewriter（结构占位）：绑定树重写器。
+    /// Cs 用 ~50 个 RewriteXxx 虚方法 + switch(Kind) 分派；Co 侧保留类与核心入口 API 形状，
+    /// 实际树改写由 Co Binder 的 LowerBound/专用脱糖承担。
+    /// </summary>
+    class BoundTreeRewriter
+    {
+        public constructor()
+        {
+        }
+
+        public virtual function RewriteNode(node: BoundNode): BoundNode
+        {
+            return node
+        }
+
+        public virtual function RewriteStatement(node: BoundStatement): BoundStatement
+        {
+            return node
+        }
+
+        public virtual function RewriteExpression(node: BoundExpression): BoundExpression
+        {
+            return node
+        }
+    }
+}

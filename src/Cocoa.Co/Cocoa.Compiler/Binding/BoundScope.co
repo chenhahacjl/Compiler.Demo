@@ -1,0 +1,67 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 照搬 Cs BoundScope：符号作用域（父链 + 声明/查找）。
+    /// Cs 用 Symbol 对象；Co 符号按字符串名，故用 string 名存储保留等价 API。
+    /// </summary>
+    class BoundScope
+    {
+        private field _parent: BoundScope
+        private field _names: string[]
+        private field _count: i32
+
+        public constructor(parent: BoundScope)
+        {
+            _parent = parent
+            _names = new string[8]
+            _count = 0
+        }
+
+        public function Parent(): BoundScope { return _parent }
+
+        public function TryDeclare(name: string): bool
+        {
+            var i = 0
+            while i < _count
+            {
+                if _names[i] == name { return false }
+                i = i + 1
+            }
+
+            if _count >= _names.Length
+            {
+                var ng = new string[_names.Length * 2]
+                var j = 0
+                while j < _count
+                {
+                    ng[j] = _names[j]
+                    j = j + 1
+                }
+
+                _names = ng
+            }
+
+            _names[_count] = name
+            _count = _count + 1
+            return true
+        }
+
+        public function TryLookup(name: string): bool
+        {
+            var scope: BoundScope = this
+            while scope != null
+            {
+                var i = 0
+                while i < scope._count
+                {
+                    if scope._names[i] == name { return true }
+                    i = i + 1
+                }
+
+                scope = scope._parent
+            }
+
+            return false
+        }
+    }
+}

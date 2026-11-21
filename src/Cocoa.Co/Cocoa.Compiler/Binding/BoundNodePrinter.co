@@ -1,0 +1,21 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>
+    /// 照搬 Cs BoundNodePrinter：绑定树打印器。
+    /// Cs 用 760 行逐节点 WriteTo 打印；Co 侧 typed 节点继承 Node，
+    /// 故复用 Node.Dump() 的结构化打印（BindDump），保留 WriteTo 入口 API。
+    /// </summary>
+    class BoundNodePrinter
+    {
+        public constructor()
+        {
+        }
+
+        /// <summary>把节点打印为结构化字符串（照搬 Cs WriteTo）。</summary>
+        public static function WriteTo(node: BoundNode): string
+        {
+            if node == null { return "" }
+            return node.Dump()
+        }
+    }
+}
