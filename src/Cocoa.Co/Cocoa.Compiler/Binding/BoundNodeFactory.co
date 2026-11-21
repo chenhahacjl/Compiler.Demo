@@ -299,6 +299,13 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
+        public static function BlockStmt(node: Node): BoundBlockStatement
+        {
+            let r = new BoundBlockStatement()
+            if node != null { Adopt(r, node) }
+            return r
+        }
+
         public static function BuildStmt(node: Node): BoundStatement
         {
             if node == null || node.IsToken() { return null }

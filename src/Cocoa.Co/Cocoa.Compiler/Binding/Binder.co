@@ -515,7 +515,7 @@ namespace Cocoa.CodeAnalysis.Binding
             CountYieldReturns(stmts, cnt)
             let n = cnt[0]
 
-            let outBlock = Node.MakeCompound("BlockStatement")
+            let outBlock = BoundNodeFactory.BlockStmt(null)
             // let __yieldArr = new elemType[n]
             let arrDecl = Node.MakeCompound("VariableDeclaration")
             arrDecl.Add(Node.MakeToken("LetKeyword", "let"))
@@ -899,7 +899,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     return bodyNode
                 }
 
-                let blk = Node.MakeCompound("BlockStatement")
+                let blk = BoundNodeFactory.BlockStmt(null)
                 let ret = Node.MakeCompound("ReturnStatement")
                 ret.Add(Node.MakeToken("ReturnKeyword", "return"))
                 ret.Add(bodyNode)
@@ -907,7 +907,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return blk
             }
 
-            return Node.MakeCompound("BlockStatement")
+            return BoundNodeFactory.BlockStmt(null)
         }
 
         /// <summary>�ϳɻ������������ֶ�=��������ctor ��ʼ���ֶΣ�ʵ������ lname(lambda �β�)��body��</summary>
@@ -950,7 +950,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             ctor.Add(Node.MakeToken("CloseParenthesisToken", ")"))
-            let cblk = Node.MakeCompound("BlockStatement")
+            let cblk = BoundNodeFactory.BlockStmt(null)
             i = 0
             while i < capCount
             {
@@ -1817,7 +1817,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             _boundRoots = bg
                         }
 
-                        _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
+                        _boundRoots[fidx] = BoundNodeFactory.BlockStmt(null)
                     }
                 }
                 else
@@ -1890,7 +1890,7 @@ namespace Cocoa.CodeAnalysis.Binding
                                     _boundRoots = bigger
                                 }
 
-                                _boundRoots[fIdx] = Node.MakeCompound("BlockStatement")
+                                _boundRoots[fIdx] = BoundNodeFactory.BlockStmt(null)
                             }
 
                             im = im + 1
@@ -2917,7 +2917,7 @@ _localCount = 0
                     var bodyNode = child
                     if fn.Name == ".ctor" && _fieldInitCount > 0
                     {
-                        let merged = Node.MakeCompound("BlockStatement")
+                        let merged = BoundNodeFactory.BlockStmt(null)
                         var fi = 0
                         while fi < _fieldInitCount
                         {
@@ -2975,7 +2975,7 @@ _localCount = 0
                     _boundRoots = bigger2
                 }
 
-                _boundRoots[index] = Node.MakeCompound("BlockStatement")
+                _boundRoots[index] = BoundNodeFactory.BlockStmt(null)
             }
 
             _paramCount = 0
@@ -4159,7 +4159,7 @@ _localCount = 0
         /// <summary>�����Զ����Ե� getter body��return this.&lt;backing&gt;��</summary>
         private function MakeGetterBody(backing: string): Node
         {
-            let block = Node.MakeCompound("BlockStatement")
+            let block = BoundNodeFactory.BlockStmt(null)
             let ret = Node.MakeCompound("ReturnStatement")
             let ma = Node.MakeCompound("MemberAccessExpression")
             let th = Node.MakeCompound("ThisExpression")
@@ -4174,7 +4174,7 @@ _localCount = 0
         /// <summary>�����Զ����Ե� setter body��this.&lt;backing&gt; = value��</summary>
         private function MakeSetterBody(backing: string): Node
         {
-            let block = Node.MakeCompound("BlockStatement")
+            let block = BoundNodeFactory.BlockStmt(null)
             let es = Node.MakeCompound("ExpressionStatement")
             let asn = Node.MakeCompound("AssignmentExpression")
             let ma = Node.MakeCompound("MemberAccessExpression")
@@ -4647,7 +4647,7 @@ _localCount = 0
             }
 
             // �ⲿ�����ޱ��� body����տ飬����?IlDriver.CollectNodes ����ʱ�����á�
-            _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
+            _boundRoots[fidx] = BoundNodeFactory.BlockStmt(null)
             return fidx
         }
 
@@ -5247,7 +5247,7 @@ _localCount = 0
                 if !hasElse
                 {
                     let endLabel = MakeLabel()
-                    let result = Node.MakeCompound("BlockStatement")
+                    let result = BoundNodeFactory.BlockStmt(null)
                     let cg = new BoundConditionalGotoStatement(endLabel, BoundNodeFactory.Build(condition), false) cg.InitCompound("ConditionalGotoStatement")
                     cg.Add(MakeToken(endLabel))
                     cg.Add(MakeToken("False"))
@@ -5270,7 +5270,7 @@ _localCount = 0
                 {
                     let elseLabel = MakeLabel()
                     let endLabel = MakeLabel()
-                    let result = Node.MakeCompound("BlockStatement")
+                    let result = BoundNodeFactory.BlockStmt(null)
                     let cg = new BoundConditionalGotoStatement(elseLabel, BoundNodeFactory.Build(condition), false) cg.InitCompound("ConditionalGotoStatement")
                     cg.Add(MakeToken(elseLabel))
                     cg.Add(MakeToken("False"))
@@ -5313,7 +5313,7 @@ _localCount = 0
                 let loopId = MakeLoopLabel()
                 let continueLabel = "continue" + loopId
                 let breakLabel = "break" + loopId
-                let result = Node.MakeCompound("BlockStatement")
+                let result = BoundNodeFactory.BlockStmt(null)
                 let gt = new BoundGotoStatement("") gt.InitCompound("GotoStatement")
                 gt.Add(MakeToken(continueLabel))
                 result.Add(gt)
@@ -5352,7 +5352,7 @@ _localCount = 0
                 let loopId = MakeLoopLabel()
                 let continueLabel = "continue" + loopId
                 let breakLabel = "break" + loopId
-                let result = Node.MakeCompound("BlockStatement")
+                let result = BoundNodeFactory.BlockStmt(null)
                 let lb1 = new BoundLabelStatement("") lb1.InitCompound("LabelStatement")
                 lb1.Add(MakeToken(bodyLabel))
                 result.Add(lb1)
@@ -5394,7 +5394,7 @@ _localCount = 0
                 let breakLabel = "break" + loopId
                 let condLabel = MakeLabel()
                 let bodyLabel = MakeLabel()
-                let result = Node.MakeCompound("BlockStatement")
+                let result = BoundNodeFactory.BlockStmt(null)
                 let varDecl = Node.MakeCompound("VariableDeclaration")
                 varDecl.Add(Node.MakeToken("decl", "var"))
                 varDecl.Add(Node.MakeToken("name", varName))
@@ -5490,7 +5490,7 @@ _localCount = 0
 
             if k == "BlockStatement"
             {
-                let result = Node.MakeCompound("BlockStatement")
+                let result = BoundNodeFactory.BlockStmt(null)
                 var bi = 0
                 while bi < node.ChildCount()
                 {
@@ -5554,7 +5554,7 @@ _localCount = 0
 
             if k == "BlockStatement"
             {
-                let result = Node.MakeCompound("BlockStatement")
+                let result = BoundNodeFactory.BlockStmt(null)
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -5816,7 +5816,7 @@ _localCount = 0
             let k = node.Kind()
             if k == "BlockStatement"
             {
-                let b = Node.MakeCompound("BlockStatement")
+                let b = BoundNodeFactory.BlockStmt(null)
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -6681,7 +6681,7 @@ _localCount = 0
                 let t = new BoundTryStatement() t.InitCompound("TryStatement")
                 t.Add(Node.MakeToken("TryKeyword", "try"))
                 // try �飺Monitor.Enter + body �����?
-                let tryBlock = Node.MakeCompound("BlockStatement")
+                let tryBlock = BoundNodeFactory.BlockStmt(null)
                 if lockExpr != null
                 {
                     let enter = new BoundMonitorCallExpression("Enter", BoundNodeFactory.Build(lockExpr), "") enter.InitCompound("MonitorCallExpression")
@@ -6711,7 +6711,7 @@ _localCount = 0
                 // finally �飺Monitor.Exit��FinallyClause �ӽڵ� 0=token 1=BlockStatement��
                 let fin = new BoundFinallyClause(null) fin.InitCompound("FinallyClause")
                 fin.Add(Node.MakeToken("FinallyKeyword", "finally"))
-                let finBlock = Node.MakeCompound("BlockStatement")
+                let finBlock = BoundNodeFactory.BlockStmt(null)
                 if lockExpr != null
                 {
                     let exit = new BoundMonitorCallExpression("Exit", BoundNodeFactory.Build(lockExpr), "") exit.InitCompound("MonitorCallExpression")
