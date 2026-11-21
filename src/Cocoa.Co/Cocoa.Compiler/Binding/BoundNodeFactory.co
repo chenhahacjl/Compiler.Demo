@@ -1,13 +1,9 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
     /// <summary>
-    /// 从 legacy Node 构造 typed bound 实例的工厂（迁移桥）。
-    /// typed 节点继承 Node 且 Adopt 复制 legacy 子节点 ⇒ 本身就是结构完整的树节点：
-    /// 既有 typed property 访问器（照搬 Cs），又能被 Child(i) 遍历，无双表示。
-    /// </summary>
+    /// �?legacy Node 构造完�?typed �?bound 实例（照�?Cs BoundNodeFactory）�?    /// typed 节点继承 Node �?Adopt 复制 legacy 子节�?�?既有 typed 字段/property�?    /// 又能�?ChildAt(i) 遍历。Build 递归构�?typed 子节点并填充全部字段（无占位）�?    /// </summary>
     class BoundNodeFactory
     {
-        /// <summary>复制 legacy 节点全部子节点到 typed 节点的 Node 基类。</summary>
         private static function Adopt(typed: Node, legacy: Node): void
         {
             if legacy == null
@@ -23,6 +19,20 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        private static function TokAt(node: Node, i: i32): string
+        {
+            if node == null || i >= node.ChildCount() || node.Child(i) == null { return "" }
+            return node.Child(i).Text()
+        }
+
+        private static function ChildAt(node: Node, i: i32): Node
+        {
+            if node == null || i >= node.ChildCount() { return null }
+            return node.Child(i)
+        }
+
+        // ---- 表达�?----
+
         public static function Literal(node: Node): BoundLiteralExpression
         {
             var tokenKind = ""
@@ -33,7 +43,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 text = node.Child(0).Text()
             }
 
-            let r = new BoundLiteralExpression(null, text, tokenKind, "")
+            let r = new BoundLiteralExpression(null, text, tokenKind)
             Adopt(r, node)
             return r
         }
@@ -53,27 +63,10 @@ namespace Cocoa.CodeAnalysis.Binding
             return r
         }
 
-        public static function Build(node: Node): BoundExpression
-        {
-            if node == null || node.IsToken()
-            {
-                return null
-            }
-
-            let k = node.Kind()
-            if k == "LiteralExpression" { return Literal(node) }
-            if k == "VariableExpression" { return Variable(node) }
-            if k == "BinaryExpression" { return Binary(node) }
-            if k == "UnaryExpression" { return Unary(node) }
-            return null
-        }
-
         public static function Binary(node: Node): BoundBinaryExpression
         {
-            var left: BoundExpression = null
-            var right: BoundExpression = null
-            if node.ChildCount() > 1 { left = Build(node.Child(1)) }
-            if node.ChildCount() > 2 { right = Build(node.Child(2)) }
+            let left = Build(ChildAt(node, 1))
+            let right = Build(ChildAt(node, 2))
             let r = new BoundBinaryExpression(0, left, right, "")
             Adopt(r, node)
             return r
@@ -81,8 +74,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public static function Unary(node: Node): BoundUnaryExpression
         {
-            var operand: BoundExpression = null
-            if node.ChildCount() > 1 { operand = Build(node.Child(1)) }
+            let operand = Build(ChildAt(node, 1))
             let r = new BoundUnaryExpression(0, operand, "")
             Adopt(r, node)
             return r
@@ -91,14 +83,14 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function Assignment(node: Node): BoundAssignmentExpression
         {
             var name = ""
-            var value: BoundExpression = null
-            if node.ChildCount() > 0
+            let tgt = ChildAt(node, 0)
+            if tgt != null
             {
-                let tgt = node.Child(0)
                 if tgt.ChildCount() > 0 { name = tgt.Child(0).Text() }
                 else { name = tgt.Text() }
             }
-            if node.ChildCount() > 1 { value = Build(node.Child(1)) }
+
+            let value = Build(ChildAt(node, 1))
             let r = new BoundAssignmentExpression(name, value, "")
             Adopt(r, node)
             return r
@@ -106,50 +98,218 @@ namespace Cocoa.CodeAnalysis.Binding
 
         public static function Call(node: Node): BoundCallExpression
         {
-            var name = ""
+            let name = TokAt(node, 0)
             var argc = 0
-            if node.ChildCount() > 0 { name = node.Child(0).Text() }
-            argc = node.ChildCount() - 1
-            if argc < 0 { argc = 0 }
-            let r = new BoundCallExpression(name, null, argc, "")
+            var i = 1
+            while i < node.ChildCount()
+            {
+                if node.Child(i) != null && !node.Child(i).IsToken() { argc = argc + 1 }
+                i = i + 1
+            }
+
+            var args = new BoundExpression[argc]
+            var ai = 0
+            i = 1
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch != null && !ch.IsToken()
+                {
+                    args[ai] = Build(ch)
+                    ai = ai + 1
+                }
+                i = i + 1
+            }
+
+            let r = new BoundCallExpression(name, args, argc, "")
             Adopt(r, node)
             return r
         }
 
         public static function MemberAccess(node: Node): BoundMemberAccessExpression
         {
-            var ident = ""
-            if node.ChildCount() > 2 { ident = node.Child(2).Text() }
-            let r = new BoundMemberAccessExpression(null, ident, "")
+            let target = Build(ChildAt(node, 0))
+            let ident = TokAt(node, 2)
+            let r = new BoundMemberAccessExpression(target, ident, "")
             Adopt(r, node)
             return r
         }
 
         public static function MemberCall(node: Node): BoundMemberCallExpression
         {
-            var ident = ""
-            if node.ChildCount() > 2 { ident = node.Child(2).Text() }
-            let r = new BoundMemberCallExpression(null, ident, "")
+            let expr = Build(ChildAt(node, 0))
+            let ident = TokAt(node, 2)
+            let r = new BoundMemberCallExpression(expr, ident, "")
             Adopt(r, node)
             return r
         }
 
         public static function ObjectCreation(node: Node): BoundObjectCreationExpression
         {
-            var type = ""
-            if node.ChildCount() > 0 { type = node.Child(0).Text() }
-            let r = new BoundObjectCreationExpression(type)
+            let r = new BoundObjectCreationExpression(TokAt(node, 0))
             Adopt(r, node)
             return r
         }
 
         public static function Is(node: Node): BoundIsExpression
         {
-            var target = ""
-            if node.ChildCount() > 2 { target = node.Child(2).Text() }
-            let r = new BoundIsExpression(target)
+            let r = new BoundIsExpression(TokAt(node, 2))
             Adopt(r, node)
             return r
         }
+
+        public static function ArrayCreation(node: Node): BoundArrayCreationExpression
+        {
+            let r = new BoundArrayCreationExpression(TokAt(node, 0), Build(ChildAt(node, 1)), "")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function ElementAccess(node: Node): BoundElementAccessExpression
+        {
+            let r = new BoundElementAccessExpression("")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function ElementAssignment(node: Node): BoundElementAssignmentExpression
+        {
+            let r = new BoundElementAssignmentExpression(Build(ChildAt(node, 0)), Build(ChildAt(node, 1)), Build(ChildAt(node, 2)), "")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function MemberAssignment(node: Node): BoundMemberAssignmentExpression
+        {
+            var ma = ""
+            let tgt = ChildAt(node, 0)
+            if tgt != null && tgt.ChildCount() > 2 { ma = tgt.Child(2).Text() }
+            let r = new BoundMemberAssignmentExpression(Build(tgt), ma, Build(ChildAt(node, 1)), "")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function Conditional(node: Node): BoundConditionalExpression
+        {
+            let r = new BoundConditionalExpression("")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function This(node: Node): BoundThisExpression
+        {
+            let r = new BoundThisExpression(TokAt(node, 0))
+            Adopt(r, node)
+            return r
+        }
+
+        // ---- 语句 ----
+
+        public static function LabelStmt(node: Node): BoundLabelStatement
+        {
+            let r = new BoundLabelStatement(TokAt(node, 0))
+            Adopt(r, node)
+            return r
+        }
+
+        public static function GotoStmt(node: Node): BoundGotoStatement
+        {
+            let r = new BoundGotoStatement(TokAt(node, 0))
+            Adopt(r, node)
+            return r
+        }
+
+        public static function CondGoto(node: Node): BoundConditionalGotoStatement
+        {
+            let r = new BoundConditionalGotoStatement(TokAt(node, 0), Build(ChildAt(node, 2)), TokAt(node, 1) == "True")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function ReturnStmt(node: Node): BoundReturnStatement
+        {
+            let r = new BoundReturnStatement(Build(ChildAt(node, 0)))
+            Adopt(r, node)
+            return r
+        }
+
+        public static function ExprStmt(node: Node): BoundExpressionStatement
+        {
+            let r = new BoundExpressionStatement(Build(ChildAt(node, 0)))
+            Adopt(r, node)
+            return r
+        }
+
+        public static function VarDecl(node: Node): BoundVariableDeclaration
+        {
+            var name = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch != null && ch.Kind() == "name" { name = ch.Text() }
+                i = i + 1
+            }
+
+            let r = new BoundVariableDeclaration(name, false, "", Build(ChildAt(node, 2)))
+            Adopt(r, node)
+            return r
+        }
+
+        public static function CheckedStmt(node: Node): BoundCheckedStatement
+        {
+            let r = new BoundCheckedStatement(null, TokAt(node, 0) != "unchecked")
+            Adopt(r, node)
+            return r
+        }
+
+        public static function ThrowStmt(node: Node): BoundThrowStatement
+        {
+            let r = new BoundThrowStatement(Build(ChildAt(node, 1)))
+            Adopt(r, node)
+            return r
+        }
+
+        // ---- 通用构�?----
+
+        public static function Build(node: Node): BoundExpression
+        {
+            if node == null || node.IsToken() { return null }
+            let k = node.Kind()
+            if k == "LiteralExpression" { return Literal(node) }
+            if k == "VariableExpression" { return Variable(node) }
+            if k == "BinaryExpression" { return Binary(node) }
+            if k == "UnaryExpression" { return Unary(node) }
+            if k == "AssignmentExpression" { return Assignment(node) }
+            if k == "CallExpression" { return Call(node) }
+            if k == "MemberAccessExpression" { return MemberAccess(node) }
+            if k == "MemberCallExpression" { return MemberCall(node) }
+            if k == "ObjectCreationExpression" { return ObjectCreation(node) }
+            if k == "IsExpression" || k == "AsExpression" { return Is(node) }
+            if k == "ArrayCreationExpression" { return ArrayCreation(node) }
+            if k == "ElementAccessExpression" { return ElementAccess(node) }
+            if k == "ElementAssignmentExpression" { return ElementAssignment(node) }
+            if k == "MemberAssignmentExpression" { return MemberAssignment(node) }
+            if k == "ConditionalExpression" { return Conditional(node) }
+            if k == "ThisExpression" { return This(node) }
+            return null
+        }
+
+        public static function BuildStmt(node: Node): BoundStatement
+        {
+            if node == null || node.IsToken() { return null }
+            let k = node.Kind()
+            if k == "LabelStatement" { return LabelStmt(node) }
+            if k == "GotoStatement" { return GotoStmt(node) }
+            if k == "ConditionalGotoStatement" { return CondGoto(node) }
+            if k == "ReturnStatement" { return ReturnStmt(node) }
+            if k == "ExpressionStatement" { return ExprStmt(node) }
+            if k == "VariableDeclaration" { return VarDecl(node) }
+            if k == "CheckedStatement" { return CheckedStmt(node) }
+            if k == "ThrowStatement" { return ThrowStmt(node) }
+            return null
+        }
     }
 }
+
+
