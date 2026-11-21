@@ -212,6 +212,27 @@ namespace Cocoa.CodeAnalysis.Binder
                 return LookupType(name);
             }
 
+            // coa 泛型定义不进 scope（InjectCoaSymbols 跳过 gcls），短名带元数时需查 GlobalNamespace
+            // ——与无元数 LookupType 的 ResolveDeclaredTypeByFullName 路径对称。否则 `List<i32>` /
+            // `ImmutableArray<i32>` 短名（含 using 前缀）无法解析。
+            foreach (var ns in _usingNamespaces)
+            {
+                var fullName = ns.Length == 0 ? name : ns + "." + name;
+                var viaTree = ResolveDeclaredTypeByFullName(fullName, wantEnum: false);
+                if (viaTree is NamedTypeSymbol named && named.IsGenericDefinition &&
+                    (named.TypeParameters.Length == arity || named.Name == name))
+                {
+                    return named;
+                }
+            }
+
+            // 直接全名（using 已把命名空间拼入 name 的场景）
+            var direct = ResolveDeclaredTypeByFullName(name, wantEnum: false);
+            if (direct is NamedTypeSymbol directNamed && directNamed.IsGenericDefinition)
+            {
+                return directNamed;
+            }
+
             return null;
         }
 

@@ -128,6 +128,35 @@ namespace Cocoa.CodeAnalysis.Binder
             }
         }
 
+        /// <summary>
+        /// 构建 coa 库的 GlobalNamespace 树（与 Compilation.GlobalNamespace 同款逻辑）。
+        /// 供绑定期 LookupType 解析未进 scope 的 coa 泛型定义/类/枚举。
+        /// </summary>
+        private static NamespaceSymbol BuildCoaGlobalNamespace(ImmutableArray<CoaProgram> coaLibraries)
+        {
+            var root = NamespaceSymbol.CreateGlobal();
+            if (coaLibraries.IsDefaultOrEmpty)
+            {
+                return root;
+            }
+
+            foreach (var type in coaLibraries.SelectMany(l => l.Enums)
+                                             .Concat(coaLibraries.SelectMany(l => l.Classes))
+                                             .Concat(coaLibraries.SelectMany(l => l.GenericDefinitions)))
+            {
+                var ns = NamespaceSymbol.GetOrCreateNamespace(root, type.Namespace);
+                ns.AddTypeMember(type);
+            }
+
+            foreach (var function in coaLibraries.SelectMany(l => l.Functions).Where(f => f.ContainingClass == null))
+            {
+                var ns = NamespaceSymbol.GetOrCreateNamespace(root, function.Namespace);
+                ns.AddFunctionMember(function);
+            }
+
+            return root;
+        }
+
         public static BoundGlobalScope BindGlobalScope(bool isScript, BoundGlobalScope? previous, ImmutableArray<CoreSyntax.SyntaxTree> syntaxTrees, string entryPointName = "Main", string[]? references = null, ImmutableArray<CoaProgram> coaLibraries = default)
         {
             // 6e-M19 M2-c：System.Object 成员面注入（幂等）——须先于类成员绑定，
@@ -148,7 +177,13 @@ namespace Cocoa.CodeAnalysis.Binder
             // 脚本链（REPL）：using 延续先前提交（对齐 csi）；非脚本编译每次独立
             var seedUsings = isScript && previous != null ? previous.UsingNamespaces : ImmutableArray<string>.Empty;
             var seedStatics = isScript && previous != null ? previous.UsingStatics : default(ImmutableArray<string>);
-            var binder = new CocoaBinder(isScript, parentScope, null, references?.ToImmutableArray() ?? ImmutableArray<string>.Empty, seedUsings, BuiltinTypes.Lookup, seedStatics, coaLibraries: coaLibraries);
+
+            // coa 泛型定义不进 scope（InjectCoaSymbols 跳过 gcls），其类型引用（如 `List<i32>`、
+            // `ImmutableArray<i32>`）须经 GlobalNamespace 树解析。此前 BindGlobalScope 未传
+            // globalNamespace，导致绑定期 LookupType 找不到 coa 泛型类型。此处按 Compilation
+            // 同款逻辑构建并传入（Imports 见 Compilation.GlobalNamespace）。
+            var globalNs = BuildCoaGlobalNamespace(coaLibraries);
+            var binder = new CocoaBinder(isScript, parentScope, null, references?.ToImmutableArray() ?? ImmutableArray<string>.Empty, seedUsings, BuiltinTypes.Lookup, seedStatics, coaLibraries: coaLibraries, globalNamespace: globalNs);
 
             binder.Diagnostics.AddRange(syntaxTrees.SelectMany(st => st.Diagnostics));
             if (binder.Diagnostics.HasErrors())
