@@ -16,6 +16,11 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function ReturnStatement(): i32 { return 10 }
         public static function ExpressionStatement(): i32 { return 11 }
         public static function SequencePointStatement(): i32 { return 12 }
+        public static function ThrowStatement(): i32 { return 13 }
+        public static function CheckedStatement(): i32 { return 14 }
+        public static function TryStatement(): i32 { return 15 }
+        public static function CatchClause(): i32 { return 16 }
+        public static function FinallyClause(): i32 { return 17 }
 
         // ── Expressions: 50-99 ──
         public static function LiteralExpression(): i32 { return 50 }
@@ -54,6 +59,11 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 10 { return "ReturnStatement" }
             if kind == 11 { return "ExpressionStatement" }
             if kind == 12 { return "SequencePointStatement" }
+            if kind == 13 { return "ThrowStatement" }
+            if kind == 14 { return "CheckedStatement" }
+            if kind == 15 { return "TryStatement" }
+            if kind == 16 { return "CatchClause" }
+            if kind == 17 { return "FinallyClause" }
             if kind == 50 { return "LiteralExpression" }
             if kind == 51 { return "VariableExpression" }
             if kind == 52 { return "AssignmentExpression" }

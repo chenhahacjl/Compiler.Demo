@@ -1,0 +1,14 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundNopStatement : BoundStatement�?/summary>
+    class BoundNopStatement extends BoundStatement
+    {
+        public constructor()
+        {
+            InitCompound("NopStatement")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.NopStatement() } }
+    }
+}
+

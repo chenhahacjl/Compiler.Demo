@@ -1,0 +1,18 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundGotoStatement : BoundStatement�?/summary>
+    class BoundGotoStatement extends BoundStatement
+    {
+        private field _label: string
+
+        public constructor(label: string)
+        {
+            _label = label
+            InitCompound("GotoStatement")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.GotoStatement() } }
+        public property Label: string { get { return _label } }
+    }
+}
+

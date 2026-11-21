@@ -1,0 +1,21 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundCatchClause : BoundNode（Co �?BoundStatement 中转以规�?base() 参数作用域工具链限制）�?/summary>
+    class BoundCatchClause extends BoundStatement
+    {
+        private field _variableName: string
+        private field _body: BoundStatement
+
+        public constructor(variableName: string, body: BoundStatement)
+        {
+            _variableName = variableName
+            _body = body
+            InitCompound("CatchClause")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.CatchClause() } }
+        public property VariableName: string { get { return _variableName } }
+        public property Body: BoundStatement { get { return _body } }
+    }
+}
+

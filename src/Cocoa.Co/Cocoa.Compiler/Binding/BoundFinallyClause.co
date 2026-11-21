@@ -1,0 +1,18 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>finally 子句（Cs �?BoundStatement 块表示，Co 显式节点便于 typed 化）�?/summary>
+    class BoundFinallyClause extends BoundStatement
+    {
+        private field _body: BoundStatement
+
+        public constructor(body: BoundStatement)
+        {
+            _body = body
+            InitCompound("FinallyClause")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.FinallyClause() } }
+        public property Body: BoundStatement { get { return _body } }
+    }
+}
+

@@ -1,0 +1,14 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundTryStatement : BoundStatement（子句经 Adopt 子节点遍历）�?/summary>
+    class BoundTryStatement extends BoundStatement
+    {
+        public constructor()
+        {
+            InitCompound("TryStatement")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.TryStatement() } }
+    }
+}
+

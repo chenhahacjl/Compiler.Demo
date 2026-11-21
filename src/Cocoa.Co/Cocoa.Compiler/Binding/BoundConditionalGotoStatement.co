@@ -1,0 +1,24 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundConditionalGotoStatement : BoundStatement�?/summary>
+    class BoundConditionalGotoStatement extends BoundStatement
+    {
+        private field _label: string
+        private field _condition: BoundExpression
+        private field _jumpIfTrue: bool
+
+        public constructor(label: string, condition: BoundExpression, jumpIfTrue: bool)
+        {
+            _label = label
+            _condition = condition
+            _jumpIfTrue = jumpIfTrue
+            InitCompound("ConditionalGotoStatement")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.ConditionalGotoStatement() } }
+        public property Label: string { get { return _label } }
+        public property Condition: BoundExpression { get { return _condition } }
+        public property JumpIfTrue: bool { get { return _jumpIfTrue } }
+    }
+}
+

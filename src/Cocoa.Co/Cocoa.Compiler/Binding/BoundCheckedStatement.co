@@ -1,0 +1,21 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundCheckedStatement : BoundStatement�?/summary>
+    class BoundCheckedStatement extends BoundStatement
+    {
+        private field _body: BoundStatement
+        private field _isChecked: bool
+
+        public constructor(body: BoundStatement, isChecked: bool)
+        {
+            _body = body
+            _isChecked = isChecked
+            InitCompound("CheckedStatement")
+        }
+
+        public override property Kind: i32 { get { return BoundNodeKind.CheckedStatement() } }
+        public property Body: BoundStatement { get { return _body } }
+        public property IsChecked: bool { get { return _isChecked } }
+    }
+}
+

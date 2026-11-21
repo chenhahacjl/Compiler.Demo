@@ -1,12 +1,12 @@
-// Cocoa �Ծ� Binder ���� �׶� 7 ��������M9-a0 ��ֻ���?+ M9-a1 ���������� + M9-a2 ����棩��?
+// Cocoa �Ծ� Binder ���� �׶� 7 ��������M9-a0 ��ֻ���?+ M9-a1 ���������� + M9-a2 ����棩��?
 // �Ծ� Parser �� Node �� �� ���ţ����㺯�� / ȫ�ֱ�������DescribeSymbols() �� C# ��
-// BinderDifferentialTests.SymbolDump ���ֽ�һ�£�M9 ��ֿھ�����?
+// BinderDifferentialTests.SymbolDump ���ֽ�һ�£�M9 ��ֿھ�����?
 // M9-a1 ��Χ���������ţ���/����/�������ͣ���ȫ�ֱ�������ʽ���� + ������ var �ƶϣ���main �ж���
 // M9-a2 ��Χ������棨ReportError/DiagnosticCount/DiagnosticAt��`error: ` ǰ׺���� Parser ��Ϸ��
-//   + �����������飺δ������/δ���庯��/���� arity/δ֪���ͣ�ǩ����ֲ�������?�ظ�����
-//   ������/ȫ��/����/�ֲ�������Ϣ��ʽ���� C# GetDiagnostics �ı�����������������ֿھ�Ϊ˫����ͬ��������?
+//   + �����������飺δ������/δ���庯��/���� arity/δ֪���ͣ�ǩ����ֲ�������?�ظ�����
+//   ������/ȫ��/����/�ֲ�������Ϣ��ʽ���� C# GetDiagnostics �ı�����������������ֿھ�Ϊ˫����ͬ��������?
 //   Lambda/����/Foreach ѭ�������ռ�Ϊ���ɴ�����M9-a3 ���ս�����
-// ������MiniParser��Node/Parser�����ṹ���������������������?
+// ������MiniParser��Node/Parser�����ṹ���������������������?
 
 using Cocoa.CodeAnalysis.Syntax
 using Cocoa.CodeAnalysis.Symbols
@@ -34,12 +34,12 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _boundRoots: Node[]
         private field _diags: string[]
         private field _diagCount: i32
-        // �������ϵǨ�ƣ���?_diags ƽ�еĴ��������飨COC1001�������벻������ַ�����?
-        // �ʲ�Ӱ���Ծ�˫������ֽڲ�֣��� CLI --nowarn / �ṹ��������ѡ�?
+        // �������ϵǨ�ƣ���?_diags ƽ�еĴ��������飨COC1001�������벻������ַ�����?
+        // �ʲ�Ӱ���Ծ�˫������ֽڲ�֣��� CLI --nowarn / �ṹ��������ѡ�?
         private field _diagCodes: string[]
-        /// <summary>��������ϣ���?_diags �ֿ���������type: �ƶ�ʧ�ܻ����?"?" ʱ�澯����
-        /// ���ᱻ MetadataEncode ��Ĭ�����?object�����������ͻ����ɴ���ǩ��ȴ����֪��
-        /// ���׶� 8 ����˳��ڲ���?4 �� ilverify ���䣩��</summary>
+        /// <summary>��������ϣ���?_diags �ֿ���������type: �ƶ�ʧ�ܻ����?"?" ʱ�澯����
+        /// ���ᱻ MetadataEncode ��Ĭ�����?object�����������ͻ����ɴ���ǩ��ȴ����֪��
+        /// ���׶� 8 ����˳��ڲ���?4 �� ilverify ���䣩��</summary>
         private field _warnings: string[]
         private field _warningCount: i32
         private field _mainName: string
@@ -89,7 +89,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classInterfaceOffsets: i32[]
         private field _classInterfaceCounts: i32[]
         private field _classInterfaceTotal: i32
-        // ö�٣���ƽ����enum �� + ��Ա��/ֵ��ÿ�� enum ����ʼƫ�����Ա����?
+        // ö�٣���ƽ����enum �� + ��Ա��/ֵ��ÿ�� enum ����ʼƫ�����Ա����?
         private field _enumNames: string[]
         private field _enumMemberNames: string[]
         private field _enumMemberValues: i32[]
@@ -99,13 +99,13 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _enumMemberTotal: i32
         // �쳣�����������Ƿ� catch �Ӿ䣨�����Ƿ�׷�� System.Exception TypeRef��
         private field _hasCatch: bool
-        // lock ��䣺�����Ƿ�?lock�������Ƿ�׷�� System.Threading.Monitor TypeRef + Enter/Exit MemberRef��
+        // lock ��䣺�����Ƿ�?lock�������Ƿ�׷�� System.Threading.Monitor TypeRef + Enter/Exit MemberRef��
         private field _hasLock: bool
         // ����ֵ�������Ƿ�ʹ�÷����鸳ֵ�������Ƿ�ע�� Func`/Action` DelegateShape token��
         private field _hasFunctionValue: bool
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
-        // ���͵�̬����ģ���� + ÿģ������Ͳ�����?/ ÿʵ��������ʵ�Σ��� _functions ƽ�У�
+        // ���͵�̬����ģ���� + ÿģ������Ͳ�����?/ ÿʵ��������ʵ�Σ��� _functions ƽ�У�
         private field _isGenericTemplate: bool[]
         private field _templateTypeParam: string[]
         // ����Լ�����뺯������ƽ�У�"class"/"struct"/""����Ӧ where T: class/struct��
@@ -215,8 +215,8 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>����ʽ�󶨣���һ������ȫ��������ţ�ǰ��ɼ������� C# ȫ�����������壩��
-        /// �ڶ���������/������/��ʼ������ʽ���?/summary>
-        /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
+        /// �ڶ���������/������/��ʼ������ʽ���?/summary>
+        /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
         private function BindGenericInstances(): void
         {
             var processed = 0
@@ -259,7 +259,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��?/summary>
+        /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��?/summary>
         private function CloneAst(node: Node): Node
         {
             if node.IsToken()
@@ -312,7 +312,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>�������������?�� ���Ͳ��������Ӻ� TypeParameterList �� ClassDeclaration����</summary>
+        /// <summary>�������������?�� ���Ͳ��������Ӻ� TypeParameterList �� ClassDeclaration����</summary>
         private function FindGenericClassParam(root: Node, className: string): string
         {
             if root.IsToken()
@@ -360,7 +360,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return ""
         }
 
-        /// <summary>�����ҷ�����ģ��ڵ�?/summary>
+        /// <summary>�����ҷ�����ģ��ڵ�?/summary>
         private function FindGenericClassNode(root: Node, className: string): Node
         {
             if root.IsToken()
@@ -384,7 +384,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return null
         }
 
-        /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����?/summary>
+        /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����?/summary>
         private function SynthesizeGenericClass(template: Node, tparam: string, targ: string, mangled: string): void
         {
             let cls = CloneAst(template)
@@ -394,7 +394,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 let c = cls.Child(i)
                 if c != null ? c.Kind() == "TypeParameterList" : false
                 {
-                    // ���?TypeParameterList �ӽڵ㣨�ÿ��� token��Binder ��ʶ�𼴺��ԣ���
+                    // ���?TypeParameterList �ӽڵ㣨�ÿ��� token��Binder ��ʶ�𼴺��ԣ���
                     cls.SetChild(i, Node.MakeToken("", ""))
                 }
                 else if c != null ? c.Kind() == "IdentifierToken" : false
@@ -586,7 +586,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return outBlock
         }
 
-        /// <summary>ɨ�躯���������� yield ����߽����亯����?/summary>
+        /// <summary>ɨ�躯���������� yield ����߽����亯����?/summary>
         private function PrepareYields(node: Node): void
         {
             if !(node != null) || node.IsToken()
@@ -676,7 +676,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if k == "BinaryExpression"
             {
-                // �Ƚ�/�߼���bool������ȡ����������͡�?
+                // �Ƚ�/�߼���bool������ȡ����������͡�?
                 let op = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
                 if op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=" || op == "&&" || op == "||"
                 {
@@ -689,7 +689,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return "i32"
         }
 
-        /// lambda �ڵ㡣����ֲ������ߺϳɻ�����?+ ʵ��������display class����</summary>
+        /// lambda �ڵ㡣����ֲ������ߺϳɻ�����?+ ʵ��������display class����</summary>
         private field _lambdaCounter: i32
         private field _closureCounter: i32
 
@@ -754,9 +754,9 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
-        /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
-        /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
-        /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
+        /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
+        /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
+        /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
         private function PrepareLambdas(node: Node, outerLocals: string[], outerLocalCount: i32): void
         {
             if !(node != null)
@@ -797,7 +797,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     retTy = InferAstExprType(bodyNode)
                 }
 
-                // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
+                // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
                 var captured = new string[outerLocalCount]
                 var capCount = 0
                 ci = 0
@@ -1012,7 +1012,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _root.Add(cls)
         }
 
-        /// <summary>�� AST ����ʽ�ڵ�������ͣ�������?tuple Ԫ������ǩ�����ɣ���
+        /// <summary>�� AST ����ʽ�ڵ�������ͣ�������?tuple Ԫ������ǩ�����ɣ���
         /// ���֡�i32��Double��f64���ַ�����string��Char��char��true/false��bool��
         /// ��ʶ�����ӵ�ǰ�����ľֲ�/�������Ͳ飨�����ã������� i32 ���ס�</summary>
         private function InferTupleElemType(expr: Node): string
@@ -1048,7 +1048,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>Ϊ tuple Ԫ������ǩ���ϳ�һ�� full ���������ֶ� Item1..N + ctor����
-        /// ͨ�� Parser �������ɵ� .co Դ���� ClassDeclaration ע���?compilation unit��</summary>
+        /// ͨ�� Parser �������ɵ� .co Դ���� ClassDeclaration ע���?compilation unit��</summary>
         private function AddTupleClass(className: string, elemTypes: string[], count: i32): void
         {
             var src = "class " + className + " {"
@@ -1093,7 +1093,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>ɨ�� AST ������ TupleExpression��Ϊÿ��Ԫ������ǩ���ϳ�һ�� tuple �࣬
-        /// ���������� "type" token �ӽڵ����?TupleExpression��BuildBound/InferTypeOf ��ȡ����</summary>
+        /// ���������� "type" token �ӽڵ����?TupleExpression��BuildBound/InferTypeOf ��ȡ����</summary>
         private function PrepareTuples(node: Node): void
         {
             if !(node != null)
@@ -1143,7 +1143,7 @@ namespace Cocoa.CodeAnalysis.Binding
         {
             // tuple Ԥ������ɨ������ TupleExpression����Ԫ������ǩ���ϳ� tuple ��
 
-            // ���ֶ� Item1..N + ȫ�� ctor����ע���?compilation unit��������ͨ����ˮ�ߡ�
+            // ���ֶ� Item1..N + ȫ�� ctor����ע���?compilation unit��������ͨ����ˮ�ߡ�
             PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
@@ -1162,7 +1162,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _currentClass = ""
 
-            // M9-a2��main ������ȫ����以�⣨����?C# �˹����������޹أ�
+            // M9-a2��main ������ȫ����以�⣨����?C# �˹����������޹أ�
             // C# �� GlobalScope �� Program ���׶θ���һ�Σ��������룩
             if _variableCount > 0 && _mainName != "<none>"
             {
@@ -1171,7 +1171,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-                /// <summary>����Ԥ�ռ�������������꣬��?namespace������ǰ�Ǽ�ȫ���������� phase 1 ���ʹ����Լ��ǰ�������</summary>
+                /// <summary>����Ԥ�ռ�������������꣬��?namespace������ǰ�Ǽ�ȫ���������� phase 1 ���ʹ����Լ��ǰ�������</summary>
         private function WalkClassNames(node: Node): void
         {
             if !(node != null)
@@ -1408,7 +1408,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
-        /// <summary>�� | ����ַ���Ϊ���飨������?string.Split����</summary>
+        /// <summary>�� | ����ַ���Ϊ���飨������?string.Split����</summary>
         private function SplitPipe(text: string, result: string[]): i32
         {
             var count = 0
@@ -1535,14 +1535,14 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 let tparam = tparams[ti]
                 var inferred = ""
-                // ɨ��ģ���βΣ�������Ϊ tparam ���β�λ�ã���ȡ���õ��Ӧʵ������?
+                // ɨ��ģ���βΣ�������Ϊ tparam ���β�λ�ã���ȡ���õ��Ӧʵ������?
                 var pcount = _functions[tplIdx].ParamCount
                 var pi = 0
                 while pi < pcount && inferred.Length == 0
                 {
                     if _functions[tplIdx].ParamType(pi) == tparam
                     {
-                        // ���õ��?pi ��ʵ�Σ����� name token ����ܵ�?TypeArgumentList��
+                        // ���õ��?pi ��ʵ�Σ����� name token ����ܵ�?TypeArgumentList��
                         var argIdx = 0
                         var ci = 1
                         while ci < node.ChildCount()
@@ -1676,7 +1676,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 ki = ki + 1
             }
 
-            // �����滻���ǩ��?
+            // �����滻���ǩ��?
             let savedCount = _substCount
             SetSubstTable(_templateTypeParam[defIdx], argName)
             let newRet = SubstituteType(_functions[defIdx].ReturnType)
@@ -1803,7 +1803,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     }
                     else if fidx >= 0
                     {
-                        // ģ�岻���䵫���?body �� CollectNodes ����
+                        // ģ�岻���䵫���?body �� CollectNodes ����
                         while fidx >= _boundRoots.Length
                         {
                             var bg = new Node[_boundRoots.Length * 2]
@@ -1865,7 +1865,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 else
                 {
-                    // �ӿڷ����� body��abstract�������� boundRoot ���?Block �ڵ㣬
+                    // �ӿڷ����� body��abstract�������� boundRoot ���?Block �ڵ㣬
                     // ���� IlDriver �� CollectNodes/ScanArrayElems ȡ�� null ������
                     let iName = ClassNameOf(node)
                     let iRow = FindTypeRow(iName)
@@ -1946,7 +1946,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
-        /// <summary>�ӿڷ��ɣ��ӿ������Ǽ�Ϊ���ͣ��������ʩ�����䷽����Ϊ����ǩ������?body����</summary>
+        /// <summary>�ӿڷ��ɣ��ӿ������Ǽ�Ϊ���ͣ��������ʩ�����䷽����Ϊ����ǩ������?body����</summary>
         private function BindInterfaceDeclaration(node: Node): void
         {
             let ifaceName = ClassNameOf(node)
@@ -2086,7 +2086,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _fieldInitCount = _fieldInitCount + 1
         }
 
-        /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��?/summary>
+        /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��?/summary>
         private function BindClassDeclaration(node: Node): void
         {
             let className = ClassNameOf(node)
@@ -2111,12 +2111,12 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             _classIsAbstract[classIndex] = clsAbstract
-            // �ӿ�ʵ���б���㣨extends �������·����?
+            // �ӿ�ʵ���б���㣨extends �������·����?
             _classInterfaceOffsets[classIndex] = _classInterfaceTotal
             _classInterfaceCounts[classIndex] = 0
             // �̳У�������Ϊ ""���޻��ࣩ���·� extends ����ʱ���롣
             _classBaseNames[classIndex] = ""
-            // ���� extends �б����ӿڵǼ�Ϊʵ�֣���Ǽ�Ϊ���ࣨ�հ�?Cs NamedTypeSymbol.BaseType����
+            // ���� extends �б����ӿڵǼ�Ϊʵ�֣���Ǽ�Ϊ���ࣨ�հ�?Cs NamedTypeSymbol.BaseType����
             var ei = 0
             while ei < node.ChildCount()
             {
@@ -2128,11 +2128,11 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
 
                 // extends �б��� Parser ���� TypeClause ���� ExtendsKeyword��
-                // ������� ColonToken�����ӿ���ȡ�������һ��?IdentifierToken��
+                // ������� ColonToken�����ӿ���ȡ�������һ��?IdentifierToken��
                 if ech.Kind() == "TypeClause"
                 {
                     let baseName = TypeClauseLastName(ech)
-                    // �̳У���֪��Ǽ�Ϊ���ࣨ��һ����Ч�����հ�?Cs BaseType��
+                    // �̳У���֪��Ǽ�Ϊ���ࣨ��һ����Ч�����հ�?Cs BaseType��
                     if baseName != "" && baseName != className && IsKnownClass(baseName)
                     {
                         if _classBaseNames[classIndex] == ""
@@ -2177,9 +2177,9 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classFieldOffsets[classIndex] = fieldRun
             _classFieldCounts[classIndex] = 0
-            // ����ƽ��ƫ�Ʋ��ٰ�ǰ���� count ��ͣ�������ڶ���/���ְ��»���ʵ��д��˳���λ��?
+            // ����ƽ��ƫ�Ʋ��ٰ�ǰ���� count ��ͣ�������ڶ���/���ְ��»���ʵ��д��˳���λ��?
             // ����Ϊ _classMethodNames[_classMethodOffsets[X]] ���������ķ���������
-            // ��Ϊ�״�Ϊ����ǼǷ���ʱ��ʵ��д��λ�ù̶�����?BindClassMethod / BindClassConstructor����
+            // ��Ϊ�״�Ϊ����ǼǷ���ʱ��ʵ��д��λ�ù̶�����?BindClassMethod / BindClassConstructor����
             _classMethodCounts[classIndex] = 0
             _classCount = _classCount + 1
 
@@ -2591,7 +2591,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // M9-a2��ǩ��δ֪���ͼ�飨��������?+ ���������ͣ�
+            // M9-a2��ǩ��δ֪���ͼ�飨��������?+ ���������ͣ�
             i = 0
             while i < node.ChildCount()
             {
@@ -2746,7 +2746,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 _isGenericTemplate[fidx] = true
                 _templateTypeParam[fidx] = tplName
                 _templateConstraint[fidx] = ""
-                // ��ȡ where Լ����class/struct/�ӿ���/new()�������?| �ָ�����
+                // ��ȡ where Լ����class/struct/�ӿ���/new()�������?| �ָ�����
                 // Լ�� token �� Child(3) ��0=where 1=�����β��� 2=ð�š�
                 var ci = 0
                 while ci < node.ChildCount()
@@ -2779,7 +2779,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ռ������� attribute��`(AttributeList (Attribute name (arg...)) ...)`���� FunctionSymbol��</summary>
-        /// <summary>������ token ԭ���ı���ʵ����Ϣ��;�����ֻ��������������?/summary>
+        /// <summary>������ token ԭ���ı���ʵ����Ϣ��;�����ֻ��������������?/summary>
         private function LiteralText(t: Node): string
         {
             return t.Text()
@@ -2861,7 +2861,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
-            // M9-a2���ظ�ȫ��������һ�������ڼ��?
+            // M9-a2���ظ�ȫ��������һ�������ڼ��?
             if IndexOfString(_globalNames, _variableCount, name) >= 0
             {
                 ReportErrorWithCode("'" + name + "' is already declared.", "COC1004")
@@ -2959,7 +2959,7 @@ _localCount = 0
                 i = i + 1
             }
 
-            // ���󷽷��� body �� ���?Block������ IlDriver ����ȡ�� null���հ�ӿڷ�����������?
+            // ���󷽷��� body �� ���?Block������ IlDriver ����ȡ�� null���հ�ӿڷ�����������?
             if !hasBody
             {
                 while index >= _boundRoots.Length
@@ -2981,7 +2981,7 @@ _localCount = 0
             _paramCount = 0
         }
 
-        /// <summary>�ڶ��飺ȫ�ֱ�����ʼ������ʽ�����ͼ�飨��ֵ��ʱȫ��?������ȫ����������</summary>
+        /// <summary>�ڶ��飺ȫ�ֱ�����ʼ������ʽ�����ͼ�飨��ֵ��ʱȫ��?������ȫ����������</summary>
         private function CheckGlobalVariable(node: Node): void
         {
             var i = 0
@@ -3094,10 +3094,10 @@ _localCount = 0
                     let inferred = InferTypeOfExpression(child)
                     if inferred == "?"
                     {
-                        // �ƶ����?�� MetadataEncode �ᾲĬ�����?object(1c)��
-                        // ���������������������׶� 8 �� 4 �� A ����伴�ɴ�������?
+                        // �ƶ����?�� MetadataEncode �ᾲĬ�����?object(1c)��
+                        // ���������������������׶� 8 �� 4 �� A ����伴�ɴ�������?
                         // ���ڴ˸澯��ÿ�������ƶϵľֲ���ֻ��һ�Σ��Ҵ������� + ��������
-                        // ��Ϣ����׷�Ӷ���һ���� + ƴ�ӣ����ƴ�ӻ���Ԫ�ᴥ��������?
+                        // ��Ϣ����׷�Ӷ���һ���� + ƴ�ӣ����ƴ�ӻ���Ԫ�ᴥ��������?
                         // �ġ�Expected numeric type on the stack����
                         ReportLocalTypeWarning(node, child.Kind())
                     }
@@ -3112,7 +3112,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>���桸�ֲ��������ƶ���ա�����Ϣ�ֶ�׷�ӣ������Ķ��붨λ��?/summary>
+        /// <summary>���桸�ֲ��������ƶ���ա�����Ϣ�ֶ�׷�ӣ������Ķ��붨λ��?/summary>
         private function ReportLocalTypeWarning(node: Node, initKind: string): void
         {
             var msg = "cannot infer type of local '"
@@ -3137,7 +3137,7 @@ _localCount = 0
         }
 
         /// <summary>���������鷵�����ͣ���ǰ�෽�� �� �����෽������̬/ʵ�����ɣ��� ���㺯����
-        /// ���ȼ��뷢���?ExprTypeOf �� CallExpression ��֧һ��
+        /// ���ȼ��뷢���?ExprTypeOf �� CallExpression ��֧һ��
         /// ��CurClassReturnType �� TopMethodType �� ClassMethodType����</summary>
         private function FunctionReturnTypeOf(fn: string): string
         {
@@ -3349,7 +3349,7 @@ _localCount = 0
         }
 
         /// <summary>ȡ������ý����ߡ��ı�������node.Child(i) �� "node"��MemberAccessExpression ���� token����
-        /// Token.Text() ���� token ��Ч��compound ���� ""���ʱ����������?/summary>
+        /// Token.Text() ���� token ��Ч��compound ���� ""���ʱ����������?/summary>
         private function ReceiverVarNameOf(tgt: Node): string
         {
             if tgt == null
@@ -3370,9 +3370,9 @@ _localCount = 0
 
             if k == "MemberCallExpression"
             {
-                // ��ʽ���� `a.B().C()` ���м�ڵ�Ҳ��?MemberCallExpression��ParsePostfixChain ��������
-                // ��ǰֻ���� CallExpression / MemberAccessExpression���������������ȡ����������?
-                // �� ʵ�������������Ͳ������?�� return "?" �� �ֲ������˻�Ϊ i32
+                // ��ʽ���� `a.B().C()` ���м�ڵ�Ҳ��?MemberCallExpression��ParsePostfixChain ��������
+                // ��ǰֻ���� CallExpression / MemberAccessExpression���������������ȡ����������?
+                // �� ʵ�������������Ͳ������?�� return "?" �� �ֲ������˻�Ϊ i32
                 // ���׶� 8 �� B �� 14 ����DeclWordOf �ȷ����� String �ֲ���д�� Int32����
                 if tgt.ChildCount() == 0
                 {
@@ -3400,9 +3400,9 @@ _localCount = 0
             if k == "NameExpression"
             {
                 // NameExpression �� compound �ڵ㣬Node.Text() �� compound ���� ""��
-                // ������������**�ӽڵ�**�.co �����������ʶ������?NameExpression + ��ʶ�� token����
+                // ������������**�ӽڵ�**�.co �����������ʶ������?NameExpression + ��ʶ�� token����
                 // ��ǰ��ȱ�÷�֧������ tgt.Text()������ `node.Child(i).Kind()` ������ʽ���õ�
-                // ������ȡ�������� �� ʵ�������������Ͳ������?�� �ֲ������˻�Ϊ i32
+                // ������ȡ�������� �� ʵ�������������Ͳ������?�� �ֲ������˻�Ϊ i32
                 // ���׶� 8 �� B �ࣺDeclWordOf �ȷ����� String �ֲ���д�� Int32����
                 if tgt.ChildCount() == 0
                 {
@@ -3420,7 +3420,7 @@ _localCount = 0
             let k = node.Kind()
             if k == "CaptureTempExpression"
             {
-                // �����м�ֵ�ڵ����� = ���������ʽ���ͣ��Ƚϲ������ľ�̬���ͣ���?
+                // �����м�ֵ�ڵ����� = ���������ʽ���ͣ��Ƚϲ������ľ�̬���ͣ���?
                 return node.ChildCount() > 1 ? InferTypeOfExpression(node.Child(1)) : ""
             }
 
@@ -3598,11 +3598,11 @@ _localCount = 0
             if k == "VariableExpression" || k == "NameExpression"
             {
                 // var x = someVar / someField �� ����/�ֲ�/��ǰ���ֶ�����
-                // NameExpression ����һ��ƥ�䣺.co �����������ʶ��ֻ����?NameExpression
+                // NameExpression ����һ��ƥ�䣺.co �����������ʶ��ֻ����?NameExpression
                 // ��Parser.co �� MakeCompound("NameExpression")�����Ӳ����� VariableExpression��
-                // ��ǰ����֧���� VariableExpression �� ���ֶζ�ȡ��Զ���?�� return "?"
-                // �� �ֲ������ͻ���Ϊ "?" �� EncodeTypeHex ��Ĭ�����?object(1c)
-                // �� locals ǩ����ʵ�� stloc ��ֵ���Ͳ������׶� 8 ʣ�� 4 �� A ����䣩��?
+                // ��ǰ����֧���� VariableExpression �� ���ֶζ�ȡ��Զ���?�� return "?"
+                // �� �ֲ������ͻ���Ϊ "?" �� EncodeTypeHex ��Ĭ�����?object(1c)
+                // �� locals ǩ����ʵ�� stloc ��ֵ���Ͳ������׶� 8 ʣ�� 4 �� A ����䣩��?
                 let vn = node.ChildCount() > 0 ? node.Child(0).Text() : node.Text()
                 let vt = LocalTypeOrParamOf(vn)
                 if vt.Length > 0
@@ -3628,8 +3628,8 @@ _localCount = 0
                     fci2 = fci2 + 1
                 }
 
-                // ����ֵ�����ʶ�����к�����?�� ���� fn:<ret>:<param...> ���ͱ��?
-                // �������鸳ֵ let f = Add �ĵ�һ�������õ�ݴ�ʶ���ӵ��ã���?
+                // ����ֵ�����ʶ�����к�����?�� ���� fn:<ret>:<param...> ���ͱ��?
+                // �������鸳ֵ let f = Add �ĵ�һ�������õ�ݴ�ʶ���ӵ��ã���?
                 let fi = IndexOfString(_functionNames, _functionCount, vn)
                 if fi >= 0
                 {
@@ -3659,7 +3659,7 @@ _localCount = 0
             if k == "MemberAccessExpression"
             {
                 // this.�ֶ� �� ��ǰ���ֶ����ͣ�X.�ֶ� �� �����ֶ����ͣ�ownerType �ɽ����ߵݹ��ƶϣ�
-                // �뷢���?IlEmitter.ExprTypeOf ��ͬ����֧��IlEmitter.co:676-690������һ�¡�
+                // �뷢���?IlEmitter.ExprTypeOf ��ͬ����֧��IlEmitter.co:676-690������һ�¡�
                 // AST ��״�� Parser.co �� ParsePostfixChain��
                 //   Child(0)=������ / Child(1)=dot / Child(2)=�ֶ���
                 if node.ChildCount() > 2
@@ -3722,8 +3722,8 @@ _localCount = 0
             if k == "CallExpression"
             {
                 // �㺯������ f(...) ������ = ���������������͡�
-                // ��ǰ binder ȱ�˷�֧�������?ExprTypeOf �У�IlEmitter.co:695-729����
-                // ���� `let v = ParseInt(s)` �����ʼ�����ƶ���� �� "?" �� �����?object��
+                // ��ǰ binder ȱ�˷�֧�������?ExprTypeOf �У�IlEmitter.co:695-729����
+                // ���� `let v = ParseInt(s)` �����ʼ�����ƶ���� �� "?" �� �����?object��
                 // ��ǰ��Ǳ�ڷ��ն����Դ�����Щ�ֲ���ǡ�ö�������ã�Object ���ݣ�
                 // һ������ĳ������ֵ���;ͻᾲĬ���ɴ���ǩ����
                 if node.ChildCount() == 0
@@ -3739,7 +3739,7 @@ _localCount = 0
 
                 // ת��ʽ string(x) / i32(x) / f64(x) / bool(x) / char(x)�����;���Ŀ�����ͱ�����
                 // ����ί�и�ʵ�Ρ���`i32(s[0])` ��ʵ�� `s[0]` �� string �±꣨Ԫ������δ�ؿ��ƶϣ���
-                // ��ת�������Ȼ��?i32����ǰί��ʵ�ε��������ʼ�����ƶ���ա�
+                // ��ת�������Ȼ��?i32����ǰί��ʵ�ε��������ʼ�����ƶ���ա�
                 // f32/f64/i8/i16/u8/u16/u32/u64 ͬ������������Ŀ�����͡�
                 if fn == "string" || fn == "i32" || fn == "i64" || fn == "f32" || fn == "f64" ||
                    fn == "bool" || fn == "char" || fn == "i8" || fn == "i16" ||
@@ -3795,7 +3795,7 @@ _localCount = 0
                         }
                     }
 
-                    // ����ʽ����ʵ�Σ�ģ�巵���������ʵ���ƶϺ�ȡʵ����������?
+                    // ����ʽ����ʵ�Σ�ģ�巵���������ʵ���ƶϺ�ȡʵ����������?
                     let tplIdxI = IndexOfString(_functionNames, _functionCount, fn)
                     if tplIdxI >= 0
                     {
@@ -3902,7 +3902,7 @@ _localCount = 0
                     vt = LocalTypeOrParamOf(tgtVar)
                 }
 
-                // ����õĽ�������?MemberAccessExpression��Token.Text() �� compound Ϊ ""����
+                // ����õĽ�������?MemberAccessExpression��Token.Text() �� compound Ϊ ""����
                 // �����ȡ������� �� ����ֻ����һ����̬�����Ķ�����ȡֵ˳��
                 if vt.Length == 0
                 {
@@ -4215,7 +4215,7 @@ _localCount = 0
             return fn
         }
 
-        /// <summary>����ϳɷ����������ڵ㣨��?BindClassMethod �Ǽǣ���</summary>
+        /// <summary>����ϳɷ����������ڵ㣨��?BindClassMethod �Ǽǣ���</summary>
         private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string, isVirtual: bool, isOverride: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
@@ -4235,7 +4235,7 @@ _localCount = 0
             return fn
         }
 
-        /// <summary>Parameter �ڵ��Ƿ��?out/ref ���η���Child(0) Ϊ OutKeyword/RefKeyword token����</summary>
+        /// <summary>Parameter �ڵ��Ƿ��?out/ref ���η���Child(0) Ϊ OutKeyword/RefKeyword token����</summary>
         private function ParamIsOutModifier(node: Node): bool
         {
             return node.ChildCount() > 0 && node.Child(0).Kind() == "OutKeyword"
@@ -4246,7 +4246,7 @@ _localCount = 0
             return node.ChildCount() > 0 && node.Child(0).Kind() == "RefKeyword"
         }
 
-        /// <summary>Parameter �ڵ��Ƿ��?params ���η���</summary>
+        /// <summary>Parameter �ڵ��Ƿ��?params ���η���</summary>
         private function ParamIsParamsModifier(node: Node): bool
         {
             return node.ChildCount() > 0 && node.Child(0).Kind() == "ParamsKeyword"
@@ -4275,7 +4275,7 @@ _localCount = 0
             return ""
         }
 
-        /// <summary>�����������β����Ƿ���ĩλ params �βΣ������?fn �� HasParams ��־��</summary>
+        /// <summary>�����������β����Ƿ���ĩλ params �βΣ������?fn �� HasParams ��־��</summary>
         private function ApplyParamsFlag(node: Node, fn: FunctionSymbol): void
         {
             var i = 0
@@ -4311,7 +4311,7 @@ _localCount = 0
             return "?"
         }
 
-        /// <summary>ȡ TypeClause �ڵ��ڵ������������һ��?IdentifierToken����</summary>
+        /// <summary>ȡ TypeClause �ڵ��ڵ������������һ��?IdentifierToken����</summary>
         private function TypeClauseLastName(node: Node): string
         {
             var last = ""
@@ -4330,7 +4330,7 @@ _localCount = 0
             return last
         }
 
-        /// <summary>�̳У��ж������Ƿ�Ϊ���������ࣨ��ǰ�򣩣��� extends �������ֻ�����ӿڡ�?/summary>
+        /// <summary>�̳У��ж������Ƿ�Ϊ���������ࣨ��ǰ�򣩣��� extends �������ֻ�����ӿڡ�?/summary>
         private function IsKnownClass(name: string): bool
         {
             var i = 0
@@ -4461,7 +4461,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>�̳У������Ƿ��?virtual �� override ���η����հ� Cs FunctionSymbol.IsVirtual����</summary>
+        /// <summary>�̳У������Ƿ��?virtual �� override ���η����հ� Cs FunctionSymbol.IsVirtual����</summary>
         private function MethodIsVirtual(node: Node): bool
         {
             var i = 0
@@ -4625,12 +4625,12 @@ _localCount = 0
                 _boundRoots = bg
             }
 
-            // �ⲿ�����ޱ��� body����տ飬����?IlDriver.CollectNodes ����ʱ�����á�
+            // �ⲿ�����ޱ��� body����տ飬����?IlDriver.CollectNodes ����ʱ�����á�
             _boundRoots[fidx] = Node.MakeCompound("BlockStatement")
             return fidx
         }
 
-        /// <summary>����ϵͳ�� 3�������� + arity ���Һ��������ؾ����һ���������غ���������?-1��</summary>
+        /// <summary>����ϵͳ�� 3�������� + arity ���Һ��������ؾ����һ���������غ���������?-1��</summary>
         private function FindFunctionByArity(name: string, arity: i32): i32
         {
             var i = 0
@@ -4692,7 +4692,7 @@ _localCount = 0
             return _variables[index].Type
         }
 
-        /// <summary>���ű��淶���������?C# SymbolDump ͬ�����������У�+ �ֲ������� 2 �ո񣬽������ʱ���������С�main �С�</summary>
+        /// <summary>���ű��淶���������?C# SymbolDump ͬ�����������У�+ �ֲ������� 2 �ո񣬽������ʱ���������С�main �С�</summary>
         public function DescribeSymbols(): string
         {
             var sb = ""
@@ -4723,9 +4723,9 @@ _localCount = 0
             return sb + "main: " + _mainName + "\n"
         }
 
-        // ���� M9-a2�������?+ �������� ����
+        // ���� M9-a2�������?+ �������� ����
 
-        /// <summary>����������������ʣ�`error: ` ǰ׺���������Ծ� Parser ��ϣ���?/summary>
+        /// <summary>����������������ʣ�`error: ` ǰ׺���������Ծ� Parser ��ϣ���?/summary>
         public function DiagnosticCount(): i32
         {
             return _diagCount
@@ -4736,7 +4736,7 @@ _localCount = 0
             return _diags[index]
         }
 
-        // ���� M9-a5������������淶��?dump������ MiniParser.Node��kind=�󶨽ڵ�����text=�غɡ�token ��=�غɣ�����
+        // ���� M9-a5������������淶��?dump������ MiniParser.Node��kind=�󶨽ڵ�����text=�غɡ�token ��=�غɣ�����
 
         /// <summary>�����淶�� dump��(Kind �غ� ��...) ���пո�ָ���token ��ֻ�� text�������ȼ����š�</summary>
         public function DescribeBoundTrees(): string
@@ -4846,7 +4846,7 @@ _localCount = 0
             return _hasLock
         }
 
-        /// <summary>�Ƿ������?name ΪĿ���?is/as ����ʽ���� IlDriver �����Ƿ�ǼǶ��?BCL TypeRef����</summary>
+        /// <summary>�Ƿ������?name ΪĿ���?is/as ����ʽ���� IlDriver �����Ƿ�ǼǶ��?BCL TypeRef����</summary>
         public function HasIsAsTarget(name: string): bool
         {
             var i = 0
@@ -4961,7 +4961,7 @@ _localCount = 0
             return _classNames[index]
         }
 
-        /// <summary>�̳в�ѯ�����ֱ�ӻ���������?" ��ʾ�ޣ���</summary>
+        /// <summary>�̳в�ѯ�����ֱ�ӻ���������?" ��ʾ�ޣ���</summary>
         public function GetBaseClassName(index: i32): string
         {
             if index < 0 || index >= _classCount
@@ -4972,7 +4972,7 @@ _localCount = 0
             return _classBaseNames[index]
         }
 
-        /// <summary>�̳У�src �Ƿ�ɸ�ֵ��?dst�����ػ���������ת�ͣ��հ� Cs TypeSymbol �̳��ж�����</summary>
+        /// <summary>�̳У�src �Ƿ�ɸ�ֵ��?dst�����ػ���������ת�ͣ��հ� Cs TypeSymbol �̳��ж�����</summary>
         public function IsAssignableInherit(src: string, dst: string): bool
         {
             if TypeRules.IsAssignable(src, dst)
@@ -4980,7 +4980,7 @@ _localCount = 0
                 return true
             }
 
-            // �� src �Ļ���������ж�����ֹѭ���̳������޲�����?
+            // �� src �Ļ���������ж�����ֹѭ���̳������޲�����?
             var cur = src
             var guard = 0
             while guard < 64
@@ -5157,7 +5157,7 @@ _localCount = 0
             return _functions[index].AttributeArgText(attrIndex)
         }
 
-        // --- lowering��if/while �� label/goto/conditionalgoto������ C# Lowerer �����?---
+        // --- lowering��if/while �� label/goto/conditionalgoto������ C# Lowerer �����?---
 
         private function MakeLabel(): string
         {
@@ -5227,7 +5227,7 @@ _localCount = 0
                 {
                     let endLabel = MakeLabel()
                     let result = Node.MakeCompound("BlockStatement")
-                    let cg = Node.MakeCompound("ConditionalGotoStatement")
+                    let cg = new BoundConditionalGotoStatement("", null, false) cg.InitCompound("ConditionalGotoStatement")
                     cg.Add(MakeToken(endLabel))
                     cg.Add(MakeToken("False"))
                     cg.Add(condition)
@@ -5240,7 +5240,7 @@ _localCount = 0
                         ti = ti + 1
                     }
 
-                    let lb = Node.MakeCompound("LabelStatement")
+                    let lb = new BoundLabelStatement("") lb.InitCompound("LabelStatement")
                     lb.Add(MakeToken(endLabel))
                     result.Add(lb)
                     return result
@@ -5250,7 +5250,7 @@ _localCount = 0
                     let elseLabel = MakeLabel()
                     let endLabel = MakeLabel()
                     let result = Node.MakeCompound("BlockStatement")
-                    let cg = Node.MakeCompound("ConditionalGotoStatement")
+                    let cg = new BoundConditionalGotoStatement("", null, false) cg.InitCompound("ConditionalGotoStatement")
                     cg.Add(MakeToken(elseLabel))
                     cg.Add(MakeToken("False"))
                     cg.Add(condition)
@@ -5263,10 +5263,10 @@ _localCount = 0
                         ti = ti + 1
                     }
 
-                    let gt = Node.MakeCompound("GotoStatement")
+                    let gt = new BoundGotoStatement("") gt.InitCompound("GotoStatement")
                     gt.Add(MakeToken(endLabel))
                     result.Add(gt)
-                    let lb1 = Node.MakeCompound("LabelStatement")
+                    let lb1 = new BoundLabelStatement("") lb1.InitCompound("LabelStatement")
                     lb1.Add(MakeToken(elseLabel))
                     result.Add(lb1)
                     let elseStmts = LowerBlockStmts(node.Child(2))
@@ -5277,7 +5277,7 @@ _localCount = 0
                         ei = ei + 1
                     }
 
-                    let lb2 = Node.MakeCompound("LabelStatement")
+                    let lb2 = new BoundLabelStatement("") lb2.InitCompound("LabelStatement")
                     lb2.Add(MakeToken(endLabel))
                     result.Add(lb2)
                     return result
@@ -5293,10 +5293,10 @@ _localCount = 0
                 let continueLabel = "continue" + loopId
                 let breakLabel = "break" + loopId
                 let result = Node.MakeCompound("BlockStatement")
-                let gt = Node.MakeCompound("GotoStatement")
+                let gt = new BoundGotoStatement("") gt.InitCompound("GotoStatement")
                 gt.Add(MakeToken(continueLabel))
                 result.Add(gt)
-                let lb1 = Node.MakeCompound("LabelStatement")
+                let lb1 = new BoundLabelStatement("") lb1.InitCompound("LabelStatement")
                 lb1.Add(MakeToken(bodyLabel))
                 result.Add(lb1)
                 PushLoopLabels(breakLabel, continueLabel)
@@ -5309,15 +5309,15 @@ _localCount = 0
                     bi = bi + 1
                 }
 
-                let lb2 = Node.MakeCompound("LabelStatement")
+                let lb2 = new BoundLabelStatement("") lb2.InitCompound("LabelStatement")
                 lb2.Add(MakeToken(continueLabel))
                 result.Add(lb2)
-                let cg = Node.MakeCompound("ConditionalGotoStatement")
+                let cg = new BoundConditionalGotoStatement("", null, false) cg.InitCompound("ConditionalGotoStatement")
                 cg.Add(MakeToken(bodyLabel))
                 cg.Add(MakeToken("True"))
                 cg.Add(condition)
                 result.Add(cg)
-                let lb3 = Node.MakeCompound("LabelStatement")
+                let lb3 = new BoundLabelStatement("") lb3.InitCompound("LabelStatement")
                 lb3.Add(MakeToken(breakLabel))
                 result.Add(lb3)
                 return result
@@ -5332,7 +5332,7 @@ _localCount = 0
                 let continueLabel = "continue" + loopId
                 let breakLabel = "break" + loopId
                 let result = Node.MakeCompound("BlockStatement")
-                let lb1 = Node.MakeCompound("LabelStatement")
+                let lb1 = new BoundLabelStatement("") lb1.InitCompound("LabelStatement")
                 lb1.Add(MakeToken(bodyLabel))
                 result.Add(lb1)
                 PushLoopLabels(breakLabel, continueLabel)
@@ -5345,15 +5345,15 @@ _localCount = 0
                     bi = bi + 1
                 }
 
-                let lb2 = Node.MakeCompound("LabelStatement")
+                let lb2 = new BoundLabelStatement("") lb2.InitCompound("LabelStatement")
                 lb2.Add(MakeToken(continueLabel))
                 result.Add(lb2)
-                let cg = Node.MakeCompound("ConditionalGotoStatement")
+                let cg = new BoundConditionalGotoStatement("", null, false) cg.InitCompound("ConditionalGotoStatement")
                 cg.Add(MakeToken(bodyLabel))
                 cg.Add(MakeToken("True"))
                 cg.Add(condition)
                 result.Add(cg)
-                let lb3 = Node.MakeCompound("LabelStatement")
+                let lb3 = new BoundLabelStatement("") lb3.InitCompound("LabelStatement")
                 lb3.Add(MakeToken(breakLabel))
                 result.Add(lb3)
                 return result
@@ -5384,10 +5384,10 @@ _localCount = 0
                 upperDecl.Add(Node.MakeToken("name", "upperBound"))
                 upperDecl.Add(upperExpr)
                 result.Add(upperDecl)
-                let gt = Node.MakeCompound("GotoStatement")
+                let gt = new BoundGotoStatement("") gt.InitCompound("GotoStatement")
                 gt.Add(MakeToken(condLabel))
                 result.Add(gt)
-                let lb1 = Node.MakeCompound("LabelStatement")
+                let lb1 = new BoundLabelStatement("") lb1.InitCompound("LabelStatement")
                 lb1.Add(MakeToken(bodyLabel))
                 result.Add(lb1)
                 PushLoopLabels(breakLabel, continueLabel)
@@ -5400,7 +5400,7 @@ _localCount = 0
                     bi = bi + 1
                 }
 
-                let lb2 = Node.MakeCompound("LabelStatement")
+                let lb2 = new BoundLabelStatement("") lb2.InitCompound("LabelStatement")
                 lb2.Add(MakeToken(continueLabel))
                 result.Add(lb2)
                 let incr = Node.MakeCompound("ExpressionStatement")
@@ -5425,10 +5425,10 @@ _localCount = 0
                 assign.Add(addExpr)
                 incr.Add(assign)
                 result.Add(incr)
-                let lb3 = Node.MakeCompound("LabelStatement")
+                let lb3 = new BoundLabelStatement("") lb3.InitCompound("LabelStatement")
                 lb3.Add(MakeToken(condLabel))
                 result.Add(lb3)
-                let cg = Node.MakeCompound("ConditionalGotoStatement")
+                let cg = new BoundConditionalGotoStatement("", null, false) cg.InitCompound("ConditionalGotoStatement")
                 cg.Add(MakeToken(bodyLabel))
                 cg.Add(MakeToken("True"))
                 let condExpr = Node.MakeCompound("BinaryExpression")
@@ -5441,7 +5441,7 @@ _localCount = 0
                 condExpr.Add(condUpperRef)
                 cg.Add(condExpr)
                 result.Add(cg)
-                let lb4 = Node.MakeCompound("LabelStatement")
+                let lb4 = new BoundLabelStatement("") lb4.InitCompound("LabelStatement")
                 lb4.Add(MakeToken(breakLabel))
                 result.Add(lb4)
                 return result
@@ -5451,7 +5451,7 @@ _localCount = 0
             {
                 if _loopDepth > 0
                 {
-                    let result = Node.MakeCompound("GotoStatement")
+                    let result = new BoundGotoStatement("") result.InitCompound("GotoStatement")
                     result.Add(MakeToken(_loopBreakLabels[_loopDepth - 1]))
                     return result
                 }
@@ -5461,7 +5461,7 @@ _localCount = 0
             {
                 if _loopDepth > 0
                 {
-                    let result = Node.MakeCompound("GotoStatement")
+                    let result = new BoundGotoStatement("") result.InitCompound("GotoStatement")
                     result.Add(MakeToken(_loopContinueLabels[_loopDepth - 1]))
                     return result
                 }
@@ -5496,8 +5496,8 @@ _localCount = 0
 
             if k == "CheckedStatement"
             {
-                // ���� checked/unchecked ��װ�������� body �ڵĿ��������?
-                let c = Node.MakeCompound("CheckedStatement")
+                // ���� checked/unchecked ��װ�������� body �ڵĿ��������?
+                let c = new BoundCheckedStatement(null, true) c.InitCompound("CheckedStatement")
                 c.Add(node.Child(0))
                 if node.ChildCount() > 1
                 {
@@ -5520,8 +5520,8 @@ _localCount = 0
             let k = node.Kind()
             if k == "CheckedStatement"
             {
-                // checked/unchecked �飺������װ�ڵ㣬�ݹ齵���� body�������������?LowerStatement����
-                let c = Node.MakeCompound("CheckedStatement")
+                // checked/unchecked �飺������װ�ڵ㣬�ݹ齵���� body�������������?LowerStatement����
+                let c = new BoundCheckedStatement(null, true) c.InitCompound("CheckedStatement")
                 c.Add(node.Child(0))
                 if node.ChildCount() > 1
                 {
@@ -5589,7 +5589,7 @@ _localCount = 0
             return sb + ")"
         }
 
-        /// <summary>params β�δ�����̶��β���?= fn.ParamCount - paramBase��ĩλ params �β��� 1 ������
+        /// <summary>params β�δ�����̶��β���?= fn.ParamCount - paramBase��ĩλ params �β��� 1 ������
         /// ���󶨺�ʵ���� count &gt; �̶��β������� [�̶���-1 .. count-1] ��ʵ�κϳ�Ϊһ��
         /// ArrayCreationExpression �󶨽ڵ㣨elemType + len + inits���������ֳ����鷢��·����
         /// ���ش�����ʵ������</summary>
@@ -5610,7 +5610,7 @@ _localCount = 0
             if fixed < 1 { fixed = 1 }
             if count <= fixed
             {
-                // ʵ��������̶�������һ��������ռλ��? ��Ԫ�أ���
+                // ʵ��������̶�������һ��������ռλ��? ��Ԫ�أ���
                 let arrTy = fn.ParamType(fn.ParamCount - 1)
                 var et = arrTy
                 if arrTy.Length > 2 && arrTy.EndsWith("[]")
@@ -5660,7 +5660,7 @@ _localCount = 0
 
         /// <summary>����ʵ�����ţ��� CallExpression/MemberCallExpression ��ʵ�ΰ����������β�����λ��
         /// λ��ʵ�ΰ�����˳������δ������ʵ��ռ�õĲۣ�����ʵ������ͬ���ββۡ�
-        /// fnIdx &lt; 0��δ������������ʱ�˻�Ϊԭ˳�򡣷��ذ󶨺��ʵ�νڵ�����д��?outArgs��</summary>
+        /// fnIdx &lt; 0��δ������������ʱ�˻�Ϊԭ˳�򡣷��ذ󶨺��ʵ�νڵ�����д��?outArgs��</summary>
         private function BuildCallArgs(node: Node, startIndex: i32, fnIdx: i32, paramBase: i32, outArgs: Node[]): i32
         {
             var count = 0
@@ -5680,7 +5680,7 @@ _localCount = 0
                 ai = ai + 1
             }
 
-            // �޺������Ż�������ʵ�� �� ֱ�Ӱ�ԭ˳��󶨡�?
+            // �޺������Ż�������ʵ�� �� ֱ�Ӱ�ԭ˳��󶨡�?
             var hasNamed = false
             var q = 0
             while q < count
@@ -5701,7 +5701,7 @@ _localCount = 0
                 return PackParamsTail(fnIdx, paramBase, outArgs, count)
             }
 
-            // ������ʵ�Σ��ȷ�����ʵ�ε�ͬ���ββۣ�ʣ��۰�λ��˳����?
+            // ������ʵ�Σ��ȷ�����ʵ�ε�ͬ���ββۣ�ʣ��۰�λ��˳����?
             let fn = _functions[fnIdx]
             var slots = new Node[count]
             var filled = new bool[count]
@@ -5763,7 +5763,7 @@ _localCount = 0
             return PackParamsTail(fnIdx, paramBase, outArgs, count)
         }
 
-        /// <summary>������+���������Ա�������������̳����򻯣�����ֱ���ࣩ���Ҳ�������?-1��</summary>
+        /// <summary>������+���������Ա�������������̳����򻯣�����ֱ���ࣩ���Ҳ�������?-1��</summary>
         private function FindClassMethodFnIndex(className: string, methodName: string): i32
         {
             var ci = 0
@@ -5789,7 +5789,7 @@ _localCount = 0
             return -1
         }
 
-        /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����?/summary>
+        /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����?/summary>
         private function BuildBound(node: Node): Node
         {
             let k = node.Kind()
@@ -6145,7 +6145,7 @@ _localCount = 0
 
             if k == "NamedArgument"
             {
-                // ����ʵ���ڰ����ｵ��Ϊ��ֵ����ʽ�������� BuildCallArgs ��ɡ�?
+                // ����ʵ���ڰ����ｵ��Ϊ��ֵ����ʽ�������� BuildCallArgs ��ɡ�?
                 return node.ChildCount() > 2 ? BuildBound(node.Child(2)) : null
             }
 
@@ -6246,7 +6246,7 @@ _localCount = 0
                 let c = new BoundCallExpression(callName, null, 0, "")
                 c.InitCompound("CallExpression")
                 c.Add(Node.MakeToken("name", callName))
-                // ����ʵ�Σ������������β������Ű󶨺��ʵ�Ρ�?
+                // ����ʵ�Σ������������β������Ű󶨺��ʵ�Ρ�?
                 let bfnIdx = IndexOfString(_functionNames, _functionCount, callName)
                 var bparamBase = 0
                 if bfnIdx >= 0
@@ -6337,7 +6337,7 @@ _localCount = 0
                     return ce
                 }
 
-                // �ǲ��� lambda �� �Ժϳɺ��������ã������飩���������?ldftn+newobj Func��
+                // �ǲ��� lambda �� �Ժϳɺ��������ã������飩���������?ldftn+newobj Func��
                 let v = new BoundVariableExpression("", "") v.InitCompound("VariableExpression")
                 v.Add(Node.MakeToken("name", lname))
                 return v
@@ -6345,7 +6345,7 @@ _localCount = 0
 
             if k == "TupleExpression"
             {
-                // tuple �� �Ժϳ� tuple ���ȫ��?ctor ���ã�newobj����
+                // tuple �� �Ժϳ� tuple ���ȫ��?ctor ���ã�newobj����
                 let o = new BoundObjectCreationExpression("") o.InitCompound("ObjectCreationExpression")
                 var cname = "?"
                 var ti = 0
@@ -6386,7 +6386,7 @@ _localCount = 0
 
             if k == "SizeofExpression"
             {
-                // sizeof(��Ԫ) �������۵�Ϊ�ֽ������������� C# ������۵����壩��?
+                // sizeof(��Ԫ) �������۵�Ϊ�ֽ������������� C# ������۵����壩��?
                 let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
                 let sz = SizeOfPrimitive(tname)
                 let l = new BoundLiteralExpression(null, string(sz), "NumberToken", "i32")
@@ -6397,7 +6397,7 @@ _localCount = 0
 
             if k == "TypeofExpression"
             {
-                // typeof(T)���������۵�Ϊ�������ַ��������������� C# �� Name/FullName/������壬Emitter ��Ķ�����?
+                // typeof(T)���������۵�Ϊ�������ַ��������������� C# �� Name/FullName/������壬Emitter ��Ķ�����?
                 let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
                 let lit = new BoundLiteralExpression(null, "\"" + tname + "\"", "StringToken", "string")
                 lit.InitCompound("LiteralExpression")
@@ -6436,7 +6436,7 @@ _localCount = 0
 
             if k == "MemberAccessExpression"
             {
-                // ö�ٳ�Ա E.A �� i32 �������������ڳ���������Emitter ��Ķ�����?
+                // ö�ٳ�Ա E.A �� i32 �������������ڳ���������Emitter ��Ķ�����?
                 if node.ChildCount() > 2
                 {
                     let etgt = node.Child(0)
@@ -6464,7 +6464,7 @@ _localCount = 0
 
                     if tname.Length > 0
                     {
-                        // Name / FullName ��ǰ���۵�Ϊ�����������ռ�ȫ����ݹ�����?
+                        // Name / FullName ��ǰ���۵�Ϊ�����������ռ�ȫ����ݹ�����?
                         // �� native emitter �Ⱥ���ջ֡ȱ�����ƣ��ݲ�ʵ�֣���
                         let lit = new BoundLiteralExpression(null, "\"" + tname + "\"", "StringToken", "")
                         lit.InitCompound("LiteralExpression")
@@ -6476,7 +6476,7 @@ _localCount = 0
 
             if k == "MemberCallExpression"
             {
-                // obj.GetType() �� �������ַ������������� typeof(T) �۵�ֵ��ȣ�Emitter ��Ķ�����?
+                // obj.GetType() �� �������ַ������������� typeof(T) �۵�ֵ��ȣ�Emitter ��Ķ�����?
                 if node.ChildCount() > 2 && node.Child(2) != null && node.Child(2).Text() == "GetType"
                 {
                     let recv = node.Child(0)
@@ -6592,7 +6592,7 @@ _localCount = 0
             if k == "CheckedStatement"
             {
                 // checked/unchecked �飺�����ṹ���ؼ��� token + body �ݹ� bound������ Emitter ���� ovf �����ġ�
-                let c = Node.MakeCompound("CheckedStatement")
+                let c = new BoundCheckedStatement(null, true) c.InitCompound("CheckedStatement")
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -6619,7 +6619,7 @@ _localCount = 0
             if k == "TryStatement"
             {
                 // �쳣���������� try ���ṹ��body �ݹ� bound������ IlEmitter ���� EH �Ӿ䡣
-                let t = Node.MakeCompound("TryStatement")
+                let t = new BoundTryStatement() t.InitCompound("TryStatement")
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -6650,9 +6650,9 @@ _localCount = 0
                 // expr �����Σ�Enter/Exit ���Գ��ж������������⹲���ڵ��ظ����丱���ã���
                 let lockExpr = node.ChildCount() > 2 ? node.Child(2) : null
                 let lockBody = node.ChildCount() > 4 ? node.Child(4) : null
-                let t = Node.MakeCompound("TryStatement")
+                let t = new BoundTryStatement() t.InitCompound("TryStatement")
                 t.Add(Node.MakeToken("TryKeyword", "try"))
-                // try �飺Monitor.Enter + body �����?
+                // try �飺Monitor.Enter + body �����?
                 let tryBlock = Node.MakeCompound("BlockStatement")
                 if lockExpr != null
                 {
@@ -6681,7 +6681,7 @@ _localCount = 0
 
                 t.Add(tryBlock)
                 // finally �飺Monitor.Exit��FinallyClause �ӽڵ� 0=token 1=BlockStatement��
-                let fin = Node.MakeCompound("FinallyClause")
+                let fin = new BoundFinallyClause(null) fin.InitCompound("FinallyClause")
                 fin.Add(Node.MakeToken("FinallyKeyword", "finally"))
                 let finBlock = Node.MakeCompound("BlockStatement")
                 if lockExpr != null
@@ -6701,7 +6701,7 @@ _localCount = 0
 
             if k == "ThrowStatement"
             {
-                let t = Node.MakeCompound("ThrowStatement")
+                let t = new BoundThrowStatement(null) t.InitCompound("ThrowStatement")
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -6741,7 +6741,7 @@ _localCount = 0
 
             if k == "IsExpression" || k == "AsExpression"
             {
-                // is/as�������ڵ㣨��������ݹ�?bound��op + Ŀ������ token ԭ����
+                // is/as�������ڵ㣨��������ݹ�?bound��op + Ŀ������ token ԭ����
                 let ia = Node.MakeCompound(k)
                 if node.ChildCount() > 0
                 {
@@ -6806,7 +6806,7 @@ _localCount = 0
                 // λ��������?*ȫ��©��**���䵽ĩβ�� `return "?"`��
                 // �����IlEmitter.EmitBinaryOp �յ� op="?"��ƥ�䲻���κη�֧��
                 // ����**һ���ֽڶ�����** �� ջʧ�� �� CLR �� InvalidProgramException��
-                // ʵ��֢״��HexCodec.HexByte/HexU16/HexU32������ `v & 0xFF`������������Ƿ���?
+                // ʵ��֢״��HexCodec.HexByte/HexU16/HexU32������ `v & 0xFF`������������Ƿ���?
                 // ע�⣺EmitBinaryOp ���Ѳ��ö�Ӧ�� And/Or/Xor/Shl/Shr ��֧��
                 // ���ڲ�����֮ǰ��Щ��֧��**������**����glyph ���������ˡ�
                 if k == "AmpersandToken" { return "&" }
@@ -6842,7 +6842,7 @@ _localCount = 0
             ReportErrorWithCode(message, "")
         }
 
-        /// <summary>���ṹ��������ı��棨�벻��?_diags �ַ��������ֲ�����ֽ�һ�£���?/summary>
+        /// <summary>���ṹ��������ı��棨�벻��?_diags �ַ��������ֲ�����ֽ�һ�£���?/summary>
         private function ReportErrorWithCode(message: string, code: string): void
         {
             if _diagCount >= _diags.Length
@@ -6877,11 +6877,11 @@ _localCount = 0
             return _diagCodes[index]
         }
 
-        /// <summary>��������ϡ�?*����** _diags ���� BuildDllHex �� DiagnosticCount() > 0 �����Ƿ�
+        /// <summary>��������ϡ�?*����** _diags ���� BuildDllHex �� DiagnosticCount() > 0 �����Ƿ�
         /// ������ DLL�����澯�����ͨ����ֱ������Ծٱ��롣�ʶ������������ɵ��÷�͸����</summary>
         public function ReportWarning(message: string): void
         {
-            // ȥ�أ��󶨹��̻��ξ���ͬһ�ֲ����������������?�ظ��󶨣���
+            // ȥ�أ��󶨹��̻��ξ���ͬһ�ֲ����������������?�ظ��󶨣���
             // ��ȥ�ػ����Ž��������ظ��ǼǷŴ��ڸ���ʵ������
             var seen = 0
             while seen < _warningCount
@@ -6934,7 +6934,7 @@ _localCount = 0
             return false
         }
 
-        /// <summary>���?����ʽ�ݹ��飺δ��������δ���庯�������� arity��δ֪���͡��ֲ��ظ�������</summary>
+        /// <summary>���?����ʽ�ݹ��飺δ��������δ���庯�������� arity��δ֪���͡��ֲ��ظ�������</summary>
         private function CheckNode(node: Node): void
         {
             if !(node != null)
@@ -6942,7 +6942,7 @@ _localCount = 0
                 return
             }
 let k = node.Kind()
-            // ����ϵͳ�� 2��return ����ʽ�ɸ�ֵ�Լ��?
+            // ����ϵͳ�� 2��return ����ʽ�ɸ�ֵ�Լ��?
             // ����"����ֵ���Ϳ��ƶ� + ��������������֪ + ��ȷ���ɸ�ֵ"������
             if k == "ReturnStatement"
             {
@@ -6975,7 +6975,7 @@ let k = node.Kind()
 
             if k == "BlockStatement"
             {
-                // �����������?+1 �ݹ飻�˳��ض� _locals ������ڣ��ֵܿ鸴��?�ڱ����Ϸ���ͬ�����ظ��Ա���
+                // �����������?+1 �ݹ飻�˳��ض� _locals ������ڣ��ֵܿ鸴��?�ڱ����Ϸ���ͬ�����ظ��Ա���
                 if _scopeDepth >= _scopeMarks.Length
                 {
                     var smg = new i32[_scopeMarks.Length * 2]
@@ -7155,7 +7155,7 @@ let k = node.Kind()
                     }
                 }
 
-                // ����ֵ�ֲ�������let f = Add �� f(...) �Ǽ�ӵ��ã�����?"Function doesn't exist"��
+                // ����ֵ�ֲ�������let f = Add �� f(...) �Ǽ�ӵ��ã�����?"Function doesn't exist"��
                 var callValType = ""
                 if fi < 0
                 {
@@ -7175,7 +7175,7 @@ let k = node.Kind()
                 else if fi >= 0
                 {
                     var expected = _functions[fi].ParamCount
-                    // ʵ���෽����param0 = `this`�������ʡ�Խ�����?�� ����ʵ�� = ������ - 1
+                    // ʵ���෽����param0 = `this`�������ʡ�Խ�����?�� ����ʵ�� = ������ - 1
                     if expected > 0 && _functions[fi].ParamName(0) == "this"
                     {
                         expected = expected - 1
@@ -7200,7 +7200,7 @@ let k = node.Kind()
                     else
                     {
                         // ����ϵͳ�� 2 ��β������ʵ�οɸ�ֵ�Լ�飨COC1009����
-                        // ���غ�����ͬ����汾����������������Ѱ�ʵ�� signature ѡ��Ѱ汾��?
+                        // ���غ�����ͬ����汾����������������Ѱ�ʵ�� signature ѡ��Ѱ汾��?
                         // �˴��� arity-first ѡ�ĵ�һ���汾�����󱨣��� G(1.5) ���� G(i32) �ϣ���
                         var overloadCount = 0
                         var oi = 0
@@ -7243,7 +7243,7 @@ let k = node.Kind()
                                 }
 
                                 // out/ref var r �������������β����ͣ�ȥ byref:�������ֲ���
-                                // ʹ localSig ����ȷ���Ͳۣ�emitter ��ʵ�ε� AllocLocal ͬ����䣩��?
+                                // ʹ localSig ����ȷ���Ͳۣ�emitter ��ʵ�ε� AllocLocal ͬ����䣩��?
                                 let outVarName = ByRefDeclName(ac2)
                                 if outVarName.Length > 0
                                 {
@@ -7323,9 +7323,9 @@ let k = node.Kind()
                     i = i + 1
                 }
 
-                // ����ϵͳ�� 2����ʽ���ͱ�ע�ı�����ʼ�����ɸ�ֵ�Լ��?
+                // ����ϵͳ�� 2����ʽ���ͱ�ע�ı�����ʼ�����ɸ�ֵ�Լ��?
                 // ������������ʽ TypeClause �ҳ�ʼ�������Ϳ��ƶϡ��Ҳ��ɸ�ֵʱ�� COC1008��
-                // �ƶ���գ�??"�����޳�ʼ��������������������澯ͨ����ͻ��?
+                // �ƶ���գ�??"�����޳�ʼ��������������������澯ͨ����ͻ��?
                 var declType = LocalTypeOfDeclaration(node)
                 var typeClauseFound = false
                 var ci2 = 0
@@ -7447,7 +7447,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "ExpressionStatement"
             {
-                // M9-a4������ C# ���У�顪����ֵĿ��δ����ʱ׷��?statement ��Ϣ�������걨 Variable �����ٲ�����
+                // M9-a4������ C# ���У�顪����ֵĿ��δ����ʱ׷��?statement ��Ϣ�������걨 Variable �����ٲ�����
                 var stmt: Node = null
                 var s = 0
                 while s < node.ChildCount()
@@ -7497,7 +7497,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
                 // out/ref var r ������������Ա���ã��������������β����������ֲ���
-                // ʹ localSig ���;������������ʵ�ε�?AllocLocal ͬ����䣩��?
+                // ʹ localSig ���;������������ʵ�ε�?AllocLocal ͬ����䣩��?
                 var mbfnIdx = -1
                 var mbparamBase = 1
                 if k == "MemberCallExpression" && node.ChildCount() > 2
@@ -7567,7 +7567,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "ForeachStatement" || k == "ForRangeStatement"
             {
-                // ѭ������������ֲ���������?token ͬ�գ�����ȫֻ©�����󱨣�M9-a3 �ս���
+                // ѭ������������ֲ���������?token ͬ�գ�����ȫֻ©�����󱨣�M9-a3 �ս���
                 var i = 0
                 while i < node.ChildCount()
                 {
@@ -7582,7 +7582,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 }
             }
 
-            // Ĭ�ϣ��� token �����ꣻ�����Ӿ���ʽ��飨�������ڵ�����?token ���������ּ��?
+            // Ĭ�ϣ��� token �����ꣻ�����Ӿ���ʽ��飨�������ڵ�����?token ���������ּ��?
             var j = 0
             while j < node.ChildCount()
             {
@@ -7644,7 +7644,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
         }
 
-        /// <summary>canonical ���Ƿ�Ϊ��֪���ͣ������?[] ��ȶ԰���������?/summary>
+        /// <summary>canonical ���Ƿ�Ϊ��֪���ͣ������?[] ��ȶ԰���������?/summary>
         private function KnownType(name: string): bool
         {
             if name == null
@@ -7653,9 +7653,9 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
 
             var t = name
-            // �������׺������������?substring �ֿ���Ƕ�� if�������� && ��·
+            // �������׺������������?substring �ֿ���Ƕ�� if�������� && ��·
             // ���Ծ�·���� && ����Ϊ��֧����Ƕ��д�����κ�ʵ�ֶ���ȫ��
-            //   ���ַ������� `function F(n: N)` �����?startIndex -1��
+            //   ���ַ������� `function F(n: N)` �����?startIndex -1��
             if t.Length > 2
             {
                 if t.substring(t.Length - 2, 2) == "[]"
@@ -7744,7 +7744,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return true
             }
 
-            // ��ǰ���ʵ���ֶ��ڷ������������ڣ�������Դ��ֱ������?`_field` ��Ա��
+            // ��ǰ���ʵ���ֶ��ڷ������������ڣ�������Դ��ֱ������?`_field` ��Ա��
             if _currentClass != ""
             {
                 var ci = 0
@@ -7813,6 +7813,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
         }
     }
 }
+
 
 
 

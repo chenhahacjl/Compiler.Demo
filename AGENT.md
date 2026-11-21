@@ -107,6 +107,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 | 普通 ctor 实参、字段继承、向上转型、`as` 下转型 | 正常 ✅ | 无需让步 |
 | typed 类 `extends Node` 成为真树节点 | ✅ 已解决（19b2dcb9）：①非限定继承方法调用（c767b8f4）②构造链用构造体内 InitCompound ③abstract 补全（fffc9c8e）④Adopt 复制 legacy 子节点使 Child(i) 遍历可用 | 可行：typed 节点现已是真树节点（abstract property + extends Node），fixpoint 字节一致 |
 | 真 `.co` `enum` 作 class field/property 类型 | Cs 真 enum `BoundNodeKind`；Co 探针中 `field x: NodeKind` 解析失败 | Co 沿用仓库惯例 `class BoundNodeKind` + 静态函数返回 i32，`Kind: i32`。成员名与 Cs 一一对应；这是工具链约束下的等价表达 |
+| 构造函数显式 `: base()` | 探针确认：基类有 abstract property 时，`public ctor(param): base() { ...param... }` 参数不进 body（报 `Variable 'param' doesn't exist`）| 派生类构造函数**不写 `: base()`**，用隐式基类调用（其它所有 typed 类都如此） |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
