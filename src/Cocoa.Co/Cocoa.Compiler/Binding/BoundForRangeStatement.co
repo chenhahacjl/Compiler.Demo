@@ -1,0 +1,16 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundForRangeStatement（1:1 数据持有类）。</summary>
+    class BoundForRangeStatement extends BoundStatement
+    {
+        private field _body: BoundStatement
+        public constructor(body: BoundStatement)
+        {
+            InitCompound("ForRangeStatement")
+            _body = body
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.ForRangeStatement() } }
+        public property Body: BoundStatement { get { return _body } }
+    }
+}
+

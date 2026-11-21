@@ -1,0 +1,20 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundRelationalPattern（1:1 数据持有类）。</summary>
+    class BoundRelationalPattern extends BoundExpression
+    {
+        private field _expression: BoundExpression
+        private field _value: BoundExpression
+        public constructor(expression: BoundExpression, value: BoundExpression)
+        {
+            InitCompound("RelationalPattern")
+            _expression = expression
+            _value = value
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.RelationalPattern() } }
+        public override property Type: string { get { return "bool" } }
+        public property Expression: BoundExpression { get { return _expression } }
+        public property Value: BoundExpression { get { return _value } }
+    }
+}
+

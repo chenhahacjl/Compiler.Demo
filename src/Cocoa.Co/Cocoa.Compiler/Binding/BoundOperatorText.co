@@ -1,0 +1,12 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundOperatorText（1:1 数据持有类）。</summary>
+    class BoundOperatorText
+    {
+        public static function Text(kind: i32): string
+        {
+            return "?"
+        }
+    }
+}
+

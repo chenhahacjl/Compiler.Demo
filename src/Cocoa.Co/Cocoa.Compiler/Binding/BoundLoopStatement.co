@@ -1,0 +1,19 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundLoopStatement（1:1 数据持有类）。</summary>
+    class BoundLoopStatement extends BoundStatement
+    {
+        private field _breakLabel: string
+        private field _continueLabel: string
+        public constructor(breakLabel: string, continueLabel: string)
+        {
+            InitCompound("LoopStatement")
+            _breakLabel = breakLabel
+            _continueLabel = continueLabel
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.LoopStatement() } }
+        public property BreakLabel: string { get { return _breakLabel } }
+        public property ContinueLabel: string { get { return _continueLabel } }
+    }
+}
+

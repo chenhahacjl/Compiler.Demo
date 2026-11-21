@@ -56,6 +56,15 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function TypeOperatorExpression(): i32 { return 91 }
         public static function YieldReturnStatement(): i32 { return 92 }
         public static function YieldBreakStatement(): i32 { return 93 }
+        public static function LoopStatement(): i32 { return 94 }
+        public static function FunctionValueExpression(): i32 { return 95 }
+        public static function InterpolatedStringExpression(): i32 { return 96 }
+        public static function ConstructorChainExpression(): i32 { return 97 }
+        public static function DeclarationPattern(): i32 { return 98 }
+        public static function RelationalPattern(): i32 { return 99 }
+        public static function LogicalPattern(): i32 { return 100 }
+        public static function PropertySubpattern(): i32 { return 101 }
+        public static function PropertyPattern(): i32 { return 102 }
 
         public static function Name(kind: i32): string
         {
@@ -110,6 +119,15 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 91 { return "TypeOperatorExpression" }
             if kind == 92 { return "YieldReturnStatement" }
             if kind == 93 { return "YieldBreakStatement" }
+            if kind == 94 { return "LoopStatement" }
+            if kind == 95 { return "FunctionValueExpression" }
+            if kind == 96 { return "InterpolatedStringExpression" }
+            if kind == 97 { return "ConstructorChainExpression" }
+            if kind == 98 { return "DeclarationPattern" }
+            if kind == 99 { return "RelationalPattern" }
+            if kind == 100 { return "LogicalPattern" }
+            if kind == 101 { return "PropertySubpattern" }
+            if kind == 102 { return "PropertyPattern" }
             return "Unknown(" + string(kind) + ")"
         }
     }

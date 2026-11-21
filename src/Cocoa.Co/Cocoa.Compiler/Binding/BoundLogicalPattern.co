@@ -1,0 +1,20 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundLogicalPattern（1:1 数据持有类）。</summary>
+    class BoundLogicalPattern extends BoundExpression
+    {
+        private field _left: BoundExpression
+        private field _right: BoundExpression
+        public constructor(left: BoundExpression, right: BoundExpression)
+        {
+            InitCompound("LogicalPattern")
+            _left = left
+            _right = right
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.LogicalPattern() } }
+        public override property Type: string { get { return "bool" } }
+        public property Left: BoundExpression { get { return _left } }
+        public property Right: BoundExpression { get { return _right } }
+    }
+}
+

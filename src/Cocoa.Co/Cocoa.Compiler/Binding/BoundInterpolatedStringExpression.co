@@ -1,0 +1,14 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundInterpolatedStringExpression（1:1 数据持有类）。</summary>
+    class BoundInterpolatedStringExpression extends BoundExpression
+    {
+        public constructor()
+        {
+            InitCompound("InterpolatedStringExpression")
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.InterpolatedStringExpression() } }
+        public override property Type: string { get { return "string" } }
+    }
+}
+

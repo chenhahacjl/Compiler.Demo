@@ -1,0 +1,17 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundFunctionValueExpression（1:1 数据持有类）。</summary>
+    class BoundFunctionValueExpression extends BoundExpression
+    {
+        private field _functionName: string
+        public constructor(functionName: string)
+        {
+            InitCompound("FunctionValueExpression")
+            _functionName = functionName
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.FunctionValueExpression() } }
+        public override property Type: string { get { return "" } }
+        public property FunctionName: string { get { return _functionName } }
+    }
+}
+

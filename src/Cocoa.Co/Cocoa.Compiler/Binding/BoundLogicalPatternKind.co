@@ -1,0 +1,10 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundLogicalPatternKind（Co 用 class+静态函数，工具链 enum 约束）。</summary>
+    class BoundLogicalPatternKind
+    {
+        public static function And(): i32 { return 0 }
+        public static function Or(): i32 { return 1 }
+        public static function Not(): i32 { return 2 }
+    }
+}

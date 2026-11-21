@@ -1,0 +1,19 @@
+namespace Cocoa.CodeAnalysis.Binding
+{
+    /// <summary>照搬 Cs BoundWhileStatement（1:1 数据持有类）。</summary>
+    class BoundWhileStatement extends BoundStatement
+    {
+        private field _condition: BoundExpression
+        private field _body: BoundStatement
+        public constructor(condition: BoundExpression, body: BoundStatement)
+        {
+            InitCompound("WhileStatement")
+            _condition = condition
+            _body = body
+        }
+        public override property Kind: i32 { get { return BoundNodeKind.WhileStatement() } }
+        public property Condition: BoundExpression { get { return _condition } }
+        public property Body: BoundStatement { get { return _body } }
+    }
+}
+
