@@ -1,6 +1,6 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>绑定字面量表达式（照�?Cs BoundLiteralExpression : BoundExpression）�?/summary>
+    /// <summary>绑定字面量表达式（照搬 Cs BoundLiteralExpression : BoundExpression）。</summary>
     class BoundLiteralExpression extends BoundExpression
     {
         private field _value: object
@@ -8,7 +8,17 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _tokenKind: string
         private field _type: string
 
-        /// <summary>text/tokenKind 保留原始字面量文本与 token 类型（发射逐字节依赖）�?/summary>
+        /// <summary>照搬 Cs BoundLiteralExpression 重载1：(value) 推导类型。</summary>
+        public constructor(value: object, text: string, tokenKind: string)
+        {
+            InitCompound("LiteralExpression")
+            _value = value
+            _text = text
+            _tokenKind = tokenKind
+            _type = InferType(tokenKind)
+        }
+
+        /// <summary>照搬 Cs BoundLiteralExpression 重载2：(value, type) 显式类型。</summary>
         public constructor(value: object, text: string, tokenKind: string, type: string)
         {
             InitCompound("LiteralExpression")
@@ -18,6 +28,17 @@ namespace Cocoa.CodeAnalysis.Binding
             _type = type
         }
 
+        /// <summary>照搬 Cs InferType：由 token kind 推导字面量类型字符串。</summary>
+        private static function InferType(tokenKind: string): string
+        {
+            if tokenKind == "StringToken" || tokenKind == "VerbatimStringToken" || tokenKind == "RawStringToken" { return "string" }
+            if tokenKind == "CharToken" { return "char" }
+            if tokenKind == "TrueKeyword" || tokenKind == "FalseKeyword" { return "bool" }
+            if tokenKind == "DoubleToken" { return "f64" }
+            if tokenKind == "NullKeyword" { return "null" }
+            return "i32"
+        }
+
         public override property Kind: i32 { get { return BoundNodeKind.LiteralExpression() } }
         public override property Type: string { get { return _type } }
         public property Value: object { get { return _value } }
@@ -25,4 +46,3 @@ namespace Cocoa.CodeAnalysis.Binding
         public property TokenKind: string { get { return _tokenKind } }
     }
 }
-
