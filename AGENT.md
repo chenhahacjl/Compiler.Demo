@@ -115,6 +115,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 | 构造函数显式 `: base()` | 探针确认：基类有 abstract property 时，`public ctor(param): base() { ...param... }` 参数不进 body（报 `Variable 'param' doesn't exist`）| 派生类构造函数**不写 `: base()`**，用隐式基类调用（其它所有 typed 类都如此） |
 | `object[]` 数组 | Co emitter 报 `Unresolved array element type: object` | 不用 object[]；Co 符号用 string 名存储（如 BoundScope 用 string[]） |
 | visitor 功能体（TreeWalker 递归 Walk 等） | 加入后自举 bound dump 不匹配 | visitor 类以结构骨架对齐；实际遍历由 Node 树 + Binder helpers 承担 |
+| typed **statement** 节点在 `LowerBound`/`LowerStatement`（跑在 Cs 求值器里）被调 `ChildCount()`/`Child()` 等继承的 Node 方法 | Cs 求值器无法对深层派生 typed 实例分派继承的 Node 方法 → `Unexpected instance call 'ChildCount'`（实测，4 个测试红） | **表达式**可 typed（emitter 消费，用 `as` 读字段）；**语句**必须保持 legacy `Node.MakeCompound`，emitter 走 `Child(i)`。BlockStatement 例外已 typed（16c8c237，因 LowerBound 不直接调其继承方法）|
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
