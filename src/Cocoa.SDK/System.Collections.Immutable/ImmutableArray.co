@@ -1,0 +1,63 @@
+// Cocoa 系统标准库 · System.Collections.Immutable 程序集
+// ImmutableArray<T> — 对齐 C# BCL System.Collections.Immutable.ImmutableArray<T>。
+// 内部基于 T[] 存储（实现细节，对外不可变只读序列）：Length/Count/indexer/Add/Empty。
+// bound tree 等需要 ImmutableArray<T> 的代码可直接引用此类型（1:1 照搬 Cs）。
+
+namespace System.Collections.Immutable
+{
+    public class ImmutableArray<T>
+    {
+        private field _items: T[]
+        private field _count: i32
+
+        public constructor(items: T[], count: i32)
+        {
+            _items = items
+            _count = count
+        }
+
+        public property Length: i32
+        {
+            get { return _count }
+        }
+
+        public property Count: i32
+        {
+            get { return _count }
+        }
+
+        public property IsEmpty: bool
+        {
+            get { return _count == 0 }
+        }
+
+        public property this[index: i32]: T
+        {
+            get { return _items[index] }
+        }
+
+        public function At(index: i32): T
+        {
+            return _items[index]
+        }
+
+        // 返回一个追加了 item 的新不可变数组（不改原数组）。
+        public function Add(item: T): ImmutableArray<T>
+        {
+            var next = new T[_count + 1]
+            var i = 0
+            while i < _count
+            {
+                next[i] = _items[i]
+                i = i + 1
+            }
+            next[_count] = item
+            return new ImmutableArray<T>(next, _count + 1)
+        }
+
+        public static function Create(items: T[]): ImmutableArray<T>
+        {
+            return new ImmutableArray<T>(items, items.Length)
+        }
+    }
+}

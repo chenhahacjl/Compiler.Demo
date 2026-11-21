@@ -2726,7 +2726,7 @@ private field _pendingCount: i32
                 else if IsStringBinary(expr)
                 {
                     // 字符串运算：==/!=/+/…（操作数含字符串字面量 → String.op_*/Concat MemberRef）
-                    let op = expr.Child(0).Text()
+                    let op = TypedBinaryOp(expr)
                     var member = ""
                     if op == "==" { member = "String.op_Equality" }
                     else if op == "!=" { member = "String.op_Inequality" }
@@ -2749,7 +2749,7 @@ private field _pendingCount: i32
                     let idx = _assembler.EmitOperand("Call", 7, token, -1)
                     _assembler.SetCallDelta(idx, -1)
                 }
-                else if IsShortCircuitOp(expr.Child(0).Text())
+                else if IsShortCircuitOp(TypedBinaryOp(expr))
                 {
                     // 短路求值（对齐 C#）：&&/|| 右侧可能越界/抛异常（如 substring 负 startIndex），
                     // 位运算 And/Or 无短路，必须走分支：lhs(==0?/!=0?) → 短路值 → rhs。
@@ -2761,7 +2761,7 @@ private field _pendingCount: i32
                     let rop = expr.Child(2)
                     let lType = ExprTypeOf(lop)
                     let rType = ExprTypeOf(rop)
-                    let bop = expr.Child(0).Text()
+                    let bop = TypedBinaryOp(expr)
                     let isShift = bop == "<<" || bop == ">>"
                     // 宽类型（i64/u64/f64）与 i32 操作数混算：把窄侧显式加宽，
                     // 否则 and/add/ceq 等指令两侧类型不同 → ilverify 栈失衡。
@@ -3665,6 +3665,22 @@ private field _pendingCount: i32
             }
 
             return ""
+        }
+
+        /// <summary>照搬 Cs 的 binary.Op：从 typed BoundBinaryExpression 读 op，legacy 回退 token glyph。</summary>
+        private function TypedBinaryOp(expr: Node): string
+        {
+            let typed = expr as BoundBinaryExpression
+            if typed != null
+            {
+                let kind = typed.OpKind
+                if kind >= 0
+                {
+                    return BoundBinaryOperatorKind.Glyph(kind)
+                }
+            }
+
+            return expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
         }
 
         private function EmitBinaryOp(op: string): void

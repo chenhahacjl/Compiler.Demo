@@ -15,6 +15,37 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function GreaterOrEquals(): i32 { return 15 }
         public static function LogicalAnd(): i32 { return 20 }
         public static function LogicalOr(): i32 { return 21 }
+        public static function BitwiseAnd(): i32 { return 30 }
+        public static function BitwiseOr(): i32 { return 31 }
+        public static function BitwiseXor(): i32 { return 32 }
+        public static function ShiftLeft(): i32 { return 33 }
+        public static function ShiftRight(): i32 { return 34 }
+        public static function UnsignedShiftRight(): i32 { return 35 }
+
+        /// <summary>照搬 Cs：glyph → BoundBinaryOperatorKind。</summary>
+        public static function FromGlyph(glyph: string): i32
+        {
+            if glyph == "+" { return Addition() }
+            if glyph == "-" { return Subtraction() }
+            if glyph == "*" { return Multiplication() }
+            if glyph == "/" { return Division() }
+            if glyph == "%" { return Modulo() }
+            if glyph == "==" { return Equals() }
+            if glyph == "!=" { return NotEquals() }
+            if glyph == "<" { return Less() }
+            if glyph == "<=" { return LessOrEquals() }
+            if glyph == ">" { return Greater() }
+            if glyph == ">=" { return GreaterOrEquals() }
+            if glyph == "&&" { return LogicalAnd() }
+            if glyph == "||" { return LogicalOr() }
+            if glyph == "&" { return BitwiseAnd() }
+            if glyph == "|" { return BitwiseOr() }
+            if glyph == "^" { return BitwiseXor() }
+            if glyph == "<<" { return ShiftLeft() }
+            if glyph == ">>" { return ShiftRight() }
+            if glyph == ">>>" { return UnsignedShiftRight() }
+            return -1
+        }
 
         public static function Glyph(kind: i32): string
         {
@@ -31,6 +62,12 @@ namespace Cocoa.CodeAnalysis.Binding
             if kind == 15 { return ">=" }
             if kind == 20 { return "&&" }
             if kind == 21 { return "||" }
+            if kind == 30 { return "&" }
+            if kind == 31 { return "|" }
+            if kind == 32 { return "^" }
+            if kind == 33 { return "<<" }
+            if kind == 34 { return ">>" }
+            if kind == 35 { return ">>>" }
             return "?"
         }
     }

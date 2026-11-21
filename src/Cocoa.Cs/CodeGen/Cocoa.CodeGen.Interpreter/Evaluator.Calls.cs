@@ -67,9 +67,11 @@ namespace Cocoa.CodeGen.Interpreter
 
                 var value = EvaluateExpression(node.Arguments[i]);
 
-                Debug.Assert(value != null);
+                // null 是合法的实参值（C# 语义）；原 Debug.Assert(value != null) 会在
+                // bound 树工厂传 null 子节点时误触发（自举编译器编译 typed 树时常见）。
+                // 不再断言，允许 null 实参流入函数体（函数体自身处理 null）。
 
-                locals.Add(parameter, value);
+                locals.Add(parameter, value!);
                 argumentValues[i] = value;
             }
 

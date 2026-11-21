@@ -3544,7 +3544,28 @@ _localCount = 0
             if k == "ObjectCreationExpression"
             {
                 // (NewKeyword IdentifierToken ( args )) �� ����
-                return node.ChildCount() > 1 ? node.Child(1).Text() : "?"
+                var oname = node.ChildCount() > 1 ? node.Child(1).Text() : "?"
+                // 泛型实例：返回 mangled 名（与 monomorphization 合成类一致），否则实例成员解析失败。
+                if node.ChildCount() > 2 && node.Child(2).Kind() == "TypeArgumentList"
+                {
+                    let tal = node.Child(2)
+                    var argSpec = ""
+                    var ti = 0
+                    while ti < tal.ChildCount()
+                    {
+                        let tc = tal.Child(ti)
+                        if tc != null ? tc.Kind() == "TypeClause" : false
+                        {
+                            if argSpec.Length > 0 { argSpec = argSpec + "|" }
+                            argSpec = argSpec + TypeOfClause(tc)
+                        }
+                        ti = ti + 1
+                    }
+
+                    return MakeMangled(oname, argSpec)
+                }
+
+                return oname
             }
 
             if k == "ArrayCreationExpression"
@@ -6080,9 +6101,10 @@ _localCount = 0
                 let rightNode = BuildBound(node.Child(2))
                 let left = BoundNodeFactory.Build(leftNode)
                 let right = BoundNodeFactory.Build(rightNode)
-                let b = new BoundBinaryExpression(0, left, right, "")
+                let glyph = BinaryGlyphOf(node)
+                let b = new BoundBinaryExpression(BoundBinaryOperatorKind.FromGlyph(glyph), left, right, "")
                 b.InitCompound("BinaryExpression")
-                b.Add(Node.MakeToken("op", BinaryGlyphOf(node)))
+                b.Add(Node.MakeToken("op", glyph))
                 b.Add(leftNode)
                 b.Add(rightNode)
                 return b
@@ -6117,9 +6139,10 @@ _localCount = 0
                     i = i + 1
                 }
 
-                let u = new BoundUnaryExpression(0, operand, "")
+                let uglyph = UnaryGlyphOf(node)
+                let u = new BoundUnaryExpression(BoundUnaryOperatorKind.FromGlyph(uglyph), operand, "")
                 u.InitCompound("UnaryExpression")
-                u.Add(Node.MakeToken("op", UnaryGlyphOf(node)))
+                u.Add(Node.MakeToken("op", uglyph))
                 if operandNode != null { u.Add(operandNode) }
                 return u
             }
@@ -6284,6 +6307,11 @@ _localCount = 0
                 o.InitCompound("ObjectCreationExpression")
                 o.Add(Node.MakeToken("type", node.Child(1).Text()))
                 var i = 3
+                if node.ChildCount() > 2 && node.Child(2).Kind() == "TypeArgumentList"
+                {
+                    i = 4
+                }
+
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)

@@ -1,7 +1,7 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
     /// <summary>
-    /// �?legacy Node 构造完�?typed �?bound 实例（照�?Cs BoundNodeFactory）�?    /// typed 节点继承 Node �?Adopt 复制 legacy 子节�?�?既有 typed 字段/property�?    /// 又能�?ChildAt(i) 遍历。Build 递归构�?typed 子节点并填充全部字段（无占位）�?    /// </summary>
+    /// �?legacy Node 构造完�?typed �?bound 实例（照�?Cs BoundNodeFactory）�?    /// typed 节点继承 Node �?Adopt 复制 legacy 子节�?�?既有 typed 字段/property�?    /// 又能�?ChildAt(i) 遍历。Build 递归构�?typed 子节点并填充全部字段（无占位）�?    /// </summary>
     class BoundNodeFactory
     {
         private static function Adopt(typed: Node, legacy: Node): void
@@ -31,7 +31,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return node.Child(i)
         }
 
-        // ---- 表达�?----
+        // ---- 表达�?----
 
         public static function Literal(node: Node): BoundLiteralExpression
         {
@@ -67,7 +67,9 @@ namespace Cocoa.CodeAnalysis.Binding
         {
             let left = Build(ChildAt(node, 1))
             let right = Build(ChildAt(node, 2))
-            let r = new BoundBinaryExpression(0, left, right, "")
+            var opKind = -1
+            if node.ChildCount() > 0 { opKind = BoundBinaryOperatorKind.FromGlyph(node.Child(0).Text()) }
+            let r = new BoundBinaryExpression(opKind, left, right, "")
             Adopt(r, node)
             return r
         }
@@ -75,7 +77,9 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function Unary(node: Node): BoundUnaryExpression
         {
             let operand = Build(ChildAt(node, 1))
-            let r = new BoundUnaryExpression(0, operand, "")
+            var opKind = -1
+            if node.ChildCount() > 0 { opKind = BoundUnaryOperatorKind.FromGlyph(node.Child(0).Text()) }
+            let r = new BoundUnaryExpression(opKind, operand, "")
             Adopt(r, node)
             return r
         }
@@ -270,7 +274,7 @@ namespace Cocoa.CodeAnalysis.Binding
             return r
         }
 
-        // ---- 通用构�?----
+        // ---- 通用构�?----
 
         public static function Build(node: Node): BoundExpression
         {

@@ -7,6 +7,16 @@ namespace Cocoa.CodeAnalysis.Binding
         public static function LogicalNegation(): i32 { return 2 }
         public static function OnesComplement(): i32 { return 3 }
 
+        /// <summary>照搬 Cs：glyph → BoundUnaryOperatorKind。</summary>
+        public static function FromGlyph(glyph: string): i32
+        {
+            if glyph == "+" { return Identity() }
+            if glyph == "-" { return Negation() }
+            if glyph == "!" { return LogicalNegation() }
+            if glyph == "~" { return OnesComplement() }
+            return -1
+        }
+
         public static function Glyph(kind: i32): string
         {
             if kind == 0 { return "+" }
