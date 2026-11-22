@@ -1,0 +1,58 @@
+// 泛型底座（阶段 2）：泛型定义模板 —— 对齐 Cs NamedTypeSymbol 作为 GenericTypeInstantiator 的 definition。
+// 持模板名 + 类型参数 + 字段（开放类型，含 TypeParameterSymbol）。
+
+namespace Cocoa.CodeAnalysis.Symbols
+{
+    class GenericTypeDefinition
+    {
+        private field _Name: string
+        private field _TypeParams: TypeSymbol[]
+        private field _FieldNames: string[]
+        private field _FieldTypes: TypeSymbol[]
+        private field _FieldCount: i32
+
+        public static function Create(name: string, tparams: TypeSymbol[]): GenericTypeDefinition
+        {
+            var d = new GenericTypeDefinition()
+            d._Name = name
+            d._TypeParams = tparams
+            d._FieldNames = new string[8]
+            d._FieldTypes = new TypeSymbol[8]
+            d._FieldCount = 0
+            return d
+        }
+
+        public property Name: string { get { return _Name } }
+
+        public property TypeParamCount: i32 { get { return _TypeParams.Length } }
+
+        public function TypeParam(index: i32): TypeSymbol { return _TypeParams[index] }
+
+        public function AddField(name: string, type: TypeSymbol): void
+        {
+            if _FieldCount >= _FieldNames.Length
+            {
+                var bn = new string[_FieldNames.Length * 2]
+                var bt = new TypeSymbol[_FieldTypes.Length * 2]
+                var i = 0
+                while i < _FieldCount
+                {
+                    bn[i] = _FieldNames[i]
+                    bt[i] = _FieldTypes[i]
+                    i = i + 1
+                }
+                _FieldNames = bn
+                _FieldTypes = bt
+            }
+            _FieldNames[_FieldCount] = name
+            _FieldTypes[_FieldCount] = type
+            _FieldCount = _FieldCount + 1
+        }
+
+        public property FieldCount: i32 { get { return _FieldCount } }
+
+        public function FieldName(index: i32): string { return _FieldNames[index] }
+
+        public function FieldType(index: i32): TypeSymbol { return _FieldTypes[index] }
+    }
+}

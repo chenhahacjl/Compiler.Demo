@@ -1,0 +1,172 @@
+// 泛型底座（阶段 2）：泛型实例化器 —— 对齐 Cs GenericTypeInstantiator。
+// 按 (定义名, 实参) 去重缓存；**先占槽再物化**：Instantiate 先把半成品实例放进缓存，
+// 再 Populate 成员。自引用字段类型（Node<T>.next: Node<T>）替换时再次 Instantiate
+// 命中半成品槽（仅取身份不读成员），从而不递归。这是抗死循环的核心。
+
+namespace Cocoa.CodeAnalysis.Symbols
+{
+    class GenericTypeInstantiator
+    {
+        private field _defs: GenericTypeDefinition[]
+        private field _defCount: i32
+        private field _keys: string[]
+        private field _vals: InstantiatedTypeSymbol[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _defs = new GenericTypeDefinition[16]
+            _defCount = 0
+            _keys = new string[32]
+            _vals = new InstantiatedTypeSymbol[32]
+            _count = 0
+        }
+
+        public function Register(def: GenericTypeDefinition): void
+        {
+            var i = 0
+            while i < _defCount
+            {
+                if _defs[i].Name == def.Name
+                {
+                    _defs[i] = def
+                    return
+                }
+                i = i + 1
+            }
+            if _defCount >= _defs.Length
+            {
+                var bigger = new GenericTypeDefinition[_defs.Length * 2]
+                i = 0
+                while i < _defCount
+                {
+                    bigger[i] = _defs[i]
+                    i = i + 1
+                }
+                _defs = bigger
+            }
+            _defs[_defCount] = def
+            _defCount = _defCount + 1
+        }
+
+        private function FindDef(name: string): GenericTypeDefinition
+        {
+            var i = 0
+            while i < _defCount
+            {
+                if _defs[i].Name == name { return _defs[i] }
+                i = i + 1
+            }
+            return null
+        }
+
+        private function Lookup(key: string): InstantiatedTypeSymbol
+        {
+            var i = 0
+            while i < _count
+            {
+                if _keys[i] == key { return _vals[i] }
+                i = i + 1
+            }
+            return null
+        }
+
+        private function AddSlot(key: string, val: InstantiatedTypeSymbol): void
+        {
+            if _count >= _keys.Length
+            {
+                var bk = new string[_keys.Length * 2]
+                var bv = new InstantiatedTypeSymbol[_vals.Length * 2]
+                var i = 0
+                while i < _count
+                {
+                    bk[i] = _keys[i]
+                    bv[i] = _vals[i]
+                    i = i + 1
+                }
+                _keys = bk
+                _vals = bv
+            }
+            _keys[_count] = key
+            _vals[_count] = val
+            _count = _count + 1
+        }
+
+        private function MangledName(name: string, args: TypeSymbol[]): string
+        {
+            var s = name
+            var i = 0
+            while i < args.Length
+            {
+                s = s + args[i].Name
+                i = i + 1
+            }
+            return s + "__"
+        }
+
+        /// <summary>实例化（去重 + 先占槽）。</summary>
+        public function Instantiate(defName: string, args: TypeSymbol[]): InstantiatedTypeSymbol
+        {
+            let key = MangledName(defName, args)
+            var existing = Lookup(key)
+            if existing != null { return existing }
+
+            let def = FindDef(defName)
+            if def == null { return null }
+
+            // 先占槽：半成品实例进缓存，Populate 内自引用再查此 key 会命中。
+            var inst = InstantiatedTypeSymbol.Create(def, args, key)
+            AddSlot(key, inst)
+            Populate(inst)
+            return inst
+        }
+
+        /// <summary>物化成员：字段类型经 TypeSubstituter 替换；named-generic 字段解析为实例引用。</summary>
+        private function Populate(inst: InstantiatedTypeSymbol): void
+        {
+            if inst.IsMaterialized == true
+            {
+                return
+            }
+            let def = inst.Definition
+
+            var tparams = new TypeSymbol[def.TypeParamCount]
+            var ti = 0
+            while ti < def.TypeParamCount
+            {
+                tparams[ti] = def.TypeParam(ti)
+                ti = ti + 1
+            }
+            var targs = new TypeSymbol[inst.TypeArgCount]
+            ti = 0
+            while ti < inst.TypeArgCount
+            {
+                targs[ti] = inst.TypeArg(ti)
+                ti = ti + 1
+            }
+            let map = TypeSubstituter.BuildMap(tparams, targs)
+
+            var fi = 0
+            while fi < def.FieldCount
+            {
+                let ft = TypeSubstituter.Substitute(def.FieldType(fi), map)
+                var ftInst = null as InstantiatedTypeSymbol
+                if ft.TypeArgCount > 0
+                {
+                    var innerArgs = new TypeSymbol[ft.TypeArgCount]
+                    var ai = 0
+                    while ai < ft.TypeArgCount
+                    {
+                        innerArgs[ai] = ft.TypeArg(ai)
+                        ai = ai + 1
+                    }
+                    // 自引用命中半成品槽（仅取身份），不再 Populate → 不递归。
+                    ftInst = Instantiate(ft.Name, innerArgs)
+                }
+                inst.SetField(fi, def.FieldName(fi), ft, ftInst)
+                fi = fi + 1
+            }
+            inst.MarkMaterialized()
+        }
+    }
+}

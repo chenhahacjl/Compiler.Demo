@@ -1,0 +1,78 @@
+// 泛型底座（阶段 2）：实例化类符号 —— 对齐 Cs InstantiatedTypeSymbol。
+// 由 GenericTypeInstantiator 先占槽创建（Create），随后 Populate 惰性物化成员。
+// 缓存槽先于成员填充：自引用字段类型替换时命中半成品实例，仅取身份不读成员 → 不递归。
+
+namespace Cocoa.CodeAnalysis.Symbols
+{
+    class InstantiatedTypeSymbol
+    {
+        private field _Definition: GenericTypeDefinition
+        private field _TypeArgs: TypeSymbol[]
+        private field _Name: string
+        private field _FieldNames: string[]
+        private field _FieldTypes: TypeSymbol[]
+        // 字段类型若为 named-generic，记录其对应的实例化符号引用（自引用时指向半成品槽）。
+        private field _FieldInsts: InstantiatedTypeSymbol[]
+        private field _FieldCount: i32
+        private field _Materialized: bool
+
+        public static function Create(def: GenericTypeDefinition, args: TypeSymbol[], name: string): InstantiatedTypeSymbol
+        {
+            var inst = new InstantiatedTypeSymbol()
+            inst._Definition = def
+            inst._TypeArgs = args
+            inst._Name = name
+            inst._FieldNames = new string[8]
+            inst._FieldTypes = new TypeSymbol[8]
+            inst._FieldInsts = new InstantiatedTypeSymbol[8]
+            inst._FieldCount = 0
+            inst._Materialized = false
+            return inst
+        }
+
+        public property Name: string { get { return _Name } }
+
+        public property Definition: GenericTypeDefinition { get { return _Definition } }
+
+        public property TypeArgCount: i32 { get { return _TypeArgs.Length } }
+
+        public function TypeArg(index: i32): TypeSymbol { return _TypeArgs[index] }
+
+        public property IsMaterialized: bool { get { return _Materialized } }
+
+        public function SetField(index: i32, name: string, type: TypeSymbol, inst: InstantiatedTypeSymbol): void
+        {
+            if index >= _FieldNames.Length
+            {
+                var bn = new string[_FieldNames.Length * 2]
+                var bt = new TypeSymbol[_FieldTypes.Length * 2]
+                var bi = new InstantiatedTypeSymbol[_FieldInsts.Length * 2]
+                var i = 0
+                while i < _FieldCount
+                {
+                    bn[i] = _FieldNames[i]
+                    bt[i] = _FieldTypes[i]
+                    bi[i] = _FieldInsts[i]
+                    i = i + 1
+                }
+                _FieldNames = bn
+                _FieldTypes = bt
+                _FieldInsts = bi
+            }
+            _FieldNames[index] = name
+            _FieldTypes[index] = type
+            _FieldInsts[index] = inst
+            if index + 1 > _FieldCount { _FieldCount = index + 1 }
+        }
+
+        public function MarkMaterialized(): void { _Materialized = true }
+
+        public property FieldCount: i32 { get { return _FieldCount } }
+
+        public function FieldName(index: i32): string { return _FieldNames[index] }
+
+        public function FieldType(index: i32): TypeSymbol { return _FieldTypes[index] }
+
+        public function FieldInst(index: i32): InstantiatedTypeSymbol { return _FieldInsts[index] }
+    }
+}

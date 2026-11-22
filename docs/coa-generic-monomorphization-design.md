@@ -4,7 +4,7 @@
 > （`new ImmutableArray<i32>(xs, 2)`），对齐 Cs 的
 > `RegisterCoaGenericDefinitionsForSeed` + Monomorphizer + `BoundTreeSubstituter`。
 >
-> 状态：**阶段 1 已完成**（TypeParameterSymbol + TypeSubstituter，probe 验证通过）。
+> 状态：**阶段 1、2 已完成**（TypeParameterSymbol + TypeSubstituter；GenericTypeInstantiator 先占槽，probe 验证通过）。
 > 每阶段须单独验证、用户确认后再进入下一阶段。
 > 安全点 HEAD=de740d86（全绿）。执行纪律见 AGENT.md 顶部。
 
@@ -72,7 +72,13 @@ Cs 的做法是符号级：实例是 `NamedTypeSymbol`，成员由 `TypeSubstitu
 不碰自举全链。
 **风险**：低（纯新增类 + 小扩展，不改 emit）。
 
-### 阶段 2 — 实例化器：`GenericTypeInstantiator` + `InstantiatedTypeSymbol`
+### 阶段 2 — 实例化器：`GenericTypeInstantiator` + `InstantiatedTypeSymbol` ✅ 已完成
+**实现**：新增 `GenericTypeDefinition.co`（模板）、`InstantiatedTypeSymbol.co`（实例，惰性物化）、
+`GenericTypeInstantiator.co`（先占槽缓存 + Populate）。
+**验证**：`GenericInstantiatorStage2Probe`（30s 硬超时）通过——
+`Node<T>{next:Node<T>,value:T}` 自引用**不死循环**，SELF 指向自身半成品槽，去重命中。
+（以下为原目标描述）
+
 **目标**：按 (定义, 实参) 去重缓存，**先占槽**再物化成员（对齐 Cs 防自引用递归）。
 
 - 新建 `InstantiatedTypeSymbol.co`：持 GenericDefinition + TypeArguments，
