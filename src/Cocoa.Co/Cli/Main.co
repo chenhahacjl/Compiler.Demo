@@ -34,13 +34,30 @@ function Main(args: string[]): i32
     {
         if args.Length < 2
         {
-            Console.WriteLine("usage: cocoa-co compile <file.co> [output.dll]")
+            Console.WriteLine("usage: cocoa-co compile <file.co> [output.dll] [lib1.co,lib2.co,...]")
             return 1
         }
 
         let src = File.ReadAllText(args[1])
         let output = args.Length >= 3 ? args[2] : DefaultOutput(args[1])
-        return CompileProgram(src, output)
+        // 可选：库源码文件列表（逗号分隔），如 SDK 泛型定义 ImmutableArray.co/List.co。
+        // 拼成单个 libSource 注入 Binder，使编译单元能消费外部泛型类。
+        var libSource = ""
+        if args.Length >= 4
+        {
+            var parts = args[3].Split(',')
+            var li = 0
+            while li < parts.Length
+            {
+                let lp = parts[li].Trim()
+                if lp.Length > 0
+                {
+                    libSource = libSource + File.ReadAllText(lp) + "\n"
+                }
+                li = li + 1
+            }
+        }
+        return CompileProgram(src, output, libSource)
     }
 
     let source = File.ReadAllText(args[0])
@@ -101,9 +118,9 @@ function RunProgram(source: string): i32
 
 // M5-a5 批 3：自举全链编译（Binder→IlEmitter→元数据计划→IlMetadataBuilder→ManagedPeWriter）→ 物理 .dll。
 // 写 Min.dll 同目录 runtimeconfig（net9.0 共享框架），`dotnet <dll>` 可直接运行。
-function CompileProgram(source: string, output: string): i32
+function CompileProgram(source: string, output: string, libSource: string): i32
 {
-    let peHex = Cocoa.CodeGen.IlDriver.BuildDllHex(source)
+    let peHex = Cocoa.CodeGen.IlDriver.BuildDllHexWithLibrary(source, libSource)
     if peHex.StartsWith("ERR:")
     {
         Console.WriteLine(peHex)
