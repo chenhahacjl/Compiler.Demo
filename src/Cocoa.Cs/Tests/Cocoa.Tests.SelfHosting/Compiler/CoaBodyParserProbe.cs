@@ -50,6 +50,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let sub = new CoaBodySubstituter(\"System.Collections.Immutable.ImmutableArray\", \"i32\")\n" +
                 "    let after = sub.Substitute(node)\n" +
                 "    System.Console.WriteLine(\"SUB:\" + after.Dump())\n" +
+                "    // 转成 emitter Node 树并打印结构\n" +
+                "    let en = CoaBodyToNode.Convert(after)\n" +
+                "    System.Console.WriteLine(\"ENODE:\" + en.Kind())\n" +
                 "    return 0\n}\n";
 
             var work = Path.Combine(Path.GetTempPath(), "cocoa-bodyparse", Guid.NewGuid().ToString("N"));
@@ -90,6 +93,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.True(subLine.Length > 10 && !subLine.Contains("ImmutableArray.T"), "SUB " + subLine.Substring(0, Math.Min(200, subLine.Length)));
             Assert.True(subLine.Contains("i32"), "SUB-i32 " + subLine.Substring(0, Math.Min(200, subLine.Length)));
             _o.WriteLine("SUBLINE=" + subLine.Substring(0, Math.Min(300, subLine.Length)));
+            Assert.True(so.Contains("ENODE:BlockStatement"), "ENODE " + so.Replace("\n", "\\n").Substring(0, Math.Min(300, so.Length)));
         }
 
         // 从 .coa 抽 .At[-@i32] 的 (body ...) 段（含嵌套括号，用括号平衡）

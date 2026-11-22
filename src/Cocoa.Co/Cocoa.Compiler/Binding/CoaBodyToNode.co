@@ -1,0 +1,205 @@
+// 泛型底座（阶段 3 第 3 步）：CoaBodyNode → emitter legacy Node 树转换器。
+// 把 .coa bound body（已替换类型参数）转成 emitter 能消费的 Node
+// （BlockStatement / ReturnStatement / VariableDeclaration / MemberAccessExpression /
+//  ElementAccessExpression / BinaryExpression / LiteralExpression / NameExpression /
+//  ThisExpression / ObjectCreationExpression / ArrayCreationExpression 等）。
+// 纯转换，不接 Binder/emitter、无副作用。
+
+namespace Cocoa.CodeAnalysis.Binding
+{
+    class CoaBodyToNode
+    {
+        /// <summary>把 body 子树转成 emitter Node。b 为已替换的 CoaBodyNode。</summary>
+        public static function Convert(b: CoaBodyNode): Node
+        {
+            if b == null { return null }
+            let k = b.Name
+            if k == "body"
+            {
+                // (body <key> (block ...)) → 直接取 block 子节点
+                if b.ChildCount > 0 { return CoaBodyToNode.Convert(b.Child(0)) }
+                return Node.MakeCompound("BlockStatement")
+            }
+            if k == "block"
+            {
+                let blk = Node.MakeCompound("BlockStatement")
+                var i = 0
+                while i < b.ChildCount
+                {
+                    let c = CoaBodyToNode.Convert(b.Child(i))
+                    if c != null { blk.Add(c) }
+                    i = i + 1
+                }
+                return blk
+            }
+            if k == "return"
+            {
+                let ret = Node.MakeCompound("ReturnStatement")
+                ret.Add(Node.MakeToken("ReturnKeyword", "return"))
+                if b.ChildCount > 0
+                {
+                    let e = CoaBodyToNode.Convert(b.Child(0))
+                    if e != null { ret.Add(e) }
+                }
+                return ret
+            }
+            if k == "vardecl"
+            {
+                // (vardecl <key>/<name> <init>) → VariableDeclaration: [name token, init]
+                let vd = Node.MakeCompound("VariableDeclaration")
+                let key = b.AtomCount > 0 ? b.Atom(0) : ""
+                let slash = key.LastIndexOf("/")
+                let name = slash >= 0 ? key.substring(slash + 1, key.Length - slash - 1) : key
+                vd.Add(Node.MakeToken("IdentifierToken", name))
+                if b.ChildCount > 0
+                {
+                    let initExpr = CoaBodyToNode.Convert(b.Child(0))
+                    if initExpr != null { vd.Add(initExpr) }
+                }
+                return vd
+            }
+            if k == "exprstmt"
+            {
+                let es = Node.MakeCompound("ExpressionStatement")
+                if b.ChildCount > 0
+                {
+                    let e = CoaBodyToNode.Convert(b.Child(0))
+                    if e != null { es.Add(e) }
+                }
+                return es
+            }
+            if k == "binary"
+            {
+                // (binary (bop + T T) left right) → BinaryExpression: [left, opToken, right]
+                let be = Node.MakeCompound("BinaryExpression")
+                var op = "+"
+                var childStart = 0
+                if b.ChildCount > 0 && b.Child(0).Name == "bop"
+                {
+                    let bop = b.Child(0)
+                    if bop.AtomCount > 0 { op = bop.Atom(0) }
+                    childStart = 1
+                }
+                var li = childStart
+                while li < b.ChildCount
+                {
+                    let c = CoaBodyToNode.Convert(b.Child(li))
+                    if c != null { be.Add(c) }
+                    li = li + 1
+                }
+                // 在 left 之后插入 op token：BinaryExpression 布局 [left, op, right]
+                if be.ChildCount() >= 1
+                {
+                    // 用 SetChild 重排：先记录左右
+                    let left = be.Child(0)
+                    let right = be.ChildCount() > 1 ? be.Child(1) : null
+                    // 重建
+                    var be2 = Node.MakeCompound("BinaryExpression")
+                    be2.Add(left)
+                    be2.Add(Node.MakeToken("OpToken", CoaBodyToNode.OpTokenText(op)))
+                    if right != null { be2.Add(right) }
+                    return be2
+                }
+                return be
+            }
+            if k == "memberacc"
+            {
+                // (memberacc <type> <name> owner:... <target>) → MemberAccessExpression: [target, DotToken, IdentifierToken]
+                let ma = Node.MakeCompound("MemberAccessExpression")
+                let name = b.AtomCount > 1 ? b.Atom(1) : ""
+                if b.ChildCount > 0
+                {
+                    let target = CoaBodyToNode.Convert(b.Child(0))
+                    if target != null { ma.Add(target) }
+                }
+                ma.Add(Node.MakeToken("DotToken", "."))
+                ma.Add(Node.MakeToken("IdentifierToken", name))
+                return ma
+            }
+            if k == "elem"
+            {
+                // (elem <type> <target> <index>) → ElementAccessExpression: [target, index]
+                let ea = Node.MakeCompound("ElementAccessExpression")
+                var i = 0
+                while i < b.ChildCount
+                {
+                    let c = CoaBodyToNode.Convert(b.Child(i))
+                    if c != null { ea.Add(c) }
+                    i = i + 1
+                }
+                return ea
+            }
+            if k == "var"
+            {
+                let ne = Node.MakeCompound("NameExpression")
+                let key = b.AtomCount > 0 ? b.Atom(0) : ""
+                let slash = key.LastIndexOf("/")
+                let name = slash >= 0 ? key.substring(slash + 1, key.Length - slash - 1) : key
+                ne.Add(Node.MakeToken("IdentifierToken", name))
+                return ne
+            }
+            if k == "this"
+            {
+                return Node.MakeCompound("ThisExpression")
+            }
+            if k == "lit"
+            {
+                // (lit @i32 i:1) → LiteralExpression with token
+                let le = Node.MakeCompound("LiteralExpression")
+                var text = "0"
+                var i = 0
+                while i < b.AtomCount
+                {
+                    let a = b.Atom(i)
+                    if a.StartsWith("i:") { text = a.substring(2, a.Length - 2) }
+                    i = i + 1
+                }
+                le.Add(Node.MakeToken("NumericLiteralToken", text))
+                return le
+            }
+            if k == "objnew"
+            {
+                // (objnew <type> <argcount> args...) → ObjectCreationExpression: [name, ..., args]
+                let oc = Node.MakeCompound("ObjectCreationExpression")
+                let ty = b.AtomCount > 0 ? b.Atom(0) : ""
+                oc.Add(Node.MakeToken("IdentifierToken", ty))
+                var i = 1
+                while i < b.ChildCount
+                {
+                    let c = CoaBodyToNode.Convert(b.Child(i))
+                    if c != null { oc.Add(c) }
+                    i = i + 1
+                }
+                return oc
+            }
+            if k == "arrnew"
+            {
+                // (arrnew <type> <len>) → ArrayCreationExpression: [typeToken, len]
+                let ac = Node.MakeCompound("ArrayCreationExpression")
+                let ty = b.AtomCount > 0 ? b.Atom(0) : ""
+                ac.Add(Node.MakeToken("IdentifierToken", ty))
+                if b.ChildCount > 0
+                {
+                    let len = CoaBodyToNode.Convert(b.Child(0))
+                    if len != null { ac.Add(len) }
+                }
+                return ac
+            }
+            // 未知节点：空 compound（保守，避免崩溃）
+            return Node.MakeCompound(k)
+        }
+
+        private static function OpTokenText(op: string): string
+        {
+            if op == "+" { return "PlusToken" }
+            if op == "-" { return "MinusToken" }
+            if op == "*" { return "StarToken" }
+            if op == "/" { return "SlashToken" }
+            if op == "==" { return "EqualsEqualsToken" }
+            if op == "!=" { return "BangEqualsToken" }
+            if op == "<" { return "LessToken" }
+            if op == ">" { return "GreaterToken" }
+            return "OpToken"
+        }
+    }
+}
