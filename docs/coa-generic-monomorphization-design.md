@@ -4,7 +4,8 @@
 > （`new ImmutableArray<i32>(xs, 2)`），对齐 Cs 的
 > `RegisterCoaGenericDefinitionsForSeed` + Monomorphizer + `BoundTreeSubstituter`。
 >
-> 状态：**阶段 1、2、3（签名）、4（coa gcls 读取）已完成**。阶段 5（emitter mangled 三表 + 接线）待做。
+> 状态：**阶段 1、2、3（签名 + body 解析/替换/转换）、4（coa gcls 读取 + 实例化连通）已完成**。
+> 剩余：接线（阶段 4 剩余：new Foo\<i32\> → 合成类进 _root + 绑定转换后方法体）、阶段 5（重新生成 B1 + 独立构建脚本）。
 > 每阶段须单独验证、用户确认后再进入下一阶段。
 > 安全点 HEAD=de740d86（全绿）。执行纪律见 AGENT.md 顶部。
 
