@@ -4,7 +4,7 @@
 > （`new ImmutableArray<i32>(xs, 2)`），对齐 Cs 的
 > `RegisterCoaGenericDefinitionsForSeed` + Monomorphizer + `BoundTreeSubstituter`。
 >
-> 状态：**阶段 1、2 已完成**（TypeParameterSymbol + TypeSubstituter；GenericTypeInstantiator 先占槽，probe 验证通过）。
+> 状态：**阶段 1、2、3（签名部分）已完成**（TypeParameterSymbol + TypeSubstituter；GenericTypeInstantiator 先占槽；实例化方法签名替换，probe 验证通过）。
 > 每阶段须单独验证、用户确认后再进入下一阶段。
 > 安全点 HEAD=de740d86（全绿）。执行纪律见 AGENT.md 顶部。
 
@@ -93,6 +93,13 @@ Cs 的做法是符号级：实例是 `NamedTypeSymbol`，成员由 `TypeSubstitu
 **风险**：中（递归点，必须先占槽；探针必须带超时）。
 
 ### 阶段 3 — bound-body 表示 + 替换器
+**已完成部分（签名替换）**：`GenericTypeDefinition`/`InstantiatedTypeSymbol` 增加方法签名
+（名+返回+参数，扁平参数区），`GenericTypeInstantiator.Populate` 经 TypeSubstituter 替换签名。
+验证：`At(index:i32): T` → `At(i32): i32`（MRET/MP0=i32），自引用仍不死循环。
+**剩余部分（方法体）**：让方法体成为可替换的 bound tree（见下原目标）——尚未做，
+且发现 Co 已有 3b 雏形：`BindGenericInstances`（Binder.co L220）用 SetSubstTable + CheckFunctionBody
+对泛型函数做 AST 重绑。完整 bound-body 替换与 typed 语句天花板重叠，暂缓，待阶段 4 接 coa 时再定。
+
 **目标**：让方法体成为可替换的 bound tree（而非直接 emit AST）。
 
 - 现状：`GetFunctionBody` 返回 AST `Node`。需要把方法体在 binder 阶段绑定成

@@ -33,6 +33,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let selfType = TypeSymbol.CreateGeneric(\"Node\", tps)\n" +
                 "    def.AddField(\"next\", selfType)\n" +
                 "    def.AddField(\"value\", tps[0])\n" +
+                "    // 方法签名替换验证（阶段 3）：At(index: i32): T → At(i32): i32\n" +
+                "    var mparams = new TypeSymbol[1]\n" +
+                "    mparams[0] = TypeSymbol.Int32()\n" +
+                "    def.AddMethod(\"At\", tps[0], mparams)\n" +
                 "    var inst = new GenericTypeInstantiator()\n" +
                 "    inst.Register(def)\n" +
                 "    var args = new TypeSymbol[1]\n" +
@@ -48,6 +52,13 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    // 去重：再实例化同一 (Node,i32) 应返回同一对象（名字相同 + 已物化）\n" +
                 "    let ni2 = inst.Instantiate(\"Node\", args)\n" +
                 "    System.Console.WriteLine(\"DEDUP:\" + ni2.Name + \" mat=\" + string(ni2.IsMaterialized))\n" +
+                "    // 方法签名替换\n" +
+                "    System.Console.WriteLine(\"MCOUNT:\" + string(ni.MethodCount))\n" +
+                "    let mr = ni.MethodReturn(0)\n" +
+                "    System.Console.WriteLine(\"MRET:\" + (mr != null ? mr.Name : \"NULL\"))\n" +
+                "    let mp = ni.MethodParamType(0, 0)\n" +
+                "    System.Console.WriteLine(\"MP0:\" + (mp != null ? mp.Name : \"NULL\"))\n" +
+                "    System.Console.WriteLine(\"MNAME:\" + ni.MethodName(0))\n" +
                 "    return 0\n}\n";
 
             var work = Path.Combine(Path.GetTempPath(), "cocoa-gti2", Guid.NewGuid().ToString("N"));
@@ -86,6 +97,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("F1:value=i32", lines);
             Assert.Contains("SELF:Nodei32__", lines);
             Assert.Contains("DEDUP:Nodei32__ mat=True", lines);
+            Assert.Contains("MCOUNT:1", lines);
+            Assert.Contains("MRET:i32", lines);
+            Assert.Contains("MP0:i32", lines);
+            Assert.Contains("MNAME:At", lines);
         }
     }
 }

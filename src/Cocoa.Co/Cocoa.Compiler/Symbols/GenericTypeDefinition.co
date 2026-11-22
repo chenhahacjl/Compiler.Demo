@@ -1,5 +1,5 @@
-// 泛型底座（阶段 2）：泛型定义模板 —— 对齐 Cs NamedTypeSymbol 作为 GenericTypeInstantiator 的 definition。
-// 持模板名 + 类型参数 + 字段（开放类型，含 TypeParameterSymbol）。
+// 泛型底座（阶段 2/3）：泛型定义模板 —— 对齐 Cs NamedTypeSymbol 作为 GenericTypeInstantiator 的 definition。
+// 持模板名 + 类型参数 + 字段（开放类型）+ 方法签名（开放类型）。
 
 namespace Cocoa.CodeAnalysis.Symbols
 {
@@ -10,6 +10,14 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _FieldNames: string[]
         private field _FieldTypes: TypeSymbol[]
         private field _FieldCount: i32
+        // 阶段 3：方法签名。参数类型用扁平数组 + 每方法的 offset/count 表示（.co 不支持交错数组 [][]）。
+        private field _MethodNames: string[]
+        private field _MethodReturns: TypeSymbol[]
+        private field _MethodParams: TypeSymbol[]
+        private field _MethodParamOffsets: i32[]
+        private field _MethodParamCounts: i32[]
+        private field _MethodParamTotal: i32
+        private field _MethodCount: i32
 
         public static function Create(name: string, tparams: TypeSymbol[]): GenericTypeDefinition
         {
@@ -19,6 +27,13 @@ namespace Cocoa.CodeAnalysis.Symbols
             d._FieldNames = new string[8]
             d._FieldTypes = new TypeSymbol[8]
             d._FieldCount = 0
+            d._MethodNames = new string[8]
+            d._MethodReturns = new TypeSymbol[8]
+            d._MethodParams = new TypeSymbol[16]
+            d._MethodParamOffsets = new i32[8]
+            d._MethodParamCounts = new i32[8]
+            d._MethodParamTotal = 0
+            d._MethodCount = 0
             return d
         }
 
@@ -54,5 +69,68 @@ namespace Cocoa.CodeAnalysis.Symbols
         public function FieldName(index: i32): string { return _FieldNames[index] }
 
         public function FieldType(index: i32): TypeSymbol { return _FieldTypes[index] }
+
+        /// <summary>登记开放方法签名（返回/参数可含类型参数）。</summary>
+        public function AddMethod(name: string, ret: TypeSymbol, paramTypes: TypeSymbol[]): void
+        {
+            if _MethodCount >= _MethodNames.Length
+            {
+                var bn = new string[_MethodNames.Length * 2]
+                var br = new TypeSymbol[_MethodReturns.Length * 2]
+                var bo = new i32[_MethodParamOffsets.Length * 2]
+                var bc = new i32[_MethodParamCounts.Length * 2]
+                var i = 0
+                while i < _MethodCount
+                {
+                    bn[i] = _MethodNames[i]
+                    br[i] = _MethodReturns[i]
+                    bo[i] = _MethodParamOffsets[i]
+                    bc[i] = _MethodParamCounts[i]
+                    i = i + 1
+                }
+                _MethodNames = bn
+                _MethodReturns = br
+                _MethodParamOffsets = bo
+                _MethodParamCounts = bc
+            }
+            // 扁平参数区扩容
+            let need = _MethodParamTotal + paramTypes.Length
+            if need > _MethodParams.Length
+            {
+                var bigger = new TypeSymbol[_MethodParams.Length * 2 + paramTypes.Length]
+                var i = 0
+                while i < _MethodParamTotal
+                {
+                    bigger[i] = _MethodParams[i]
+                    i = i + 1
+                }
+                _MethodParams = bigger
+            }
+            _MethodNames[_MethodCount] = name
+            _MethodReturns[_MethodCount] = ret
+            _MethodParamOffsets[_MethodCount] = _MethodParamTotal
+            _MethodParamCounts[_MethodCount] = paramTypes.Length
+            var k = 0
+            while k < paramTypes.Length
+            {
+                _MethodParams[_MethodParamTotal + k] = paramTypes[k]
+                k = k + 1
+            }
+            _MethodParamTotal = _MethodParamTotal + paramTypes.Length
+            _MethodCount = _MethodCount + 1
+        }
+
+        public property MethodCount: i32 { get { return _MethodCount } }
+
+        public function MethodName(index: i32): string { return _MethodNames[index] }
+
+        public function MethodReturn(index: i32): TypeSymbol { return _MethodReturns[index] }
+
+        public function MethodParamType(index: i32, paramIndex: i32): TypeSymbol
+        {
+            return _MethodParams[_MethodParamOffsets[index] + paramIndex]
+        }
+
+        public function MethodParamCount(index: i32): i32 { return _MethodParamCounts[index] }
     }
 }

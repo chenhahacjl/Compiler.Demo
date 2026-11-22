@@ -1,4 +1,4 @@
-// 泛型底座（阶段 2）：实例化类符号 —— 对齐 Cs InstantiatedTypeSymbol。
+// 泛型底座（阶段 2/3）：实例化类符号 —— 对齐 Cs InstantiatedTypeSymbol。
 // 由 GenericTypeInstantiator 先占槽创建（Create），随后 Populate 惰性物化成员。
 // 缓存槽先于成员填充：自引用字段类型替换时命中半成品实例，仅取身份不读成员 → 不递归。
 
@@ -14,6 +14,14 @@ namespace Cocoa.CodeAnalysis.Symbols
         // 字段类型若为 named-generic，记录其对应的实例化符号引用（自引用时指向半成品槽）。
         private field _FieldInsts: InstantiatedTypeSymbol[]
         private field _FieldCount: i32
+        // 阶段 3：实例化后的方法签名（扁平参数区，对齐 Cs InstantiatedTypeSymbol.Methods）。
+        private field _MethodNames: string[]
+        private field _MethodReturns: TypeSymbol[]
+        private field _MethodParams: TypeSymbol[]
+        private field _MethodParamOffsets: i32[]
+        private field _MethodParamCounts: i32[]
+        private field _MethodParamTotal: i32
+        private field _MethodCount: i32
         private field _Materialized: bool
 
         public static function Create(def: GenericTypeDefinition, args: TypeSymbol[], name: string): InstantiatedTypeSymbol
@@ -26,6 +34,13 @@ namespace Cocoa.CodeAnalysis.Symbols
             inst._FieldTypes = new TypeSymbol[8]
             inst._FieldInsts = new InstantiatedTypeSymbol[8]
             inst._FieldCount = 0
+            inst._MethodNames = new string[8]
+            inst._MethodReturns = new TypeSymbol[8]
+            inst._MethodParams = new TypeSymbol[16]
+            inst._MethodParamOffsets = new i32[8]
+            inst._MethodParamCounts = new i32[8]
+            inst._MethodParamTotal = 0
+            inst._MethodCount = 0
             inst._Materialized = false
             return inst
         }
@@ -65,7 +80,68 @@ namespace Cocoa.CodeAnalysis.Symbols
             if index + 1 > _FieldCount { _FieldCount = index + 1 }
         }
 
+        public function SetMethod(index: i32, name: string, ret: TypeSymbol, paramTypes: TypeSymbol[]): void
+        {
+            if index >= _MethodNames.Length
+            {
+                var bn = new string[_MethodNames.Length * 2]
+                var br = new TypeSymbol[_MethodReturns.Length * 2]
+                var bo = new i32[_MethodParamOffsets.Length * 2]
+                var bc = new i32[_MethodParamCounts.Length * 2]
+                var i = 0
+                while i < _MethodCount
+                {
+                    bn[i] = _MethodNames[i]
+                    br[i] = _MethodReturns[i]
+                    bo[i] = _MethodParamOffsets[i]
+                    bc[i] = _MethodParamCounts[i]
+                    i = i + 1
+                }
+                _MethodNames = bn
+                _MethodReturns = br
+                _MethodParamOffsets = bo
+                _MethodParamCounts = bc
+            }
+            let need = _MethodParamTotal + paramTypes.Length
+            if need > _MethodParams.Length
+            {
+                var bigger = new TypeSymbol[_MethodParams.Length * 2 + paramTypes.Length]
+                var i = 0
+                while i < _MethodParamTotal
+                {
+                    bigger[i] = _MethodParams[i]
+                    i = i + 1
+                }
+                _MethodParams = bigger
+            }
+            _MethodNames[index] = name
+            _MethodReturns[index] = ret
+            _MethodParamOffsets[index] = _MethodParamTotal
+            _MethodParamCounts[index] = paramTypes.Length
+            var k = 0
+            while k < paramTypes.Length
+            {
+                _MethodParams[_MethodParamTotal + k] = paramTypes[k]
+                k = k + 1
+            }
+            _MethodParamTotal = _MethodParamTotal + paramTypes.Length
+            if index + 1 > _MethodCount { _MethodCount = index + 1 }
+        }
+
         public function MarkMaterialized(): void { _Materialized = true }
+
+        public property MethodCount: i32 { get { return _MethodCount } }
+
+        public function MethodName(index: i32): string { return _MethodNames[index] }
+
+        public function MethodReturn(index: i32): TypeSymbol { return _MethodReturns[index] }
+
+        public function MethodParamType(index: i32, paramIndex: i32): TypeSymbol
+        {
+            return _MethodParams[_MethodParamOffsets[index] + paramIndex]
+        }
+
+        public function MethodParamCount(index: i32): i32 { return _MethodParamCounts[index] }
 
         public property FieldCount: i32 { get { return _FieldCount } }
 
