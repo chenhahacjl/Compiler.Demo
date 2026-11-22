@@ -115,6 +115,9 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _instanceDefs: i32[]
         private field _instanceInstIdx: i32[]
         private field _instanceCount: i32
+        // 泛型类合成去重（防递归泛型如 ImmutableArray<T>.Add 返回 ImmutableArray<T> 无限合成）。
+        private field _synthClassKeys: string[]
+        private field _synthClassCount: i32
         private field _functionNodes: Node[]
         private field _substTableFrom: string[]
         private field _substTableTo: string[]
@@ -153,6 +156,8 @@ namespace Cocoa.CodeAnalysis.Binding
             b._instanceDefs = new i32[16]
             b._instanceInstIdx = new i32[16]
             b._instanceCount = 0
+            b._synthClassKeys = new string[16]
+            b._synthClassCount = 0
             b._functionNodes = new Node[8]
             b._substTableFrom = new string[8]
             b._substTableTo = new string[8]
@@ -385,8 +390,48 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ϳɾ����ࣺ��¡ģ�� �� ������ �� ȥ TypeParameterList �� ���Ͳ����滻 �� ע�����</summary>
+        private function IsSynthDone(mangled: string): bool
+        {
+            var i = 0
+            while i < _synthClassCount
+            {
+                if _synthClassKeys[i] == mangled
+                {
+                    return true
+                }
+                i = i + 1
+            }
+            return false
+        }
+
+        private function MarkSynth(mangled: string): void
+        {
+            if IsSynthDone(mangled) == true
+            {
+                return
+            }
+            if _synthClassCount >= _synthClassKeys.Length
+            {
+                var bigger = new string[_synthClassKeys.Length * 2]
+                var i = 0
+                while i < _synthClassCount
+                {
+                    bigger[i] = _synthClassKeys[i]
+                    i = i + 1
+                }
+                _synthClassKeys = bigger
+            }
+            _synthClassKeys[_synthClassCount] = mangled
+            _synthClassCount = _synthClassCount + 1
+        }
+
         private function SynthesizeGenericClass(template: Node, tparam: string, targ: string, mangled: string): void
         {
+            if IsSynthDone(mangled) == true
+            {
+                return
+            }
+            MarkSynth(mangled)
             let cls = CloneAst(template)
             var i = 0
             while i < cls.ChildCount()
@@ -457,7 +502,12 @@ namespace Cocoa.CodeAnalysis.Binding
                     if baseName.Length > 0 && targ.Length > 0
                     {
                         let tparam = FindGenericClassParam(_root, baseName)
-                        if tparam.Length > 0
+                        // 开放参数自引用：模板方法体里 new ImmutableArray<T> 的实参 T 就是
+                        // 该类类型参数，不能当具体实例化合成（否则合成 ImmutableArrayT__，
+                        // 其方法体再递归 → 实际错误是 Cannot return 'ImmutableArrayT__'）。
+                        // 合成后的类里 T 已被替换成具体实参，InferTypeOfExpression 会据
+                        // TypeArgumentList 算出正确 mangled 名。
+                        if tparam.Length > 0 && targ != tparam
                         {
                             // 与 InferTypeOfExpression 的 MakeMangled(name, argSpec) 统一 mangling：
                             // 此前这里用 name + "__" + targ（ImmutableArray__i32），而类型推断用
