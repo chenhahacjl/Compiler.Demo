@@ -308,6 +308,26 @@ namespace Cocoa.CodeAnalysis.Binding
                     i = i + 1
                 }
             }
+            else if node.Kind() == "ArrayCreationExpression" || node.Kind() == "ObjectCreationExpression"
+            {
+                // new T[...] / new T(...) 的类型是 Child(0)/Child(1) 的 IdentifierToken，
+                // 不是 TypeClause —— 必须显式替换，否则 emit 时是 "Unresolved array element type: T"。
+                // 兼容两种布局：parser 产 [New, T, ...]（type 在 Child(1)），
+                // emitter/legacy 可能读 Child(0)。两处都替换保险。
+                var ti2 = 0
+                while ti2 < 2 && ti2 < node.ChildCount()
+                {
+                    let tt = node.Child(ti2)
+                    if tt != null ? tt.IsToken() : false
+                    {
+                        if tt.Kind() == "IdentifierToken" && tt.Text() == oldType
+                        {
+                            node.SetChild(ti2, Node.MakeToken("IdentifierToken", newType))
+                        }
+                    }
+                    ti2 = ti2 + 1
+                }
+            }
 
             var j = 0
             while j < node.ChildCount()
@@ -2150,6 +2170,25 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
+            // 泛型模板类（class Foo<T>）只作合成用的 AST 源，不绑定也不发射
+            // （对齐 Cs Monomorphizer 过滤泛型定义：只有实例化类进发射清单）。
+            // 合成出的实例类已去掉 TypeParameterList，故仍正常绑定/发射。
+            var isTemplate = false
+            var tci = 0
+            while tci < node.ChildCount()
+            {
+                let tch = node.Child(tci)
+                if tch != null ? tch.Kind() == "TypeParameterList" : false
+                {
+                    isTemplate = true
+                }
+                tci = tci + 1
+            }
+            if isTemplate == true
+            {
+                return
+            }
+
             let classIndex = _classCount
             EnsureClassCapacity(classIndex)
 
@@ -3076,6 +3115,27 @@ _localCount = 0
                 }
 
                 return CanonicalType(TypeOfIdentifier(node)) + "[]"
+            }
+
+            // 泛型类型子句（返回类型 ImmutableArray<T> 等）：与 InferTypeOfExpression 的
+            // ObjectCreation 分支一致地 mangle，否则方法声明返回类型是基名 ImmutableArray，
+            // 而 return 的 new ImmutableArray<i32> 推断为 ImmutableArrayi32__ → 类型不匹配。
+            if k == "GenericTypeClause"
+            {
+                let baseName = node.ChildCount() > 1 ? node.Child(1).Text() : ""
+                var argSpec = ""
+                var gi = 0
+                while gi < node.ChildCount()
+                {
+                    let gc = node.Child(gi)
+                    if gc != null ? gc.Kind() == "TypeClause" : false
+                    {
+                        if argSpec.Length > 0 { argSpec = argSpec + "|" }
+                        argSpec = argSpec + TypeOfClause(gc)
+                    }
+                    gi = gi + 1
+                }
+                return MakeMangled(baseName, argSpec)
             }
 
             return SubstituteType(CanonicalType(TypeOfIdentifier(node)))
@@ -7727,6 +7787,17 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             }
 
             let raw = SubstituteType(TypeOfIdentifier(node))
+            // 泛型模板类的开放类型参数（如 ImmutableArray<T> 里的 T）不是具体类型，
+            // 绑定模板本身时不应报 "Type doesn't exist"（Cs 把 TypeParameterSymbol 注册进 scope）。
+            // 实例类里 T 已被 SubstituteTypeParamIn 替换成实参，不会走这里。
+            if _currentClass.Length > 0
+            {
+                let clsTparam = FindGenericClassParam(_root, _currentClass)
+                if clsTparam.Length > 0 && raw == clsTparam
+                {
+                    return
+                }
+            }
             if !KnownType(CanonicalType(raw))
             {
                 ReportErrorWithCode("Type '" + raw + "' doesn't exist.", "COC1001")
