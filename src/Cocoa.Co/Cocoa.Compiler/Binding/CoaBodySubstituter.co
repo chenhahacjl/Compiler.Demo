@@ -1,0 +1,66 @@
+// 泛型底座（阶段 3 第 2 步）：.coa bound body 类型参数替换器。
+// 遍历 CoaBodyNode 树，把类型标注原子 !Owner.T / !Owner.T[] 按
+// ownerFull + targ 替换为具体类型（i32 / i32[]）。对齐 Cs BoundTreeSubstituter 的类型面。
+// 纯树变换，不改原树、不接 emitter。
+
+namespace Cocoa.CodeAnalysis.Binding
+{
+    class CoaBodySubstituter
+    {
+        private field _ownerFull: string
+        private field _typeArgName: string
+
+        public constructor(ownerFull: string, typeArgName: string)
+        {
+            _ownerFull = ownerFull
+            _typeArgName = typeArgName
+        }
+
+        /// <summary>替换单个类型标注原子：!Owner.T → i32，!Owner.T[] → i32[]。非类型参数原子原样返回。</summary>
+        private function SubstituteAtom(atom: string): string
+        {
+            if atom.Length < 2 { return atom }
+            if atom[0] != '!' { return atom }
+            let qualified = atom.substring(1, atom.Length - 1)
+            // 数组后缀
+            var baseName = qualified
+            var arrSuffix = ""
+            while baseName.Length > 1 && baseName.IndexOf("[]") == baseName.Length - 2
+            {
+                baseName = baseName.substring(0, baseName.Length - 2)
+                arrSuffix = arrSuffix + "[]"
+            }
+            let dot = baseName.LastIndexOf(".")
+            if dot < 0 { return atom }
+            let owner = baseName.substring(0, dot)
+            if owner != _ownerFull { return atom }
+            let shortName = baseName.substring(dot + 1, baseName.Length - dot - 1)
+            // 只替换该类的类型参数（这里 CoaGenericReader 用 shortName=T；实参名传入时统一格式）
+            if shortName == "T" || shortName == "T0"
+            {
+                return _typeArgName + arrSuffix
+            }
+            return atom
+        }
+
+        /// <summary>递归替换整棵树，返回新树。</summary>
+        public function Substitute(node: CoaBodyNode): CoaBodyNode
+        {
+            if node == null { return null }
+            let newNode = new CoaBodyNode(SubstituteAtom(node.Name))
+            var i = 0
+            while i < node.AtomCount
+            {
+                newNode.AddAtom(SubstituteAtom(node.Atom(i)))
+                i = i + 1
+            }
+            i = 0
+            while i < node.ChildCount
+            {
+                newNode.AddChild(Substitute(node.Child(i)))
+                i = i + 1
+            }
+            return newNode
+        }
+    }
+}

@@ -46,6 +46,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "        System.Console.WriteLine(\"C\" + string(i) + \":\" + c.Name)\n" +
                 "        i = i + 1\n" +
                 "    }\n" +
+                "    // 类型参数替换：!Owner.T → i32\n" +
+                "    let sub = new CoaBodySubstituter(\"System.Collections.Immutable.ImmutableArray\", \"i32\")\n" +
+                "    let after = sub.Substitute(node)\n" +
+                "    System.Console.WriteLine(\"SUB:\" + after.Dump())\n" +
                 "    return 0\n}\n";
 
             var work = Path.Combine(Path.GetTempPath(), "cocoa-bodyparse", Guid.NewGuid().ToString("N"));
@@ -81,6 +85,11 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             // 根是 (body ...) 包裹，其子节点是 (block ...)，block 的子节点才是 (return ...)
             Assert.True(so.Contains("ROOT:body"), "ROOT " + so.Replace("\n", "\\n"));
             Assert.True(so.Contains("C0:block"), "C0 " + so.Replace("\n", "\\n"));
+            // 替换后不应再有 !System...ImmutableArray.T，且出现 i32
+            var subLine = so.Split('\n').FirstOrDefault(l => l.Trim().StartsWith("SUB:")) ?? "";
+            Assert.True(subLine.Length > 10 && !subLine.Contains("ImmutableArray.T"), "SUB " + subLine.Substring(0, Math.Min(200, subLine.Length)));
+            Assert.True(subLine.Contains("i32"), "SUB-i32 " + subLine.Substring(0, Math.Min(200, subLine.Length)));
+            _o.WriteLine("SUBLINE=" + subLine.Substring(0, Math.Min(300, subLine.Length)));
         }
 
         // 从 .coa 抽 .At[-@i32] 的 (body ...) 段（含嵌套括号，用括号平衡）
