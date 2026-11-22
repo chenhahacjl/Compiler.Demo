@@ -116,6 +116,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 | `object[]` 数组 | Co emitter 报 `Unresolved array element type: object` | 不用 object[]；Co 符号用 string 名存储（如 BoundScope 用 string[]） |
 | visitor 功能体（TreeWalker 递归 Walk 等） | 加入后自举 bound dump 不匹配 | visitor 类以结构骨架对齐；实际遍历由 Node 树 + Binder helpers 承担 |
 | typed **statement** 节点在 `LowerBound`/`LowerStatement`（跑在 Cs 求值器里）被调 `ChildCount()`/`Child()` 等继承的 Node 方法 | Cs 求值器无法对深层派生 typed 实例分派继承的 Node 方法 → `Unexpected instance call 'ChildCount'`（实测，4 个测试红） | **表达式**可 typed（emitter 消费，用 `as` 读字段）；**语句**必须保持 legacy `Node.MakeCompound`，emitter 走 `Child(i)`。BlockStatement 例外已 typed（16c8c237，因 LowerBound 不直接调其继承方法）|
+| in-process `Assembly.LoadFile(B1.dll)` + `EntryPoint.Invoke` 报 `Could not load type 'System.Func\`2' from assembly 'Min'` | `IlDriver.co` 的 `convertTypeRow` 原在 exception/func/lock 的 TypeRef 增量**之后**计算，把 Convert.ToString 的 MemberRef 家长错算成 Func`2/Monitor 的行号 | 已修（本次）：在 Convert 增量后立即捕获 `convertTypeRow`。验证：`ToString parent` 从 TR#8(Func`2) 回到 TR#7(Convert)；单参函数值 `let f=Add; f(41)` Invoke 输出 42；differential 40/40 + fixpoint 13m52s 字节一致。B1 慢档自举本身成功（B1=406016 B, entry Main, 124 types），「cs→co 编译器1」已实证 |
+| 两参数函数值 `let f=Add2; f(20,22)` → `InvalidProgramException` | 独立既有 bug：`Func\`2<int,int>` Invoke(callvirt) 的 IL/signature 问题（两参），与 convertTypeRow 无关（修前修后 TypeSpec 都是 `151221020808`） | 未修；编译器自身源码不含函数值用法，不影响自举链。单参函数值正常 |
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 

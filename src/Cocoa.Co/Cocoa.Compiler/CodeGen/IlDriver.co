@@ -171,6 +171,12 @@ namespace Cocoa.CodeGen
             if usesChar { typeRefCount = typeRefCount + 1 }
             if usesBoxDouble { typeRefCount = typeRefCount + 1 }
             if usesConvert[0] { typeRefCount = typeRefCount + 1 }
+            // Convert.ToString(object) 的 Parent TypeRef 行号：必须是 Convert 自身所在行，
+            // 即「加到 Convert 为止」的 typeRefCount。此前在 exception/func/lock 增量之后
+            // 才计算 convertTypeRow，导致它被算成 Func`2/Monitor 的行号——Convert.ToString
+            // 的 MemberRef 于是挂到 Func`2 上，JIT 解析时报 "Could not load type
+            // 'System.Func`2' from assembly 'Min'"。此处在追加 exception/func/lock 之前捕获正确行号。
+            var convertTypeRow = typeRefCount
             // 异常处理：catch 子句需要 System.Exception TypeRef。追加在末尾，
             // 不挤占既有硬编码家长行号（Object=1/Debuggable=2/Console=3/...）。
             let usesException = binder.HasExceptionCatch()
@@ -221,7 +227,6 @@ namespace Cocoa.CodeGen
                     MetadataEncode.EncodeMethodSignatureHex("char", cpChars, 1, false))
             }
 
-            var convertTypeRow = typeRefCount
             var convertMemberRow = 1 + bclCount[0]
             if classCount > 0 { convertMemberRow = convertMemberRow + 1 }
 
