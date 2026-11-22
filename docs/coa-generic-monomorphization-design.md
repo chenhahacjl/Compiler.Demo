@@ -4,7 +4,7 @@
 > （`new ImmutableArray<i32>(xs, 2)`），对齐 Cs 的
 > `RegisterCoaGenericDefinitionsForSeed` + Monomorphizer + `BoundTreeSubstituter`。
 >
-> 状态：**阶段 1、2、3（签名部分）已完成**（TypeParameterSymbol + TypeSubstituter；GenericTypeInstantiator 先占槽；实例化方法签名替换，probe 验证通过）。
+> 状态：**阶段 1、2、3（签名）、4（coa gcls 读取）已完成**。阶段 5（emitter mangled 三表 + 接线）待做。
 > 每阶段须单独验证、用户确认后再进入下一阶段。
 > 安全点 HEAD=de740d86（全绿）。执行纪律见 AGENT.md 顶部。
 
@@ -121,6 +121,16 @@ Cs 对源码泛型定义用的是"从定义语法重绑 + T→实参映射"（`B
 避免引入完整 bound-body 层。**仅当阶段 3 受阻时启用，需用户确认。**
 
 ### 阶段 4 — coa 泛型定义读取 + 种子注册
+**已完成部分（gcls 读取）**：新增 `CoaGenericReader.co`（置于 Cocoa.Compiler/Binding，
+使自举语料包含它），从真实 .coa 文本读 (gcls ...) → GenericTypeDefinition：
+全名、tparams、字段（!Owner.T→类型参数、@prim→基元、[]→数组）。
+注意 .co 源码子集限制：用小写 `string.substring`、`Char.IsDigit`、`EvaluatorRuntime.ParseInt`，
+不用 Substring/char 范围比较。
+验证：`CoaGenericReaderStage4Probe` 读到 ImmutableArray tp=1 fields=2，
+_items=!T[] / _count=i32 正确还原（30s 硬超时）。
+**剩余部分（种子注册 + 方法体）**：把读出的定义注册进实例化流程 + 方法体来源
+（3b AST 重绑 vs 完整 bound-body），在阶段 5 接线时定。
+
 **目标**：从 `.coa` 读 gcls（泛型定义：类型参数/字段/方法签名）+ 开放 bound body，
 注册成实例化的定义符号（对齐 `RegisterCoaGenericDefinitionsForSeed`）。
 
