@@ -15,10 +15,18 @@ namespace Cocoa.CodeGen
 {
     class IlDriver
     {
+        // 库源码注入（SDK 泛型定义）——由 BuildDllHexWithLibrary 同步设置并清空。
+        // 单线程编译器无并发风险；BuildDllHex 默认不注入，零回归。
+        private static field _pendingLibrarySource: string
+
         /// <summary>编译程序为托管 .dll（入口 = 顶层 `Main`）；返回 PE 字节 hex（小端），失败返回 "ERR:…"。</summary>
         public static function BuildDllHex(source: string): string
         {
             let binder = Cocoa.CodeAnalysis.Binding.Binder.Create(source)
+            if _pendingLibrarySource != null ? _pendingLibrarySource.Length > 0 : false
+            {
+                binder.IncludeLibrarySource(_pendingLibrarySource)
+            }
             binder.BindCompilationUnit()
             if binder.DiagnosticCount() > 0
             {
@@ -1195,6 +1203,18 @@ namespace Cocoa.CodeGen
             }
 
             return hex
+        }
+
+        /// <summary>
+        /// 带库源码的编译：注入 SDK 泛型定义（如 ImmutableArray.co）后再走常规编译链。
+        /// 对齐 Cs 把 coa 泛型定义注册为单态化种子；库源码里的 class Foo&lt;T&gt; 作为合成模板。
+        /// </summary>
+        public static function BuildDllHexWithLibrary(source: string, librarySource: string): string
+        {
+            _pendingLibrarySource = librarySource
+            let result = Cocoa.CodeGen.IlDriver.BuildDllHex(source)
+            _pendingLibrarySource = ""
+            return result
         }
 
         /// <summary>发射单个方法体行（顶层静态/类实例共用）。rvaState/sigState 为 1 格状态单元

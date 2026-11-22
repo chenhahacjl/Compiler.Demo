@@ -219,6 +219,34 @@ namespace Cocoa.CodeAnalysis.Binding
             return b
         }
 
+        /// <summary>
+        /// 注入库源码（如 SDK 泛型定义 ImmutableArray.co）——对齐 Cs 把 coa 泛型定义
+        /// 注册为单态化种子。库源码解析后把其顶层成员 append 到 _root，
+        /// 使 PrepareGenericClasses 能把库里的 class Foo&lt;T&gt; 当作合成模板。
+        /// 必须在 BindCompilationUnit 之前调用。
+        /// </summary>
+        public function IncludeLibrarySource(libSource: string): void
+        {
+            let parser = Cocoa.CodeAnalysis.Syntax.Parser.Create(libSource)
+            let libRoot = parser.ParseCompilationUnit()
+            var i = 0
+            while i < libRoot.ChildCount()
+            {
+                let child = libRoot.Child(i)
+                if !(child != null)
+                {
+                    i = i + 1
+                    continue
+                }
+                // 跳过 EOF token；其余 using/namespace/class/function 全部并入。
+                if child.Kind() != "EndOfFileToken"
+                {
+                    _root.Add(child)
+                }
+                i = i + 1
+            }
+        }
+
         /// <summary>����ʽ�󶨣���һ������ȫ��������ţ�ǰ��ɼ������� C# ȫ�����������壩��
         /// �ڶ���������/������/��ʼ������ʽ���</summary>
         /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
