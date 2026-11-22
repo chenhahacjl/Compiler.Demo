@@ -459,7 +459,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         let tparam = FindGenericClassParam(_root, baseName)
                         if tparam.Length > 0
                         {
-                            let mangled = baseName + "__" + targ
+                            // 与 InferTypeOfExpression 的 MakeMangled(name, argSpec) 统一 mangling：
+                            // 此前这里用 name + "__" + targ（ImmutableArray__i32），而类型推断用
+                            // MakeMangled（ImmutableArrayi32__），两者不一致 → 合成类的成员访问
+                            // （如 x.Length）按错误的类名查找，报 Unresolved field: ...__i32i32__。
+                            let mangled = MakeMangled(baseName, targ)
                             let template = FindGenericClassNode(_root, baseName)
                             if template != null
                             {
@@ -3546,6 +3550,13 @@ _localCount = 0
                 // (NewKeyword IdentifierToken ( args )) �� ����
                 var oname = node.ChildCount() > 1 ? node.Child(1).Text() : "?"
                 // 泛型实例：返回 mangled 名（与 monomorphization 合成类一致），否则实例成员解析失败。
+                // PrepareGenericClasses 已把 Child(1) 改写成 mangled 名（如 ImmutableArrayi32__）
+                // 但保留 TypeArgumentList；若再次 mangle 会得 ImmutableArrayi32__i32__，
+                // 与合成类名不符 → 成员访问 (x.Length) 找不到字段。已 mangled 则直接返回。
+                if oname.IndexOf("__") >= 0
+                {
+                    return oname
+                }
                 if node.ChildCount() > 2 && node.Child(2).Kind() == "TypeArgumentList"
                 {
                     let tal = node.Child(2)
