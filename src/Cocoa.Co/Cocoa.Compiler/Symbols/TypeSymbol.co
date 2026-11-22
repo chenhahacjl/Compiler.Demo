@@ -4,11 +4,17 @@ namespace Cocoa.CodeAnalysis.Symbols
     {
         private field _Name: string
         private field _ElementType: TypeSymbol
+        // 泛型底座（阶段 1）：类型参数标记 + 类型实参列表（named 泛型实例用）。
+        // 默认 false / 空，不影响现有所有路径。
+        private field _IsTypeParameter: bool
+        private field _TypeArgs: TypeSymbol[]
 
         public constructor()
         {
             _Name = ""
             _ElementType = null
+            _IsTypeParameter = false
+            _TypeArgs = new TypeSymbol[0]
         }
 
         // ── 静态单例（对齐 C# TypeSymbol 22 个）──
@@ -43,6 +49,30 @@ namespace Cocoa.CodeAnalysis.Symbols
             var t = new TypeSymbol()
             t._Name = name
             t._ElementType = null
+            t._IsTypeParameter = false
+            t._TypeArgs = new TypeSymbol[0]
+            return t
+        }
+
+        /// <summary>类型参数符号（泛型底座阶段 1）：以 ! 前缀与用户类型结构隔离（对齐 Cs）。</summary>
+        public static function CreateTypeParameter(name: string): TypeSymbol
+        {
+            var t = new TypeSymbol()
+            t._Name = name
+            t._ElementType = null
+            t._IsTypeParameter = true
+            t._TypeArgs = new TypeSymbol[0]
+            return t
+        }
+
+        /// <summary>命名泛型实例：base 名 + 实参列表（如 Box&lt;i32&gt;）。</summary>
+        public static function CreateGeneric(name: string, args: TypeSymbol[]): TypeSymbol
+        {
+            var t = new TypeSymbol()
+            t._Name = name
+            t._ElementType = null
+            t._IsTypeParameter = false
+            t._TypeArgs = args
             return t
         }
 
@@ -51,6 +81,8 @@ namespace Cocoa.CodeAnalysis.Symbols
             var t = new TypeSymbol()
             t._Name = elementType._Name + "[]"
             t._ElementType = elementType
+            t._IsTypeParameter = false
+            t._TypeArgs = new TypeSymbol[0]
             return t
         }
 
@@ -59,6 +91,12 @@ namespace Cocoa.CodeAnalysis.Symbols
         public property ElementType: TypeSymbol { get { return _ElementType } }
 
         public property IsArray: bool { get { return _ElementType != null } }
+
+        public property IsTypeParameter: bool { get { return _IsTypeParameter } }
+
+        public property TypeArgCount: i32 { get { return _TypeArgs.Length } }
+
+        public function TypeArg(index: i32): TypeSymbol { return _TypeArgs[index] }
 
         public property IsPrimitiveValueType: bool
         {

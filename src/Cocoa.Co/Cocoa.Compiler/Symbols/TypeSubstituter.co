@@ -1,0 +1,106 @@
+// 泛型底座（阶段 1）：类型替换器，对齐 Cs TypeSubstituter。
+// 按 类型参数名 → 实参 映射，递归替换 named/array/typeParameter；
+// 返回新 TypeSymbol，不修改原对象。
+
+namespace Cocoa.CodeAnalysis.Symbols
+{
+    /// <summary>类型参数→实参映射（按名，Co 的类型参数以 ! 前缀隔离）。</summary>
+    class TypeSubstMap
+    {
+        private field _from: string[]
+        private field _to: TypeSymbol[]
+        private field _count: i32
+
+        public constructor(capacity: i32)
+        {
+            _from = new string[capacity > 0 ? capacity : 4]
+            _to = new TypeSymbol[capacity > 0 ? capacity : 4]
+            _count = 0
+        }
+
+        public function Add(src: string, dst: TypeSymbol): void
+        {
+            if _count >= _from.Length
+            {
+                var bf = new string[_from.Length * 2]
+                var bt = new TypeSymbol[_to.Length * 2]
+                var i = 0
+                while i < _count
+                {
+                    bf[i] = _from[i]
+                    bt[i] = _to[i]
+                    i = i + 1
+                }
+                _from = bf
+                _to = bt
+            }
+            _from[_count] = src
+            _to[_count] = dst
+            _count = _count + 1
+        }
+
+        /// <summary>查映射：命中返回实参，否则 null。</summary>
+        public function Lookup(name: string): TypeSymbol
+        {
+            var i = 0
+            while i < _count
+            {
+                if _from[i] == name { return _to[i] }
+                i = i + 1
+            }
+            return null
+        }
+    }
+
+    class TypeSubstituter
+    {
+        /// <summary>由类型参数列表 + 实参列表构造映射（对齐 Cs BuildMap）。</summary>
+        public static function BuildMap(tparams: TypeSymbol[], args: TypeSymbol[]): TypeSubstMap
+        {
+            var map = new TypeSubstMap(tparams.Length)
+            var i = 0
+            while i < tparams.Length && i < args.Length
+            {
+                map.Add(tparams[i].Name, args[i])
+                i = i + 1
+            }
+            return map
+        }
+
+        /// <summary>递归替换：typeParameter 命中→实参；array→替换元素后重建；named→替换类型实参。</summary>
+        public static function Substitute(type: TypeSymbol, map: TypeSubstMap): TypeSymbol
+        {
+            if !(type != null)
+            {
+                return null
+            }
+
+            if type.IsTypeParameter == true
+            {
+                var mapped = map.Lookup(type.Name)
+                if mapped != null { return mapped }
+                return type
+            }
+
+            if type.IsArray == true
+            {
+                let newElem = TypeSubstituter.Substitute(type.ElementType, map)
+                return TypeSymbol.ArrayOf(newElem)
+            }
+
+            if type.TypeArgCount > 0
+            {
+                var newArgs = new TypeSymbol[type.TypeArgCount]
+                var i = 0
+                while i < type.TypeArgCount
+                {
+                    newArgs[i] = TypeSubstituter.Substitute(type.TypeArg(i), map)
+                    i = i + 1
+                }
+                return TypeSymbol.CreateGeneric(type.Name, newArgs)
+            }
+
+            return type
+        }
+    }
+}

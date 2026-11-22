@@ -4,7 +4,8 @@
 > （`new ImmutableArray<i32>(xs, 2)`），对齐 Cs 的
 > `RegisterCoaGenericDefinitionsForSeed` + Monomorphizer + `BoundTreeSubstituter`。
 >
-> 状态：**设计阶段，未写实现代码**。每阶段须单独验证、用户确认后再进入下一阶段。
+> 状态：**阶段 1 已完成**（TypeParameterSymbol + TypeSubstituter，probe 验证通过）。
+> 每阶段须单独验证、用户确认后再进入下一阶段。
 > 安全点 HEAD=de740d86（全绿）。执行纪律见 AGENT.md 顶部。
 
 ---
@@ -31,7 +32,9 @@ Cs 的做法是符号级：实例是 `NamedTypeSymbol`，成员由 `TypeSubstitu
 
 | Cs 件 | 职责 | Co 现状 | 是否需要新建 |
 |---|---|---|---|
-| `TypeSymbol` / `NamedTypeSymbol` / `TypeParameterSymbol` | 类型对象树（非字符串） | 全用 `string` 类型名 | **新建**（阶段 1） |
+| `TypeSymbol` | 类型对象树（非字符串） | 已存在（Name/ElementType/IsArray） | 复用，按需扩展 |
+| `NamedTypeSymbol` | 命名类符号 | 已存在（字段名/类型仍为 string） | 复用，成员类型渐进对象化 |
+| `TypeParameterSymbol` | 类型参数符号 | 无 | **新建**（阶段 1） |
 | `TypeSubstituter` | 按 map 替换类型 | 只有字符串 `SubstituteType` | **新建**（阶段 1） |
 | `GenericTypeInstantiator` | 按(定义,实参)去重缓存实例，先占槽防自引用递归 | 无 | **新建**（阶段 2） |
 | `InstantiatedTypeSymbol` | 实例符号，成员惰性物化 | 无 | **新建**（阶段 2） |
@@ -45,19 +48,29 @@ Cs 的做法是符号级：实例是 `NamedTypeSymbol`，成员由 `TypeSubstitu
 
 ## 2. 分阶段计划
 
-### 阶段 1 — 类型对象底座：`TypeSymbol` + `TypeSubstituter`
-**目标**：在 Co 引入对象化类型表示，与字符串类型名并存（渐进，不一次性替换全场）。
+### 阶段 1 — 类型对象底座：`TypeParameterSymbol` + `TypeSubstituter` ✅ 已完成
+**实现**：扩展 `TypeSymbol`（IsTypeParameter/TypeArgs + CreateTypeParameter/CreateGeneric），
+新增 `TypeSubstituter.co`（TypeSubstMap + BuildMap + Substitute，named/array/typeParameter）。
+**验证**：`TypeSubstStage1Probe` 通过（T→i32、T[]→i32[]、Box<T>→Box<i32>）。
+（以下为原目标描述）
 
-- 新建 `Symbols/TypeSymbol.co`：`class TypeSymbol`（name, primitive?/array?/named?）、
-  `NamedTypeSymbol`（name, namespace, typeParameters[], members）、`TypeParameterSymbol`。
-- 新建 `Symbols/TypeSubstituter.co`：`BuildMap(tparams, args)` + `Substitute(type, map)`，
-  覆盖 named/array/typeParameter 三种；返回新 TypeSymbol，不改原对象。
-- 保持 `FunctionSymbol._paramTypes/_ReturnType` 字符串字段不动（阶段 1 只在泛型路径用对象），
-  提供 `TypeSymbol → string` 的桥接（保留现有 mangling `MakeMangled`）。
+**目标**：Co 已有 `TypeSymbol`（Name/ElementType/IsArray）和 `NamedTypeSymbol`，
+但**缺类型参数符号与替换器**。补这两个，与字符串类型名并存（渐进，不一次性替换全场）。
 
-**验证**：轻量探针——给 `Box<T>{ v:T }` 建 TypeParameterSymbol T + 实参 i32，
-`Substitute(T→i32)` 得 i32；数组 `T[] → i32[]`。不碰自举全链。
-**风险**：低（纯新增类，不改现有 emit）。
+- 新建 `Symbols/TypeParameterSymbol.co`：`class TypeParameterSymbol extends TypeSymbol`
+  （持 name + 可选约束），`Create(name)`。
+- 扩展 `TypeSymbol`：加 `IsTypeParameter` 判定（name 以 `!` 前缀或独立子类标记；
+  Cs 用 `!` 前缀标记编译器权威身份，可借鉴）。
+- 新建 `Symbols/TypeSubstituter.co`：`BuildMap(tparams: TypeSymbol[], args: TypeSymbol[])` → map，
+  `Substitute(type: TypeSymbol, map)` → 新 TypeSymbol（覆盖 named/array/typeParameter）；
+  返回新对象不改原对象。
+- 保持 `FunctionSymbol._paramTypes/_ReturnType` 与 `NamedTypeSymbol` 字段类型仍为 string
+  （阶段 1 只在泛型新路径用对象），提供 `TypeSymbol ↔ string` 桥接（保留 `MakeMangled`）。
+
+**验证**：轻量探针——建 TypeParameterSymbol T + 实参 Int32，BuildMap 后
+`Substitute(T)` 得 i32；`ArrayOf(T)` → `i32[]`；named `Box<T>` → `Box<i32>`。
+不碰自举全链。
+**风险**：低（纯新增类 + 小扩展，不改 emit）。
 
 ### 阶段 2 — 实例化器：`GenericTypeInstantiator` + `InstantiatedTypeSymbol`
 **目标**：按 (定义, 实参) 去重缓存，**先占槽**再物化成员（对齐 Cs 防自引用递归）。
