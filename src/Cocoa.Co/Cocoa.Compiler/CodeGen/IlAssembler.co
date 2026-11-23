@@ -197,13 +197,16 @@ namespace Cocoa.CodeGen
                 name == "Ldloc_0" || name == "Ldloc_1" || name == "Ldloc_2" || name == "Ldloc_3" ||
                 name == "Ldnull" || name == "Newarr" || name == "Ldarga" || name == "Ldloca" ||
                 name == "Ldarga_S" || name == "Ldloca_S" || name == "Ldarg_S" || name == "Ldloc_S" ||
-                name == "Ldftn"
+                name == "Ldftn" ||
+                // static 字段读：ldsfld 无 this 接收者，纯压 1（实例 ldfld 是弹 this 压值=净 0，故不在上表）
+                name == "Ldsfld" || name == "Ldsflda"
             {
                 return 1
             }
 
             if name == "Stloc" || name == "Stloc_0" || name == "Stloc_1" || name == "Stloc_2" || name == "Stloc_3" ||
-               name == "Pop" || name == "Ret" || name == "Brtrue" || name == "Brfalse" || name == "Brtrue_S" || name == "Brfalse_S"
+               name == "Pop" || name == "Ret" || name == "Brtrue" || name == "Brfalse" || name == "Brtrue_S" || name == "Brfalse_S" ||
+               name == "Stsfld"  // static 字段写：弹 1 个值
             {
                 return -1
             }

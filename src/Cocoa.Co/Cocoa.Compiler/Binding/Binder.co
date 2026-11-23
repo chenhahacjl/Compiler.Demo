@@ -65,6 +65,9 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _knownInterfaceNames: string[]
         private field _classFieldNames: string[]
         private field _classFieldTypes: string[]
+        // 字段 static 标志（对齐 Cs FieldSymbol.IsStatic）：static 字段 emit ldsfld/stsfld，
+        // 实例字段 emit this.ldfld/stfld。缺此标志会把 static 字段当 this 字段 → AV。
+        private field _classFieldIsStatic: bool[]
         private field _classFieldOffsets: i32[]
         private field _classFieldCounts: i32[]
         // �ֶγ�ʼ����������������?(����, �ֶ���, ��ʼ������ʽ)����������ǰ׺ע�롣
@@ -184,6 +187,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._knownInterfaceNames = new string[16]
             b._classFieldNames = new string[8]
             b._classFieldTypes = new string[8]
+            b._classFieldIsStatic = new bool[8]
             b._classFieldOffsets = new i32[8]
             b._classFieldCounts = new i32[8]
             b._fieldInitClasses = new string[8]
@@ -2322,20 +2326,36 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             var fg = new string[_classFieldNames.Length * 2]
                             var ft = new string[_classFieldTypes.Length * 2]
+                            var fs = new bool[_classFieldIsStatic.Length * 2]
                             var q = 0
                             while q < fidx
                             {
                                 fg[q] = _classFieldNames[q]
                                 ft[q] = _classFieldTypes[q]
+                                fs[q] = _classFieldIsStatic[q]
                                 q = q + 1
                             }
 
                             _classFieldNames = fg
                             _classFieldTypes = ft
+                            _classFieldIsStatic = fs
                         }
 
+                        // 检测 static 修饰符（ClassFieldDeclaration 的子节点里有 StaticKeyword）
+                        var fldStatic = false
+                        var mi2 = 0
+                        while mi2 < child.ChildCount()
+                        {
+                            let mc = child.Child(mi2)
+                            if mc != null ? mc.Kind() == "StaticKeyword" : false
+                            {
+                                fldStatic = true
+                            }
+                            mi2 = mi2 + 1
+                        }
                         _classFieldNames[fidx] = fieldName
                         _classFieldTypes[fidx] = fieldType
+                        _classFieldIsStatic[fidx] = fldStatic
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
                         let initExpr = FieldInitExprOf(child)
                         if initExpr != null
@@ -2376,20 +2396,24 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             var fg = new string[_classFieldNames.Length * 2]
                             var ft = new string[_classFieldTypes.Length * 2]
+                            var fs = new bool[_classFieldIsStatic.Length * 2]
                             var q = 0
                             while q < fidx
                             {
                                 fg[q] = _classFieldNames[q]
                                 ft[q] = _classFieldTypes[q]
+                                fs[q] = _classFieldIsStatic[q]
                                 q = q + 1
                             }
 
                             _classFieldNames = fg
                             _classFieldTypes = ft
+                            _classFieldIsStatic = fs
                         }
 
                         _classFieldNames[fidx] = backing
                         _classFieldTypes[fidx] = propType
+                        _classFieldIsStatic[fidx] = false
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
 
                         var getBody: Node = null
@@ -5273,6 +5297,11 @@ _localCount = 0
         public function GetClassFieldType(index: i32, fieldIndex: i32): string
         {
             return _classFieldTypes[_classFieldOffsets[index] + fieldIndex]
+        }
+
+        public function GetClassFieldIsStatic(index: i32, fieldIndex: i32): bool
+        {
+            return _classFieldIsStatic[_classFieldOffsets[index] + fieldIndex]
         }
 
         public function GetClassMethodCount(index: i32): i32

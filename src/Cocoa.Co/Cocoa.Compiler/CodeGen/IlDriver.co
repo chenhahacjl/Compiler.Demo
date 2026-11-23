@@ -327,7 +327,8 @@ namespace Cocoa.CodeGen
                     let fr = fieldStart[ci] + fi
                     fieldNames[fr] = binder.GetClassFieldName(ci, fi)
                     fieldSigs[fr] = MetadataEncode.EncodeFieldSignatureHex(LocalTypeForSig(binder, binder.GetClassFieldType(ci, fi)))
-                    fieldFlags[fr] = 0x0006
+                    // static field: FieldAttributes.Static(0x0010) | Public(0x0006) = 0x0016
+                    fieldFlags[fr] = binder.GetClassFieldIsStatic(ci, fi) ? 0x0016 : 0x0006
                     fieldKeys[fr] = className + "." + fieldNames[fr]
                     fieldTokens[fr] = 0x04000001 + fr
                     fieldTypes[fr] = binder.GetClassFieldType(ci, fi)
@@ -1380,22 +1381,24 @@ namespace Cocoa.CodeGen
                 var fk = new string[fcnt]
                 var ft2 = new i32[fcnt]
                 var fty = new string[fcnt]
+                var fs = new bool[fcnt]
                 var fm4 = 0
                 while fm4 < fcnt
                 {
                     fk[fm4] = binder.GetClassFieldName(cfn, fm4)
                     ft2[fm4] = 0x04000001 + fstart + fm4
                     fty[fm4] = binder.GetClassFieldType(cfn, fm4)
+                    fs[fm4] = binder.GetClassFieldIsStatic(cfn, fm4)
                     fm4 = fm4 + 1
                 }
 
-                emitter.SetCurrentClassFields(fk, ft2, fty, fcnt)
+                emitter.SetCurrentClassFields(fk, ft2, fty, fs, fcnt)
             }
             else
             {
                 emitter.SetCurrentClassMethods(new string[0], new i32[0], new bool[0], new bool[0], 0, "", new string[0])
                 emitter.SetCurrentClassParamTypes(new string[0], new i32[0], new i32[0])
-                emitter.SetCurrentClassFields(new string[0], new i32[0], new string[0], 0)
+                emitter.SetCurrentClassFields(new string[0], new i32[0], new string[0], new bool[0], 0)
             }
 
             // 返回类型：return 值按返回槽整形（`function F(): i64 { return 5 }` → ldc.i4 5 + conv.i8）

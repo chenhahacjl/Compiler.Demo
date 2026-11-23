@@ -65,6 +65,7 @@ private field _pendingCount: i32
         private field _curFieldKeys: string[]
         private field _curFieldTokens: i32[]
         private field _curFieldTypes: string[]
+        private field _curFieldIsStatic: bool[]
         private field _curFieldCount: i32
         private field _globalTypeKeys: string[]
         private field _globalTypeVals: string[]
@@ -149,6 +150,7 @@ private field _pendingCount: i32
             _curFieldKeys = new string[0]
             _curFieldTokens = new i32[0]
             _curFieldTypes = new string[0]
+            _curFieldIsStatic = new bool[0]
             _curFieldCount = 0
             _globalTypeKeys = new string[0]
             _globalTypeVals = new string[0]
@@ -481,11 +483,12 @@ private field _pendingCount: i32
         }
 
         /// <summary>当前类字段表（名 → FieldDef token + 类型），供 `_root.ChildCount()` 字段实例方法调用解析。</summary>
-        public function SetCurrentClassFields(keys: string[], tokens: i32[], types: string[], count: i32): void
+        public function SetCurrentClassFields(keys: string[], tokens: i32[], types: string[], isStatic: bool[], count: i32): void
         {
             _curFieldKeys = keys
             _curFieldTokens = tokens
             _curFieldTypes = types
+            _curFieldIsStatic = isStatic
             _curFieldCount = count
         }
 
@@ -2696,8 +2699,16 @@ private field _pendingCount: i32
                         let fldIdx = CurFieldIndex(name)
                         if fldIdx >= 0
                         {
-                            _assembler.EmitOperand("Ldarg", 12, 0, -1)
-                            _assembler.EmitOperand("Ldfld", 9, _curFieldTokens[fldIdx], -1)
+                            if _curFieldIsStatic[fldIdx]
+                            {
+                                // static 字段：ldsfld，不压 this
+                                _assembler.EmitOperand("Ldsfld", 9, _curFieldTokens[fldIdx], -1)
+                            }
+                            else
+                            {
+                                _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                                _assembler.EmitOperand("Ldfld", 9, _curFieldTokens[fldIdx], -1)
+                            }
                         }
                         else
                         {
@@ -2805,10 +2816,19 @@ private field _pendingCount: i32
                 let fldIdx2 = tgtName2.Length > 0 ? CurFieldIndex(tgtName2) : -1
                 if fldIdx2 >= 0
                 {
-                    // 字段赋值：this 接收者 + 值 + stfld（[obj, value]，无残留值）
-                    _assembler.EmitOperand("Ldarg", 12, 0, -1)
-                    EmitExpressionAs(expr.Child(1), _curFieldTypes[fldIdx2])
-                    _assembler.EmitOperand("Stfld", 9, _curFieldTokens[fldIdx2], -1)
+                    if _curFieldIsStatic[fldIdx2]
+                    {
+                        // static 字段赋值：值 + stsfld（无 this）
+                        EmitExpressionAs(expr.Child(1), _curFieldTypes[fldIdx2])
+                        _assembler.EmitOperand("Stsfld", 9, _curFieldTokens[fldIdx2], -1)
+                    }
+                    else
+                    {
+                        // 实例字段赋值：this 接收者 + 值 + stfld（[obj, value]，无残留值）
+                        _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                        EmitExpressionAs(expr.Child(1), _curFieldTypes[fldIdx2])
+                        _assembler.EmitOperand("Stfld", 9, _curFieldTokens[fldIdx2], -1)
+                    }
                 }
                 else
                 {
