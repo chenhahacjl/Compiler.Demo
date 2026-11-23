@@ -1884,19 +1884,36 @@ private field _pendingCount: i32
         {
             if tokenKind == "CharToken"
             {
-                // 字符字面量：text 形如 'x'（带引号）或裸字符，取字符码按 i32 发射。
+                // 字符字面量：text 形如 'x' / '\n'（带引号，可含转义）。必须解码转义序列，
+                // 否则 self-host 下 `'\n'` 被 emit 成 `\`(92) 而非换行(10) → Lexer 注释跳过
+                // 判定 `c == '\n'` 失败 → 行注释吞掉整行源码（全量语料只剩 EOF）。
+                // Cs 端的 C# emitter 独立实现已正确解码，此处只修 Co 轨。
                 var cv = 0
                 var ci = 0
-                while ci < text.Length
+                // 跳过开头的引号
+                while ci < text.Length && text[ci] == '\''
                 {
-                    let ch = i32(text[ci])
-                    if ch != 39
-                    {
-                        cv = ch
-                        break
-                    }
-
                     ci = ci + 1
+                }
+
+                if ci < text.Length
+                {
+                    if text[ci] == '\\' && ci + 1 < text.Length
+                    {
+                        let e = text[ci + 1]
+                        if e == 'n' { cv = 10 }
+                        else if e == 't' { cv = 9 }
+                        else if e == 'r' { cv = 13 }
+                        else if e == '0' { cv = 0 }
+                        else if e == '\\' { cv = 92 }
+                        else if e == '\'' { cv = 39 }
+                        else if e == '"' { cv = 34 }
+                        else { cv = i32(e) }
+                    }
+                    else
+                    {
+                        cv = i32(text[ci])
+                    }
                 }
 
                 _assembler.EmitOperand("Ldc_I4", 4, cv, -1)
