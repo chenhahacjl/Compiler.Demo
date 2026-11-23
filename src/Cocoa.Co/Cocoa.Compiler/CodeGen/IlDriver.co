@@ -291,6 +291,10 @@ namespace Cocoa.CodeGen
             var typeVals = new string[totalClassMethods]
             var classCtorNames = new string[classCount]
             var classCtorTokens = new i32[classCount]
+            // 构造器重载表：键 `类名#实参数` → MethodDef token（newobj 按实参数决议重载）
+            var ctorOvKeys = new string[totalClassMethods + classCount]
+            var ctorOvTokens = new i32[totalClassMethods + classCount]
+            var ctorOvCount = 0
             var fieldNames = new string[totalFields]
             var fieldSigs = new string[totalFields]
             var fieldFlags = new i32[totalFields]
@@ -358,6 +362,15 @@ namespace Cocoa.CodeGen
                             typeVals[cmc] = binder.GetFunctionReturnType(fidx)
                             cmc = cmc + 1
                         }
+                    }
+                    else
+                    {
+                        // 构造器重载登记：键含实参数，供 newobj 按 arity 决议（对齐 Cs 重载决议）
+                        let cfidx = binder.GetClassMethodIndex(ci, mi)
+                        // GetFunctionParamCount 含隐式 this；实参 arity 须减 1
+                        ctorOvKeys[ctorOvCount] = className + "#" + string(binder.GetFunctionParamCount(cfidx) - 1)
+                        ctorOvTokens[ctorOvCount] = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
+                        ctorOvCount = ctorOvCount + 1
                     }
 
                     mi = mi + 1
@@ -643,6 +656,7 @@ namespace Cocoa.CodeGen
             if classCount > 0
             {
                 emitter.SetClassCtors(classCtorNames, classCtorTokens, classCount)
+                emitter.SetClassCtorOverloads(ctorOvKeys, ctorOvTokens, ctorOvCount)
                 emitter.SetUserTypeDefTokens(userTypeNames, userTypeDefTokens, classCount)
             }
 

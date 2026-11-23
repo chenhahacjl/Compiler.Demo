@@ -1210,13 +1210,17 @@ namespace Cocoa.CodeAnalysis.Binding
             if !node.IsToken() && node.Kind() == "TupleExpression"
             {
                 var count = 0
-                var etypes = new string[node.ChildCount()]
+                var etypes = new string[node.ChildCount() + 16]
                 var i = 0
                 while i < node.ChildCount()
                 {
                     if node.Child(i) != null ? !node.Child(i).IsToken() : false
                     {
-                        etypes[count] = InferTupleElemType(node.Child(i))
+                        if count < etypes.Length
+                        {
+                            etypes[count] = InferTupleElemType(node.Child(i))
+                        }
+
                         count = count + 1
                     }
 
@@ -1225,13 +1229,14 @@ namespace Cocoa.CodeAnalysis.Binding
 
                 var sig = ""
                 i = 0
-                while i < count
+                while i < count && i < etypes.Length
                 {
                     if i > 0 { sig = sig + "_" }
                     sig = sig + etypes[i]
                     i = i + 1
                 }
 
+                if count > etypes.Length { count = etypes.Length }
                 let cname = "__Tuple_" + sig
                 AddTupleClass(cname, etypes, count)
                 node.Add(Node.MakeToken("type", cname))
@@ -6247,9 +6252,88 @@ _localCount = 0
             if k == "ArrayCreationExpression"
             {
                 // (NewKeyword IdentifierToken [ <len> ] [ { inits } ]) �� (ArrayCreationExpression type <len> [inits...])
-                let a = new BoundArrayCreationExpression(node.Child(1).Text(), BoundNodeFactory.Build(node.Child(2)), node.Child(1).Text()) a.InitCompound("ArrayCreationExpression")
-                a.Add(Node.MakeToken("type", node.Child(1).Text()))
-                var i = 3
+                // 空括号初始化列表 `new T[] { a, b }`：Child(2) 是 `[` token（无显式长度），
+                // 长度须取元素个数；否则第一个元素（如负数）被当 newarr 长度 → OverflowException。
+                let elemTyName = node.Child(1).Text()
+                // 定位初始化列表 `{`：Cs 轨 parser 对空括号 `T[]` 省略 `[`/`]` token，
+                // 首元素直接是 Child(2)；Co 轨则保留 `[`/`]` token。用 OpenBraceToken
+                // 统一识别初始化列表，长度 = 显式 [len] 或元素个数，避免首元素被当长度。
+                var braceIdx = -1
+                var bi2 = 2
+                while bi2 < node.ChildCount()
+                {
+                    if node.Child(bi2).Kind() == "OpenBraceToken"
+                    {
+                        braceIdx = bi2
+                    }
+
+                    bi2 = bi2 + 1
+                }
+
+                // 显式长度位于 OpenBracketToken 与 CloseBracketToken 之间（如 new T[16]）；
+                // 空括号 new T[] { ... } 则两 token 相邻，无长度，须用元素个数。
+                var openBrk = -1
+                var closeBrk = -1
+                var bj = 2
+                while bj < node.ChildCount()
+                {
+                    let bk = node.Child(bj).Kind()
+                    if bk == "OpenBracketToken" { openBrk = bj }
+                    if bk == "CloseBracketToken" { closeBrk = bj }
+                    bj = bj + 1
+                }
+
+                var lenNode: BoundExpression = null
+                var initStart = node.ChildCount()
+                if openBrk >= 0 && closeBrk > openBrk + 1
+                {
+                    // [len]：括号之间的非 token 子节点即长度表达式
+                    var lj = openBrk + 1
+                    while lj < closeBrk
+                    {
+                        if !node.Child(lj).IsToken()
+                        {
+                            // 必须用 BuildBound（完整绑定子树）；BoundNodeFactory.Build 只造 typed 壳，
+                            // 内部 target 仍是 raw NameExpression → emit 时 ExprTypeOf 失败。
+                            lenNode = BuildBound(node.Child(lj)) as BoundExpression
+                        }
+
+                        lj = lj + 1
+                    }
+                }
+
+                if braceIdx >= 0
+                {
+                    initStart = braceIdx + 1
+                }
+
+                // 初始化元素计数（initStart 之后的非 token 子节点）
+                var initCnt = 0
+                var q0 = initStart
+                while q0 < node.ChildCount()
+                {
+                    if !node.Child(q0).IsToken()
+                    {
+                        initCnt = initCnt + 1
+                    }
+
+                    q0 = q0 + 1
+                }
+
+                if lenNode == null
+                {
+                    let litCnt = new BoundLiteralExpression(null, string(initCnt), "NumberToken", "i32")
+                    litCnt.InitCompound("LiteralExpression")
+                    litCnt.Add(Node.MakeToken("NumberToken", string(initCnt)))
+                    lenNode = litCnt
+                }
+
+                let a = new BoundArrayCreationExpression(elemTyName, lenNode, elemTyName) a.InitCompound("ArrayCreationExpression")
+                a.Add(Node.MakeToken("type", elemTyName))
+                // 构造函数只把 length 存入字段 _length，未加入子节点；emitter 读 Child(1) 当长度，
+                // 必须显式把 lenNode 作为 Child(1) 加入，否则首个初始化元素被误当 newarr 长度。
+                a.Add(lenNode)
+                var i = initStart
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)

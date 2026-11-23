@@ -80,6 +80,9 @@ private field _pendingCount: i32
         private field _classFieldTokens: i32[]
         private field _classCtorNames: string[]
         private field _classCtorTokens: i32[]
+        private field _ctorOvKeys: string[]
+        private field _ctorOvTokens: i32[]
+        private field _ctorOvCount: i32
         private field _userTypeDefNames: string[]
         private field _userTypeDefTokens: i32[]
         private field _classEntriesCount: i32
@@ -164,6 +167,9 @@ private field _pendingCount: i32
             _classFieldTokens = new i32[0]
             _classCtorNames = new string[0]
             _classCtorTokens = new i32[0]
+            _ctorOvKeys = new string[0]
+            _ctorOvTokens = new i32[0]
+            _ctorOvCount = 0
             _userTypeDefNames = new string[0]
             _userTypeDefTokens = new i32[0]
             _classEntriesCount = 0
@@ -260,6 +266,32 @@ private field _pendingCount: i32
         {
             _classCtorNames = names
             _classCtorTokens = tokens
+        }
+
+        /// <summary>构造器重载表（键 `类名#实参数` → token）。newobj 按实参数决议重载。</summary>
+        public function SetClassCtorOverloads(keys: string[], tokens: i32[], count: i32): void
+        {
+            _ctorOvKeys = keys
+            _ctorOvTokens = tokens
+            _ctorOvCount = count
+        }
+
+        /// <summary>按实参数决议构造器重载；无匹配回退单 ctor 表（兼容无重载类）。</summary>
+        private function CtorTokenByArity(className: string, arity: i32): i32
+        {
+            let key = className + "#" + string(arity)
+            var i = 0
+            while i < _ctorOvCount
+            {
+                if _ctorOvKeys[i] == key
+                {
+                    return _ctorOvTokens[i]
+                }
+
+                i = i + 1
+            }
+
+            return CtorToken(className)
         }
 
         /// <summary>用户类型 TypeDef token 表（is/as 的 isinst 目标用）。</summary>
@@ -1405,7 +1437,6 @@ private field _pendingCount: i32
             // 固定容量会在长函数上耗尽；用 EnsureSlotCapacity 在写入点按需扩容。
             _labelNames = new string[16]
             _labelIndexes = new i32[16]
-            _statementReachable = new bool[body.ChildCount()]
             _labelCount = 0
             _shortCircuitCount = 0
             _pendingBranches = new i32[16]
@@ -1419,10 +1450,14 @@ private field _pendingCount: i32
                 p = p + 1
             }
 
-            _constantNames = new string[body.ChildCount()]
-            _constantValues = new Value[body.ChildCount()]
+            let constCap = body.ChildCount() > 16 ? body.ChildCount() : 16
+            _constantNames = new string[constCap]
+            _constantValues = new Value[constCap]
             _constantCount = 0
             let foldedBody = FoldBody(body)
+            // 可达性数组必须按 folded 后的语句数分配：FoldBody 会把 ConditionalGoto
+            // 折叠成 Goto + Label 等，foldedBody.ChildCount() 可能大于原始 body。
+            _statementReachable = new bool[foldedBody.ChildCount()]
             ComputeReachability(foldedBody)
 
             var i = 0
@@ -1431,7 +1466,7 @@ private field _pendingCount: i32
                 let stmt = foldedBody.Child(i)
                 if !stmt.IsToken()
                 {
-                    if _statementReachable[i]
+                    if i < _statementReachable.Length && _statementReachable[i]
                     {
                         EmitStatement(stmt)
                     }
@@ -1464,7 +1499,7 @@ private field _pendingCount: i32
             i = foldedBody.ChildCount() - 1
             while i >= 0
             {
-                if !foldedBody.Child(i).IsToken() && _statementReachable[i]
+                if i < _statementReachable.Length && !foldedBody.Child(i).IsToken() && _statementReachable[i]
                 {
                     lastNonToken = i
                     break
@@ -1576,6 +1611,22 @@ private field _pendingCount: i32
             if v == null
             {
                 return
+            }
+
+            if _constantCount >= _constantNames.Length
+            {
+                var bigger = new string[_constantNames.Length * 2]
+                var bv = new Value[_constantValues.Length * 2]
+                var bi = 0
+                while bi < _constantCount
+                {
+                    bigger[bi] = _constantNames[bi]
+                    bv[bi] = _constantValues[bi]
+                    bi = bi + 1
+                }
+
+                _constantNames = bigger
+                _constantValues = bv
             }
 
             _constantNames[_constantCount] = stmt.Child(1).Text()
@@ -1981,6 +2032,21 @@ private field _pendingCount: i32
 
         private function ComputeReachability(body: Node): void
         {
+            // 防御：可达性数组容量必须覆盖 body 的语句数（self-host 下 new bool[N] 的
+            // 长度解析可能偏小），按需扩容到 body.ChildCount()。
+            if body.ChildCount() > _statementReachable.Length
+            {
+                var rb = new bool[body.ChildCount() + 8]
+                var ri = 0
+                while ri < _statementReachable.Length
+                {
+                    rb[ri] = _statementReachable[ri]
+                    ri = ri + 1
+                }
+
+                _statementReachable = rb
+            }
+
             MarkReachable(0)
             var changed = true
             while changed
@@ -1989,7 +2055,7 @@ private field _pendingCount: i32
                 var i = 0
                 while i < body.ChildCount()
                 {
-                    if _statementReachable[i]
+                    if i < _statementReachable.Length && _statementReachable[i]
                     {
                         let stmt = body.Child(i)
                         let k = stmt.Kind()
@@ -2059,7 +2125,7 @@ private field _pendingCount: i32
             while i < body.ChildCount()
             {
                 let stmt = body.Child(i)
-                if _statementReachable[i] && !stmt.IsToken()
+                if i < _statementReachable.Length && _statementReachable[i] && !stmt.IsToken()
                 {
                     let k = stmt.Kind()
                     if k == "LabelStatement"
@@ -3320,7 +3386,20 @@ private field _pendingCount: i32
                 var onode = expr as BoundObjectCreationExpression
                 let objName = onode != null ? onode.Type : BoundNodeFactory.ObjectCreation(expr).Type
                 // 绑定形状：(ObjectCreationExpression type=ClassName <args>)
-                let ctorToken = CtorToken(objName)
+                // 先数实参，按 arity 决议构造器重载（多 ctor 类如 BoundLiteralExpression
+                // 有 3/4 参重载；选错重载会弹错实参数 → 栈残留 → ReturnEmpty）。
+                var preArgc = 0
+                var pa = 1
+                while pa < expr.ChildCount()
+                {
+                    if !expr.Child(pa).IsToken()
+                    {
+                        preArgc = preArgc + 1
+                    }
+
+                    pa = pa + 1
+                }
+                let ctorToken = CtorTokenByArity(objName, preArgc)
                 if ctorToken < 0
                 {
                     _error = "Unresolved class ctor: " + objName
