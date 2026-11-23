@@ -153,6 +153,13 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
+### 独立工具链（Co 自编译 CLI）进展
+- **目标**：让 self-host 编译器（B1）能编译 `Cocoa.Co.cosln` 全量语料（Cocoa.Compiler + Cli/Main.co）→ 产出可独立运行的 `cocoa-co` CLI，脱离 Cs 前端。
+- **核心自举已达成**：B1 编译 `Cocoa.Compiler/**` 全量语料 → B2==B1 字节一致（fixpoint）。但 CLI（Cli/Main.co）用了 Co emitter 未登记的 BCL facade，self-host 编译 CLI 会失败。
+- **已补（本轮）**：`System.IO.File.ReadAllText/WriteAllText/WriteAllBytes` facade（IlDriver CollectNodes 家长代码 11 + TypeRef System.IO.File 追加末尾 + ActualTypeRefRow 支持 fileRow；对齐 Cs BuiltinKind.File*）。验证 fixpoint 仍 OK（B2==B1, 412672B），differential 6/6 绿。
+- **剩余 gap（self-host 编译 CLI 仍失败）**：①`string.Split`（CLI `args[3].Split(',')`）—— Co emitter 无 Split；②链式 `parts[li].Trim()` —— ExprTypeOf(ElementAccess→string[]) 返回空导致走错 BCL 路径（报 `.Trim`）；③`string.LastIndexOf`（DefaultOutput）—— 无；④`Convert.FromHexString`（CLI hex→byte[]）—— 无。substring/Length/StartsWith 已支持。
+- 每补一个 gap 需重编 B1(~7min)+fixpoint(~6min)验证。Gap 均为 CLI 外围 BCL，非编译器核心（核心自举已完成）。
+
 ---
 
 ## 5. 文件与测试纪律

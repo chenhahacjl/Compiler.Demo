@@ -131,12 +131,14 @@ namespace Cocoa.CodeGen
             // ---- TypeRef 布局计划（发射前定 token）：Object(1) + Debuggable(2) + [Console(3)] + [String] + [Int32] ----
             var hasConsole = false
             var hasString = false
+            var hasFile = false
             var brm = 0
             while brm < bclCount[0]
             {
                 if bclParents[brm] == 3 { hasConsole = true }
                 if bclParents[brm] == 4 { hasString = true }
                 if bclParents[brm] == 7 { needsChar[0] = true }
+                if bclParents[brm] == 11 { hasFile = true }
                 brm = brm + 1
             }
 
@@ -198,6 +200,9 @@ namespace Cocoa.CodeGen
             let usesLock = binder.HasLock()
             if usesLock { typeRefCount = typeRefCount + 1 }
             let monitorTypeRow = typeRefCount
+            // System.IO.File：CLI 工具链 IO facade，追加在 Monitor 之后（末尾，不挤占既有行号）。
+            if hasFile { typeRefCount = typeRefCount + 1 }
+            let fileTypeRow = typeRefCount
             var stringTypeRow = 2
             if hasConsole { stringTypeRow = stringTypeRow + 1 }
             stringTypeRow = stringTypeRow + 1
@@ -994,6 +999,15 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
+            if hasFile
+            {
+                // System.IO.File：CLI IO facade（ReadAllText/WriteAllText/WriteAllBytes）。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System.IO"
+                typeRefName[typeRow] = "File"
+                typeRow = typeRow + 1
+            }
+
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
             // + [Object::.ctor（末行，类存在时）；BclToken 行序不受影响]
             var memberRefCount = 1 + bclCount[0]
@@ -1023,7 +1037,7 @@ namespace Cocoa.CodeGen
             while brm < bclCount[0]
             {
                 // 实际 TypeRef 行：按各 BCL 类的存在序动态计算（Object=1/Debuggable=2 起，行号 = 3 + 前置存在类数）
-                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar)
+                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow)
                 memberRefName[1 + brm] = bclNames[brm]
                 memberRefSig[1 + brm] = bclSigs[brm]
                 brm = brm + 1
@@ -1644,6 +1658,37 @@ namespace Cocoa.CodeGen
                         "Console.WriteLine(" + argType + ")", 3, "WriteLine",
                         MetadataEncode.EncodeMethodSignatureHex("void", argParams, 1, true))
                 }
+                else if targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")
+                {
+                    // System.IO.File 静态 IO（CLI 工具链用）：BCL facade，家长代码 11（追加 TypeRef 在末尾，
+                    // 不挤占 Console=3/Char=7 等既有硬编码行号）。对齐 Cs BuiltinKind.File*。
+                    if methodName == "ReadAllText"
+                    {
+                        let fp = new string[1]
+                        fp[0] = "string"
+                        EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                            "File.ReadAllText", 11, "ReadAllText",
+                            MetadataEncode.EncodeMethodSignatureHex("string", fp, 1, true))
+                    }
+                    else if methodName == "WriteAllText"
+                    {
+                        let fp = new string[2]
+                        fp[0] = "string"
+                        fp[1] = "string"
+                        EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                            "File.WriteAllText", 11, "WriteAllText",
+                            MetadataEncode.EncodeMethodSignatureHex("void", fp, 2, true))
+                    }
+                    else
+                    {
+                        let fp = new string[2]
+                        fp[0] = "string"
+                        fp[1] = "szarray:u8"
+                        EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                            "File.WriteAllBytes", 11, "WriteAllBytes",
+                            MetadataEncode.EncodeMethodSignatureHex("void", fp, 2, true))
+                    }
+                }
                 else if methodName == "substring"
                 {
                     // s.substring(i) / s.substring(i, len) → String::Substring(int32[, int32])（实例）
@@ -1817,8 +1862,10 @@ namespace Cocoa.CodeGen
 
         /// <summary>BCL 类理想行号 → 实际 TypeRef 行（行 = 3 + 前置存在类数量；Object=1/Debuggable=2）。</summary>
         private static function ActualTypeRefRow(
-            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool): i32
+            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32): i32
         {
+            // 11 = System.IO.File（追加在末尾，行号直接由布局阶段的 fileTypeRow 给出）
+            if ideal == 11 { return fileRow }
             var n = 0
             if ideal > 3 && hasConsole { n = n + 1 }
             if ideal > 4 && usesString { n = n + 1 }
