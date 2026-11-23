@@ -1,23 +1,32 @@
-// 泛型底座（阶段 3 第 3 步）：CoaBodyNode → emitter legacy Node 树转换器。
-// 把 .coa bound body（已替换类型参数）转成 emitter 能消费的 Node
-// （BlockStatement / ReturnStatement / VariableDeclaration / MemberAccessExpression /
+// 娉涘瀷搴曞骇锛堥樁娈?3 绗?3 姝ワ級锛欳oaBodyNode 鈫?emitter legacy Node 鏍戣浆鎹㈠櫒銆?// 鎶?.coa bound body锛堝凡鏇挎崲绫诲瀷鍙傛暟锛夎浆鎴?emitter 鑳芥秷璐圭殑 Node
+// 锛圔lockStatement / ReturnStatement / VariableDeclaration / MemberAccessExpression /
 //  ElementAccessExpression / BinaryExpression / LiteralExpression / NameExpression /
-//  ThisExpression / ObjectCreationExpression / ArrayCreationExpression 等）。
-// 纯转换，不接 Binder/emitter、无副作用。
-
+//  ThisExpression / ObjectCreationExpression / ArrayCreationExpression 绛夛級銆?// 绾浆鎹紝涓嶆帴 Binder/emitter銆佹棤鍓綔鐢ㄣ€?
 namespace Cocoa.CodeAnalysis.Binding
 {
     class CoaBodyToNode
     {
-        /// <summary>把 body 子树转成 emitter Node。b 为已替换的 CoaBodyNode。</summary>
+        private static function LastIndexOfSlash(s: string): i32
+        {
+            var i = s.Length - 1
+            while i >= 0
+            {
+                if s[i] == '/' 
+                {
+                    return i
+                }
+                i = i - 1
+            }
+            return -1
+        }
+        /// <summary>鎶?body 瀛愭爲杞垚 emitter Node銆俠 涓哄凡鏇挎崲鐨?CoaBodyNode銆?/summary>
         public static function Convert(b: CoaBodyNode): Node
         {
             if b == null { return null }
             let k = b.Name
             if k == "body"
             {
-                // (body <key> (block ...)) → 直接取 block 子节点
-                if b.ChildCount > 0 { return CoaBodyToNode.Convert(b.Child(0)) }
+                // (body <key> (block ...)) 鈫?鐩存帴鍙?block 瀛愯妭鐐?                if b.ChildCount > 0 { return CoaBodyToNode.Convert(b.Child(0)) }
                 return Node.MakeCompound("BlockStatement")
             }
             if k == "block"
@@ -45,10 +54,10 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "vardecl"
             {
-                // (vardecl <key>/<name> <init>) → VariableDeclaration: [name token, init]
+                // (vardecl <key>/<name> <init>) 鈫?VariableDeclaration: [name token, init]
                 let vd = Node.MakeCompound("VariableDeclaration")
                 let key = b.AtomCount > 0 ? b.Atom(0) : ""
-                let slash = key.LastIndexOf("/")
+                let slash = LastIndexOfSlash(key)
                 let name = slash >= 0 ? key.substring(slash + 1, key.Length - slash - 1) : key
                 vd.Add(Node.MakeToken("IdentifierToken", name))
                 if b.ChildCount > 0
@@ -70,7 +79,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "binary"
             {
-                // (binary (bop + T T) left right) → BinaryExpression: [left, opToken, right]
+                // (binary (bop + T T) left right) 鈫?BinaryExpression: [left, opToken, right]
                 let be = Node.MakeCompound("BinaryExpression")
                 var op = "+"
                 var childStart = 0
@@ -87,13 +96,13 @@ namespace Cocoa.CodeAnalysis.Binding
                     if c != null { be.Add(c) }
                     li = li + 1
                 }
-                // 在 left 之后插入 op token：BinaryExpression 布局 [left, op, right]
+                // 鍦?left 涔嬪悗鎻掑叆 op token锛欱inaryExpression 甯冨眬 [left, op, right]
                 if be.ChildCount() >= 1
                 {
-                    // 用 SetChild 重排：先记录左右
+                    // 鐢?SetChild 閲嶆帓锛氬厛璁板綍宸﹀彸
                     let left = be.Child(0)
                     let right = be.ChildCount() > 1 ? be.Child(1) : null
-                    // 重建
+                    // 閲嶅缓
                     var be2 = Node.MakeCompound("BinaryExpression")
                     be2.Add(left)
                     be2.Add(Node.MakeToken("OpToken", CoaBodyToNode.OpTokenText(op)))
@@ -104,7 +113,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "memberacc"
             {
-                // (memberacc <type> <name> owner:... <target>) → MemberAccessExpression: [target, DotToken, IdentifierToken]
+                // (memberacc <type> <name> owner:... <target>) 鈫?MemberAccessExpression: [target, DotToken, IdentifierToken]
                 let ma = Node.MakeCompound("MemberAccessExpression")
                 let name = b.AtomCount > 1 ? b.Atom(1) : ""
                 if b.ChildCount > 0
@@ -118,7 +127,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "elem"
             {
-                // (elem <type> <target> <index>) → ElementAccessExpression: [target, index]
+                // (elem <type> <target> <index>) 鈫?ElementAccessExpression: [target, index]
                 let ea = Node.MakeCompound("ElementAccessExpression")
                 var i = 0
                 while i < b.ChildCount
@@ -133,7 +142,7 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 let ne = Node.MakeCompound("NameExpression")
                 let key = b.AtomCount > 0 ? b.Atom(0) : ""
-                let slash = key.LastIndexOf("/")
+                let slash = LastIndexOfSlash(key)
                 let name = slash >= 0 ? key.substring(slash + 1, key.Length - slash - 1) : key
                 ne.Add(Node.MakeToken("IdentifierToken", name))
                 return ne
@@ -144,7 +153,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "lit"
             {
-                // (lit @i32 i:1) → LiteralExpression with token
+                // (lit @i32 i:1) 鈫?LiteralExpression with token
                 let le = Node.MakeCompound("LiteralExpression")
                 var text = "0"
                 var i = 0
@@ -159,7 +168,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "objnew"
             {
-                // (objnew <type> <argcount> args...) → ObjectCreationExpression: [name, ..., args]
+                // (objnew <type> <argcount> args...) 鈫?ObjectCreationExpression: [name, ..., args]
                 let oc = Node.MakeCompound("ObjectCreationExpression")
                 let ty = b.AtomCount > 0 ? b.Atom(0) : ""
                 oc.Add(Node.MakeToken("IdentifierToken", ty))
@@ -174,7 +183,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
             if k == "arrnew"
             {
-                // (arrnew <type> <len>) → ArrayCreationExpression: [typeToken, len]
+                // (arrnew <type> <len>) 鈫?ArrayCreationExpression: [typeToken, len]
                 let ac = Node.MakeCompound("ArrayCreationExpression")
                 let ty = b.AtomCount > 0 ? b.Atom(0) : ""
                 ac.Add(Node.MakeToken("IdentifierToken", ty))
@@ -185,8 +194,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
                 return ac
             }
-            // 未知节点：空 compound（保守，避免崩溃）
-            return Node.MakeCompound(k)
+            // 鏈煡鑺傜偣锛氱┖ compound锛堜繚瀹堬紝閬垮厤宕╂簝锛?            return Node.MakeCompound(k)
         }
 
         private static function OpTokenText(op: string): string

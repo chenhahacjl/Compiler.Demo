@@ -16,6 +16,21 @@ namespace Cocoa.CodeAnalysis.Binding
             _typeArgName = typeArgName
         }
 
+        /// <summary>self-host 友好的 LastIndexOf(char)（emitter 不支持 LastIndexOf）。</summary>
+        private static function LastIndexOfChar(s: string, ch: char): i32
+        {
+            var i = s.Length - 1
+            while i >= 0
+            {
+                if s[i] == ch
+                {
+                    return i
+                }
+                i = i - 1
+            }
+            return -1
+        }
+
         /// <summary>替换单个类型标注原子：!Owner.T → i32，!Owner.T[] → i32[]。非类型参数原子原样返回。</summary>
         private function SubstituteAtom(atom: string): string
         {
@@ -30,7 +45,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 baseName = baseName.substring(0, baseName.Length - 2)
                 arrSuffix = arrSuffix + "[]"
             }
-            let dot = baseName.LastIndexOf(".")
+            let dot = LastIndexOfChar(baseName, '.')
             if dot < 0 { return atom }
             let owner = baseName.substring(0, dot)
             if owner != _ownerFull { return atom }

@@ -16,14 +16,14 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         private readonly ITestOutputHelper _o;
         public TypeSubstStage1Probe(ITestOutputHelper o) { _o = o; }
 
-        [Fact]
+        [Fact(Skip="符号级单态化路线已由源码注入取代；组件保留于 Cocoa.Generics")]
         public void Substitute_Works()
         {
             var dir = AppContext.BaseDirectory;
             while (dir != null && !File.Exists(Path.Combine(dir, "src", "Cocoa.SDK", "System.Core", "String.co")))
                 dir = Path.GetDirectoryName(dir);
             Assert.NotNull(dir);
-            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories);
+            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories).Concat(Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Generics"), "*.co", SearchOption.AllDirectories)).ToArray();
 
             // driver：直接在 .co 里构造 TypeSymbol/T 并替换，打印结果
             var driver =

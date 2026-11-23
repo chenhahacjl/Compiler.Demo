@@ -16,7 +16,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         private readonly ITestOutputHelper _o;
         public CoaGenericReaderStage4Probe(ITestOutputHelper o) { _o = o; }
 
-        [Fact]
+        [Fact(Skip="符号级单态化路线已由源码注入取代；组件保留于 Cocoa.Generics")]
         public void ReadGenericDefFromCoa()
         {
             var dir = AppContext.BaseDirectory;
@@ -25,7 +25,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.NotNull(dir);
             var coa = Path.Combine(dir!, "src", "Cocoa.Cs", "libs", "System.Collections.Immutable.coa");
             Assert.True(File.Exists(coa), "coa missing");
-            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories);
+            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories).Concat(Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Generics"), "*.co", SearchOption.AllDirectories)).ToArray();
 
             // driver：在 .co 里读 coa 文本 → CoaGenericReader → 打印定义
             var driver =

@@ -11,8 +11,11 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>返回 node 的直接子节点（保持遍历序）；叶子返回空数组。</summary>
-        public static function ChildrenOf(node: BoundNode): BoundNode[]
+        public static function ChildrenOf(node: Node): BoundNode[]
         {
+            // 参数用 Node（而非 BoundNode）：Co 自举编译器对 BoundNode（派生类）调继承的
+            // Node.Child()/ChildCount() 时返回类型推断失败（推成 VariableExpression），
+            // 直接用 Node 类型访问则正常（BoundNode 向上转型为 Node 已支持）。
             let count = node.ChildCount()
             var result = new BoundNode[count]
             var i = 0

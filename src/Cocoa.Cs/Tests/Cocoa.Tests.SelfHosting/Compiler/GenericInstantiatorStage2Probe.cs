@@ -16,13 +16,13 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         private readonly ITestOutputHelper _o;
         public GenericInstantiatorStage2Probe(ITestOutputHelper o) { _o = o; }
 
-        [Fact]
+        [Fact(Skip="符号级单态化路线已由源码注入取代；组件保留于 Cocoa.Generics")]
         public void SelfReference_NoLoop_AndDedup()
         {
             var dir = AppContext.BaseDirectory;
             while (dir != null && !File.Exists(Path.Combine(dir, "src", "Cocoa.SDK", "System.Core", "String.co")))
                 dir = Path.GetDirectoryName(dir);
-            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories);
+            var files = Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories).Concat(Directory.GetFiles(Path.Combine(dir!, "src", "Cocoa.Co", "Cocoa.Generics"), "*.co", SearchOption.AllDirectories)).ToArray();
 
             var driver =
                 "using System\nusing Cocoa.CodeAnalysis.Symbols\n" +

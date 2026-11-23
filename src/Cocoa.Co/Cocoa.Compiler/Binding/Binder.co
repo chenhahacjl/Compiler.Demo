@@ -227,7 +227,7 @@ namespace Cocoa.CodeAnalysis.Binding
         /// </summary>
         public function IncludeLibrarySource(libSource: string): void
         {
-            let parser = Cocoa.CodeAnalysis.Syntax.Parser.Create(libSource)
+            let parser = Parser.Create(libSource)
             let libRoot = parser.ParseCompilationUnit()
             var i = 0
             while i < libRoot.ChildCount()
