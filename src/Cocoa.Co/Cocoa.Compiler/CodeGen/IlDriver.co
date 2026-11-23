@@ -460,7 +460,10 @@ namespace Cocoa.CodeGen
                             {
                                 methodKeysX[cmx] = derivedName + "." + mn
                                 methodTokensX[cmx] = 0x06000000 + classStartRow[bi] + ClassMethodRowOffset(binder, bi, bmi) + 1
-                                methodReturnsX[cmx] = true
+                                // 继承别名必须沿用基类方法的真实返回类型；硬编码 true 会把 void
+                                // 方法（如 Node::Add）误标为产生值 → ProducesValue 多 emit pop → 栈下溢。
+                                // 对齐 Cs 轨 typed symbol 的 Type != Void 语义。
+                                methodReturnsX[cmx] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(bi, bmi)) != "void"
                                 typeKeysX[cmx] = derivedName + "." + mn
                                 typeValsX[cmx] = ""
                                 cmx = cmx + 1
