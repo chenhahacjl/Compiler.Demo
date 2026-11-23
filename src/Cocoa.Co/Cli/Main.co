@@ -45,16 +45,32 @@ function Main(args: string[]): i32
         var libSource = ""
         if args.Length >= 4
         {
-            var parts = args[3].Split(',')
-            var li = 0
-            while li < parts.Length
+            // 手写逗号分隔解析（替代 string.Split——.NET 9 无单参数 Split(char)，
+            // 且 self-host 编译器不覆盖其 BCL 重载签名）。只用已支持的
+            // IndexOf(string)/substring(i32,i32)/Trim()/Length。
+            var libList = args[3]
+            while libList.Length > 0
             {
-                let lp = parts[li].Trim()
-                if lp.Length > 0
+                let comma = libList.IndexOf(",")
+                var lp = ""
+                var rest = ""
+                if comma >= 0
                 {
-                    libSource = libSource + File.ReadAllText(lp) + "\n"
+                    lp = libList.substring(0, comma)
+                    rest = libList.substring(comma + 1, libList.Length - comma - 1)
                 }
-                li = li + 1
+                else
+                {
+                    lp = libList
+                }
+
+                let trimmed = lp.Trim()
+                if trimmed.Length > 0
+                {
+                    libSource = libSource + File.ReadAllText(trimmed) + "\n"
+                }
+
+                libList = rest
             }
         }
         return CompileProgram(src, output, libSource)

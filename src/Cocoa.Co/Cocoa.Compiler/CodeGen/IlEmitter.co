@@ -971,6 +971,20 @@ private field _pendingCount: i32
                     }
                 }
 
+                // BCL 字符串/Convert 方法的返回类型（CLI 工具链用）；ClassMethodType 不含 BCL facade，
+                // 缺此特判时 Split/FromHexString 的返回类型为空 → 链式 parts[i].Trim() / bytes.Length
+                // 类型推断失败 → 走错 BCL 路径（报 `.Trim` / `.Length` Unresolved）。
+                if expr.ChildCount() > 2
+                {
+                    let bclM = expr.Child(2).Text()
+                    if bclM == "Split" { return "string[]" }
+                    if bclM == "LastIndexOf" || bclM == "IndexOf" || bclM == "get_Length" { return "i32" }
+                    if bclM == "FromHexString" { return "u8[]" }
+                    if bclM == "Trim" || bclM == "TrimStart" || bclM == "TrimEnd" ||
+                       bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "Replace" { return "string" }
+                    if bclM == "StartsWith" || bclM == "EndsWith" || bclM == "Contains" { return "bool" }
+                }
+
                 // 类静态方法（HexCodec.HexByte / Math.Abs）：receiver 为类名标识符，ExprTypeOf(类名) 返回空，
                 // 须以完整 "类名.方法名" 查静态方法返回类型表（IlDriver staticTypeVals）。缺此分支时 IsStringBinary
                 // 对 `HexByte(..) + HexByte(..)` 判定失败 → `+` 发射数值 add → ilverify ExpectedNumericType。

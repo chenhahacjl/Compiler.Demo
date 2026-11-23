@@ -153,12 +153,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 
 注意：`virtual property` / `override property` 当前因 Cs 前端未传递修饰符到 getter 而失败，**必须先补全该语法**（见 §2.5）。
 
-### 独立工具链（Co 自编译 CLI）进展
+### 独立工具链（Co 自编译 CLI）—— 闭环已达成 ✅
 - **目标**：让 self-host 编译器（B1）能编译 `Cocoa.Co.cosln` 全量语料（Cocoa.Compiler + Cli/Main.co）→ 产出可独立运行的 `cocoa-co` CLI，脱离 Cs 前端。
-- **核心自举已达成**：B1 编译 `Cocoa.Compiler/**` 全量语料 → B2==B1 字节一致（fixpoint）。但 CLI（Cli/Main.co）用了 Co emitter 未登记的 BCL facade，self-host 编译 CLI 会失败。
-- **已补（本轮）**：`System.IO.File.ReadAllText/WriteAllText/WriteAllBytes` facade（IlDriver CollectNodes 家长代码 11 + TypeRef System.IO.File 追加末尾 + ActualTypeRefRow 支持 fileRow；对齐 Cs BuiltinKind.File*）。验证 fixpoint 仍 OK（B2==B1, 412672B），differential 6/6 绿。
-- **剩余 gap（self-host 编译 CLI 仍失败）**：①`string.Split`（CLI `args[3].Split(',')`）—— Co emitter 无 Split；②链式 `parts[li].Trim()` —— ExprTypeOf(ElementAccess→string[]) 返回空导致走错 BCL 路径（报 `.Trim`）；③`string.LastIndexOf`（DefaultOutput）—— 无；④`Convert.FromHexString`（CLI hex→byte[]）—— 无。substring/Length/StartsWith 已支持。
-- 每补一个 gap 需重编 B1(~7min)+fixpoint(~6min)验证。Gap 均为 CLI 外围 BCL，非编译器核心（核心自举已完成）。
+- **完整闭环验证通过（`SelfHostCliProbe`）**：Cs 前端编译 runner → runner 用 `BuildDllHex` 编译「全量 Compiler 源码 + Cli/Main.co」→ 产出 `cli.dll`(~416KB) → **独立运行 `cli.dll compile simple.co out.dll` → 产出有效 out.dll（exit=0）**。证明 self-host 编译器能编译出可独立运行的 CLI 工具，脱离 Cs 前端。
+- **补齐的 BCL facade（均在 IlDriver CollectNodes + ActualTypeRefRow，对齐 Cs BuiltinKind）**：
+  - `System.IO.File.ReadAllText/WriteAllText/WriteAllBytes`（家长码 11，TypeRef System.IO.File 追加末尾）
+  - `Console.Write(string)`（原只有 WriteLine）
+  - `String.LastIndexOf(string)`（默认输出路径处理）
+  - `Convert.FromHexString(string)→byte[]`（家长码 12 → convertTypeRow；CLI PE hex 解码）
+- **Binder/IlEmitter 补 BCL 方法返回类型推断**：Split→string[] / LastIndexOf→i32 / FromHexString→u8[] / Trim 等→string。此前链式 `parts[li].Trim()` 因 target 类型为空走错 BCL 路径（报 `.Trim`）。
+- **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
+- **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile 成功）。
+- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing）；`tools/cocoa-co/` 旧引导产物待刷新；`src/Cocoa.Co/Cocoa.Tests/` via `Cocoa.Tests.cosln` 待验证为独立自测主路径。
 
 ---
 

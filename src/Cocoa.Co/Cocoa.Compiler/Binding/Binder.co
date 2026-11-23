@@ -4054,6 +4054,10 @@ _localCount = 0
                     return "bool"
                 }
 
+                // CLI toolchain BCL return types (align with Cs BuiltinKind)
+                if m == "Split" { return "string[]" }
+                if m == "LastIndexOf" { return "i32" }
+                if m == "FromHexString" { return "u8[]" }
                 // ��̬�෽����Parser.Create(...) / Cocoa.CodeGen.IlDriver.BuildDllHex(...)���������ͣ�Ŀ��Ϊ���� + ��ԱΪ��̬���� �� �䷵������
                 let tgt = node.Child(0)
                 var tgtName = ""
