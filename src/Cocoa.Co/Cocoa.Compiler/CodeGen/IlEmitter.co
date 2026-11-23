@@ -3051,14 +3051,18 @@ private field _pendingCount: i32
                     // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
                     // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
                     // 重载决议：先收集实参类型（非 token 子），按签名选最佳函数版本。
-                    var argTypesForOverload = new string[expr.ChildCount()]
+                    var argTypesForOverload = new string[expr.ChildCount() + 8]
                     var argCountForOverload = 0
                     var ac = 1
                     while ac < expr.ChildCount()
                     {
                         if expr.Child(ac) != null ? !expr.Child(ac).IsToken() : false
                         {
-                            argTypesForOverload[argCountForOverload] = ExprTypeOf(expr.Child(ac))
+                            if argCountForOverload < argTypesForOverload.Length
+                            {
+                                argTypesForOverload[argCountForOverload] = ExprTypeOf(expr.Child(ac))
+                            }
+
                             argCountForOverload = argCountForOverload + 1
                         }
 
