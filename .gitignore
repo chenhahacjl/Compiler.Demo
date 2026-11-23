@@ -53,3 +53,12 @@ src/Cocoa.Co/**/out/
 
 # tools 最新可运行版本快照（cocoa-co/cocoa-cs/cocoa-sdk/cocoa-ui/cocoa-ide）
 tools/cocoa-*/
+
+# self-host bootstrap 种子（独立构建脚本 build-selfhost.ps1 依赖，必须入库）
+# 由 self-host 编译器编译全量 Co 源码产出；全量源码 compile 复现自身 = fixpoint
+!tools/cocoa-co/
+tools/cocoa-co/*
+!tools/cocoa-co/bootstrap/
+tools/cocoa-co/bootstrap/*
+!tools/cocoa-co/bootstrap/Cocoa.Cli.dll
+!tools/cocoa-co/bootstrap/Cocoa.Cli.runtimeconfig.json

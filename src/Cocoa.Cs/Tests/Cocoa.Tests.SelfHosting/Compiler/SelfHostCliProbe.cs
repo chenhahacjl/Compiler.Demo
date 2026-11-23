@@ -60,6 +60,21 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var so2 = ot2.Result; var se2 = et2.Result;
             _o.WriteLine("cli compile exit=" + pr2.ExitCode + " out=" + so2.Substring(0, Math.Min(120, so2.Length)).Replace("\n", "\\n") + " err=" + se2.Substring(0, Math.Min(200, se2.Length)).Replace("\n", "\\n"));
             Assert.True(File.Exists(outDll) && new FileInfo(outDll).Length > 100, "cli compile 未产出有效 out.dll");
+
+            // 3) 彻底脱离 Cs 前端的 fixpoint：cli.dll（self-host 编译器）compile 全量语料 master.co
+            //    → cli2.dll，验证 cli2 字节 == cli（自举闭环，无需任何 Cs 前端参与）
+            var cli2Dll = Path.Combine(work, "cli2.dll");
+            var psi3 = new ProcessStartInfo("dotnet") { WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            psi3.ArgumentList.Add(cliDll); psi3.ArgumentList.Add("compile"); psi3.ArgumentList.Add(mp); psi3.ArgumentList.Add(cli2Dll);
+            using var pr3 = Process.Start(psi3)!;
+            var ot3 = pr3.StandardOutput.ReadToEndAsync(); var et3 = pr3.StandardError.ReadToEndAsync();
+            if (!pr3.WaitForExit(600000)) { try { pr3.Kill(true); } catch { } pr3.WaitForExit(5000); }
+            var so3 = ot3.Result; var se3 = et3.Result;
+            _o.WriteLine("cli bootstrap exit=" + pr3.ExitCode + " out=" + so3.Substring(0, Math.Min(100, so3.Length)).Replace("\n", "\\n") + " err=" + se3.Substring(0, Math.Min(200, se3.Length)).Replace("\n", "\\n"));
+            Assert.True(File.Exists(cli2Dll), "CLI 自举未产出 cli2.dll: " + se3.Substring(0, Math.Min(200, se3.Length)));
+            var b1b = File.ReadAllBytes(cliDll); var b2b = File.ReadAllBytes(cli2Dll);
+            _o.WriteLine("CLI BOOTSTRAP FIXPOINT: cli=" + b1b.Length + " cli2=" + b2b.Length + " equal=" + b1b.SequenceEqual(b2b));
+            Assert.True(b1b.SequenceEqual(b2b), "CLI 自举字节不一致（cli != cli2）");
         }
     }
 }

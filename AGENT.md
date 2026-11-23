@@ -163,8 +163,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - `Convert.FromHexString(string)→byte[]`（家长码 12 → convertTypeRow；CLI PE hex 解码）
 - **Binder/IlEmitter 补 BCL 方法返回类型推断**：Split→string[] / LastIndexOf→i32 / FromHexString→u8[] / Trim 等→string。此前链式 `parts[li].Trim()` 因 target 类型为空走错 BCL 路径（报 `.Trim`）。
 - **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
-- **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile 成功）。
-- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing）；`tools/cocoa-co/` 旧引导产物待刷新；`src/Cocoa.Co/Cocoa.Tests/` via `Cocoa.Tests.cosln` 待验证为独立自测主路径。
+- **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
+- **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，416256B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.08MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
+- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）；`src/Cocoa.Co/Cocoa.Tests/` via `Cocoa.Tests.cosln` 待验证为独立自测主路径。
 
 ---
 
