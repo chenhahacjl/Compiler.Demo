@@ -199,13 +199,28 @@ namespace Cocoa.CodeGen.Native
                 slots[NativeObjectModel.SlotEquals] = ResolveObjectSlot(classType, SystemObjectMembers.Equals, "ObjectEquals");
                 slots[NativeObjectModel.SlotGetType] = "ObjectGetType";
 
+                var isAbstractOrIface = classType.IsAbstract || classType.TypeKind == TypeKind.Interface;
                 foreach (var kvp in _virtualSlots.Where(k => !NativeObjectModel.IsObjectBuiltinRoot(k.Key)).OrderBy(k => k.Value))
                 {
-                    // 类未继承该根 → 填充占位；继承 → 沿链最近实现
+                    // 类未继承该根 → 填充占位；继承 → 沿链最近实现。
+                    // 抽象类/接口不会被实例化分派，vtable 只用于 `is`/`as` 类型标识：
+                    // 其未实现（或实现本身为抽象声明、无函数体）的槽填占位，避免生成失败。
                     var inherited = InheritsRoot(classType, kvp.Key);
-                    slots[kvp.Value] = inherited
-                        ? ResolveRequiredImplementation(classType, kvp.Key)
-                        : "ObjectGetType";
+                    if (!inherited)
+                    {
+                        slots[kvp.Value] = "ObjectGetType";
+                    }
+                    else if (isAbstractOrIface)
+                    {
+                        var implementation = NativeObjectModel.FindImplementation(classType, kvp.Key);
+                        slots[kvp.Value] = implementation != null && !implementation.IsAbstract && _functionMap.ContainsKey(implementation)
+                            ? FunctionIrName(implementation)
+                            : "ObjectGetType";
+                    }
+                    else
+                    {
+                        slots[kvp.Value] = ResolveRequiredImplementation(classType, kvp.Key);
+                    }
                 }
 
                 var key = NativeObjectModel.VTableKey(classType);

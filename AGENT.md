@@ -193,7 +193,11 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - `LexerPerfTests.co` 恢复为与 Cs 测试 1:1 的 StringBuilder 版本（不再用字符串拼接规避）。
   - 新增回归探针 `StringBuilderProbe`（编译并运行 `new StringBuilder/Append/ToString`，断言 `sb=abcd`）。
   - bootstrap 更新为 **420352B**，B1/B2 = **417280B**。
-- **剩余非阻塞**：`.coa` → native 路线运行期缺陷（见上：抽象类 vtable + `array index out of range`；`build-co.cmd` 已用冒烟检查显式报 WARNING/exit 2）；official 慢档门禁 `COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 实测在 **HEAD 上同样失败**（`BadImageFormatException: Bad IL format` 加载 Emit 产出的 Runner.dll，经隔离 worktree 验证为既有缺陷，与本轮改动无关）。
+- **official 慢档门禁已通过（本轮）**：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 连跑两次均绿（`H1 len=417280 B, H2 len=417280 B`，`FAST FIXPOINT: B2' == B2'' 字节级一致`），且 417280 与 `RebuildB1/FixpointProbe` 的 B1/B2 一致（Emit 路径与 IlDriver 路径互证）。此前在早期提交上曾报 `BadImageFormatException: Bad IL format`，在属性访问器 `OverriddenMethod` 修复后不再复现。
+- **`.coa` → native 路线（部分推进，仍不可用）**：
+  - `MirToLir.EmitVTableData` 对**抽象类/接口**的未实现虚槽改用占位（`ObjectGetType`）——抽象类不会被实例化分派，vtable 仅用于 `is`/`as` 类型标识。若改用「全局放宽」，会让不存在的实现被当真实目标（会改变既有 native 行为/native 泛型测试失败），故只对 abstract/interface 生效。
+  - 结果：`Cocoa.Compiler.Native.dll` 不再因 `vtable implementation 'get_Kind' of BoundExpression` 生成失败；`build-co.cmd` 能产出完整 `tools/cocoa-co` 目录。
+  - 运行期仍不可用：编译**含接口**的源码时 native 编译器 `cocoa.exe` 直接 AccessViolation（`0xC0000005`）；编译 `Node.co` 等真实源仍报 `error: array index out of range`。故 `build-co.cmd` 冒烟失败时打印 WARNING 并 exit 2；可信独立工具链用 `build-selfhost.cmd`。
 
 ---
 
