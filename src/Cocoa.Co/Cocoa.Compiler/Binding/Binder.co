@@ -30,6 +30,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _scopeDepth: i32
         private field _scopeMarks: i32[]
         private field _localCount: i32
+        private field _classMethodsChecked: bool
         private field _currentFunction: FunctionSymbol
         private field _boundRoots: Node[]
         private field _diags: string[]
@@ -145,6 +146,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._scopeDepth = 0
             b._scopeMarks = new i32[64]
             b._localCount = 0
+            b._classMethodsChecked = false
             b._diags = new string[8]
             b._diagCount = 0
             b._diagCodes = new string[8]
@@ -2021,20 +2023,27 @@ namespace Cocoa.CodeAnalysis.Binding
                 else
                 {
                     // �෽������ class �ռ��󰴷�������this ���� param 0��
-                    var cm = 0
-                    while cm < _classCount
+                    // Guard: this branch is entered for EVERY class node, but the loop below
+                    // walks ALL classes' methods -> must run once only. Without guard N classes
+                    // cause each method to be CheckFunctionBody'd N times (diagnostic explosion).
+                    if !_classMethodsChecked
                     {
-                        let off = _classMethodOffsets[cm]
-                        let cnt = _classMethodCounts[cm]
-                        var m = 0
-                        while m < cnt
+                        _classMethodsChecked = true
+                        var cm = 0
+                        while cm < _classCount
                         {
-                            _currentClass = _classNames[cm]
-                            CheckFunctionBody(_classMethodNodes[off + m], _functions[_classMethodIndexes[off + m]], _classMethodIndexes[off + m])
-                            m = m + 1
-                        }
+                            let off = _classMethodOffsets[cm]
+                            let cnt = _classMethodCounts[cm]
+                            var m = 0
+                            while m < cnt
+                            {
+                                _currentClass = _classNames[cm]
+                                CheckFunctionBody(_classMethodNodes[off + m], _functions[_classMethodIndexes[off + m]], _classMethodIndexes[off + m])
+                                m = m + 1
+                            }
 
-                        cm = cm + 1
+                            cm = cm + 1
+                        }
                     }
                 }
 

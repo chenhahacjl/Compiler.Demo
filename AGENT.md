@@ -166,7 +166,11 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
 - **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，416256B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.08MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
 - **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）。
-- **独立自测主路径 gap（已定位待修）**：`src/Cocoa.Co/Cocoa.Tests/`（17 个 .co 测试文件，15 个测试组，Main.co 入口）——用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」报 `ERR:error: Variable 'i' doesn't exist.`（Binder.co L7335 IsKnownName 误判），而 **Cs 前端编译同语料 0 errors**（`TestsCompileDiagProbe` 已证）。排除 BinderGoldenTests.co / TestRunner.co 均不消失；部分子集（8 文件）触发 `IndexOutOfRangeException` @ `Binder.CheckNode`（疑因缺类型走异常路径）。故为 self-host Binder 作用域/类型推断 bug，非测试源码问题。诊断消息不带位置（ReportErrorWithCode 只存 `"error: "+message`），需给诊断加位置或返回全部诊断才能快速定位。诊断探针已删除（未入库）。不影响已达成的核心目标（fixpoint + 独立构建脚本）。
+- **独立自测主路径 —— 两个真实 self-host bug 已修（本轮）**：用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」原报 840 个 `Variable 'i' doesn't exist`。逐文件二分（排除 LexerPerfTests.co → 0）+ 临时 @fn/CFB/AST dump 精确定位为**两个真实 bug**，均非测试源码问题（Cs 前端 0 errors）：
+  1. **Parser.co `ParseNewExpression`**：`new System.Text.StringBuilder()` 的限定类型名只 Match 首个标识符 `System`，后续 `.Text.StringBuilder` 使 `Match("(")` 在 DotToken 上强制 Advance，连锁错位最终吞掉下一行 `var i = 0` 的 `var` token → `i=0` 被当 ExpressionStatement → `i` 未声明。修复：循环合并 `.Identifier` 序列进 Child(1) text（下游按 `node.Child(1).Text()` 取类型名）。
+  2. **Binder.co class phase 2**：方法体检查分支对**每个** class 节点都遍历「所有」类的方法 → N 个类 × N 次 CheckFunctionBody → 诊断爆炸 + `IndexOutOfRangeException`。修复：加 `_classMethodsChecked` 守卫，只执行一次。
+  - 修复后 self-host Binder 零诊断绑定完整测试语料（840→0）。bootstrap 更新为 416768B（含修复），build-selfhost fixpoint 绿。
+- **独立自测剩余 gap**：self-host 编译测试套件到 Emitter 阶段报 `Unresolved bcl member: runner.HasFailures tk=VariableExpression` —— 局部变量类型表（VarTypeOf/LocalIndex → _varTypes）对测试套件的大量局部对象方法调用未覆盖。属 emitter 外围 gap，非编译器核心。临时诊断探针已删除（未入库）。不影响已达成的核心目标（fixpoint + 独立构建脚本 + CLI 自举）。
 
 ---
 
