@@ -165,7 +165,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
 - **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
 - **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，416256B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.08MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
-- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）；`src/Cocoa.Co/Cocoa.Tests/` via `Cocoa.Tests.cosln` 待验证为独立自测主路径。
+- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）。
+- **独立自测主路径 gap（已定位待修）**：`src/Cocoa.Co/Cocoa.Tests/`（17 个 .co 测试文件，15 个测试组，Main.co 入口）——用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」报 `ERR:error: Variable 'i' doesn't exist.`（Binder.co L7335 IsKnownName 误判），而 **Cs 前端编译同语料 0 errors**（`TestsCompileDiagProbe` 已证）。排除 BinderGoldenTests.co / TestRunner.co 均不消失；部分子集（8 文件）触发 `IndexOutOfRangeException` @ `Binder.CheckNode`（疑因缺类型走异常路径）。故为 self-host Binder 作用域/类型推断 bug，非测试源码问题。诊断消息不带位置（ReportErrorWithCode 只存 `"error: "+message`），需给诊断加位置或返回全部诊断才能快速定位。诊断探针已删除（未入库）。不影响已达成的核心目标（fixpoint + 独立构建脚本）。
 
 ---
 
