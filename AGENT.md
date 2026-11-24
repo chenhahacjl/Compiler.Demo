@@ -185,6 +185,11 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   4. **字符串字面量转义解码**（IlDriver.StringLiteralValue，发射端/驱动端同口径）：此前只去外层引号，`\n`/`\"` 等以字面反斜杠进入 #US blob → 运行期字符串内容错（测试内嵌源码串解析失败、Dump 断言全错）。现解码 `\\ \" \' \n \t \r \0` 与 `""`；`\u/\x/\U` 原样保留（语料仅内部哨兵串成对使用）。
   5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
   - 附带：`LexerPerfTests.co` 曾临时改用字符串拼接规避（当时无 StringBuilder facade），本轮已恢复 1:1 StringBuilder 版本（见下条）。
+- **全量 self-hosting 套件扫描（本轮）**：`Cocoa.Tests.SelfHosting` 全跑（261 项，串行）暴露 11 项红测，逐项分类后用隔离 worktree 在上一提交复现确认全部**既有**，并修掉其中 10 项：
+  1. **集合表达式 `[a, b, c]` 元素全丢**（`CollectionProbe` 3 项：`a.Length` 正确但 `a[0]` 恒为 0）：Parser 把 `[a,b,c]` 降级成 `new T [len] a b c`（**无花括号包裹**），而 `Binder` 的 ArrayCreationExpression 只认 `{` 定位初始化列表起点 → `initStart` 停在末尾，元素既不计长也不参与发射，数组只剩默认值。修复：无 `{` 时 `initStart = closeBrk + 1`（集合字面量形态）。
+  2. **元组类名丢失**（`TupleProbe` 3 项：`Unresolved class ctor:`）：`PrepareTuples` 已合成 `__Tuple_*` 类并把类名写进 TupleExpression 的 `type` 子 token，但 `BuildBound` 构造 `BoundObjectCreationExpression("")`、之后只补子 token；emitter 直接读 `onode.Type` → 空串。修复：先解析出 `cname` 再 `new BoundObjectCreationExpression(cname)`。
+  3. **B0 冒烟/解释器测试过期**（`BootstrapperSmokeTests` / `BootstrapperInterpreterTests` 4 项）：仍在用已移除的 `-b dotnet` 与旧输出目录 `src\Cocoa.Co\Cli\out`。修复：只保留 native 后端、输出目录改 `Cli\bin\Debug\native\x64`、产物**整目录**复制到临时目录运行（启动器 + `*.Native.dll` + `*.coa`），并把 `int` 断言改为规范名 `i32`。
+  - 剩余 1 项 `RebuildB1Probe` 在整套运行中偶发 `IOException: B1.final.dll 被另一进程占用`（其他用例的子进程持有），单跑通过 —— 属运行时序，非代码缺陷。
 - **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**421376B** sha256_equal=True）→ `RebuildB1Probe`（B1=**418816B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `InterfaceDifferentialProbe` 8/8 MATCH → `SelfHostCliProbe`（CLI 自举 fixpoint 421376B equal=True）。
 - **System.Text.StringBuilder BCL facade 已补齐（本轮）**：self-host 编译器此前无法编译使用 StringBuilder 的源码（`Unresolved class ctor / bcl member`）。实现：
   - `IlDriver.CollectNodes` 扫到 `ObjectCreationExpression` 类型 `StringBuilder` 时登记 3 个 BCL 成员（家长代码 13）：`StringBuilder..ctor0`（instance void()）、`StringBuilder.Append1`（string → StringBuilder）、`StringBuilder.ToString0`（→ string）。

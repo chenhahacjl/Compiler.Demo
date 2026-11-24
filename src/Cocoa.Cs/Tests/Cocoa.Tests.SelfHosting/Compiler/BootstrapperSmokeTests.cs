@@ -60,8 +60,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 .Replace("\r\n", "\n").Replace("\r", "\n");
         }
 
+        // 注：`-b dotnet` 已被 CLI 移除（仅 managed-net/managed-fx/native），且 B0 输出路径
+        // 已改为 Cli\bin\Debug\native\x64（原 Cli\out 不再存在）。仅保留 native 后端。
         [Theory]
-        [InlineData("dotnet", " --dotnet-runtime net9.0")]
         [InlineData("native", "")]
         public void B0_BuildsAndPrintsTokensAndTree(string backend, string runtimeArgs)
         {
@@ -72,19 +73,20 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var (exitCode, stdout, stderr) = InvokeCli($"build \"{solution}\" --no-incremental -b {backend}{runtimeArgs}");
             Assert.True(exitCode == 0, $"build failed ({backend}). stdout=[{stdout}] stderr=[{stderr}]");
 
-            var outDir = Path.Combine(RepoRoot(), "src", "Cocoa.Co", "Cli", "out");
+            var outDir = Path.Combine(RepoRoot(), "src", "Cocoa.Co", "Cli", "bin", "Debug", "native", "x64");
             var exe = Path.Combine(outDir, "Cocoa.Cli.exe");
             Assert.True(File.Exists(exe), $"B0 exe not produced at {exe}");
 
-            var runExe = exe;
-            if (backend == "native")
+            // 产物是 native 启动器 + Cocoa.Compiler.Native.dll + *.coa，须整目录一起复制
+            // （工作区目录里的 native exe 可能被杀软拦截，故复制到临时目录运行）。
+            var tempDir = Path.Combine(Path.GetTempPath(), "cocoa-b0-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            foreach (var file in Directory.GetFiles(outDir))
             {
-                // native 产物在工作区目录被本机杀软拦截 → 复制到临时目录运行
-                var tempDir = Path.Combine(Path.GetTempPath(), "cocoa-b0-" + Guid.NewGuid().ToString("N"));
-                Directory.CreateDirectory(tempDir);
-                runExe = Path.Combine(tempDir, "Cocoa.Cli.exe");
-                File.Copy(exe, runExe, overwrite: true);
+                File.Copy(file, Path.Combine(tempDir, Path.GetFileName(file)), overwrite: true);
             }
+
+            var runExe = Path.Combine(tempDir, "Cocoa.Cli.exe");
 
             var output = RunAndCapture(runExe, $"\"{sample}\"", backend);
             Assert.Contains("Keyword using 1:1", output);
@@ -110,7 +112,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 var selfOutput = RunAndCapture(runExe, $"\"{selfSource}\"", backend);
                 Assert.Contains("--- symbols ---", selfOutput);
                 Assert.Contains("function Greeting(): string", selfOutput);
-                Assert.Contains("function Sum(a: int, b: int): int", selfOutput);
+                Assert.Contains("function Sum(a: i32, b: i32): i32", selfOutput);
                 Assert.Contains("function Main(): void", selfOutput);
                 Assert.Contains("main: Main", selfOutput);
                 // M9 增量四：B0 输出自举绑定树段（含 lowering 后的 label/goto 形态）

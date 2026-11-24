@@ -6442,6 +6442,13 @@ _localCount = 0
                 {
                     initStart = braceIdx + 1
                 }
+                else if closeBrk >= 0
+                {
+                    // 集合表达式 `[a, b, c]`：Parser 生成 `new T [len] a b c`（无花括号包裹），
+                    // 初始化元素紧跟 `]` 之后；此前 initStart 停在末尾 → 元素全部丢弃 →
+                    // 数组长度正确但元素全为默认值。
+                    initStart = closeBrk + 1
+                }
 
                 // 初始化元素计数（initStart 之后的非 token 子节点）
                 var initCnt = 0
@@ -6772,7 +6779,6 @@ _localCount = 0
             if k == "TupleExpression"
             {
                 // tuple �� �Ժϳ� tuple ���ȫ��?ctor ���ã�newobj����
-                let o = new BoundObjectCreationExpression("") o.InitCompound("ObjectCreationExpression")
                 var cname = "?"
                 var ti = 0
                 while ti < node.ChildCount()
@@ -6786,6 +6792,9 @@ _localCount = 0
                     ti = ti + 1
                 }
 
+                // 类名必须进 BoundObjectCreationExpression.Type：emitter 直接读 onode.Type
+                // （不再解析 "type" 子 token）；此前构造用空串 → "Unresolved class ctor: "。
+                let o = new BoundObjectCreationExpression(cname) o.InitCompound("ObjectCreationExpression")
                 o.Add(Node.MakeToken("type", cname))
                 ti = 0
                 while ti < node.ChildCount()

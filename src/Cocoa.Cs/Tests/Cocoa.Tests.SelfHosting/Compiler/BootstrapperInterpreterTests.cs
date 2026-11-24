@@ -68,8 +68,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             return (process.ExitCode, text);
         }
 
+        // 注：`-b dotnet` 已被 CLI 移除（仅 managed-net/managed-fx/native）；B0 输出路径改为
+        // Cli\bin\Debug\native\x64（原 Cli\out 不再存在）。仅保留 native 后端。
         [Theory]
-        [InlineData("dotnet", " --dotnet-runtime net9.0")]
         [InlineData("native", "")]
         public void B0_Run_Matches_CShaEvaluator(string backend, string runtimeArgs)
         {
@@ -112,18 +113,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             File.WriteAllText(sourcePath, source);
             try
             {
-                var outDir = Path.Combine(RepoRoot(), "src", "Cocoa.Co", "Cli", "out");
+                var outDir = Path.Combine(RepoRoot(), "src", "Cocoa.Co", "Cli", "bin", "Debug", "native", "x64");
                 var exe = Path.Combine(outDir, "Cocoa.Cli.exe");
                 Assert.True(File.Exists(exe), $"B0 exe not produced at {exe}");
 
-                var runExe = exe;
-                if (backend == "native")
+                // native 产物需整目录（启动器 + *.Native.dll + *.coa）一起复制到临时目录运行
+                var tempDir = Path.Combine(Path.GetTempPath(), "cocoa-b0-run-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tempDir);
+                foreach (var file in Directory.GetFiles(outDir))
                 {
-                    var tempDir = Path.Combine(Path.GetTempPath(), "cocoa-b0-run-" + Guid.NewGuid().ToString("N"));
-                    Directory.CreateDirectory(tempDir);
-                    runExe = Path.Combine(tempDir, "Cocoa.Cli.exe");
-                    File.Copy(exe, runExe, overwrite: true);
+                    File.Copy(file, Path.Combine(tempDir, Path.GetFileName(file)), overwrite: true);
                 }
+
+                var runExe = Path.Combine(tempDir, "Cocoa.Cli.exe");
 
                 var (b0Exit, b0Stdout) = RunCli(runExe, $"run \"{sourcePath}\"", backend);
                 Assert.True(csharpExit == b0Exit.ToString(), $"B0 exit={b0Exit}, C# exit={csharpExit}");
