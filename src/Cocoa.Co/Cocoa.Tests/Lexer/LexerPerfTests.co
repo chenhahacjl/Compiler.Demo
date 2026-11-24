@@ -1,9 +1,9 @@
 // 自举测试：Lexer 计数 + 1MB 性能（阶段 7 增量五 M5-b0）——移植自 Cocoa.Cs/LexerPerformanceTests。
-// Run()：默认套件内适中语料（~1000 token），Evaluator/native 都快。
+// Run()：默认套件内适中语料（~10000 token），Evaluator/native 都快。
 // RunPerf()→100k 行（1MB）→500k token，仅 native 计时门禁（Main --perf 门控）。
-// Evaluator 字节码解释器跑 1MB 太慢；用 System.Text.StringBuilder（SDK，O(n)）构建，避免 O(n²)
+// 注意：自举编译器目前没有 System.Text.StringBuilder 的 BCL facade，
+// 故语料用字符串直接拼接构建（默认 n=2000 行时 O(n²) 拷贝量可忽略）。
 using Cocoa.CodeAnalysis.Syntax
-using System.Text
 
 namespace Cocoa.CodeAnalysis.Tests
 {
@@ -40,15 +40,15 @@ namespace Cocoa.CodeAnalysis.Tests
 
         private static function BuildCorpus(n: i32): string
         {
-            let sb = new System.Text.StringBuilder()
+            var corpus = ""
             var i = 0
             while i < n
             {
-                sb.Append("x = x + 1\n")
+                corpus = corpus + "x = x + 1\n"
                 i = i + 1
             }
 
-            return sb.ToString()
+            return corpus
         }
     }
 }

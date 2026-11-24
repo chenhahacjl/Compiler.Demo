@@ -1781,13 +1781,24 @@ namespace Cocoa.CodeAnalysis.Syntax
             // 限定类型名：new System.Text.StringBuilder() / new Foo.Bar<T>()。
             // 此前只 Match 首个标识符(如 System)，随后的 .Text.StringBuilder 使后面 Match("(")
             // 在 DotToken 上强制 Advance，连锁错位最终吞掉声明的 `var`/`return` token。
-            // 把 .Identifier 序列合并进 Child(1) 的 text（下游按 node.Child(1).Text() 取类型名）。
+            // 逐段消费 `.Identifier` 修复 token 流；类型名只保留【最后一段】——Co 的类/符号
+            // 注册表按裸类名（ClassNameOf 取首个 IdentifierToken），全限定名会让下游
+            // 构造器/成员/局部类型解析对不上（如 let runner = new Cocoa...TestRunner()
+            // 的类型变成全名 → runner.HasFailures 找不到类方法 → Unresolved bcl member）。
+            // 对齐 Cs：限定名解析为同一个 TypeSymbol。
+            var bareTypeName = ""
+            var mergedQualified = false
             while KindName() == "DotToken" && _look.Kind() == "Identifier"
             {
-                let fullName = name.Text() + "." + _look.Text()
+                bareTypeName = _look.Text()
                 Advance()
                 Advance()
-                name = Node.MakeToken("IdentifierToken", fullName)
+                mergedQualified = true
+            }
+
+            if mergedQualified
+            {
+                name = Node.MakeToken("IdentifierToken", bareTypeName)
             }
 
             if KindName() == "OpenBracketToken"

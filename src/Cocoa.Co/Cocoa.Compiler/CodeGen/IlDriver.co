@@ -158,6 +158,14 @@ namespace Cocoa.CodeGen
                 sti = sti + 1
             }
 
+            // string(x) 转换按实参真实类型装箱：char/bool 也要各自 TypeRef（否则被当 Int32，
+            // 'a' 变成 "97"、true 变成 "1"）。usesConvert 时无条件登记这两行（未装箱即闲置）。
+            if usesConvert[0]
+            {
+                needsBool[0] = true
+                needsChar[0] = true
+            }
+
             var usesInt32 = needsInt32[0]
             if usesConvert[0] { usesInt32 = true }
             // is/as 基元目标：需要对应 BCL TypeRef（isinst 用）
@@ -616,7 +624,9 @@ namespace Cocoa.CodeGen
 
             if usesConvert[0]
             {
-                emitter.SetStringConvert(0x0A000000 + convertMemberRow + 1, 0x01000000 + int32TypeRow, 0x01000000 + doubleTypeRow)
+                emitter.SetStringConvert(0x0A000000 + convertMemberRow + 1, 0x01000000 + int32TypeRow, 0x01000000 + doubleTypeRow,
+                    usesChar ? 0x01000000 + charTypeRow : -1,
+                    usesBool ? 0x01000000 + boolTypeRow : -1)
             }
             if usesException
             {
@@ -1826,7 +1836,7 @@ namespace Cocoa.CodeGen
             {
                 if node.Child(0).Kind() == "StringToken"
                 {
-                    let text = StripQuotes(node.Child(0).Text())
+                    let text = StringLiteralValue(node.Child(0).Text())
                     var found = -1
                     var u = 0
                     while u < usCount[0]
@@ -2348,6 +2358,82 @@ namespace Cocoa.CodeGen
             }
 
             return text
+        }
+
+        /// <summary>字符串字面量 → 运行时文本：去外层引号 + 解码 C# 转义。
+        /// 发射端（Ldstr/#US token）与驱动端（#US 登记）必须同一口径，故集中在此；
+        /// IlEmitter.StringLiteralValue 直接委托本函数。
+        /// 支持 \\ \" \' \n \t \r \0 与 ""（双引号转义）；
+        /// \uXXXX / \x / \U 暂按原样保留（语料只用于内部哨兵串，成对出现即等价）。
+        /// 此前只去引号不解码：\\n 等会以字面反斜杠进入 #US blob，
+        /// 导致运行期字符串内容错误（如测试内嵌源码串解析失败）。</summary>
+        public static function StringLiteralValue(text: string): string
+        {
+            var start: i32 = 0
+            var fin: i32 = text.Length
+            if fin >= 2
+            {
+                if i32(text[0]) == 34 && i32(text[fin - 1]) == 34
+                {
+                    start = 1
+                    fin = fin - 1
+                }
+            }
+
+            var sb: string = ""
+            var i: i32 = start
+            while i < fin
+            {
+                let c: i32 = i32(text[i])
+                if c == 92
+                {
+                    // 反斜杠转义
+                    if i + 1 < fin
+                    {
+                        let e: i32 = i32(text[i + 1])
+                        if e == 110 { sb = sb + "\n" }
+                        else if e == 116 { sb = sb + "\t" }
+                        else if e == 114 { sb = sb + "\r" }
+                        else if e == 48 { sb = sb + "\0" }
+                        else if e == 92 { sb = sb + "\\" }
+                        else if e == 34 { sb = sb + "\"" }
+                        else if e == 39 { sb = sb + "'" }
+                        else
+                        {
+                            // 未知转义（含 \u/\x/\U）：原样保留反斜杠 + 字符
+                            sb = sb + text.substring(i, 2)
+                        }
+
+                        i = i + 2
+                    }
+                    else
+                    {
+                        sb = sb + text.substring(i, 1)
+                        i = i + 1
+                    }
+                }
+                else if c == 34 && i + 1 < fin
+                {
+                    // "" → 单个引号
+                    if i32(text[i + 1]) == 34
+                    {
+                        sb = sb + "\""
+                        i = i + 2
+                    }
+                    else
+                    {
+                        sb = sb + text.substring(i, 1)
+                        i = i + 1
+                    }
+                }
+                else
+                {
+                    sb = sb + text.substring(i, 1)
+                    i = i + 1
+                }
+            }
+
+            return sb
         }
 
         private static function Align4(value: i32): i32

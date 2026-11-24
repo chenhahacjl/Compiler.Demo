@@ -164,13 +164,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **Binder/IlEmitter 补 BCL 方法返回类型推断**：Split→string[] / LastIndexOf→i32 / FromHexString→u8[] / Trim 等→string。此前链式 `parts[li].Trim()` 因 target 类型为空走错 BCL 路径（报 `.Trim`）。
 - **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
 - **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
-- **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，416256B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.08MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
+- **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，418816B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.09MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
 - **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）。
 - **独立自测主路径 —— 两个真实 self-host bug 已修（本轮）**：用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」原报 840 个 `Variable 'i' doesn't exist`。逐文件二分（排除 LexerPerfTests.co → 0）+ 临时 @fn/CFB/AST dump 精确定位为**两个真实 bug**，均非测试源码问题（Cs 前端 0 errors）：
   1. **Parser.co `ParseNewExpression`**：`new System.Text.StringBuilder()` 的限定类型名只 Match 首个标识符 `System`，后续 `.Text.StringBuilder` 使 `Match("(")` 在 DotToken 上强制 Advance，连锁错位最终吞掉下一行 `var i = 0` 的 `var` token → `i=0` 被当 ExpressionStatement → `i` 未声明。修复：循环合并 `.Identifier` 序列进 Child(1) text（下游按 `node.Child(1).Text()` 取类型名）。
   2. **Binder.co class phase 2**：方法体检查分支对**每个** class 节点都遍历「所有」类的方法 → N 个类 × N 次 CheckFunctionBody → 诊断爆炸 + `IndexOutOfRangeException`。修复：加 `_classMethodsChecked` 守卫，只执行一次。
   - 修复后 self-host Binder 零诊断绑定完整测试语料（840→0）。bootstrap 更新为 416768B（含修复），build-selfhost fixpoint 绿。
-- **独立自测剩余 gap**：self-host 编译测试套件到 Emitter 阶段报 `Unresolved bcl member: runner.HasFailures tk=VariableExpression` —— 局部变量类型表（VarTypeOf/LocalIndex → _varTypes）对测试套件的大量局部对象方法调用未覆盖。属 emitter 外围 gap，非编译器核心。临时诊断探针已删除（未入库）。不影响已达成的核心目标（fixpoint + 独立构建脚本 + CLI 自举）。
+- **独立自测主路径 —— 已打通（本轮，PASS 167 / FAIL 0）**：self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」137 个 .co → tests.dll → 独立运行 **exit=0、167 条断言全绿**。常驻探针 `SelfHostSelfTestProbe`（约 5 min）把它纳入门禁。为此修掉 5 个真实 self-host 缺口（全部是 Cs 前端正确、Co 自举错误）：
+  1. **Parser.co `ParseNewExpression` 限定类型名**：`new Cocoa.CodeAnalysis.Tests.TestRunner()` 类型名保留全限定串，而类注册表按裸类名 → `runner.HasFailures` 找不到类方法（报 Unresolved bcl member）。修复：逐段消费 `.Identifier` 修 token 流，类型名只保留**最后一段**。
+  2. **Binder.co 同类方法组类型推断**：`let f = Add`（当前类静态/实例方法）此前只查顶层 `_functionNames` 扁平表 → 可能命中其它类同名方法或返回 "?"（localSig=object）。修复：优先按 `_currentClass` 的类方法表推断 `fn:ret:param...`（实例方法组要求外层也是实例方法）。
+  3. **IlEmitter.co 同类方法组发射**：此前仅支持顶层函数（`MethodIndex`）；同类方法返回 -1 → 不发射指令 → 后续 stloc 栈下溢 → 运行期 InvalidProgram。修复：回退 `CurClassMethodIndex`，静态 `ldnull` / 实例 `ldarg.0` + `ldftn` + `newobj Func\`2::.ctor`。
+  4. **字符串字面量转义解码**（IlDriver.StringLiteralValue，发射端/驱动端同口径）：此前只去外层引号，`\n`/`\"` 等以字面反斜杠进入 #US blob → 运行期字符串内容错（测试内嵌源码串解析失败、Dump 断言全错）。现解码 `\\ \" \' \n \t \r \0` 与 `""`；`\u/\x/\U` 原样保留（语料仅内部哨兵串成对使用）。
+  5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
+  - 附带：`LexerPerfTests.co` 语料构建改用字符串拼接（自举编译器暂无 `System.Text.StringBuilder` BCL facade；默认 2000 行 O(n²) 可忽略）。
+- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**418816B** sha256_equal=True）→ `RebuildB1Probe`（B1=416256B）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `SelfHostCliProbe`（CLI 自举 fixpoint 418816B equal=True）。
+- **剩余非阻塞**：`tools/build-co.cmd` 的 `.coa` 序列化失败（已由 build-selfhost 绕过）；`tools/cocoa-co/` 顶层旧引导产物；official `COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 慢档门禁未跑。
 
 ---
 

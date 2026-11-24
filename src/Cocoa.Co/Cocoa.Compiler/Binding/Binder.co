@@ -3838,6 +3838,64 @@ _localCount = 0
 
                 // ����ֵ�����ʶ�����к�����?�� ���� fn:<ret>:<param...> ���ͱ��?
                 // �������鸳ֵ let f = Add �ĵ�һ�������õ�ݴ�ʶ���ӵ��ã���?
+                // 同类方法组：`let f = Add`（当前类的静态/实例方法）优先按当前类解析。
+                // 扁平的 _functionNames 是全编译器所有函数的拼接，IndexOfString 会命中
+                // 其它类的同名方法（如 Node.Add），签名不符 → localSig 错 → InvalidProgram。
+                if _currentClass != ""
+                {
+                    let cci = ClassIndexByName(_currentClass)
+                    if cci >= 0
+                    {
+                        var cmi2 = 0
+                        while cmi2 < _classMethodCounts[cci]
+                        {
+                            if _classMethodNames[_classMethodOffsets[cci] + cmi2] == vn
+                            {
+                                let gfi2 = _classMethodIndexes[_classMethodOffsets[cci] + cmi2]
+                                let isInst2 = _functions[gfi2].ParamCount > 0 ? _functions[gfi2].ParamName(0) == "this" : false
+                                var instOk = true
+                                if isInst2
+                                {
+                                    // 实例方法组需要捕获 this：仅当外层也是实例方法时成立
+                                    instOk = false
+                                    if _currentFunction != null
+                                    {
+                                        if _currentFunction.ParamCount > 0
+                                        {
+                                            if _currentFunction.ParamName(0) == "this"
+                                            {
+                                                instOk = true
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if instOk
+                                {
+                                    _hasFunctionValue = true
+                                    var cft = "fn:" + _functions[gfi2].ReturnType
+                                    var cpi = 0
+                                    while cpi < _functions[gfi2].ParamCount
+                                    {
+                                        if _functions[gfi2].ParamName(cpi) == "this"
+                                        {
+                                            cpi = cpi + 1
+                                            continue
+                                        }
+
+                                        cft = cft + ":" + _functions[gfi2].ParamType(cpi)
+                                        cpi = cpi + 1
+                                    }
+
+                                    return cft
+                                }
+                            }
+
+                            cmi2 = cmi2 + 1
+                        }
+                    }
+                }
+
                 let fi = IndexOfString(_functionNames, _functionCount, vn)
                 if fi >= 0
                 {
