@@ -218,6 +218,12 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - 实测：`cocoa.exe compile` 现在能编译 **Node.co 等真实编译源码**（正确返回 `ERR:no functions`，不再崩），并能编译+运行 **接口分派程序**（`let i: I = c` → `i.Get()`，exit 7）、**同类静态方法调度程序**（12 方法 + Dispatch，exit 11）。
   - `tools/build-co.cmd` 冒烟测试改为：写入含 `Main` 的小程序（类/字段/循环/BCL Console）→ `cocoa.exe compile` → `dotnet` **运行** → 要求 exit 0；失败才 WARNING + exit 2。**当前 exit 0**。
   - 可信独立工具链仍是 `build-selfhost.cmd`（不依赖 Cs/dotnet build）；`.coa`/native 路线现在是第二条可用路径（依赖 Cs 前端构建）。
+  - **⚠️ 硬性纪律：禁止在本机把「多文件拼接的大语料」喂给 native `cocoa.exe`**（2026-11-25 实测连续 3 次把工作站拖到死机重启）。实测数据（看门狗 100ms 采样内存、1GB 软上限）：
+    - 5 个 .co（145KB）→ 峰值 5MB / 0.3s；
+    - 20–86 个（依赖不全，绑定早期报错退出）→ 37–42MB / 0.4s；
+    - **137 个全量（1.22MB，有效输入）→ 9.4 秒内冲到 1093MB 被看门狗杀掉，随后系统仍然 OOM**。
+    - 结论：native 编译路径在**大输入下存在无界内存/失控分配**（疑似 O(n²) 的数组或字符串增长）——这是真实缺陷，但排查必须在**隔离 VM + 内存 cgroup / Job Object** 环境做，不能在本机试。
+    - 因此本机只允许 `build-co.cmd` 的**小样例冒烟**（单文件 <1KB：类/字段/循环/Console）；**不要**再拼接 master.co 交给 native 编译器。
 
 ---
 
