@@ -157,7 +157,8 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 containingClass != null && !fn.IsStatic &&
                 !SystemObjectMembers.IsBuiltinSystemClass(containingClass) &&
                 !containingClass.IsGenericDefinition &&
-                !IsPlainInstanceCoaClass(containingClass))
+                !IsPlainInstanceCoaClass(containingClass) &&
+                !(containingClass.IsAbstract && AssemblyReferenceManager.IsCoaSerializableClass(containingClass)))
             {
                 return;
             }
@@ -210,7 +211,8 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             }
 
             if (classType.BaseType != null && !classType.BaseType.IsSystemObjectRoot &&
-                !IsPlainInstanceCoaClass(classType.BaseType))
+                !IsPlainInstanceCoaClass(classType.BaseType) &&
+                !AssemblyReferenceManager.IsCoaSerializableClass(classType.BaseType))
             {
                 return false;
             }

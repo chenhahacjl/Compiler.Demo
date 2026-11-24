@@ -488,6 +488,8 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             }
             // N1：值类型位（struct 重建须还原 TypeKind.Struct——否则消费侧按引用类型签名发射，BCL 同名 struct 直联处 value-type mismatch）
             _output.Field("struct:" + CoaText.BoolWord(classType.TypeKind == TypeKind.Struct));
+            // 6e-M34：抽象位（读侧恢复 IsAbstract → native 后端跳过抽象类 vtable；旧文件缺省 false）
+            _output.Field("abs:" + CoaText.BoolWord(classType.IsAbstract));
             // 6e-M32：`[Facade("X")]` 显式 BCL 目标（如 System.NativeInt32 → System.IntPtr）——跨库消费端恢复 IL 重定向必需
             _output.Field("bclTarget:" + (classType.FacadeBclTargetName != null ? classType.FacadeBclTargetName : "-"));
             // 6e-M33：显式基类（非 Object）——消费端恢复继承链（Handle 族 FileHandle extends Handle 硬前置）；无/Object → `-`

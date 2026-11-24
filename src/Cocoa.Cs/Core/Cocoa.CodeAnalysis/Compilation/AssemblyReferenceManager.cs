@@ -259,6 +259,15 @@ namespace Cocoa.CodeAnalysis
                 return true;
             }
 
+            // 抽象中间基类（如 Cocoa.Compiler 的 BoundStatement/BoundExpression extends BoundNode）：
+            // 抽象类不可实例化，其显式空实例构造不应把它们排除（否则纯容器判定因「显式实例构造」拒绝）。
+            // 基类链可序列化即放行；抽象位由方法 abs: 承载，类本身无需实例语义。
+            if (!classType.IsInterface && classType.IsAbstract &&
+                (classType.BaseType == null || classType.BaseType.IsSystemObjectRoot || IsCoaSerializableClass(classType.BaseType)))
+            {
+                return true;
+            }
+
             return IsPureContainerClass(classType) || classType.IsFacadeClass || DeclaredFacade(classType);
         }
 

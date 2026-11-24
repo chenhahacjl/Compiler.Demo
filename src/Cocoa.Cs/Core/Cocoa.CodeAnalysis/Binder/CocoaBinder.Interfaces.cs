@@ -569,6 +569,10 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             var propertyName = isIndexer ? "Item" : syntax.Identifier.Text;
+            // 访问器 override 链：C# 语义要求 override 属性访问器指向基类虚根
+            // （native vtable / .coa 读侧按 OverriddenMethod 找根；缺失会把抽象基类 getter 当实现）。
+            ResolveAccessorOverride(classType, getter);
+            ResolveAccessorOverride(classType, setter);
             if (classType.GetDeclaredProperty(propertyName) == null)
             {
                 var property = new PropertySymbol(propertyName, propertyType!, classType, getter, setter, visibility, isStatic, isIndexer: isIndexer) { IsRequired = syntax.Modifiers.Any(m => m.Kind == CoreSyntax.SyntaxKind.RequiredKeyword) };
@@ -585,6 +589,29 @@ namespace Cocoa.CodeAnalysis.Binder
             else
             {
                 _diagnostics.ReportSymbolAlreadyDeclared(syntax.Identifier.Location, propertyName);
+            }
+        }
+
+        /// <summary>访问器 override 链：override 属性访问器须指向基类 virtual/abstract 访问器
+        /// （与 BindMethodDeclaration 的 override 解析同口径），否则 VirtualRoot 落回抽象基类，
+        /// native vtable 找不到具体实现（BoundArrayCreationExpression.get_Kind 即为该情形）。</summary>
+        private void ResolveAccessorOverride(NamedTypeSymbol classType, FunctionSymbol? accessor)
+        {
+            if (accessor == null || !accessor.IsOverride)
+            {
+                return;
+            }
+
+            var candidates = classType.GetMethods(accessor.Name)
+                .Where(m => (m.IsVirtual || m.IsAbstract) && !m.IsSealed && m != accessor)
+                .ToImmutableArray();
+            foreach (var candidate in candidates)
+            {
+                if (IsOverrideSignatureMatch(candidate, accessor))
+                {
+                    accessor.OverriddenMethod = candidate;
+                    return;
+                }
             }
         }
 

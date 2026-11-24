@@ -165,7 +165,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
 - **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
 - **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，418816B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.09MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
-- **剩余工具链工作（非阻塞）**：`tools/build-co.cmd` 的 `.coa` 序列化失败（BoundStatement 不可序列化 + checksum missing，属 Cs 前端路径，独立构建脚本已绕过）；`tools/cocoa-co/` 顶层旧 10/13 引导产物（新种子在 `bootstrap/` 子目录）。
+- **`.coa` 库序列化已支持 typed bound tree（本轮，`tools/build-co.cmd` 可完整跑完）**：此前在 Cs 前端把 `Cocoa.Compiler` 编成 `.coa` 时报 `BoundStatement` 不可序列化 + checksum missing。修复链：
+  1. `AssemblyReferenceManager.IsCoaSerializableClass`：放行「基类链可序列化」的**抽象中间基类**（BoundStatement/BoundExpression；抽象类不可实例化，其显式空实例构造不应被纯容器判定排除）。
+  2. `CoaRegistry.IsPlainInstanceCoaClass`：基类接受 `IsCoaSerializableClass`（抽象基类链）；抽象类自身的实例构造/方法允许登记（`.coa` 读侧需要派生 ctor 的基类 ctor 符号）。
+  3. `CoaText.BinaryOpText/ParseBinaryOpText`：补 `UnsignedShiftRight` ↔ `>>>`（Md5.co 用 `>>>`）。
+  4. `CocoaBinder.BindPropertyDeclaration`：**override 属性访问器**补 `OverriddenMethod`（与 `BindMethodDeclaration` 同口径；缺失时 native vtable 的 VirtualRoot 落回抽象基类）。
+  5. `.coa` 类壳新增 `abs:` 字段（写侧 `IsAbstract`、读侧回填；旧文件缺省 false），读侧新增 `ApplyPendingOverrides()` 按基类链同签名重建 override 目标。
+  - 验证：`build-co.cmd` 完成 `Cocoa.Compiler.coa`（8.1MB）+ native 库 + `tools/cocoa-co/cocoa.exe`；Cs 侧 Coa 相关测试无新增失败（CodeAnalysis 2009/2009、Integration 288/288、CodeGen 1095/1096 —— 唯一失败 `WindowsX64_TextAndData_ByteInvariant` 经 HEAD 隔离 worktree 验证为**既有失败**）。
+- **`.coa` → native 剩余 gap（非阻塞）**：产物可构建，但 native 编译器运行期仍不可用——`Cocoa.Compiler.Native.dll` 生成时报 `vtable implementation 'get_Kind' of BoundExpression was not emitted`（抽象类 vtable 槽需放行占位；尝试过 lenient 解析会改变既有 native 字节/引入 split-runtime import 缺失，已回退），且 `cocoa.exe compile` 真实源码报 `array index out of range`。故 `build-co.cmd` 末尾加**冒烟编译**（Node.co），失败打印 WARNING 并以 2 退出，避免静默产出不可用 CLI。可信独立工具链请用 `build-selfhost.cmd`。
+- **清理**：`tools/cocoa-co/` 顶层旧引导产物（`Cocoa.Cli.dll/exe`、`*.Managed.dll` 等 7 个文件）已删除，只保留 git 跟踪的 `bootstrap/`；`build-co.cmd` 输出路径改指向 `src/Cocoa.Co/Cli/bin/Debug/native/x64`，并额外复制 `cocoa.exe`（对齐使用手册命名）。
 - **独立自测主路径 —— 两个真实 self-host bug 已修（本轮）**：用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」原报 840 个 `Variable 'i' doesn't exist`。逐文件二分（排除 LexerPerfTests.co → 0）+ 临时 @fn/CFB/AST dump 精确定位为**两个真实 bug**，均非测试源码问题（Cs 前端 0 errors）：
   1. **Parser.co `ParseNewExpression`**：`new System.Text.StringBuilder()` 的限定类型名只 Match 首个标识符 `System`，后续 `.Text.StringBuilder` 使 `Match("(")` 在 DotToken 上强制 Advance，连锁错位最终吞掉下一行 `var i = 0` 的 `var` token → `i=0` 被当 ExpressionStatement → `i` 未声明。修复：循环合并 `.Identifier` 序列进 Child(1) text（下游按 `node.Child(1).Text()` 取类型名）。
   2. **Binder.co class phase 2**：方法体检查分支对**每个** class 节点都遍历「所有」类的方法 → N 个类 × N 次 CheckFunctionBody → 诊断爆炸 + `IndexOutOfRangeException`。修复：加 `_classMethodsChecked` 守卫，只执行一次。
@@ -178,7 +186,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
   - 附带：`LexerPerfTests.co` 语料构建改用字符串拼接（自举编译器暂无 `System.Text.StringBuilder` BCL facade；默认 2000 行 O(n²) 可忽略）。
 - **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**418816B** sha256_equal=True）→ `RebuildB1Probe`（B1=416256B）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `SelfHostCliProbe`（CLI 自举 fixpoint 418816B equal=True）。
-- **剩余非阻塞**：`tools/build-co.cmd` 的 `.coa` 序列化失败（已由 build-selfhost 绕过）；`tools/cocoa-co/` 顶层旧引导产物；official `COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 慢档门禁未跑。
+- **剩余非阻塞**：`.coa` → native 路线运行期缺陷（见上：抽象类 vtable + `array index out of range`；`build-co.cmd` 已用冒烟检查显式报 WARNING/exit 2）；official 慢档门禁 `COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 实测在 **HEAD 上同样失败**（`BadImageFormatException: Bad IL format` 加载 Emit 产出的 Runner.dll，经隔离 worktree 验证为既有缺陷，与本轮改动无关）。
 
 ---
 

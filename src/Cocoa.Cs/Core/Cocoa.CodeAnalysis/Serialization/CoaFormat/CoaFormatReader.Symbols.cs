@@ -133,6 +133,67 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             _context.PendingBaseTypes.Clear();
         }
 
+        /// <summary>6e-M34：override 目标回填——.coa 的 fn 条目只带 ovr/abs/virt 布尔位，不携带
+        /// OverriddenMethod 目标；读后按「基类链同签名 virtual/abstract」重建，否则 VirtualRoot 落到
+        /// 自身，native vtable 把抽象基类声明误当实现（BoundArrayCreationExpression.get_Kind 即此）。
+        /// 方法体/访问器同口径（名字 + 参数类型 + out/ref + 返回类型）。</summary>
+        private void ApplyPendingOverrides()
+        {
+            foreach (var classType in _context.Classes)
+            {
+                foreach (var method in classType.Methods)
+                {
+                    if (!method.IsOverride || method.OverriddenMethod != null || method.ContainingClass != classType)
+                    {
+                        continue;
+                    }
+
+                    for (var baseType = classType.BaseType; baseType != null && !baseType.IsSystemObjectRoot; baseType = baseType.BaseType)
+                    {
+                        FunctionSymbol? found = null;
+                        foreach (var candidate in baseType.Methods)
+                        {
+                            if (!(candidate.IsVirtual || candidate.IsAbstract) || candidate.IsSealed || candidate.IsStatic)
+                            {
+                                continue;
+                            }
+
+                            if (!string.Equals(candidate.Name, method.Name, StringComparison.Ordinal) ||
+                                candidate.Parameters.Length != method.Parameters.Length ||
+                                candidate.ReturnType != method.ReturnType)
+                            {
+                                continue;
+                            }
+
+                            var match = true;
+                            for (var i = 0; i < candidate.Parameters.Length; i++)
+                            {
+                                if (candidate.Parameters[i].Type != method.Parameters[i].Type ||
+                                    candidate.Parameters[i].IsOut != method.Parameters[i].IsOut ||
+                                    candidate.Parameters[i].IsRef != method.Parameters[i].IsRef)
+                                {
+                                    match = false;
+                                    break;
+                                }
+                            }
+
+                            if (match)
+                            {
+                                found = candidate;
+                                break;
+                            }
+                        }
+
+                        if (found != null)
+                        {
+                            method.OverriddenMethod = found;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         private void ReadEnum()
         {
             var fullName = _tokens.ExpectString();
@@ -220,6 +281,14 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 isStruct = _tokens.ParseBoolWord(_tokens.ReadLabeledField("struct:"));
             }
 
+            // 6e-M34：抽象类位（旧版 .coa 无此字段 → 默认非抽象）。
+            // 抽象类不可实例化：native 后端据此跳过 vtable 数据项，避免把抽象声明当虚槽实现。
+            var isAbstractClass = false;
+            if (_tokens.PeekRaw().StartsWith("abs:", StringComparison.Ordinal))
+            {
+                isAbstractClass = _tokens.ParseBoolWord(_tokens.ReadLabeledField("abs:"));
+            }
+
             // 6e-M32：`[Facade("X")]` 显式 BCL 目标（常写；`-` 表无）
             string? bclTargetName = null;
             if (_tokens.PeekRaw().StartsWith("bclTarget:", StringComparison.Ordinal))
@@ -254,6 +323,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             var classType = new NamedTypeSymbol(name, ns, visibility, declaration: null);
             classType.ContainingLibrary = _context.ModuleName;
             classType.FacadeBclTargetName = bclTargetName;
+            classType.IsAbstract = isAbstractClass;
             // 6e-M19 M2-c：coa 类默认继承 System.Object（与源码绑定一致；.coa v1 不序列化接口声明）。
             classType.BaseType = NamedTypeSymbol.SystemObject;
             // 6e-G7/M0-1a：接口位回填 + 实现接口列表回填
