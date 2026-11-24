@@ -216,7 +216,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var b1Copy = Path.Combine(dir, "B1.dll");
             File.WriteAllBytes(b1Copy, b1Bytes);
-            var b1Asm = System.Reflection.Assembly.LoadFile(b1Copy);
+            var b1Asm = TestAssemblyLoader.Load(b1Copy);
             Assert.NotNull(b1Asm.EntryPoint);
             _out.WriteLine("B1 loads; entry: " + b1Asm.EntryPoint!.Name);
             _out.WriteLine("B1 types: " + b1Asm.GetTypes().Length);
@@ -793,7 +793,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             _out.WriteLine("full corpus chars: " + allSrc.Length);
 
             var b1Bytes = File.ReadAllBytes(b1Path);
-            var b1Asm = System.Reflection.Assembly.LoadFile(b1Path);
+            var b1Asm = TestAssemblyLoader.Load(b1Path);
 
             var original = Console.Out;
             object? b1Exit;
@@ -832,7 +832,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var b2Path = Path.Combine(Path.GetTempPath(), "cocoa-b1", Guid.NewGuid().ToString("N"), "B2.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(b2Path)!);
             File.WriteAllBytes(b2Path, b2Bytes);
-            var b2Asm = System.Reflection.Assembly.LoadFile(b2Path);
+            var b2Asm = TestAssemblyLoader.Load(b2Path);
             Assert.Equal(0, (int)b2Asm.EntryPoint!.Invoke(null, new object[] { new[] { "function Main(args: string[]): i32 { return 0 }\n" } })!);
             _out.WriteLine("B2 types: " + b2Asm.GetTypes().Length);
         }

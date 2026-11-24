@@ -150,7 +150,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var dll = Path.Combine(dir, "T.dll");
             File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
-            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var asm = TestAssemblyLoader.Load(dll);
             var ep = asm.EntryPoint!;
             var pars = ep.GetParameters();
             var sigInfo = "paramCount=" + pars.Length +
@@ -197,7 +197,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var dll = Path.Combine(dir, "T.dll");
             File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
-            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var asm = TestAssemblyLoader.Load(dll);
             var original = Console.Out;
             object? exit;
             string runOut;
@@ -895,7 +895,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
 
         private static void AssertAllBodiesJitClean(string dllPath)
         {
-            var asm = System.Reflection.Assembly.LoadFile(dllPath);
+            var asm = TestAssemblyLoader.Load(dllPath);
             var bad = new System.Collections.Generic.List<string>();
             var checkedCount = 0;
             foreach (var type in asm.GetTypes())
@@ -932,7 +932,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var probeDir = Path.Combine(Path.GetTempPath(), "cocoa-b1-probe");
             var b1 = Path.Combine(probeDir, "B1.dll");
             Assert.True(File.Exists(b1), "B1.dll 未保存: " + b1 + "（先跑 SelfCompileProbeTests）");
-            var asm = System.Reflection.Assembly.LoadFile(b1);
+            var asm = TestAssemblyLoader.Load(b1);
             var bad = new System.Text.StringBuilder();
             // 注意：此前这里报的是 bad.Length（诊断文本的**字符数**），
             // 打印成 "bad=6377" 极易被误读成「6377 个方法坏了」。改为真实的坏方法**个数**。
@@ -976,7 +976,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var probeDir = Path.Combine(Path.GetTempPath(), "cocoa-b1-probe");
             var b1 = Path.Combine(probeDir, "B1.dll");
             Assert.True(File.Exists(b1), "B1.dll 未保存");
-            var asm = System.Reflection.Assembly.LoadFile(b1);
+            var asm = TestAssemblyLoader.Load(b1);
             var info = "";
             foreach (var type in asm.GetTypes())
             {
@@ -1234,7 +1234,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var dll = Path.Combine(dir, "T.dll");
             File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
-            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var asm = TestAssemblyLoader.Load(dll);
             object? exit;
             try
             {
@@ -1325,7 +1325,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var dll = Path.Combine(dir, "T.dll");
             File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
-            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var asm = TestAssemblyLoader.Load(dll);
 
             object? exit;
             try
@@ -1431,7 +1431,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(dir);
             var dll = Path.Combine(dir, "T.dll");
             File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
-            var asm = System.Reflection.Assembly.LoadFile(dll);
+            var asm = TestAssemblyLoader.Load(dll);
             var copyIl = "";
             foreach (var t2 in asm.GetTypes())
             {
@@ -1488,7 +1488,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             // 注意：全量语料约 596KB，无法走 argv（Windows 命令行 32KB 上限），本门禁只能用小源码。
             const string source = "class V { public function Twice(x: i32): i32 { return x * 2 } }\nfunction Main(args: string[]): i32 { return new V().Twice(21) }\n";
 
-            var asm = System.Reflection.Assembly.LoadFile(b1);
+            var asm = TestAssemblyLoader.Load(b1);
             var ep = asm.EntryPoint!;
             Assert.NotNull(ep);
             Assert.Equal("Main", ep.Name);
@@ -1763,7 +1763,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             try
             {
-                return System.Reflection.Assembly.LoadFile(path).GetTypes().Select(t => t.FullName ?? t.Name).ToArray();
+                return TestAssemblyLoader.Load(path).GetTypes().Select(t => t.FullName ?? t.Name).ToArray();
             }
             catch (System.Reflection.ReflectionTypeLoadException ex)
             {
@@ -1777,7 +1777,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var note = "";
             try
             {
-                types = System.Reflection.Assembly.LoadFile(path).GetTypes();
+                types = TestAssemblyLoader.Load(path).GetTypes();
             }
             catch (System.Reflection.ReflectionTypeLoadException ex)
             {

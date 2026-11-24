@@ -22,7 +22,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             };
             foreach (var (label, dll) in assemblies)
             {
-                var asm = Assembly.LoadFile(dll);
+                var asm = TestAssemblyLoader.Load(dll);
                 Type[] all; try { all = asm.GetTypes(); } catch (ReflectionTypeLoadException ex) { all = ex.Types.Where(t => t != null).ToArray()!; }
                 var lt = all.First(t => t.Name == "Lexer");
                 var create = lt.GetMethod("Create", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string) }, null)!;

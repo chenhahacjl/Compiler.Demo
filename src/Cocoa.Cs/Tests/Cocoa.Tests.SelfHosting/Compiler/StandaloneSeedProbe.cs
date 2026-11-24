@@ -76,7 +76,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             // 3) B1' 写盘 → in-process LoadFile + Invoke 编译简单源码
             var b1Path = Path.Combine(work, "B1.new.dll");
             File.WriteAllBytes(b1Path, SelfHostedEndToEndTests.HexToBytes(rHex));
-            var b1Asm = Assembly.LoadFile(b1Path);
+            var b1Asm = TestAssemblyLoader.Load(b1Path);
             Assert.NotNull(b1Asm.EntryPoint);
             _o.WriteLine("B1_ENTRY=" + b1Asm.EntryPoint!.Name);
 

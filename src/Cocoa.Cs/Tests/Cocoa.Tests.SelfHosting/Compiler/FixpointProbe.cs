@@ -18,7 +18,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             var b1 = Path.Combine(Path.GetTempPath(), "B1.final.dll");
             var b1Hex = Convert.ToHexString(File.ReadAllBytes(b1)).ToLowerInvariant();
-            var asm = Assembly.LoadFile(b1);
+            var asm = TestAssemblyLoader.Load(b1);
             var entry = asm.EntryPoint!;
             var root = AppContext.BaseDirectory;
             while (root != null && !File.Exists(Path.Combine(root, "src", "Cocoa.SDK", "System.Core", "String.co")))
