@@ -4848,6 +4848,31 @@ _localCount = 0
             _functions[_functionCount] = fn
             _functionNames[_functionCount] = name
             _functionCount = _functionCount + 1
+            // Grow the per-function generic parallel arrays here as well: AddFunction is the only
+            // funnel for function registration (class methods only go through it), while previously
+            // only BindFunction/AddExternalFunction grew them -> with >8 class methods
+            // `_isGenericTemplate[fidx]` threw IndexOutOfRangeException.
+            while _functionCount > _isGenericTemplate.Length
+            {
+                var gb = new bool[_isGenericTemplate.Length * 2]
+                var gn = new string[_templateTypeParam.Length * 2]
+                var gc = new string[_templateConstraint.Length * 2]
+                var gv = new string[_instanceArgType.Length * 2]
+                var g = 0
+                while g < _isGenericTemplate.Length
+                {
+                    gb[g] = _isGenericTemplate[g]
+                    gn[g] = _templateTypeParam[g]
+                    gc[g] = _templateConstraint[g]
+                    gv[g] = _instanceArgType[g]
+                    g = g + 1
+                }
+
+                _isGenericTemplate = gb
+                _templateTypeParam = gn
+                _templateConstraint = gc
+                _instanceArgType = gv
+            }
             if name == "Main" && _mainName == "<none>"
             {
                 _mainName = "Main"

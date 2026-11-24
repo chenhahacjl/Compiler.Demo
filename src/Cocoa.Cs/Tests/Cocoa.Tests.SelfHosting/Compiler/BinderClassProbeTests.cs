@@ -28,7 +28,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal("Box", d["CN"]);
             Assert.Equal("1", d["F"]);
             Assert.Equal("v", d["FN"]);
-            Assert.Equal("int", d["FT"]);
+            Assert.Equal("i32", d["FT"]);
             Assert.Equal("0", d["M"]);
         }
 
@@ -72,6 +72,36 @@ function F(): i32 { return 5 }";
             Assert.Contains("read: (BlockStatement", tree);
             Assert.Contains("ThisExpression", tree);
             Assert.Contains("MemberAccessExpression", tree);
+        }
+
+        /// <summary>
+        /// 类方法数超过泛型平行数组初始容量（8）：AddFunction 未同步扩容 → IndexOutOfRangeException。
+        /// 命名空间 + 仅类成员（无顶层 Main）的形态必然触发（类方法先于顶层函数登记）。
+        /// </summary>
+        [Fact]
+        public void SelfHosted_Binder_Handles_ManyClassMethods()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("namespace X\n{\n    class Y\n    {\n");
+            for (var i = 0; i < 10; i++)
+            {
+                sb.Append("        public static function F" + i + "(): i32 { return " + i + " }\n");
+            }
+
+            sb.Append("        public static function Dispatch(g: string): i32\n        {\n");
+            for (var i = 0; i < 10; i++)
+            {
+                sb.Append("            if g == \"g" + i + "\" { return F" + i + "() }\n");
+            }
+
+            sb.Append("            return -1\n        }\n    }\n}\n");
+
+            var (lines, compileErrors) = RunSelfDriver(sb.ToString());
+            Assert.True(compileErrors.Count == 0, "COCOMPILE-ERROR: " + string.Join(" | ", compileErrors));
+            var d = ToDict(lines);
+            Assert.Equal("0", d.ContainsKey("D") ? d["D"] : "(no D)");
+            Assert.Equal("1", d.ContainsKey("C") ? d["C"] : "(no C)");
+            Assert.Equal("11", d.ContainsKey("M") ? d["M"] : "(no M)");
         }
 
         private static Dictionary<string, string> ToDict(List<string> lines)

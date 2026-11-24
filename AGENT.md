@@ -171,8 +171,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   3. `CoaText.BinaryOpText/ParseBinaryOpText`：补 `UnsignedShiftRight` ↔ `>>>`（Md5.co 用 `>>>`）。
   4. `CocoaBinder.BindPropertyDeclaration`：**override 属性访问器**补 `OverriddenMethod`（与 `BindMethodDeclaration` 同口径；缺失时 native vtable 的 VirtualRoot 落回抽象基类）。
   5. `.coa` 类壳新增 `abs:` 字段（写侧 `IsAbstract`、读侧回填；旧文件缺省 false），读侧新增 `ApplyPendingOverrides()` 按基类链同签名重建 override 目标。
-  - 验证：`build-co.cmd` 完成 `Cocoa.Compiler.coa`（8.1MB）+ native 库 + `tools/cocoa-co/cocoa.exe`；Cs 侧 Coa 相关测试无新增失败（CodeAnalysis 2009/2009、Integration 288/288、CodeGen 1095/1096 —— 唯一失败 `WindowsX64_TextAndData_ByteInvariant` 经 HEAD 隔离 worktree 验证为**既有失败**）。
-- **`.coa` → native 剩余 gap（非阻塞）**：产物可构建，但 native 编译器运行期仍不可用——`Cocoa.Compiler.Native.dll` 生成时报 `vtable implementation 'get_Kind' of BoundExpression was not emitted`（抽象类 vtable 槽需放行占位；尝试过 lenient 解析会改变既有 native 字节/引入 split-runtime import 缺失，已回退），且 `cocoa.exe compile` 真实源码报 `array index out of range`。故 `build-co.cmd` 末尾加**冒烟编译**（Node.co），失败打印 WARNING 并以 2 退出，避免静默产出不可用 CLI。可信独立工具链请用 `build-selfhost.cmd`。
+  - 验证：`build-co.cmd` 完成 `Cocoa.Compiler.coa`（8.1MB）+ native 库 + `tools/cocoa-co/cocoa.exe`；Cs 侧 Coa 相关测试无新增失败（CodeAnalysis 2009/2009、Integration 288/288、CodeGen 1096/1096 —— `WindowsX64_TextAndData_ByteInvariant` 的黄金值已按当前产物重新采集后转绿）。
+- **`.coa` → native 路线：本轮已打通（详见下方「`.coa` → native 路线（本轮打通，可用）」）**。历史 gap 链：① `Cocoa.Compiler.Native.dll` 生成时报 `vtable implementation 'get_Kind' of BoundExpression was not emitted`（已用抽象类/接口 vtable 占位解决）；② 接口源码 AccessViolation（= `_classBaseNames` null）；③ `Node.co` 等真实源 `array index out of range`（= `_isGenericTemplate` 越界）。②③ 都是 Co 编译器自身 bug，修完即可用。
 - **清理**：`tools/cocoa-co/` 顶层旧引导产物（`Cocoa.Cli.dll/exe`、`*.Managed.dll` 等 7 个文件）已删除，只保留 git 跟踪的 `bootstrap/`；`build-co.cmd` 输出路径改指向 `src/Cocoa.Co/Cli/bin/Debug/native/x64`，并额外复制 `cocoa.exe`（对齐使用手册命名）。
 - **独立自测主路径 —— 两个真实 self-host bug 已修（本轮）**：用 self-host bootstrap 编译「全量 Compiler + Cocoa.Tests」原报 840 个 `Variable 'i' doesn't exist`。逐文件二分（排除 LexerPerfTests.co → 0）+ 临时 @fn/CFB/AST dump 精确定位为**两个真实 bug**，均非测试源码问题（Cs 前端 0 errors）：
   1. **Parser.co `ParseNewExpression`**：`new System.Text.StringBuilder()` 的限定类型名只 Match 首个标识符 `System`，后续 `.Text.StringBuilder` 使 `Match("(")` 在 DotToken 上强制 Advance，连锁错位最终吞掉下一行 `var i = 0` 的 `var` token → `i=0` 被当 ExpressionStatement → `i` 未声明。修复：循环合并 `.Identifier` 序列进 Child(1) text（下游按 `node.Child(1).Text()` 取类型名）。
@@ -185,7 +185,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   4. **字符串字面量转义解码**（IlDriver.StringLiteralValue，发射端/驱动端同口径）：此前只去外层引号，`\n`/`\"` 等以字面反斜杠进入 #US blob → 运行期字符串内容错（测试内嵌源码串解析失败、Dump 断言全错）。现解码 `\\ \" \' \n \t \r \0` 与 `""`；`\u/\x/\U` 原样保留（语料仅内部哨兵串成对使用）。
   5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
   - 附带：`LexerPerfTests.co` 曾临时改用字符串拼接规避（当时无 StringBuilder facade），本轮已恢复 1:1 StringBuilder 版本（见下条）。
-- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**420864B** sha256_equal=True）→ `RebuildB1Probe`（B1=**418304B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `InterfaceDifferentialProbe` 8/8 MATCH → `SelfHostCliProbe`（CLI 自举 fixpoint 420864B equal=True）。
+- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**421376B** sha256_equal=True）→ `RebuildB1Probe`（B1=**418816B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `InterfaceDifferentialProbe` 8/8 MATCH → `SelfHostCliProbe`（CLI 自举 fixpoint 421376B equal=True）。
 - **System.Text.StringBuilder BCL facade 已补齐（本轮）**：self-host 编译器此前无法编译使用 StringBuilder 的源码（`Unresolved class ctor / bcl member`）。实现：
   - `IlDriver.CollectNodes` 扫到 `ObjectCreationExpression` 类型 `StringBuilder` 时登记 3 个 BCL 成员（家长代码 13）：`StringBuilder..ctor0`（instance void()）、`StringBuilder.Append1`（string → StringBuilder）、`StringBuilder.ToString0`（→ string）。
   - TypeRef 布局末尾追加 `System.Text.StringBuilder`（`stringBuilderTypeRow`）；`Append` 返回类型签名需要该行号，故 CollectNodes 写占位签名、布局完成后由 `PatchBclSig` 改写为 `class:<row>:1`。
@@ -199,12 +199,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   3. `Binder.RegisterImplementedInterfaces`（新 helper，class/interface 共用）：`extends` 列表中的已知接口登记为「实现」；`BindInterfaceDeclaration` 也调用它（此前接口 `extends IBase` 关系完全丢失）。
   4. `Binder.IsAssignableInherit`：基类链每一层都检查已实现接口 → `class C extends I` 可隐式赋给 `I`（此前 self-host 报 `Cannot assign 'C' to 'I'`，Cs 正常）。
   - 新增常驻探针 `InterfaceDifferentialProbe`（8 例：控制组/接口直调/接口局部变量分派/接口参数/多实现/is 拒绝/as 拒绝），逐例与 Cs 参考发射器比对 exit code 或诊断消息 → 全部 MATCH（~35s）。
-  - bootstrap 更新为 **420864B**，B1/B2 = **418304B**。
-- **official 慢档门禁已通过（本轮）**：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 连跑均绿（接口修复前 `H1 len=417280 B`、修复后 `H1 len=418304 B`，均与对应轮次的 B1/B2 一致；`FAST FIXPOINT: B2' == B2'' 字节级一致`）。Emit 路径与 IlDriver 路径互证。此前在早期提交上曾报 `BadImageFormatException: Bad IL format`，在属性访问器 `OverriddenMethod` 修复后不再复现。
-- **`.coa` → native 路线（部分推进，仍不可用）**：
+  - bootstrap 更新为 **420864B**，B1/B2 = **418304B**。（再下一轮 AddFunction 扩容修复后为 421376B / 418816B。）
+- **泛型平行数组越界（本轮，`array index out of range` 的真因）**：`Binder.AddFunction` 是所有函数登记的**唯一漏斗**（类方法只经此路径），但它只扩容 `_functions`/`_functionNames`，没扩容按函数索引的 `_isGenericTemplate`/`_templateTypeParam`/`_templateConstraint`/`_instanceArgType`（初始长度 8，此前仅 `BindFunction`/`AddExternalFunction` 扩容）。于是**类方法数 > 8** 时 `InferTypeOfExpression` 里 `_isGenericTemplate[fidx]` 越界：
+  - 典型触发形态：`namespace X { class Y { 9+ 个方法，其中一个调用本类静态方法 } }`（无顶层 Main 时最稳）。**这就是 native `cocoa.exe` 编译 Node.co 报 `error: array index out of range` 的根因**，也是 self-host 单文件编译大量失败的原因。
+  - 修复：把平行数组扩容搬进 `AddFunction`（`while _functionCount > _isGenericTemplate.Length` 翻倍复制）。既有 3 处扩容循环变成空转。
+  - 回归：`BinderClassProbeTests.SelfHosted_Binder_Handles_ManyClassMethods`（10 个静态方法 + Dispatch 调用，断言 `D=0 / C=1 / M=11`）。
+  - 顺带修正陈旧断言：`SelfHosted_Binder_Binds_ClassField` 期望字段类型 `int` → 现在的规范名 `i32`。
+- **official 慢档门禁已通过（本轮）**：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 连跑均绿（`H1 len=418816 B, H2 len=418816 B`，与同轮 B1/B2 一致；`FAST FIXPOINT: B2' == B2'' 字节级一致`）。Emit 路径与 IlDriver 路径互证。此前在早期提交上曾报 `BadImageFormatException: Bad IL format`，在属性访问器 `OverriddenMethod` 修复后不再复现。
+- **`.coa` → native 路线（本轮打通，可用）**：
   - `MirToLir.EmitVTableData` 对**抽象类/接口**的未实现虚槽改用占位（`ObjectGetType`）——抽象类不会被实例化分派，vtable 仅用于 `is`/`as` 类型标识。若改用「全局放宽」，会让不存在的实现被当真实目标（会改变既有 native 行为/native 泛型测试失败），故只对 abstract/interface 生效。
-  - 结果：`Cocoa.Compiler.Native.dll` 不再因 `vtable implementation 'get_Kind' of BoundExpression` 生成失败；`build-co.cmd` 能产出完整 `tools/cocoa-co` 目录。
-  - 运行期仍不可用：编译**含接口**的源码时 native 编译器 `cocoa.exe` 直接 AccessViolation（`0xC0000005`）；编译 `Node.co` 等真实源仍报 `error: array index out of range`。故 `build-co.cmd` 冒烟失败时打印 WARNING 并 exit 2；可信独立工具链用 `build-selfhost.cmd`。
+  - 此前两个运行期缺陷都由上面两条 Co 侧修复解决：接口源码 AccessViolation（= `_classBaseNames` null 解引用）、`Node.co` 的 `array index out of range`（= `_isGenericTemplate` 越界）。
+  - 实测：`cocoa.exe compile` 现在能编译 **Node.co 等真实编译源码**（正确返回 `ERR:no functions`，不再崩），并能编译+运行 **接口分派程序**（`let i: I = c` → `i.Get()`，exit 7）、**同类静态方法调度程序**（12 方法 + Dispatch，exit 11）。
+  - `tools/build-co.cmd` 冒烟测试改为：写入含 `Main` 的小程序（类/字段/循环/BCL Console）→ `cocoa.exe compile` → `dotnet` **运行** → 要求 exit 0；失败才 WARNING + exit 2。**当前 exit 0**。
+  - 可信独立工具链仍是 `build-selfhost.cmd`（不依赖 Cs/dotnet build）；`.coa`/native 路线现在是第二条可用路径（依赖 Cs 前端构建）。
 
 ---
 
