@@ -184,8 +184,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   3. **IlEmitter.co 同类方法组发射**：此前仅支持顶层函数（`MethodIndex`）；同类方法返回 -1 → 不发射指令 → 后续 stloc 栈下溢 → 运行期 InvalidProgram。修复：回退 `CurClassMethodIndex`，静态 `ldnull` / 实例 `ldarg.0` + `ldftn` + `newobj Func\`2::.ctor`。
   4. **字符串字面量转义解码**（IlDriver.StringLiteralValue，发射端/驱动端同口径）：此前只去外层引号，`\n`/`\"` 等以字面反斜杠进入 #US blob → 运行期字符串内容错（测试内嵌源码串解析失败、Dump 断言全错）。现解码 `\\ \" \' \n \t \r \0` 与 `""`；`\u/\x/\U` 原样保留（语料仅内部哨兵串成对使用）。
   5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
-  - 附带：`LexerPerfTests.co` 语料构建改用字符串拼接（自举编译器暂无 `System.Text.StringBuilder` BCL facade；默认 2000 行 O(n²) 可忽略）。
-- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**418816B** sha256_equal=True）→ `RebuildB1Probe`（B1=416256B）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `SelfHostCliProbe`（CLI 自举 fixpoint 418816B equal=True）。
+  - 附带：`LexerPerfTests.co` 曾临时改用字符串拼接规避（当时无 StringBuilder facade），本轮已恢复 1:1 StringBuilder 版本（见下条）。
+- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**420352B** sha256_equal=True）→ `RebuildB1Probe`（B1=**417280B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `SelfHostCliProbe`（CLI 自举 fixpoint 420352B equal=True）。
+- **System.Text.StringBuilder BCL facade 已补齐（本轮）**：self-host 编译器此前无法编译使用 StringBuilder 的源码（`Unresolved class ctor / bcl member`）。实现：
+  - `IlDriver.CollectNodes` 扫到 `ObjectCreationExpression` 类型 `StringBuilder` 时登记 3 个 BCL 成员（家长代码 13）：`StringBuilder..ctor0`（instance void()）、`StringBuilder.Append1`（string → StringBuilder）、`StringBuilder.ToString0`（→ string）。
+  - TypeRef 布局末尾追加 `System.Text.StringBuilder`（`stringBuilderTypeRow`）；`Append` 返回类型签名需要该行号，故 CollectNodes 写占位签名、布局完成后由 `PatchBclSig` 改写为 `class:<row>:1`。
+  - `IlEmitter`：`ObjectCreationExpression` 用户 ctor 表未命中时回退 `BclToken(类名+"..ctor"+实参数)`；`MemberCallExpression` 新增 `owner == "StringBuilder"` 分支（callvirt + delta）；`ProducesValue` 对 StringBuilder 成员调用返回 true（Append 返回值，语句级 pop）。
+  - `LexerPerfTests.co` 恢复为与 Cs 测试 1:1 的 StringBuilder 版本（不再用字符串拼接规避）。
+  - 新增回归探针 `StringBuilderProbe`（编译并运行 `new StringBuilder/Append/ToString`，断言 `sb=abcd`）。
+  - bootstrap 更新为 **420352B**，B1/B2 = **417280B**。
 - **剩余非阻塞**：`.coa` → native 路线运行期缺陷（见上：抽象类 vtable + `array index out of range`；`build-co.cmd` 已用冒烟检查显式报 WARNING/exit 2）；official 慢档门禁 `COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 实测在 **HEAD 上同样失败**（`BadImageFormatException: Bad IL format` 加载 Emit 产出的 Runner.dll，经隔离 worktree 验证为既有缺陷，与本轮改动无关）。
 
 ---

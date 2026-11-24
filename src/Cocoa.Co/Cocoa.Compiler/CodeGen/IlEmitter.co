@@ -1432,6 +1432,12 @@ private field _pendingCount: i32
                     return true
                 }
 
+                // StringBuilder.Append/ToString 均返回值（Append 返回自身，语句级需 pop）。
+                if owner == "StringBuilder"
+                {
+                    return true
+                }
+
                 return false
             }
 
@@ -3256,6 +3262,36 @@ private field _pendingCount: i32
                     let idx = _assembler.EmitOperand("Callvirt", 7, methodToken, -1)
                     _assembler.SetCallDelta(idx, (retV ? 1 : 0) - (argCount + 1))
                 }
+                else if owner == "StringBuilder"
+                {
+                    // System.Text.StringBuilder 实例方法：Append(string) → StringBuilder（返回值）、
+                    // ToString() → string。二者都返回值，调用点 delta = 1 - (receiver + args)。
+                    // 必须在 ToString 分支之前（否则 StringBuilder.ToString 会走 box+Convert.ToString）。
+                    EmitExpression(target)
+                    var argCount = 0
+                    var a = 4
+                    while a < expr.ChildCount() - 1
+                    {
+                        if !expr.Child(a).IsToken()
+                        {
+                            EmitExpression(expr.Child(a))
+                            argCount = argCount + 1
+                        }
+
+                        a = a + 1
+                    }
+
+                    let sbKey = "StringBuilder." + mcallName + string(argCount)
+                    let sbTok = BclToken(sbKey)
+                    if sbTok < 0
+                    {
+                        _error = "Unresolved bcl member: " + sbKey
+                        return
+                    }
+
+                    let sbIdx = _assembler.EmitOperand("Callvirt", 7, sbTok, -1)
+                    _assembler.SetCallDelta(sbIdx, 1 - (argCount + 1))
+                }
                 else if mcallName == "ToString"
                 {
                     // 值类型 .ToString() → Box Convert.ToString(object)；字符串 → 恒等返回
@@ -3468,7 +3504,14 @@ private field _pendingCount: i32
 
                     pa = pa + 1
                 }
-                let ctorToken = CtorTokenByArity(objName, preArgc)
+                var ctorToken = CtorTokenByArity(objName, preArgc)
+                if ctorToken < 0
+                {
+                    // BCL 类（如 System.Text.StringBuilder）：无用户类 ctor 表 → 用 BCL .ctor MemberRef
+                    // （key 约定：类名 + "..ctor" + 实参数，如 "StringBuilder..ctor0"）。
+                    ctorToken = BclToken(objName + "..ctor" + string(preArgc))
+                }
+
                 if ctorToken < 0
                 {
                     _error = "Unresolved class ctor: " + objName

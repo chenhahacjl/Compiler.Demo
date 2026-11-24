@@ -132,6 +132,7 @@ namespace Cocoa.CodeGen
             var hasConsole = false
             var hasString = false
             var hasFile = false
+            var hasStringBuilder = false
             var brm = 0
             while brm < bclCount[0]
             {
@@ -139,6 +140,7 @@ namespace Cocoa.CodeGen
                 if bclParents[brm] == 4 { hasString = true }
                 if bclParents[brm] == 7 { needsChar[0] = true }
                 if bclParents[brm] == 11 { hasFile = true }
+                if bclParents[brm] == 13 { hasStringBuilder = true }
                 brm = brm + 1
             }
 
@@ -211,6 +213,18 @@ namespace Cocoa.CodeGen
             // System.IO.File：CLI 工具链 IO facade，追加在 Monitor 之后（末尾，不挤占既有行号）。
             if hasFile { typeRefCount = typeRefCount + 1 }
             let fileTypeRow = typeRefCount
+            // System.Text.StringBuilder：BCL facade（new/Append/ToString），追加在 File 之后。
+            if hasStringBuilder { typeRefCount = typeRefCount + 1 }
+            let stringBuilderTypeRow = typeRefCount
+            if hasStringBuilder
+            {
+                // Append 的返回类型是 StringBuilder 自身，签名需要 TypeRef 行号——CollectNodes
+                // 阶段行号未定，故先写占位签名，布局完成后在此 patch 成 class:<row>:1。
+                let appendParams = new string[1]
+                appendParams[0] = "string"
+                PatchBclSig(bclKeys, bclSigs, bclCount, "StringBuilder.Append1",
+                    MetadataEncode.EncodeMethodSignatureHex("class:" + string(stringBuilderTypeRow) + ":1", appendParams, 1, false))
+            }
             var stringTypeRow = 2
             if hasConsole { stringTypeRow = stringTypeRow + 1 }
             stringTypeRow = stringTypeRow + 1
@@ -1018,6 +1032,15 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
+            if hasStringBuilder
+            {
+                // System.Text.StringBuilder：BCL facade（new/Append/ToString）。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System.Text"
+                typeRefName[typeRow] = "StringBuilder"
+                typeRow = typeRow + 1
+            }
+
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
             // + [Object::.ctor（末行，类存在时）；BclToken 行序不受影响]
             var memberRefCount = 1 + bclCount[0]
@@ -1047,7 +1070,7 @@ namespace Cocoa.CodeGen
             while brm < bclCount[0]
             {
                 // 实际 TypeRef 行：按各 BCL 类的存在序动态计算（Object=1/Debuggable=2 起，行号 = 3 + 前置存在类数）
-                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow)
+                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow, stringBuilderTypeRow)
                 memberRefName[1 + brm] = bclNames[brm]
                 memberRefSig[1 + brm] = bclSigs[brm]
                 brm = brm + 1
@@ -1789,6 +1812,28 @@ namespace Cocoa.CodeGen
                         MetadataEncode.EncodeMethodSignatureHex("bool", cp2, 1, true))
                 }
             }
+            else if k == "ObjectCreationExpression"
+            {
+                // System.Text.StringBuilder BCL facade（.NET 类，非用户类）：new / Append(string) / ToString()。
+                // 家长代码 13（TypeRef 追加在 File 之后，不挤占既有硬编码行号）。
+                // Append 返回 StringBuilder 自身 → 签名在布局阶段 patch（见 stringBuilderTypeRow 处）。
+                let ctorType = node.ChildCount() > 0 ? node.Child(0).Text() : ""
+                if ctorType == "StringBuilder"
+                {
+                    let noParams = new string[0]
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "StringBuilder..ctor0", 13, ".ctor",
+                        MetadataEncode.EncodeMethodSignatureHex("void", noParams, 0, false))
+                    let appendParams = new string[1]
+                    appendParams[0] = "string"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "StringBuilder.Append1", 13, "Append",
+                        MetadataEncode.EncodeMethodSignatureHex("object", appendParams, 1, false))
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "StringBuilder.ToString0", 13, "ToString",
+                        MetadataEncode.EncodeMethodSignatureHex("string", noParams, 0, false))
+                }
+            }
             else if k == "BinaryExpression"
             {
                 let op = node.Child(0).Text()
@@ -1890,10 +1935,12 @@ namespace Cocoa.CodeGen
 
         /// <summary>BCL 类理想行号 → 实际 TypeRef 行（行 = 3 + 前置存在类数量；Object=1/Debuggable=2）。</summary>
         private static function ActualTypeRefRow(
-            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32): i32
+            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32, sbRow: i32): i32
         {
             // 11 = System.IO.File（追加在末尾，行号直接由布局阶段的 fileTypeRow 给出）
             if ideal == 11 { return fileRow }
+            // 13 = System.Text.StringBuilder（BCL facade，行号由 stringBuilderTypeRow 给出）
+            if ideal == 13 { return sbRow }
             // 12 = System.Convert（Convert.FromHexString 用；行号由布局阶段的 convertTypeRow 给出）
             if ideal == 12 { return convertRow }
             var n = 0
@@ -1903,6 +1950,23 @@ namespace Cocoa.CodeGen
             if ideal > 6 && usesBool { n = n + 1 }
             if ideal > 7 && usesChar { n = n + 1 }
             return 3 + n
+        }
+
+        /// <summary>布局完成后 patch 指定 BCL 成员的签名（返回类型含类 TypeRef 行号时用）。</summary>
+        private static function PatchBclSig(
+            keys: string[], sigs: string[], count: i32[], key: string, sig: string): void
+        {
+            var i = 0
+            while i < count[0]
+            {
+                if keys[i] == key
+                {
+                    sigs[i] = sig
+                    return
+                }
+
+                i = i + 1
+            }
         }
 
         /// <summary>去重登记 BCL 成员：token = 0x0A000000 + 行号（行 = 登记序 + 1）。</summary>
