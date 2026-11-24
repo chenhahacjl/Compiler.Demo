@@ -43,7 +43,26 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var hex = ot.Result.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("R:"))?[2..].Trim() ?? "";
             Assert.True(hex.StartsWith("4d5a"), "no B1: " + hex.Substring(0, Math.Min(100, hex.Length)));
             var bytes = Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
-            File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "B1.final.dll"), bytes);
+            // 固定路径（FixpointProbe 会读取）——整套测试并行/串行混跑时可能被其他用例的子进程
+            // 短暂占用（IOException: 文件正由另一进程使用），故重试若干次。
+            var b1Path = Path.Combine(Path.GetTempPath(), "B1.final.dll");
+            IOException? locked = null;
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                try
+                {
+                    File.WriteAllBytes(b1Path, bytes);
+                    locked = null;
+                    break;
+                }
+                catch (IOException ex)
+                {
+                    locked = ex;
+                    System.Threading.Thread.Sleep(250);
+                }
+            }
+
+            Assert.True(locked == null, "cannot write B1.final.dll: " + locked?.Message);
             _o.WriteLine("saved B1.final.dll bytes=" + bytes.Length);
         }
     }
