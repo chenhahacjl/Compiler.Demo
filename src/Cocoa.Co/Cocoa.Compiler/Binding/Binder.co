@@ -2067,6 +2067,49 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ӿڷ��ɣ��ӿ������Ǽ�Ϊ���ͣ��������ʩ�����䷽����Ϊ����ǩ������?body����</summary>
+        /// <summary>把 extends 列表中的已知接口登记为该类的「实现」（class/interface 共用）。</summary>
+        private function RegisterImplementedInterfaces(node: Node, classIndex: i32, selfName: string): void
+        {
+            var ei = 0
+            while ei < node.ChildCount()
+            {
+                let ech = node.Child(ei)
+                if !(ech != null)
+                {
+                    ei = ei + 1
+                    continue
+                }
+
+                // extends 列表由 Parser 放进 TypeClause（含 ExtendsKeyword）
+                if ech.Kind() == "TypeClause"
+                {
+                    let baseName = TypeClauseLastName(ech)
+                    if baseName != "" && baseName != selfName && IsKnownInterface(baseName)
+                    {
+                        let ii = _classInterfaceTotal
+                        if ii >= _classInterfaceNames.Length
+                        {
+                            var ig = new string[_classInterfaceNames.Length * 2]
+                            var z = 0
+                            while z < ii
+                            {
+                                ig[z] = _classInterfaceNames[z]
+                                z = z + 1
+                            }
+
+                            _classInterfaceNames = ig
+                        }
+
+                        _classInterfaceNames[ii] = baseName
+                        _classInterfaceTotal = _classInterfaceTotal + 1
+                        _classInterfaceCounts[classIndex] = _classInterfaceCounts[classIndex] + 1
+                    }
+                }
+
+                ei = ei + 1
+            }
+        }
+
         private function BindInterfaceDeclaration(node: Node): void
         {
             let ifaceName = ClassNameOf(node)
@@ -2080,6 +2123,8 @@ namespace Cocoa.CodeAnalysis.Binding
             EnsureClassCapacity(ci)
 
             _classNames[ci] = ifaceName
+            // 接口无基类：必须显式置空串（数组默认 null，下游 IlDriver 会取 .Length）。
+            _classBaseNames[ci] = ""
             _classIsInterface[ci] = true
             _classIsAbstract[ci] = true
             var fieldRun = 0
@@ -2099,6 +2144,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _classCount = _classCount + 1
 
             _currentClass = ifaceName
+            RegisterImplementedInterfaces(node, ci, ifaceName)
             var i = 0
             while i < node.ChildCount()
             {
@@ -2279,31 +2325,13 @@ namespace Cocoa.CodeAnalysis.Binding
                             _classBaseNames[classIndex] = baseName
                         }
                     }
-
-                    if baseName != "" && baseName != className && IsKnownInterface(baseName)
-                    {
-                        let ii = _classInterfaceTotal
-                        if ii >= _classInterfaceNames.Length
-                        {
-                            var ig = new string[_classInterfaceNames.Length * 2]
-                            var z = 0
-                            while z < ii
-                            {
-                                ig[z] = _classInterfaceNames[z]
-                                z = z + 1
-                            }
-
-                            _classInterfaceNames = ig
-                        }
-
-                        _classInterfaceNames[ii] = baseName
-                        _classInterfaceTotal = _classInterfaceTotal + 1
-                        _classInterfaceCounts[classIndex] = _classInterfaceCounts[classIndex] + 1
-                    }
                 }
 
                 ei = ei + 1
             }
+
+            // extends 中的已知接口登记为「实现」（assignability 需要；interface 声明同路径）
+            RegisterImplementedInterfaces(node, classIndex, className)
 
             // �ֶ�ƽ��ƫ�� = ǰ�����ۼ�
             var fieldRun = 0
@@ -5261,7 +5289,19 @@ _localCount = 0
                     return false
                 }
 
-                var baseName = _classBaseNames[bi]
+                // 实现/继承的接口（class C extends I / interface J extends I）：assignable 到接口
+                var ii = 0
+                while ii < _classInterfaceCounts[bi]
+                {
+                    if _classInterfaceNames[_classInterfaceOffsets[bi] + ii] == dst
+                    {
+                        return true
+                    }
+
+                    ii = ii + 1
+                }
+
+                var baseName = _classBaseNames[bi] != null ? _classBaseNames[bi] : ""
                 if baseName == ""
                 {
                     return false
@@ -7776,6 +7816,17 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 }
 
                 return
+            }
+
+            if (k == "IsExpression" || k == "AsExpression") && node.ChildCount() > 2
+            {
+                // 语言约束（对齐 Cs ReportIsAsUnsupportedTarget）：接口 is/as 判定三后端一致先拒。
+                // 接口方法分派（callvirt）已支持，但 is/as 需要运行时类型对象判定，native 后端不提供。
+                let iasTarget = node.Child(2) != null ? node.Child(2).Text() : ""
+                if iasTarget.Length > 0 && IsKnownInterface(iasTarget)
+                {
+                    ReportError("'" + iasTarget + "' is not a valid target for 'is'/'as'. Only non-interface class types are supported.")
+                }
             }
 
             if k == "IsExpression" && node.ChildCount() > 3

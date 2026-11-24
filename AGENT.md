@@ -164,7 +164,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **Binder/IlEmitter 补 BCL 方法返回类型推断**：Split→string[] / LastIndexOf→i32 / FromHexString→u8[] / Trim 等→string。此前链式 `parts[li].Trim()` 因 target 类型为空走错 BCL 路径（报 `.Trim`）。
 - **CLI 源码规避（Cli/Main.co）**：`.NET 9 无单参数 `Split(char)`（实际重载是 `Split(char, StringSplitOptions)`），运行时 MissingMethodException → 库列表解析改手写循环（`IndexOf(string)`+`substring(i32,i32)`+`Trim()`，均已被 self-host 支持），移除 Split BCL 登记。
 - **验证全绿**：RebuildB1Probe（B1=413696B）→ FixpointProbe（B2==B1 字节一致）→ differential 6/6 → SelfHostCliProbe（self-host 编译 CLI + 独立 compile + **CLI 自举 fixpoint：cli2.dll==cli.dll 字节一致**）。
-- **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，418816B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.09MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
+- **独立构建脚本已达成（用户"独立项目"目标）**：`tools/build-selfhost.cmd` / `build-selfhost.ps1` —— 用固化的 self-host bootstrap（`tools/cocoa-co/bootstrap/Cocoa.Cli.dll`，当前 420864B，由 self-host 编译器编译产出）字节级拼接全量 121 个 .co 源文件（1.10MB）→ bootstrap `compile` → 新 dll，**SHA256 与 bootstrap 完全一致**。全程不依赖 Cocoa.Cs 源码 / dotnet build / Cs 测试 harness，只需 .NET 9 运行时 + PowerShell。已实跑通过。
 - **`.coa` 库序列化已支持 typed bound tree（本轮，`tools/build-co.cmd` 可完整跑完）**：此前在 Cs 前端把 `Cocoa.Compiler` 编成 `.coa` 时报 `BoundStatement` 不可序列化 + checksum missing。修复链：
   1. `AssemblyReferenceManager.IsCoaSerializableClass`：放行「基类链可序列化」的**抽象中间基类**（BoundStatement/BoundExpression；抽象类不可实例化，其显式空实例构造不应被纯容器判定排除）。
   2. `CoaRegistry.IsPlainInstanceCoaClass`：基类接受 `IsCoaSerializableClass`（抽象基类链）；抽象类自身的实例构造/方法允许登记（`.coa` 读侧需要派生 ctor 的基类 ctor 符号）。
@@ -185,15 +185,22 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   4. **字符串字面量转义解码**（IlDriver.StringLiteralValue，发射端/驱动端同口径）：此前只去外层引号，`\n`/`\"` 等以字面反斜杠进入 #US blob → 运行期字符串内容错（测试内嵌源码串解析失败、Dump 断言全错）。现解码 `\\ \" \' \n \t \r \0` 与 `""`；`\u/\x/\U` 原样保留（语料仅内部哨兵串成对使用）。
   5. **`string(char)` / `string(bool)` 装箱类型**：`BoxTokenFor` 只有 Int32/Double，char/bool 被当 Int32 装箱 → `Node.Escape` 把 `'f'` 变成 `"102"`（ParserGolden 45 条全错的根因）。修复：新增 Char/Boolean TypeRef 装箱 token（usesConvert 时无条件登记这两行）。
   - 附带：`LexerPerfTests.co` 曾临时改用字符串拼接规避（当时无 StringBuilder facade），本轮已恢复 1:1 StringBuilder 版本（见下条）。
-- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**420352B** sha256_equal=True）→ `RebuildB1Probe`（B1=**417280B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `SelfHostCliProbe`（CLI 自举 fixpoint 420352B equal=True）。
+- **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**420864B** sha256_equal=True）→ `RebuildB1Probe`（B1=**418304B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `InterfaceDifferentialProbe` 8/8 MATCH → `SelfHostCliProbe`（CLI 自举 fixpoint 420864B equal=True）。
 - **System.Text.StringBuilder BCL facade 已补齐（本轮）**：self-host 编译器此前无法编译使用 StringBuilder 的源码（`Unresolved class ctor / bcl member`）。实现：
   - `IlDriver.CollectNodes` 扫到 `ObjectCreationExpression` 类型 `StringBuilder` 时登记 3 个 BCL 成员（家长代码 13）：`StringBuilder..ctor0`（instance void()）、`StringBuilder.Append1`（string → StringBuilder）、`StringBuilder.ToString0`（→ string）。
   - TypeRef 布局末尾追加 `System.Text.StringBuilder`（`stringBuilderTypeRow`）；`Append` 返回类型签名需要该行号，故 CollectNodes 写占位签名、布局完成后由 `PatchBclSig` 改写为 `class:<row>:1`。
   - `IlEmitter`：`ObjectCreationExpression` 用户 ctor 表未命中时回退 `BclToken(类名+"..ctor"+实参数)`；`MemberCallExpression` 新增 `owner == "StringBuilder"` 分支（callvirt + delta）；`ProducesValue` 对 StringBuilder 成员调用返回 true（Append 返回值，语句级 pop）。
   - `LexerPerfTests.co` 恢复为与 Cs 测试 1:1 的 StringBuilder 版本（不再用字符串拼接规避）。
   - 新增回归探针 `StringBuilderProbe`（编译并运行 `new StringBuilder/Append/ToString`，断言 `sb=abcd`）。
-  - bootstrap 更新为 **420352B**，B1/B2 = **417280B**。
-- **official 慢档门禁已通过（本轮）**：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 连跑两次均绿（`H1 len=417280 B, H2 len=417280 B`，`FAST FIXPOINT: B2' == B2'' 字节级一致`），且 417280 与 `RebuildB1/FixpointProbe` 的 B1/B2 一致（Emit 路径与 IlDriver 路径互证）。此前在早期提交上曾报 `BadImageFormatException: Bad IL format`，在属性访问器 `OverriddenMethod` 修复后不再复现。
+  - bootstrap 更新为 **420352B**，B1/B2 = **417280B**。（后续接口修复轮次又更新为 420864B / 418304B，见下条。）
+- **接口（interface）自举缺口修复（本轮）**：self-host 编译器此前任何含 `interface` 的源码都会 `NullReferenceException`（`IlDriver.BuildDllHex` 直接崩）。四处修复：
+  1. `Binder.BindInterfaceDeclaration`：补 `_classBaseNames[ci] = ""`（数组默认 null，`IlDriver` 走基类链时取 `.Length` → NRE）。这是 `InterfaceDispatchProbe` 长期红/不可用的根因。
+  2. `Binder.CheckNode`：补接口 `is`/`as` 拒绝诊断（对齐 Cs `ReportIsAsUnsupportedTarget`，消息逐字一致；接口方法分派已支持，但 is/as 需运行时类型对象、native 后端不提供，故三后端一致先拒）。`BinderDifferentialTests.InvalidCorpus` 增一条该用例锁定。
+  3. `Binder.RegisterImplementedInterfaces`（新 helper，class/interface 共用）：`extends` 列表中的已知接口登记为「实现」；`BindInterfaceDeclaration` 也调用它（此前接口 `extends IBase` 关系完全丢失）。
+  4. `Binder.IsAssignableInherit`：基类链每一层都检查已实现接口 → `class C extends I` 可隐式赋给 `I`（此前 self-host 报 `Cannot assign 'C' to 'I'`，Cs 正常）。
+  - 新增常驻探针 `InterfaceDifferentialProbe`（8 例：控制组/接口直调/接口局部变量分派/接口参数/多实现/is 拒绝/as 拒绝），逐例与 Cs 参考发射器比对 exit code 或诊断消息 → 全部 MATCH（~35s）。
+  - bootstrap 更新为 **420864B**，B1/B2 = **418304B**。
+- **official 慢档门禁已通过（本轮）**：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit` 连跑均绿（接口修复前 `H1 len=417280 B`、修复后 `H1 len=418304 B`，均与对应轮次的 B1/B2 一致；`FAST FIXPOINT: B2' == B2'' 字节级一致`）。Emit 路径与 IlDriver 路径互证。此前在早期提交上曾报 `BadImageFormatException: Bad IL format`，在属性访问器 `OverriddenMethod` 修复后不再复现。
 - **`.coa` → native 路线（部分推进，仍不可用）**：
   - `MirToLir.EmitVTableData` 对**抽象类/接口**的未实现虚槽改用占位（`ObjectGetType`）——抽象类不会被实例化分派，vtable 仅用于 `is`/`as` 类型标识。若改用「全局放宽」，会让不存在的实现被当真实目标（会改变既有 native 行为/native 泛型测试失败），故只对 abstract/interface 生效。
   - 结果：`Cocoa.Compiler.Native.dll` 不再因 `vtable implementation 'get_Kind' of BoundExpression` 生成失败；`build-co.cmd` 能产出完整 `tools/cocoa-co` 目录。

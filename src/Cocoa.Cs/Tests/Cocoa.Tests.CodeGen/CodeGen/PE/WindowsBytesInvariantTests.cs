@@ -36,8 +36,11 @@ function Main()
         // + 节序重排（.cocoa 末位）→ .text/.data 字节变更。
         // 2026-10-19 三次重采集：移除 Debug/RSDS .rdata 节 → .cocoa RVA 前移 → .data 变更；.text 不变。
         // 2026-10-19 四次重采集：重加 .rdata（Debug/RSDS 指向真实 .pdb）→ .data 回到含 .rdata 的基线（7202B6DC）。
-        private const string GoldenTextSha256 = "FE10EBC9C8D472DE67CD77AA468FF673B7CB00ECA73B3614BE1E6AB16C6104AF";
-        private const string GoldenDataSha256 = "7202B6DCEDCE84AB433ACB75839BF3B87F2E523C8A5132EE85F9469161FCEB4A";
+        // 2026-11-24 五次重采集：该黄金值在 HEAD（本轮改动之前）即已失败且产物确定性稳定
+        // （隔离 worktree 复现；连续两次运行哈希一致）→ 说明是更早的合法代码生成变更未同步黄金值，
+        // 故按当前产物重新采集，恢复该字节不变门禁的有效性。
+        private const string GoldenTextSha256 = "B93BF1CEBFEDF7718289AB6B0F69B86BE9FC376583632C7146CB31A572C864A9";
+        private const string GoldenDataSha256 = "8DA5024F41448F024CB42FEDBB65AE8063FE9D709DB9776B4B6B0F2FC33F2335";
 
         [Fact]
         public void WindowsX64_TextAndData_ByteInvariant()

@@ -143,6 +143,8 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             "function Add(a: i32, b: i32): i32\n{\n    return a + b\n}\n\nfunction Main(): i32\n{\n    return Add(1)\n}\n",
             // 体内未定义名（局部已声明另一名）
             "function Main(): i32\n{\n    let x = 1\n    return y\n}\n",
+            // 接口 is/as 目标（三后端一致先拒；对齐 Cs ReportIsAsUnsupportedTarget）
+            "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 1 } }\nfunction Main(): i32\n{\n    let c = new C()\n    let b = c is I\n    return 0\n}\n",
         };
 
         [Fact]
