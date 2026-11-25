@@ -61,6 +61,28 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Fact]
+        public void UnqualifiedInheritedField_InDerivedMethod()
+        {
+            // SDK 暴露的缺口：派生类方法体内裸用基类字段（FileHandle/ProcessHandle 的 `Raw`）。
+            // Cs 的字段解析沿 BaseType 链，Co 之前只查当前类。
+            var src =
+                "class Base\n{\n" +
+                "    public field a: i32\n" +
+                "    public constructor() { a = 10 }\n" +
+                "}\n" +
+                "class Derived extends Base\n{\n" +
+                "    public field b: i32\n" +
+                "    public constructor() { b = 32 }\n" +
+                "    public function Read(): i32 { return a + b }\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let d = new Derived()\n" +
+                "    return d.Read()\n" +
+                "}\n";
+            Assert.Equal(42, Run(src, "unqfield"));
+        }
+
+        [Fact]
         public void UnqualifiedInheritedMethod()
         {
             // 补功能：派生类方法体内裸调用基类继承方法（无 this. 前缀）。

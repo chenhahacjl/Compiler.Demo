@@ -784,7 +784,7 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseBlockStatement()
             }
 
-            if IsKeywordText("var") || IsKeywordText("let")
+            if IsKeywordText("var") || IsKeywordText("let") || IsKeywordText("const")
             {
                 return ParseVariableDeclaration()
             }
@@ -1060,6 +1060,12 @@ namespace Cocoa.CodeAnalysis.Syntax
             if IsKeywordText("var")
             {
                 vd.Add(Match("VarKeyword"))
+            }
+            else if IsKeywordText("const")
+            {
+                // `const X = ...`：对齐 Cs——VariableDeclaration 的首 token 就是 ConstKeyword
+                // （不做编译期常量折叠；绑定期与 let 同为只读，见 Binder.DeclWordOf）。
+                vd.Add(Match("ConstKeyword"))
             }
             else
             {

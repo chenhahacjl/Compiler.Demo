@@ -3523,34 +3523,63 @@ _localCount = 0
             return ""
         }
 
-        private function ClassFieldTypeOf(className: string, fieldName: string): string
+        /// <summary>
+        /// 字段声明类查找（沿 BaseType 链）。Cs 的字段解析走基类链，派生类方法体内
+        /// 可裸用继承字段（SDK: FileHandle/ProcessHandle 里的 `Raw`）。返回类索引，未命中 -1。
+        /// </summary>
+        private function ClassFieldOwner(className: string, fieldName: string): i32
         {
             if className == "" || fieldName == ""
+            {
+                return -1
+            }
+
+            var ci = ClassIndexByName(className)
+            var guard = 0
+            while ci >= 0 && guard < 64
+            {
+                var fi = 0
+                while fi < _classFieldCounts[ci]
+                {
+                    if _classFieldNames[_classFieldOffsets[ci] + fi] == fieldName
+                    {
+                        return ci
+                    }
+
+                    fi = fi + 1
+                }
+
+                let baseName = _classBaseNames[ci]
+                if baseName == ""
+                {
+                    return -1
+                }
+
+                ci = ClassIndexByName(baseName)
+                guard = guard + 1
+            }
+
+            return -1
+        }
+
+        private function ClassFieldTypeOf(className: string, fieldName: string): string
+        {
+            let owner = ClassFieldOwner(className, fieldName)
+            if owner < 0
             {
                 return ""
             }
 
-            var ci = 0
-            while ci < _classCount
+            var fi = 0
+            while fi < _classFieldCounts[owner]
             {
-                if _classNames[ci] == className
+                let off = _classFieldOffsets[owner] + fi
+                if _classFieldNames[off] == fieldName
                 {
-                    var fi = 0
-                    while fi < _classFieldCounts[ci]
-                    {
-                        let off = _classFieldOffsets[ci] + fi
-                        if _classFieldNames[off] == fieldName
-                        {
-                            return _classFieldTypes[off]
-                        }
-
-                        fi = fi + 1
-                    }
-
-                    return ""
+                    return _classFieldTypes[off]
                 }
 
-                ci = ci + 1
+                fi = fi + 1
             }
 
             return ""
@@ -7208,6 +7237,13 @@ _localCount = 0
                     return "let"
                 }
 
+                if k == "ConstKeyword"
+                {
+                    // Cs 的 BoundVariableDeclaration dump 用 Variable.IsReadOnly 区分 let/var，
+                    // const 也是只读 → 与 let 同形（BinderDifferentialTests 的参考格式）。
+                    return "let"
+                }
+
                 if k == "VarKeyword"
                 {
                     return "var"
@@ -7510,14 +7546,44 @@ let k = node.Kind()
                         if _classNames[ccx] == _currentClass
                         {
                             var cmx = 0
+                            var arityHit = -1
+                            var nameHit = -1
                             while cmx < _classMethodCounts[ccx]
                             {
                                 if _classMethodNames[_classMethodOffsets[ccx] + cmx] == callee
                                 {
-                                    fi = _classMethodIndexes[_classMethodOffsets[ccx] + cmx]
+                                    let cand = _classMethodIndexes[_classMethodOffsets[ccx] + cmx]
+                                    nameHit = cand
+                                    // 重载：先按 arity 选（Cs 的裸调用同样先定重载）。
+                                    // 之前取「同名最后一个」，Lock.TryEnter(i32) 里调 TryEnter() 会误判成 1 参版本。
+                                    var candExpected = _functions[cand].ParamCount
+                                    if candExpected > 0 && _functions[cand].ParamName(0) == "this"
+                                    {
+                                        candExpected = candExpected - 1
+                                    }
+
+                                    var candOk = candExpected == args
+                                    if _functions[cand].HasParams
+                                    {
+                                        candOk = args >= candExpected - 1
+                                    }
+
+                                    if candOk
+                                    {
+                                        arityHit = cand
+                                    }
                                 }
 
                                 cmx = cmx + 1
+                            }
+
+                            if arityHit >= 0
+                            {
+                                fi = arityHit
+                            }
+                            else
+                            {
+                                fi = nameHit
                             }
 
                             ccx = _classCount
@@ -8201,29 +8267,12 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return true
             }
 
-            // ��ǰ���ʵ���ֶ��ڷ������������ڣ�������Դ��ֱ������?`_field` ��Ա��
+            // 当前类的实例字段在方法体内可直接裸用；继承字段同样成立（沿基类链，对齐 Cs）。
             if _currentClass != ""
             {
-                var ci = 0
-                while ci < _classCount
+                if ClassFieldOwner(_currentClass, name) >= 0
                 {
-                    if _classNames[ci] == _currentClass
-                    {
-                        var fi2 = 0
-                        while fi2 < _classFieldCounts[ci]
-                        {
-                            if _classFieldNames[_classFieldOffsets[ci] + fi2] == name
-                            {
-                                return true
-                            }
-
-                            fi2 = fi2 + 1
-                        }
-
-                        return false
-                    }
-
-                    ci = ci + 1
+                    return true
                 }
             }
 

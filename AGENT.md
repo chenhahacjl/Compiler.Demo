@@ -235,6 +235,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - **137 个全量（1.22MB，有效输入）→ 9.4 秒内冲到 1093MB 被看门狗杀掉，随后系统仍然 OOM**。
     - 结论：native 编译路径在**大输入下存在无界内存/失控分配**（疑似 O(n²) 的数组或字符串增长）——这是真实缺陷，但排查必须在**隔离 VM + 内存 cgroup / Job Object** 环境做，不能在本机试。
     - 因此本机只允许 `build-co.cmd` 的**小样例冒烟**（单文件 <1KB：类/字段/循环/Console）；**不要**再拼接 master.co 交给 native 编译器。
+- **SDK 源码注入（P2）第一层缺口修复（本轮）**：目标 = 让 self-host 编译器把 `src/Cocoa.SDK/**` 当库注入后编译用户程序。
+  - 实测注入 63 个 SDK 文件（84 类 / 91 字段）后，绑定期从 `Variable 'Raw' doesn't exist.` 降到 **0 诊断**。修掉两个真缺口：
+    1. **派生类方法体内裸用继承字段**：`Binder.IsKnownName` / `ClassFieldTypeOf` 只查当前类字段；Cs 沿 `BaseType` 链查。新增 `ClassFieldOwner(className, fieldName)`（基类链，含 64 层护栏），两处改为用它；`IlDriver.EmitBody` 的「当前类字段表」同时追加基类链字段（派生类在前，遮蔽基类同名；token 用 `ClassFieldStart(binder, ci)` 指向各自声明类的 FieldDef 行）。SDK 触发点：`FileHandle/ProcessHandle` 里的 `Kernel32.CloseHandle(Raw)`。
+    2. **同名重载的裸调用按 arity 选版本**：`Binder` 的「当前类方法优先」循环取同名**最后一个**，导致 `Lock.TryEnter(i32)` 里调 `TryEnter()` 被误判为 1 参版本（`requires 1 arguments but was given 0`）。改为先按 arity 命中（含 `params` 规则），无命中才回退同名（保留更好的错误信息）。
+  - 回归闸：`InheritanceProbe.UnqualifiedInheritedField_InDerivedMethod`（新）+ `SdkInjectionProbe.BinderAcceptsSdkCorpus`（注入 63 个 SDK 文件 + 3 个用户程序，断言 `#DIAGS=0`；同时记录发射阶段首错）。
+  - **发射阶段现状（下一层，未做）**：`IlDriver` 的 TypeRef 行号是手写布局，只注册 `i32/i64/char/double/bool/string/object`；SDK 用到 `i16/u16/u32/u64/f32/f64/u8/nint` → 首个发射错误 `Unresolved array element type: f64`（Math/Array 的 `f64[]`）、`u8`（Convert）。下一步是把 TypeRef 布局改成**按需注册/去重**（含数组元素类型），再补 `[Facade]` → BCL 重定向（Cs 的 `IlFramework`/`FacadeBclFullName`）与 `Runtime.*`/`*Syscall.*` 内置调用映射。`Enumerable.co`（泛型接口定义）暂排除。
+- **`const` 声明按 Cs 1:1 补齐（本轮）**：Parser 之前不识别 `const`（SDK `Convert.co` 的查找表用到）。现在 `VariableDeclaration` 首 token 保留 `ConstKeyword`（不再伪造 `LetKeyword`），`Binder.DeclWordOf` 把 const 归入只读（Cs 的 bound dump 里 const 也是 `let`）。
+- **套件耗时治理（本轮）**：两个「Cs 解释器跑全量语料」的慢档测试改为 `COCOA_SLOW_PROBE=1` 才跑（`ScaffoldClassArrayGrowthProbe.SelfDriver_BuildDllHex_FullCorpus` ≈19min、`SelfBinder_RealCorpus_AllClassesReachable` ≈10min），默认 `SKIP:` 日志 + return。同性质已由 IL 侧 `FixpointProbe`/`SelfHostSelfTestProbe`/慢档 `Corpus_Fixpoint_FastViaEmit` 覆盖 → 实测全量套件 **44min → 36min**（剩余耗时的大头是「每个探针都要用 Cs 前端重建一次 self-host 编译器」≈5s × ~220 项，以及 IlEmitter/Binder differential 的 178s/167s/74s/55s）。
+  - 排查记录：上一轮「全量套件 43min 后 test host 崩溃（Total tests: Unknown）」**不是产品缺陷**——是我在套件运行期间执行了 `Get-Process testhost | Stop-Process -Force` 去跑单项诊断，把它杀了。纪律补充：**套件在跑时不要再启动会 Stop-Process testhost 的命令**。
+- **本轮门禁**：bootstrap **422912B**（sha256_equal=True）→ B1 = B2 = **419840B** → 31 项门禁（RebuildB1/Fixpoint/全部 `*DifferentialTests`/SelfHostSelfTest）全绿 → `SelfHostSelfTestProbe` PASS 167/FAIL 0 → 全量套件 **262 项 = 253 通过 / 0 失败 / 9 跳过（exit 0，36min）**。
 
 ---
 

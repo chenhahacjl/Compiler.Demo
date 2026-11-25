@@ -1450,20 +1450,35 @@ namespace Cocoa.CodeGen
                 emitter.SetCurrentClassMethods(ck, ct, ci2, cr, cm4, binder.GetClassName(cfn), crt)
                 emitter.SetCurrentClassParamTypes(cpt, cpoff, cpcount)
 
-                // 当前类字段表（名 → FieldDef token + 类型）
-                var fstart = 0
-                var fsl = 0
-                while fsl < cfn
+                // 当前类字段表（名 → FieldDef token + 类型）。
+                // 继承字段同样进表（派生类在前，遮蔽基类同名）：Cs 的字段解析沿 BaseType 链，
+                // 派生类方法体内可裸用基类字段（SDK: FileHandle/ProcessHandle 的 `Raw`）。
+                let fcnt = binder.GetClassFieldCount(cfn)
+                let fstart = ClassFieldStart(binder, cfn)
+                let ccnt = binder.GetClassCount()
+                var baseChain = ClassIndexByName(binder, binder.GetBaseClassName(cfn), ccnt)
+                var totalFieldCnt = fcnt
+                var guardF = 0
+                while baseChain >= 0 && guardF < 64
                 {
-                    fstart = fstart + binder.GetClassFieldCount(fsl)
-                    fsl = fsl + 1
+                    totalFieldCnt = totalFieldCnt + binder.GetClassFieldCount(baseChain)
+                    let nextBaseF = binder.GetBaseClassName(baseChain)
+                    if nextBaseF == ""
+                    {
+                        baseChain = -1
+                    }
+                    else
+                    {
+                        baseChain = ClassIndexByName(binder, nextBaseF, ccnt)
+                    }
+
+                    guardF = guardF + 1
                 }
 
-                let fcnt = binder.GetClassFieldCount(cfn)
-                var fk = new string[fcnt]
-                var ft2 = new i32[fcnt]
-                var fty = new string[fcnt]
-                var fs = new bool[fcnt]
+                var fk = new string[totalFieldCnt]
+                var ft2 = new i32[totalFieldCnt]
+                var fty = new string[totalFieldCnt]
+                var fs = new bool[totalFieldCnt]
                 var fm4 = 0
                 while fm4 < fcnt
                 {
@@ -1474,7 +1489,37 @@ namespace Cocoa.CodeGen
                     fm4 = fm4 + 1
                 }
 
-                emitter.SetCurrentClassFields(fk, ft2, fty, fs, fcnt)
+                var wf = fm4
+                baseChain = ClassIndexByName(binder, binder.GetBaseClassName(cfn), ccnt)
+                guardF = 0
+                while baseChain >= 0 && guardF < 64
+                {
+                    let baseFieldStart = ClassFieldStart(binder, baseChain)
+                    var bfi2 = 0
+                    while bfi2 < binder.GetClassFieldCount(baseChain)
+                    {
+                        fk[wf] = binder.GetClassFieldName(baseChain, bfi2)
+                        ft2[wf] = 0x04000001 + baseFieldStart + bfi2
+                        fty[wf] = binder.GetClassFieldType(baseChain, bfi2)
+                        fs[wf] = binder.GetClassFieldIsStatic(baseChain, bfi2)
+                        wf = wf + 1
+                        bfi2 = bfi2 + 1
+                    }
+
+                    let nextBaseF2 = binder.GetBaseClassName(baseChain)
+                    if nextBaseF2 == ""
+                    {
+                        baseChain = -1
+                    }
+                    else
+                    {
+                        baseChain = ClassIndexByName(binder, nextBaseF2, ccnt)
+                    }
+
+                    guardF = guardF + 1
+                }
+
+                emitter.SetCurrentClassFields(fk, ft2, fty, fs, totalFieldCnt)
             }
             else
             {
@@ -2095,6 +2140,20 @@ namespace Cocoa.CodeGen
             }
 
             return row
+        }
+
+        /// <summary>类 ci 的首个 FieldDef 行号（= 前序类字段数之和）。</summary>
+        private static function ClassFieldStart(binder: Binder, ci: i32): i32
+        {
+            var s = 0
+            var k = 0
+            while k < ci
+            {
+                s = s + binder.GetClassFieldCount(k)
+                k = k + 1
+            }
+
+            return s
         }
 
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32

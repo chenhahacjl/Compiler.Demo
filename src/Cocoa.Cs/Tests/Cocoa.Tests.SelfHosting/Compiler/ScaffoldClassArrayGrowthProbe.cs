@@ -104,6 +104,15 @@ namespace Cocoa.Tests.SelfHosting.Compiler
     [Fact]
         public void SelfBinder_RealCorpus_AllClassesReachable()
         {
+            // 慢档（~10 min）：用 Cs 解释器跑 self-host Binder 全量语料。
+            // 该路径已被 IL 侧快速门禁覆盖（FixpointProbe / SelfHostSelfTestProbe），
+            // 默认套件跳过；需要时 COCOA_SLOW_PROBE=1 打开。
+            if (Environment.GetEnvironmentVariable("COCOA_SLOW_PROBE") != "1")
+            {
+                Console.WriteLine("SKIP: 设 COCOA_SLOW_PROBE=1 才跑（Cs 解释器全量语料 ≈10min，慢档）。");
+                return;
+            }
+
             var root = AppContext.BaseDirectory;
             while (root != null && !File.Exists(Path.Combine(root, "src", "Cocoa.SDK", "System.Core", "String.co")))
             {
@@ -158,6 +167,15 @@ namespace Cocoa.Tests.SelfHosting.Compiler
     [Fact]
         public void SelfDriver_BuildDllHex_FullCorpus()
         {
+            // 慢档（~19 min）：用 Cs 解释器跑 self-host 编译器把全量语料编成 DLL。
+            // 同一性质已由 IL 侧 FixpointProbe / SelfHostSelfTestProbe / 慢档 Corpus_Fixpoint_FastViaEmit
+            // 覆盖，默认套件跳过；需要时 COCOA_SLOW_PROBE=1 打开。
+            if (Environment.GetEnvironmentVariable("COCOA_SLOW_PROBE") != "1")
+            {
+                Console.WriteLine("SKIP: 设 COCOA_SLOW_PROBE=1 才跑（Cs 解释器全量语料 ≈19min，慢档）。");
+                return;
+            }
+
             var root = AppContext.BaseDirectory;
             while (root != null && !File.Exists(Path.Combine(root, "src", "Cocoa.SDK", "System.Core", "String.co")))
             {
