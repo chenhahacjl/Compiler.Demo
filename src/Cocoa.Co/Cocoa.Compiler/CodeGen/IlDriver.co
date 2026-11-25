@@ -1259,12 +1259,30 @@ namespace Cocoa.CodeGen
             let pe = ManagedPeWriter.Build("Min", mBodies, totalRows, mSigTokens, mMaxStacks, mRvas, mEhTables,
                 tables, strings, usStream, guid, blob, 0x06000000 + mainTop + 1)
 
+            // 整映像 hex 化：按 256 字节分块累积，最后一次性拼接。
+            // 直接 `hex = hex + HexByte(b)` 是 O(映像²) 的字符复制（153KB 映像 ≈ 23GB 分配），
+            // 在 native（无 GC）下直接变成内存爆炸，托管下也是编译慢的主因。
             var hex = ""
+            var chunk = ""
+            var chunkLen = 0
             var b = 0
             while b < pe.Length
             {
-                hex = hex + HexCodec.HexByte(pe[b])
+                chunk = chunk + HexCodec.HexByte(pe[b])
+                chunkLen = chunkLen + 1
+                if chunkLen >= 256
+                {
+                    hex = hex + chunk
+                    chunk = ""
+                    chunkLen = 0
+                }
+
                 b = b + 1
+            }
+
+            if chunkLen > 0
+            {
+                hex = hex + chunk
             }
 
             return hex

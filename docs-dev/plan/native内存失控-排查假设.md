@@ -42,6 +42,30 @@
 
 ⇒ 这解释了「5 文件 5 MB → 137 文件 >1 GB、9 秒级」的非线性曲线：native 侧不是慢，而是**分配后永不回收**。
 
+### 2.2b 已定位并修复（2026-11-25）：逐字节 hex 拼接
+
+根因就是 `IlDriver` 的整映像 hex 化：
+
+```co
+// 修复前：每字节一次字符串拼接 → O(映像²) 字符复制
+var hex = ""
+while b < pe.Length { hex = hex + HexCodec.HexByte(pe[b]); b = b + 1 }
+```
+
+托管量化（`AllocProbe`：Cs 前端编出的 self-host 编译器，进程内 `GC.GetTotalAllocatedBytes`）：
+
+| 形状 | 函数数×语句 | DLL | 分配 | 耗时 |
+|---|---|---|---|---|
+| 修复前 narrow | 2400×1 | 153 KB | **50 333 MB** | 18.9 s |
+| 修复后 narrow | 2400×1 | 153 KB | **3 773 MB** | 2.3 s |
+| 修复后 wide | 40×60 | 42 KB | 103 MB | 0.12 s |
+| 修复后 mid | 200×12 | 53 KB | 117 MB | 0.15 s |
+
+- 修复方式：**按 256 字节分块累积**，最后一次性拼接（hex 内容逐字节不变，differential 6/6 证明）。
+- 真实语料收益：`build-selfhost` ~5 min → **6.4 s**；自测 4–5 min → **4 s**；全链门禁 ~35 min → ~2 min。
+- 剩余二次项：分配量随**元数据行数**平方增长（narrow vs wide 对照）→ 下一个热点是
+  `IlMetadataBuilder.TablesHex/StringsHex/UsHex` 的逐行拼接（同样是「分块化」就能解决）。
+
 ### 2.3 次要风险（顺带记录的潜在缺陷）
 
 - `Syntax\Node.co:43 Add()`：`_items` 初始为 `new Node[0]`（`MakeToken`），扩容写成

@@ -191,6 +191,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   3. **B0 冒烟/解释器测试过期**（`BootstrapperSmokeTests` / `BootstrapperInterpreterTests` 4 项）：仍在用已移除的 `-b dotnet` 与旧输出目录 `src\Cocoa.Co\Cli\out`。修复：只保留 native 后端、输出目录改 `Cli\bin\Debug\native\x64`、产物**整目录**复制到临时目录运行（启动器 + `*.Native.dll` + `*.coa`），并把 `int` 断言改为规范名 `i32`。
   - 剩余 1 项 `RebuildB1Probe` 在整套运行中偶发 `IOException: B1.final.dll 被另一进程占用`：根因是 `CharLitProbe`/`LexerCommentProbe`/`FixpointProbe`/`StandaloneSeedProbe`/`ScaffoldChainProbe`/`SelfCompileProbeTests` 用 `Assembly.LoadFile(B1.final.dll)` 反射读取，默认 ALC 不能卸载 → 文件在整个测试进程内被锁定。修复：新增 `TestAssemblyLoader.Load(path)` = `Assembly.Load(File.ReadAllBytes(path))`，18 处 `Assembly.LoadFile` 全替换（写入重试保留兜底）。
   - **最终全量结果：259 项 = 250 通过 / 0 失败 / 9 跳过（exit 0）**。9 项跳过均为既有设计：4 × `ScaffoldChainProbe.*_FromSavedB1`（`COCOA_SLOW_PROBE` 慢档）+ 5 × 符号级泛型单态化组件（已由源码注入取代，保留于 `Cocoa.Generics`）。
+- **PE 管线 O(n²) 分配修复（本轮，性能 40–60 倍）**：`IlDriver` 把整映像 hex 化时写的是
+  `hex = hex + HexCodec.HexByte(pe[b])`（逐字节字符串拼接）→ 累计分配 ≈ O(映像²)，
+  这是 native（无 GC）内存爆炸的根因，也是自举编译慢的主因。
+  - 修复：按 256 字节分块累积，最后一次性拼接（**产物 hex 完全不变**，differential 6/6 证明）。
+  - 量化（`AllocProbe`，2400 函数 / 153KB DLL）：分配 **50333MB → 3773MB**（13×），耗时 **18.9s → 2.3s**（8×）。
+  - 门禁耗时（同一套语料）：`build-selfhost` ~5min → **6.4s**；`SelfHostSelfTestProbe` ~4–5min → **4s**；
+    `RebuildB1Probe` 3m15s → **35s**；`FixpointProbe` 2m10s → **3s**；`SelfHostCliProbe` ~5.5min → **45s**；
+    慢档门禁 6m52s → **36s**。
+  - 剩余二次项：分配量随**函数/元数据行数**平方增长（`AllocProbe` 形状对照：2400×1 语句 = 4428MB，
+    40×60 = 103MB，200×12 = 117MB）→ 下一步是 `IlMetadataBuilder` 的逐行字符串拼接分块化（`TablesHex`/`StringsHex`/`UsHex`）。
+  - `FixpointProbe` 增加 B1 过期诊断（B1.final.dll 比编译器源码旧 → 明确提示先跑 `RebuildB1Probe`）。
 - **本轮验证全绿**：`SelfHostSelfTestProbe`（PASS 167/FAIL 0）→ `build-selfhost` fixpoint（bootstrap=out=**421376B** sha256_equal=True）→ `RebuildB1Probe`（B1=**418816B**）→ `FixpointProbe`（B2==B1）→ differential 6/6 → `InterfaceDifferentialProbe` 8/8 MATCH → `SelfHostCliProbe`（CLI 自举 fixpoint 421376B equal=True）。
 - **System.Text.StringBuilder BCL facade 已补齐（本轮）**：self-host 编译器此前无法编译使用 StringBuilder 的源码（`Unresolved class ctor / bcl member`）。实现：
   - `IlDriver.CollectNodes` 扫到 `ObjectCreationExpression` 类型 `StringBuilder` 时登记 3 个 BCL 成员（家长代码 13）：`StringBuilder..ctor0`（instance void()）、`StringBuilder.Append1`（string → StringBuilder）、`StringBuilder.ToString0`（→ string）。

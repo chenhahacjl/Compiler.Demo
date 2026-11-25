@@ -23,7 +23,15 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var root = AppContext.BaseDirectory;
             while (root != null && !File.Exists(Path.Combine(root, "src", "Cocoa.SDK", "System.Core", "String.co")))
                 root = Path.GetDirectoryName(root);
-            var files = Directory.GetFiles(Path.Combine(root!, "src", "Cocoa.Co", "Cocoa.Compiler"), "*.co", SearchOption.AllDirectories)
+            var compilerDirectory = Path.Combine(root!, "src", "Cocoa.Co", "Cocoa.Compiler");
+            // B1.final.dll 由 RebuildB1Probe 产出；若它比编译器源码旧，说明本轮没重跑 RebuildB1
+            // （xUnit 内 FixpointProbe 排在 RebuildB1Probe 之前），直接比对会出现
+            // “字节不同但长度相同”的迷惑失败 → 先给出可操作的诊断。
+            var newestSource = Directory.GetFiles(compilerDirectory, "*.co", SearchOption.AllDirectories)
+                .Select(File.GetLastWriteTimeUtc).Max();
+            Assert.True(File.GetLastWriteTimeUtc(b1) >= newestSource,
+                "B1.final.dll is older than the compiler sources — run RebuildB1Probe first (gate order: RebuildB1 → Fixpoint).");
+            var files = Directory.GetFiles(compilerDirectory, "*.co", SearchOption.AllDirectories)
                 .OrderBy(f => f, StringComparer.Ordinal).ToArray();
             var corpus = string.Join("\n", files.Select(File.ReadAllText)) + "\n" +
                 "function Main(args: string[]): i32 { let h = Cocoa.CodeGen.IlDriver.BuildDllHex(args[0]) System.Console.WriteLine(\"B2:\" + h) return 0 }\n";
