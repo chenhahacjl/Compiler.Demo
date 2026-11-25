@@ -277,7 +277,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `ArrayElemTypesProbe`。`MetadataBuilderStableDifferentialTests` 的 45 参构造调用改为 46 参
     （补 `userTypeIsValueType`）。
   - 基线：bootstrap **422912 → 429568 B**；B1 = B2 = **426496 B**（fixpoint 字节一致）；
-    全量套件 **272 项 = 263 通过 / 0 失败 / 9 跳过**（exit 0，约 33min）。
+    全量套件 **272 → 274 项 = 265 通过 / 0 失败 / 9 跳过**（exit 0，约 32min）。
+- **TimeSpan（纯 Cocoa struct，无 facade）**：`src/Cocoa.SDK/System.Core/TimeSpan.co` 用
+  `i64 _ticks` 实现零值/工厂（FromTicks/FromMilliseconds/Seconds/Minutes/Hours/Days）/
+  Total* 属性 / Add/Subtract/Negate/Duration/CompareTo/Equals/Compare。
+  - Cs 侧：`TimeSpanSdkTests`（Cocoa.Tests.CodeGen）编译并运行，exit 42。
+  - Co 侧：`TimeSpanProbe`（拼接 SDK 源文件 + 程序交给自举 Co 编译器）两条测试，exit 42。
+  - `SdkInjectionProbe` 仍 `#DIAGS=0`；发射首错仍是 facade 层 `ConsoleSyscall.WriteLine`。
+  - 已知限制：不支持 rvalue 上的 struct 实例方法链式调用（需先存局部变量）、无运算符重载、
+    `string(TimeSpan)`/Console 打印需要值类型装箱（未实现）。
 
 ---
 

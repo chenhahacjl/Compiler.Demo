@@ -1,0 +1,153 @@
+// Cocoa 系统标准库 · System.TimeSpan（时间间隔）
+// 纯 Cocoa struct 实现（无 facade）：1 tick = 100ns，字段 _ticks: i64。
+// 纯代码实现的好处：Co 自举编译器（IL）和 Cs 前端都能直接编译运行，不依赖 BCL 重定向。
+//
+// 限制（与当前 Co/Cs 的 struct 能力一致）：
+// - 不支持在 rvalue 上链式调用 struct 实例方法（`a.Add(b).Duration()`），请先存局部变量；
+// - 无运算符重载，比较用 CompareTo/Compare/Equals。
+
+namespace System
+{
+    public struct TimeSpan
+    {
+        public field _ticks: i64
+
+        public constructor(ticks: i64)
+        {
+            _ticks = ticks
+        }
+
+        public static function Zero(): TimeSpan
+        {
+            return new TimeSpan(0)
+        }
+
+        public static function FromTicks(ticks: i64): TimeSpan
+        {
+            return new TimeSpan(ticks)
+        }
+
+        public static function FromMilliseconds(ms: i64): TimeSpan
+        {
+            return new TimeSpan(ms * 10000)
+        }
+
+        public static function FromSeconds(seconds: i64): TimeSpan
+        {
+            return new TimeSpan(seconds * 10000000)
+        }
+
+        public static function FromMinutes(minutes: i64): TimeSpan
+        {
+            return new TimeSpan(minutes * 60 * 10000000)
+        }
+
+        public static function FromHours(hours: i64): TimeSpan
+        {
+            return new TimeSpan(hours * 3600 * 10000000)
+        }
+
+        public static function FromDays(days: i64): TimeSpan
+        {
+            return new TimeSpan(days * 86400 * 10000000)
+        }
+
+        public property Ticks: i64
+        {
+            get
+            {
+                return _ticks
+            }
+        }
+
+        public property TotalMilliseconds: f64
+        {
+            get
+            {
+                return f64(_ticks) / 10000.0
+            }
+        }
+
+        public property TotalSeconds: f64
+        {
+            get
+            {
+                return f64(_ticks) / 10000000.0
+            }
+        }
+
+        public property TotalMinutes: f64
+        {
+            get
+            {
+                return f64(_ticks) / 600000000.0
+            }
+        }
+
+        public property TotalHours: f64
+        {
+            get
+            {
+                return f64(_ticks) / 36000000000.0
+            }
+        }
+
+        public property TotalDays: f64
+        {
+            get
+            {
+                return f64(_ticks) / 864000000000.0
+            }
+        }
+
+        public function Add(other: TimeSpan): TimeSpan
+        {
+            return new TimeSpan(_ticks + other._ticks)
+        }
+
+        public function Subtract(other: TimeSpan): TimeSpan
+        {
+            return new TimeSpan(_ticks - other._ticks)
+        }
+
+        public function Negate(): TimeSpan
+        {
+            return new TimeSpan(0 - _ticks)
+        }
+
+        public function Duration(): TimeSpan
+        {
+            if (_ticks < 0)
+            {
+                return new TimeSpan(0 - _ticks)
+            }
+
+            return new TimeSpan(_ticks)
+        }
+
+        public function CompareTo(other: TimeSpan): i32
+        {
+            if (_ticks < other._ticks)
+            {
+                return -1
+            }
+
+            if (_ticks > other._ticks)
+            {
+                return 1
+            }
+
+            return 0
+        }
+
+        public function Equals(other: TimeSpan): bool
+        {
+            return _ticks == other._ticks
+        }
+
+        public static function Compare(a: TimeSpan, b: TimeSpan): i32
+        {
+            return a.CompareTo(b)
+        }
+    }
+}
