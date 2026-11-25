@@ -19,52 +19,61 @@
       (ReadWrite 3)
       (Write 2)
     )
-    (cls System.Array internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:16 Sum[-@i32[]] Sum[-@f64[]] Min[-@i32[]] Min[-@f64[]] Max[-@i32[]] Max[-@f64[]] Average[-@i32[]] Average[-@f64[]] Contains[-@i32[],-@i32] Contains[-@f64[],-@f64] IndexOf[-@i32[],-@i32] IndexOf[-@f64[],-@f64] Reverse[-@i32[]] Reverse[-@f64[]] Sort[-@i32[]] Sort[-@f64[]] fields:0 events:0 props:0)
-    (cls System.Attribute public iface:false ifaces:0 struct:false bclTarget:- base:- methods:0 fields:0 events:0 props:0)
-    (cls System.Boolean public iface:false ifaces:0 struct:false bclTarget:System.Boolean base:- methods:7 ToString[-@bool] Parse[-@string] Parse[-@string,-@bool] Equals[-@bool,-@bool] GetHashCode[-@bool] ToString[-@bool,-@string] TryParse[-@string,out:@bool] fields:0 events:0 props:0)
-    (cls System.Byte public iface:false ifaces:0 struct:false bclTarget:System.Byte base:- methods:7 ToString[-@u8] CompareTo[-@u8,-@u8] Parse[-@string] Equals[-@u8,-@u8] GetHashCode[-@u8] ToString[-@u8,-@string] TryParse[-@string,out:@u8] fields:0 events:0 props:0)
-    (cls System.Char public iface:false ifaces:0 struct:false bclTarget:System.Char base:- methods:17 ToString[-@char] Parse[-@string] CompareTo[-@char,-@char] IsDigit[-@char] IsLetter[-@char] IsWhiteSpace[-@char] ToUpper[-@char] ToLower[-@char] IsLetterOrDigit[-@char] IsControl[-@char] IsHexDigit[-@char] IsUpper[-@char] IsLower[-@char] Equals[-@char,-@char] GetHashCode[-@char] ToString[-@char,-@string] TryParse[-@string,out:@char] fields:0 events:0 props:0)
-    (cls System.Console internal iface:false ifaces:0 struct:false bclTarget:System.Console base:- methods:26 WriteLine WriteLine[-@string] WriteLine[-@i32] WriteLine[-@f64] WriteLine[-@bool] WriteLine[-@char] WriteLine[-@i64] WriteLine[-@u32] WriteLine[-@u64] WriteLine[-@f32] WriteLine[-@decimal] WriteLine[-@f16] Write[-@string] Write[-@i32] Write[-@f64] Write[-@bool] Write[-@char] Write[-@i64] Write[-@u32] Write[-@u64] Write[-@f32] Write[-@decimal] Write[-@f16] ReadLine ReadKey[-@bool] Beep[-@i32,-@i32] fields:0 events:0 props:0)
-    (cls System.Convert public iface:false ifaces:0 struct:false bclTarget:System.Convert base:- methods:7 ToHexString[-@u8[]] FromHexString[-@string] HexValue[-@char] Base64Alphabet ToBase64String[-@u8[]] FromBase64String[-@string] Base64Value[-@char] fields:0 events:0 props:0)
-    (cls System.Double public iface:false ifaces:0 struct:false bclTarget:System.Double base:- methods:10 ToString[-@f64] CompareTo[-@f64,-@f64] Equals[-@f64,-@f64] GetHashCode[-@f64] ToString[-@f64,-@string] TryParse[-@string,out:@f64] Parse[-@string] IsNaN[-@f64] IsInfinity[-@f64] IsFinite[-@f64] fields:0 events:0 props:0)
-    (cls System.Environment internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
-    (cls System.Exception public iface:false ifaces:0 struct:false bclTarget:System.Exception base:- methods:1 get_Message[-System.Exception] fields:0 events:0 props:1
+    (cls System.Array internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:16 Sum[-@i32[]] Sum[-@f64[]] Min[-@i32[]] Min[-@f64[]] Max[-@i32[]] Max[-@f64[]] Average[-@i32[]] Average[-@f64[]] Contains[-@i32[],-@i32] Contains[-@f64[],-@f64] IndexOf[-@i32[],-@i32] IndexOf[-@f64[],-@f64] Reverse[-@i32[]] Reverse[-@f64[]] Sort[-@i32[]] Sort[-@f64[]] fields:0 events:0 props:0)
+    (cls System.Attribute public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:0 fields:0 events:0 props:0)
+    (cls System.Boolean public iface:false ifaces:0 struct:false abs:false bclTarget:System.Boolean base:- methods:7 ToString[-@bool] Parse[-@string] Parse[-@string,-@bool] Equals[-@bool,-@bool] GetHashCode[-@bool] ToString[-@bool,-@string] TryParse[-@string,out:@bool] fields:0 events:0 props:0)
+    (cls System.Byte public iface:false ifaces:0 struct:false abs:false bclTarget:System.Byte base:- methods:7 ToString[-@u8] CompareTo[-@u8,-@u8] Parse[-@string] Equals[-@u8,-@u8] GetHashCode[-@u8] ToString[-@u8,-@string] TryParse[-@string,out:@u8] fields:0 events:0 props:0)
+    (cls System.Char public iface:false ifaces:0 struct:false abs:false bclTarget:System.Char base:- methods:17 ToString[-@char] Parse[-@string] CompareTo[-@char,-@char] IsDigit[-@char] IsLetter[-@char] IsWhiteSpace[-@char] ToUpper[-@char] ToLower[-@char] IsLetterOrDigit[-@char] IsControl[-@char] IsHexDigit[-@char] IsUpper[-@char] IsLower[-@char] Equals[-@char,-@char] GetHashCode[-@char] ToString[-@char,-@string] TryParse[-@string,out:@char] fields:0 events:0 props:0)
+    (cls System.Console internal iface:false ifaces:0 struct:false abs:false bclTarget:System.Console base:- methods:26 WriteLine WriteLine[-@string] WriteLine[-@i32] WriteLine[-@f64] WriteLine[-@bool] WriteLine[-@char] WriteLine[-@i64] WriteLine[-@u32] WriteLine[-@u64] WriteLine[-@f32] WriteLine[-@decimal] WriteLine[-@f16] Write[-@string] Write[-@i32] Write[-@f64] Write[-@bool] Write[-@char] Write[-@i64] Write[-@u32] Write[-@u64] Write[-@f32] Write[-@decimal] Write[-@f16] ReadLine ReadKey[-@bool] Beep[-@i32,-@i32] fields:0 events:0 props:0)
+    (cls System.Convert public iface:false ifaces:0 struct:false abs:false bclTarget:System.Convert base:- methods:7 ToHexString[-@u8[]] FromHexString[-@string] HexValue[-@char] Base64Alphabet ToBase64String[-@u8[]] FromBase64String[-@string] Base64Value[-@char] fields:0 events:0 props:0)
+    (cls System.Double public iface:false ifaces:0 struct:false abs:false bclTarget:System.Double base:- methods:10 ToString[-@f64] CompareTo[-@f64,-@f64] Equals[-@f64,-@f64] GetHashCode[-@f64] ToString[-@f64,-@string] TryParse[-@string,out:@f64] Parse[-@string] IsNaN[-@f64] IsInfinity[-@f64] IsFinite[-@f64] fields:0 events:0 props:0)
+    (cls System.Environment internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
+    (cls System.Exception public iface:false ifaces:0 struct:false abs:false bclTarget:System.Exception base:- methods:1 get_Message[-System.Exception] fields:0 events:0 props:1
       (prop Message @string true false public false)
     )
-    (cls System.ExportAttribute public iface:false ifaces:0 struct:false bclTarget:- base:System.Attribute methods:0 fields:0 events:0 props:0)
-    (cls System.Index public iface:false ifaces:0 struct:true bclTarget:System.Index base:- methods:4 FromStart[-@i32] FromEnd[-@i32] get_Start get_End fields:1
+    (cls System.ExportAttribute public iface:false ifaces:0 struct:false abs:false bclTarget:- base:System.Attribute methods:0 fields:0 events:0 props:0)
+    (cls System.Index public iface:false ifaces:0 struct:true abs:false bclTarget:System.Index base:- methods:4 FromStart[-@i32] FromEnd[-@i32] get_Start get_End fields:1
       (fld _value @i32 public false false) events:0 props:4
       (prop Value @i32 true false public false)
       (prop IsFromEnd @bool true false public false)
       (prop Start System.Index true false public true)
       (prop End System.Index true false public true)
     )
-    (cls System.Int16 public iface:false ifaces:0 struct:false bclTarget:System.Int16 base:- methods:7 ToString[-@i16] CompareTo[-@i16,-@i16] Parse[-@string] Equals[-@i16,-@i16] GetHashCode[-@i16] ToString[-@i16,-@string] TryParse[-@string,out:@i16] fields:0 events:0 props:0)
-    (cls System.Int32 public iface:false ifaces:0 struct:false bclTarget:System.Int32 base:- methods:7 ToString[-@i32] CompareTo[-@i32,-@i32] Parse[-@string] TryParse[-@string,out:@i32] Equals[-@i32,-@i32] GetHashCode[-@i32] ToString[-@i32,-@string] fields:0 events:0 props:0)
-    (cls System.Int64 public iface:false ifaces:0 struct:false bclTarget:System.Int64 base:- methods:7 ToString[-@i64] CompareTo[-@i64,-@i64] Parse[-@string] Equals[-@i64,-@i64] GetHashCode[-@i64] ToString[-@i64,-@string] TryParse[-@string,out:@i64] fields:0 events:0 props:0)
-    (cls System.Math internal iface:false ifaces:0 struct:false bclTarget:System.Math base:- methods:21 Max[-@i32,-@i32] Max[-@f64,-@f64] Min[-@i32,-@i32] Min[-@f64,-@f64] Abs[-@i32] Abs[-@f64] Clamp[-@i32,-@i32,-@i32] Clamp[-@f64,-@f64,-@f64] Sign[-@i32] Sign[-@f64] IsEven[-@i32] IsOdd[-@i32] Pow[-@i32,-@i32] Factorial[-@i32] Gcd[-@i32,-@i32] Lcm[-@i32,-@i32] Sqrt[-@f64] Floor[-@f64] Ceiling[-@f64] Truncate[-@f64] Round[-@f64] fields:0 events:0 props:0)
-    (cls System.NativeInt32 public iface:false ifaces:0 struct:false bclTarget:System.IntPtr base:- methods:5 ToString[-@nint] Equals[-@nint,-@nint] GetHashCode[-@nint] ToInt64[-@nint] ToInt32[-@nint] fields:0 events:0 props:0)
-    (cls System.NativeUInt32 public iface:false ifaces:0 struct:false bclTarget:System.UIntPtr base:- methods:5 ToString[-@nuint] Equals[-@nuint,-@nuint] GetHashCode[-@nuint] ToUInt64[-@nuint] ToUInt32[-@nuint] fields:0 events:0 props:0)
-    (cls System.ObsoleteAttribute public iface:false ifaces:0 struct:false bclTarget:- base:System.Attribute methods:0 fields:2
+    (cls System.Int16 public iface:false ifaces:0 struct:false abs:false bclTarget:System.Int16 base:- methods:7 ToString[-@i16] CompareTo[-@i16,-@i16] Parse[-@string] Equals[-@i16,-@i16] GetHashCode[-@i16] ToString[-@i16,-@string] TryParse[-@string,out:@i16] fields:0 events:0 props:0)
+    (cls System.Int32 public iface:false ifaces:0 struct:false abs:false bclTarget:System.Int32 base:- methods:7 ToString[-@i32] CompareTo[-@i32,-@i32] Parse[-@string] TryParse[-@string,out:@i32] Equals[-@i32,-@i32] GetHashCode[-@i32] ToString[-@i32,-@string] fields:0 events:0 props:0)
+    (cls System.Int64 public iface:false ifaces:0 struct:false abs:false bclTarget:System.Int64 base:- methods:7 ToString[-@i64] CompareTo[-@i64,-@i64] Parse[-@string] Equals[-@i64,-@i64] GetHashCode[-@i64] ToString[-@i64,-@string] TryParse[-@string,out:@i64] fields:0 events:0 props:0)
+    (cls System.Math internal iface:false ifaces:0 struct:false abs:false bclTarget:System.Math base:- methods:21 Max[-@i32,-@i32] Max[-@f64,-@f64] Min[-@i32,-@i32] Min[-@f64,-@f64] Abs[-@i32] Abs[-@f64] Clamp[-@i32,-@i32,-@i32] Clamp[-@f64,-@f64,-@f64] Sign[-@i32] Sign[-@f64] IsEven[-@i32] IsOdd[-@i32] Pow[-@i32,-@i32] Factorial[-@i32] Gcd[-@i32,-@i32] Lcm[-@i32,-@i32] Sqrt[-@f64] Floor[-@f64] Ceiling[-@f64] Truncate[-@f64] Round[-@f64] fields:0 events:0 props:0)
+    (cls System.NativeInt32 public iface:false ifaces:0 struct:false abs:false bclTarget:System.IntPtr base:- methods:5 ToString[-@nint] Equals[-@nint,-@nint] GetHashCode[-@nint] ToInt64[-@nint] ToInt32[-@nint] fields:0 events:0 props:0)
+    (cls System.NativeUInt32 public iface:false ifaces:0 struct:false abs:false bclTarget:System.UIntPtr base:- methods:5 ToString[-@nuint] Equals[-@nuint,-@nuint] GetHashCode[-@nuint] ToUInt64[-@nuint] ToUInt32[-@nuint] fields:0 events:0 props:0)
+    (cls System.ObsoleteAttribute public iface:false ifaces:0 struct:false abs:false bclTarget:- base:System.Attribute methods:0 fields:2
       (fld _message @string private false false)
       (fld _error @bool private false false) events:0 props:2
       (prop Message @string true false public false)
       (prop IsError @bool true false public false)
     )
-    (cls System.Range public iface:false ifaces:0 struct:true bclTarget:System.Range base:- methods:3 get_All StartAt[-System.Index] EndAt[-System.Index] fields:2
+    (cls System.Range public iface:false ifaces:0 struct:true abs:false bclTarget:System.Range base:- methods:3 get_All StartAt[-System.Index] EndAt[-System.Index] fields:2
       (fld _start System.Index public false false)
       (fld _end System.Index public false false) events:0 props:3
       (prop Start System.Index true false public false)
       (prop End System.Index true false public false)
       (prop All System.Range true false public true)
     )
-    (cls System.Runtime internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:10 Floor[-@f64] Ceiling[-@f64] Truncate[-@f64] Round[-@f64] Int32ToString[-@i32] Int64ToString[-@i64] BooleanToString[-@bool] CharToString[-@char] ParseInt64[-@string] UInt64ToString[-@u64] fields:0 events:0 props:0)
-    (cls System.SByte public iface:false ifaces:0 struct:false bclTarget:System.SByte base:- methods:7 ToString[-@i8] CompareTo[-@i8,-@i8] Parse[-@string] Equals[-@i8,-@i8] GetHashCode[-@i8] ToString[-@i8,-@string] TryParse[-@string,out:@i8] fields:0 events:0 props:0)
-    (cls System.Single public iface:false ifaces:0 struct:false bclTarget:System.Single base:- methods:9 ToString[-@f32] Equals[-@f32,-@f32] GetHashCode[-@f32] ToString[-@f32,-@string] TryParse[-@string,out:@f32] Parse[-@string] IsNaN[-@f32] IsInfinity[-@f32] IsFinite[-@f32] fields:0 events:0 props:0)
-    (cls System.String public iface:false ifaces:0 struct:false bclTarget:System.String base:- methods:23 IsNullOrEmpty[-@string] ToUpper[-@string] ToLower[-@string] StartsWith[-@string,-@string] EndsWith[-@string,-@string] Contains[-@string,-@string] IndexOf[-@string,-@string] Trim[-@string] Replace[-@string,-@string,-@string] PadLeft[-@string,-@i32,-@char] PadLeft[-@string,-@i32] PadRight[-@string,-@i32,-@char] PadRight[-@string,-@i32] Split[-@string,-@char] IndexOf[-@string,-@char] LastIndexOf[-@string,-@string] LastIndexOf[-@string,-@char] TrimStart[-@string,-@char] TrimEnd[-@string,-@char] ToCharArray[-@string] Remove[-@string,-@i32,-@i32] Insert[-@string,-@i32,-@string] Join[-@string,-@string[]] fields:0 events:0 props:0)
-    (cls System.UInt16 public iface:false ifaces:0 struct:false bclTarget:System.UInt16 base:- methods:7 ToString[-@u16] CompareTo[-@u16,-@u16] Parse[-@string] Equals[-@u16,-@u16] GetHashCode[-@u16] ToString[-@u16,-@string] TryParse[-@string,out:@u16] fields:0 events:0 props:0)
-    (cls System.UInt32 public iface:false ifaces:0 struct:false bclTarget:System.UInt32 base:- methods:7 ToString[-@u32] CompareTo[-@u32,-@u32] Parse[-@string] Equals[-@u32,-@u32] GetHashCode[-@u32] ToString[-@u32,-@string] TryParse[-@string,out:@u32] fields:0 events:0 props:0)
-    (cls System.UInt64 public iface:false ifaces:0 struct:false bclTarget:System.UInt64 base:- methods:6 ToString[-@u64] CompareTo[-@u64,-@u64] Equals[-@u64,-@u64] GetHashCode[-@u64] ToString[-@u64,-@string] TryParse[-@string,out:@u64] fields:0 events:0 props:0)
+    (cls System.Runtime internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:10 Floor[-@f64] Ceiling[-@f64] Truncate[-@f64] Round[-@f64] Int32ToString[-@i32] Int64ToString[-@i64] BooleanToString[-@bool] CharToString[-@char] ParseInt64[-@string] UInt64ToString[-@u64] fields:0 events:0 props:0)
+    (cls System.SByte public iface:false ifaces:0 struct:false abs:false bclTarget:System.SByte base:- methods:7 ToString[-@i8] CompareTo[-@i8,-@i8] Parse[-@string] Equals[-@i8,-@i8] GetHashCode[-@i8] ToString[-@i8,-@string] TryParse[-@string,out:@i8] fields:0 events:0 props:0)
+    (cls System.Single public iface:false ifaces:0 struct:false abs:false bclTarget:System.Single base:- methods:9 ToString[-@f32] Equals[-@f32,-@f32] GetHashCode[-@f32] ToString[-@f32,-@string] TryParse[-@string,out:@f32] Parse[-@string] IsNaN[-@f32] IsInfinity[-@f32] IsFinite[-@f32] fields:0 events:0 props:0)
+    (cls System.String public iface:false ifaces:0 struct:false abs:false bclTarget:System.String base:- methods:23 IsNullOrEmpty[-@string] ToUpper[-@string] ToLower[-@string] StartsWith[-@string,-@string] EndsWith[-@string,-@string] Contains[-@string,-@string] IndexOf[-@string,-@string] Trim[-@string] Replace[-@string,-@string,-@string] PadLeft[-@string,-@i32,-@char] PadLeft[-@string,-@i32] PadRight[-@string,-@i32,-@char] PadRight[-@string,-@i32] Split[-@string,-@char] IndexOf[-@string,-@char] LastIndexOf[-@string,-@string] LastIndexOf[-@string,-@char] TrimStart[-@string,-@char] TrimEnd[-@string,-@char] ToCharArray[-@string] Remove[-@string,-@i32,-@i32] Insert[-@string,-@i32,-@string] Join[-@string,-@string[]] fields:0 events:0 props:0)
+    (cls System.TimeSpan public iface:false ifaces:0 struct:true abs:false bclTarget:- base:- methods:8 Zero FromTicks[-@i64] FromMilliseconds[-@i64] FromSeconds[-@i64] FromMinutes[-@i64] FromHours[-@i64] FromDays[-@i64] Compare[-System.TimeSpan,-System.TimeSpan] fields:1
+      (fld _ticks @i64 public false false) events:0 props:6
+      (prop Ticks @i64 true false public false)
+      (prop TotalMilliseconds @f64 true false public false)
+      (prop TotalSeconds @f64 true false public false)
+      (prop TotalMinutes @f64 true false public false)
+      (prop TotalHours @f64 true false public false)
+      (prop TotalDays @f64 true false public false)
+    )
+    (cls System.UInt16 public iface:false ifaces:0 struct:false abs:false bclTarget:System.UInt16 base:- methods:7 ToString[-@u16] CompareTo[-@u16,-@u16] Parse[-@string] Equals[-@u16,-@u16] GetHashCode[-@u16] ToString[-@u16,-@string] TryParse[-@string,out:@u16] fields:0 events:0 props:0)
+    (cls System.UInt32 public iface:false ifaces:0 struct:false abs:false bclTarget:System.UInt32 base:- methods:7 ToString[-@u32] CompareTo[-@u32,-@u32] Parse[-@string] Equals[-@u32,-@u32] GetHashCode[-@u32] ToString[-@u32,-@string] TryParse[-@string,out:@u32] fields:0 events:0 props:0)
+    (cls System.UInt64 public iface:false ifaces:0 struct:false abs:false bclTarget:System.UInt64 base:- methods:6 ToString[-@u64] CompareTo[-@u64,-@u64] Equals[-@u64,-@u64] GetHashCode[-@u64] ToString[-@u64,-@string] TryParse[-@string,out:@u64] fields:0 events:0 props:0)
     (gcls System.ValueTuple public iface:false ifaces:0 struct:true tparams:1
       (tpar T1 0 - v:- c:0) fields:1
       (fld Item1 !System.ValueTuple.T1 public false false) methods:0 events:0 props:0
@@ -135,22 +144,22 @@
       (fld Item6 !System.ValueTuple.T6 public false false)
       (fld Item7 !System.ValueTuple.T7 public false false) methods:0 events:0 props:0
     )
-    (cls System.FileHandle public iface:false ifaces:0 struct:false bclTarget:- base:System.Handle methods:0 fields:0 events:0 props:0)
-    (cls System.IDisposable public iface:true ifaces:0 struct:false bclTarget:- base:- methods:1 Dispose:@void fields:0 events:0 props:0)
-    (cls System.Handle public iface:false ifaces:1 System.IDisposable struct:false bclTarget:- base:- methods:0 fields:1
+    (cls System.FileHandle public iface:false ifaces:0 struct:false abs:false bclTarget:- base:System.Handle methods:0 fields:0 events:0 props:0)
+    (cls System.IDisposable public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:1 Dispose:@void fields:0 events:0 props:0)
+    (cls System.Handle public iface:false ifaces:1 System.IDisposable struct:false abs:false bclTarget:- base:- methods:0 fields:1
       (fld Raw @nint public false false) events:0 props:0
     )
-    (cls System.Kernel32 public iface:false ifaces:0 struct:false bclTarget:- base:- methods:1 CloseHandle[-@nint] fields:0 events:0 props:0)
-    (cls System.ProcessHandle public iface:false ifaces:0 struct:false bclTarget:- base:System.Handle methods:0 fields:0 events:0 props:0)
-    (cls System.IO.Directory public iface:false ifaces:0 struct:false bclTarget:System.IO.Directory base:- methods:4 Exists[-@string] CreateDirectory[-@string] GetCurrentDirectory Delete[-@string] fields:0 events:0 props:0)
-    (cls System.IO.DirectoryInfo public iface:false ifaces:0 struct:false bclTarget:System.IO.DirectoryInfo base:- methods:0 fields:1
+    (cls System.Kernel32 public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 CloseHandle[-@nint] fields:0 events:0 props:0)
+    (cls System.ProcessHandle public iface:false ifaces:0 struct:false abs:false bclTarget:- base:System.Handle methods:0 fields:0 events:0 props:0)
+    (cls System.IO.Directory public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.Directory base:- methods:4 Exists[-@string] CreateDirectory[-@string] GetCurrentDirectory Delete[-@string] fields:0 events:0 props:0)
+    (cls System.IO.DirectoryInfo public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.DirectoryInfo base:- methods:0 fields:1
       (fld _path @string private false false) events:0 props:3
       (prop Name @string true false public false)
       (prop Parent System.IO.DirectoryInfo true false public false)
       (prop Exists @bool true false public false)
     )
-    (cls System.IO.File public iface:false ifaces:0 struct:false bclTarget:System.IO.File base:- methods:7 ReadAllText[-@string] WriteAllText[-@string,-@string] Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
-    (cls System.IO.FileInfo public iface:false ifaces:0 struct:false bclTarget:System.IO.FileInfo base:- methods:0 fields:1
+    (cls System.IO.File public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.File base:- methods:7 ReadAllText[-@string] WriteAllText[-@string,-@string] Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
+    (cls System.IO.FileInfo public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.FileInfo base:- methods:0 fields:1
       (fld _path @string private false false) events:0 props:5
       (prop Name @string true false public false)
       (prop Extension @string true false public false)
@@ -158,7 +167,7 @@
       (prop Exists @bool true false public false)
       (prop Length @i64 true false public false)
     )
-    (cls System.IO.FileStream public iface:false ifaces:0 struct:false bclTarget:System.IO.FileStream base:- methods:0 fields:1
+    (cls System.IO.FileStream public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.FileStream base:- methods:0 fields:1
       (fld _h @i64 private false false) events:0 props:5
       (prop CanRead @bool true false public false)
       (prop CanWrite @bool true false public false)
@@ -166,14 +175,14 @@
       (prop Length @i64 true false public false)
       (prop Position @i64 true true public false)
     )
-    (cls System.IO.Stream public iface:true ifaces:0 struct:false bclTarget:- base:- methods:11 get_CanRead:@bool get_CanWrite:@bool get_CanSeek:@bool get_Length:@i64 get_Position:@i64 set_Position[-@i64]:@void Read[-@u8[],-@i32,-@i32]:@i32 Write[-@u8[],-@i32,-@i32]:@void Flush:@void Close:@void Seek[-@i64,-@i32]:@i64 fields:0 events:0 props:5
+    (cls System.IO.Stream public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:11 get_CanRead:@bool get_CanWrite:@bool get_CanSeek:@bool get_Length:@i64 get_Position:@i64 set_Position[-@i64]:@void Read[-@u8[],-@i32,-@i32]:@i32 Write[-@u8[],-@i32,-@i32]:@void Flush:@void Close:@void Seek[-@i64,-@i32]:@i64 fields:0 events:0 props:5
       (prop CanRead @bool true false public false)
       (prop CanWrite @bool true false public false)
       (prop CanSeek @bool true false public false)
       (prop Length @i64 true false public false)
       (prop Position @i64 true true public false)
     )
-    (cls System.IO.MemoryStream public iface:false ifaces:1 System.IO.Stream struct:false bclTarget:- base:- methods:0 fields:3
+    (cls System.IO.MemoryStream public iface:false ifaces:1 System.IO.Stream struct:false abs:false bclTarget:- base:- methods:0 fields:3
       (fld _buffer @u8[] private false false)
       (fld _pos @i32 private false false)
       (fld _length @i32 private false false) events:0 props:5
@@ -183,22 +192,22 @@
       (prop Length @i64 true false public false)
       (prop Position @i64 true true public false)
     )
-    (cls System.IO.Path public iface:false ifaces:0 struct:false bclTarget:System.IO.Path base:- methods:10 IsSeparator[-@char] Combine[-@string,-@string] TrimTrailingSeparators[-@string] LastIndexOfSeparator[-@string] NormalizeSeps[-@string] GetFileName[-@string] GetFileNameOrNull[-@string] GetExtension[-@string] GetFileNameWithoutExtension[-@string] GetDirectoryName[-@string] fields:0 events:0 props:0)
-    (cls System.IO.StreamReader public iface:false ifaces:0 struct:false bclTarget:- base:- methods:2 DecodeSlice[-@u8[],-@i32] TrimTrailingCR[-@string] fields:3
+    (cls System.IO.Path public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.Path base:- methods:10 IsSeparator[-@char] Combine[-@string,-@string] TrimTrailingSeparators[-@string] LastIndexOfSeparator[-@string] NormalizeSeps[-@string] GetFileName[-@string] GetFileNameOrNull[-@string] GetExtension[-@string] GetFileNameWithoutExtension[-@string] GetDirectoryName[-@string] fields:0 events:0 props:0)
+    (cls System.IO.StreamReader public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:2 DecodeSlice[-@u8[],-@i32] TrimTrailingCR[-@string] fields:3
       (fld _stream System.IO.MemoryStream private false false)
       (fld _cache @string private false false)
       (fld _eof @bool private false false) events:0 props:0
     )
-    (cls System.IO.StreamWriter public iface:false ifaces:0 struct:false bclTarget:- base:- methods:1 NewLine fields:1
+    (cls System.IO.StreamWriter public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 NewLine fields:1
       (fld _stream System.IO.MemoryStream private false false) events:0 props:0
     )
-    (cls System.IO.StringReader public iface:false ifaces:0 struct:false bclTarget:- base:- methods:1 TrimTrailingCR[-@string] fields:1
+    (cls System.IO.StringReader public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 TrimTrailingCR[-@string] fields:1
       (fld _rest @string private false false) events:0 props:0
     )
-    (cls System.IO.StringWriter public iface:false ifaces:0 struct:false bclTarget:- base:- methods:1 NewLine fields:1
+    (cls System.IO.StringWriter public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 NewLine fields:1
       (fld _value @string private false false) events:0 props:0
     )
-    (cls System.Diagnostics.ProcessStartInfo public iface:false ifaces:0 struct:false bclTarget:System.Diagnostics.ProcessStartInfo base:- methods:0 fields:3
+    (cls System.Diagnostics.ProcessStartInfo public iface:false ifaces:0 struct:false abs:false bclTarget:System.Diagnostics.ProcessStartInfo base:- methods:0 fields:3
       (fld _fileName @string private false false)
       (fld _arguments @string private false false)
       (fld _workingDirectory @string private false false) events:0 props:3
@@ -206,7 +215,7 @@
       (prop Arguments @string true true public false)
       (prop WorkingDirectory @string true true public false)
     )
-    (cls System.Diagnostics.Process public iface:false ifaces:0 struct:false bclTarget:System.Diagnostics.Process base:- methods:1 Start[-System.Diagnostics.ProcessStartInfo] fields:2
+    (cls System.Diagnostics.Process public iface:false ifaces:0 struct:false abs:false bclTarget:System.Diagnostics.Process base:- methods:1 Start[-System.Diagnostics.ProcessStartInfo] fields:2
       (fld _startInfo System.Diagnostics.ProcessStartInfo private false false)
       (fld _exitCode @i32 private false false) events:0 props:1
       (prop ExitCode @i32 true false public false)
@@ -325,23 +334,23 @@
       (fld _index @i32 private false false) methods:0 events:0 props:1
       (prop Current !System.Collections.Generic.StackEnumerator.T true false public false)
     )
-    (cls System.Syscall.ConsoleSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:8 WriteLine[-@object] Write[-@object] ReadLine ReadKey[-@bool] Sleep[-@i32] TickCount Exit[-@i32] Beep[-@i32,-@i32] fields:0 events:0 props:0)
-    (cls System.Syscall.EnvironmentSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
-    (cls System.Syscall.FileSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:5 Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
-    (cls System.Syscall.IOSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:10 FileOpen[-@string,-System.IO.FileMode,-System.IO.FileAccess,-System.IO.FileShare] FileSize[-@i64] FileSeek[-@i64,-@i64,-@i32] FileTell[-@i64] FileRead[-@i64,-@u8[],-@i32,-@i32] FileWrite[-@i64,-@u8[],-@i32,-@i32] FileClose[-@i64] DirectoryExists[-@string] CreateDirectory[-@string] DeleteDirectory[-@string] fields:0 events:0 props:0)
-    (cls System.Syscall.MathSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:4 Random[-@i32] Sqrt[-@f64] DoubleToString[-@f64] Sha256Hash[-@u8[]] fields:0 events:0 props:0)
-    (cls System.Syscall.ProcessSyscall internal iface:false ifaces:0 struct:false bclTarget:- base:- methods:1 LaunchProcess[-@string,-@string,-@string] fields:0 events:0 props:0)
-    (cls System.Syscall.StringSyscall public iface:false ifaces:0 struct:false bclTarget:- base:- methods:3 StringFromBytes[-@u8[]] StringToBytes[-@string] StringFromChars[-@char[]] fields:0 events:0 props:0)
-    (cls System.Text.StringBuilder public iface:false ifaces:0 struct:false bclTarget:- base:- methods:0 fields:2
+    (cls System.Syscall.ConsoleSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:8 WriteLine[-@object] Write[-@object] ReadLine ReadKey[-@bool] Sleep[-@i32] TickCount Exit[-@i32] Beep[-@i32,-@i32] fields:0 events:0 props:0)
+    (cls System.Syscall.EnvironmentSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
+    (cls System.Syscall.FileSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:5 Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
+    (cls System.Syscall.IOSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:10 FileOpen[-@string,-System.IO.FileMode,-System.IO.FileAccess,-System.IO.FileShare] FileSize[-@i64] FileSeek[-@i64,-@i64,-@i32] FileTell[-@i64] FileRead[-@i64,-@u8[],-@i32,-@i32] FileWrite[-@i64,-@u8[],-@i32,-@i32] FileClose[-@i64] DirectoryExists[-@string] CreateDirectory[-@string] DeleteDirectory[-@string] fields:0 events:0 props:0)
+    (cls System.Syscall.MathSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 Random[-@i32] Sqrt[-@f64] DoubleToString[-@f64] Sha256Hash[-@u8[]] fields:0 events:0 props:0)
+    (cls System.Syscall.ProcessSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 LaunchProcess[-@string,-@string,-@string] fields:0 events:0 props:0)
+    (cls System.Syscall.StringSyscall public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:3 StringFromBytes[-@u8[]] StringToBytes[-@string] StringFromChars[-@char[]] fields:0 events:0 props:0)
+    (cls System.Text.StringBuilder public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:0 fields:2
       (fld _chars @char[] private false false)
       (fld _count @i32 private false false) events:0 props:0
     )
-    (cls System.Threading.Lock public iface:false ifaces:0 struct:false bclTarget:System.Threading.Lock base:- methods:1 get_ContentionCount fields:1
+    (cls System.Threading.Lock public iface:false ifaces:0 struct:false abs:false bclTarget:System.Threading.Lock base:- methods:1 get_ContentionCount fields:1
       (fld _owner @object private false false) events:0 props:2
       (prop IsHeldByCurrentThread @bool true false public false)
       (prop ContentionCount @i64 true false public true)
     )
-    (cls System.Threading.Monitor public iface:false ifaces:0 struct:false bclTarget:System.Threading.Monitor base:- methods:9 Enter[-@object] Exit[-@object] IsEntered[-@object] TryEnter[-@object] TryEnter[-@object,-@i32] Wait[-@object] Wait[-@object,-@i32] Pulse[-@object] PulseAll[-@object] fields:0 events:0 props:0)
+    (cls System.Threading.Monitor public iface:false ifaces:0 struct:false abs:false bclTarget:System.Threading.Monitor base:- methods:9 Enter[-@object] Exit[-@object] IsEntered[-@object] TryEnter[-@object] TryEnter[-@object,-@i32] Wait[-@object] Wait[-@object,-@i32] Pulse[-@object] PulseAll[-@object] fields:0 events:0 props:0)
     (gcls System.Collections.Generic.ISet public iface:true ifaces:0 struct:false tparams:1
       (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:0
     )
@@ -353,6 +362,31 @@
       (prop Values System.Collections.Generic.ICollection`1#!System.Collections.Generic.IDictionary.TValue true false public false)
       (prop Count @i32 true false public false)
       (prop IsReadOnly @bool true false public false)
+    )
+    (fn System.Core!System.IDisposable.Dispose[] name:Dispose tps:0 ret:@void ns:- owner:System.IDisposable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.get_CanRead[] name:get_CanRead tps:0 ret:@bool ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.get_CanWrite[] name:get_CanWrite tps:0 ret:@bool ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.get_CanSeek[] name:get_CanSeek tps:0 ret:@bool ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.get_Length[] name:get_Length tps:0 ret:@i64 ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.get_Position[] name:get_Position tps:0 ret:@i64 ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.set_Position[-@i64] name:set_Position tps:0 ret:@void ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.IO.Stream.set_Position[-@i64]/value value @i64 0 - -)
+    )
+    (fn System.Core!System.IO.Stream.Read[-@u8[],-@i32,-@i32] name:Read tps:0 ret:@i32 ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:3
+      (par System.Core!System.IO.Stream.Read[-@u8[],-@i32,-@i32]/data data @u8[] 0 - -)
+      (par System.Core!System.IO.Stream.Read[-@u8[],-@i32,-@i32]/offset offset @i32 1 - -)
+      (par System.Core!System.IO.Stream.Read[-@u8[],-@i32,-@i32]/count count @i32 2 - -)
+    )
+    (fn System.Core!System.IO.Stream.Write[-@u8[],-@i32,-@i32] name:Write tps:0 ret:@void ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:3
+      (par System.Core!System.IO.Stream.Write[-@u8[],-@i32,-@i32]/data data @u8[] 0 - -)
+      (par System.Core!System.IO.Stream.Write[-@u8[],-@i32,-@i32]/offset offset @i32 1 - -)
+      (par System.Core!System.IO.Stream.Write[-@u8[],-@i32,-@i32]/count count @i32 2 - -)
+    )
+    (fn System.Core!System.IO.Stream.Flush[] name:Flush tps:0 ret:@void ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.Close[] name:Close tps:0 ret:@void ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.IO.Stream.Seek[-@i64,-@i32] name:Seek tps:0 ret:@i64 ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.IO.Stream.Seek[-@i64,-@i32]/offset offset @i64 0 - -)
+      (par System.Core!System.IO.Stream.Seek[-@i64,-@i32]/origin origin @i32 1 - -)
     )
     (fn System.Core!System.Collections.Generic.IEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.Generic.IEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.IEnumerator.get_Current[] name:get_Current tps:0 ret:!System.Collections.Generic.IEnumerator.T ns:- owner:System.Collections.Generic.IEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
@@ -951,6 +985,16 @@
     (fn System.Core!System.NativeUInt32.ToUInt32[-@nuint] name:ToUInt32 tps:0 ret:@u32 ns:- owner:System.NativeUInt32 extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.NativeUInt32.ToUInt32[-@nuint]/this this @nuint 0 - this)
     )
+    (fn System.Core!System.ObsoleteAttribute.ObsoleteAttribute[] name:ObsoleteAttribute tps:0 ret:@void ns:- owner:System.ObsoleteAttribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string] name:ObsoleteAttribute tps:0 ret:@void ns:- owner:System.ObsoleteAttribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string]/message message @string 0 - -)
+    )
+    (fn System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool] name:ObsoleteAttribute tps:0 ret:@void ns:- owner:System.ObsoleteAttribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool]/message message @string 0 - -)
+      (par System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool]/error error @bool 1 - -)
+    )
+    (fn System.Core!System.ObsoleteAttribute.get_Message[] name:get_Message tps:0 ret:@string ns:- owner:System.ObsoleteAttribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.ObsoleteAttribute.get_IsError[] name:get_IsError tps:0 ret:@bool ns:- owner:System.ObsoleteAttribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Range.Range[-System.Index,-System.Index] name:Range tps:0 ret:@void ns:- owner:System.Range extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:2
       (par System.Core!System.Range.Range[-System.Index,-System.Index]/start start System.Index 0 - -)
       (par System.Core!System.Range.Range[-System.Index,-System.Index]/end end System.Index 1 - -)
@@ -1143,6 +1187,52 @@
     (fn System.Core!System.String.Join[-@string,-@string[]] name:Join tps:0 ret:@string ns:- owner:System.String extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
       (par System.Core!System.String.Join[-@string,-@string[]]/sep sep @string 0 - -)
       (par System.Core!System.String.Join[-@string,-@string[]]/parts parts @string[] 1 - -)
+    )
+    (fn System.Core!System.TimeSpan.TimeSpan[-@i64] name:TimeSpan tps:0 ret:@void ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.TimeSpan[-@i64]/ticks ticks @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.Zero[] name:Zero tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.FromTicks[-@i64] name:FromTicks tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromTicks[-@i64]/ticks ticks @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.FromMilliseconds[-@i64] name:FromMilliseconds tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromMilliseconds[-@i64]/ms ms @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.FromSeconds[-@i64] name:FromSeconds tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromSeconds[-@i64]/seconds seconds @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.FromMinutes[-@i64] name:FromMinutes tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromMinutes[-@i64]/minutes minutes @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.FromHours[-@i64] name:FromHours tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromHours[-@i64]/hours hours @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.FromDays[-@i64] name:FromDays tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.FromDays[-@i64]/days days @i64 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.get_Ticks[] name:get_Ticks tps:0 ret:@i64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.get_TotalMilliseconds[] name:get_TotalMilliseconds tps:0 ret:@f64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.get_TotalSeconds[] name:get_TotalSeconds tps:0 ret:@f64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.get_TotalMinutes[] name:get_TotalMinutes tps:0 ret:@f64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.get_TotalHours[] name:get_TotalHours tps:0 ret:@f64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.get_TotalDays[] name:get_TotalDays tps:0 ret:@f64 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.Add[-System.TimeSpan] name:Add tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.Add[-System.TimeSpan]/other other System.TimeSpan 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.Subtract[-System.TimeSpan] name:Subtract tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.Subtract[-System.TimeSpan]/other other System.TimeSpan 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.Negate[] name:Negate tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.Duration[] name:Duration tps:0 ret:System.TimeSpan ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.TimeSpan.CompareTo[-System.TimeSpan] name:CompareTo tps:0 ret:@i32 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.CompareTo[-System.TimeSpan]/other other System.TimeSpan 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.Equals[-System.TimeSpan] name:Equals tps:0 ret:@bool ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.TimeSpan.Equals[-System.TimeSpan]/other other System.TimeSpan 0 - -)
+    )
+    (fn System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan] name:Compare tps:0 ret:@i32 ns:- owner:System.TimeSpan extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan]/a a System.TimeSpan 0 - -)
+      (par System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan]/b b System.TimeSpan 1 - -)
     )
     (fn System.Core!System.UInt16.ToString[-@u16] name:ToString tps:0 ret:@string ns:- owner:System.UInt16 extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.UInt16.ToString[-@u16]/this this @u16 0 - this)
@@ -1947,6 +2037,7 @@
     (loc System.Core!System.Double.TryParse[-@string,out:@f64]/pow false @f64)
     (loc System.Core!System.Double.TryParse[-@string,out:@f64]/i false @i32)
     (loc System.Core!System.Double.Parse[-@string]/r false @f64)
+    (fn System.Core!System.Attribute.Attribute[] name:Attribute tps:0 ret:@void ns:- owner:System.Attribute extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:0)
     (loc System.Core!System.Int32.Parse[-@string]/v true @i64)
     (loc System.Core!System.Int32.TryParse[-@string,out:@i32]/len true @i32)
     (loc System.Core!System.Int32.TryParse[-@string,out:@i32]/index false @i32)
@@ -3247,6 +3338,9 @@
           (var System.Core!System.Array.Sort[-@f64[]]/result)
         )
       )
+    )
+    (body System.Core!System.Attribute.Attribute[]
+      (block 0)
     )
     (body System.Core!System.Boolean.ToString[-@bool]
       (block 1
@@ -7981,6 +8075,81 @@
         )
       )
     )
+    (body System.Core!System.ObsoleteAttribute.ObsoleteAttribute[]
+      (block 3
+        (exprstmt
+          (ctorchain base System.Core!System.Attribute.Attribute[] 0)
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_message @string false
+            (lit @string s:)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_error @bool false
+            (lit @bool b:false)
+          )
+        )
+      )
+    )
+    (body System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string]
+      (block 3
+        (exprstmt
+          (ctorchain base System.Core!System.Attribute.Attribute[] 0)
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_message @string false
+            (var System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string]/message)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_error @bool false
+            (lit @bool b:false)
+          )
+        )
+      )
+    )
+    (body System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool]
+      (block 3
+        (exprstmt
+          (ctorchain base System.Core!System.Attribute.Attribute[] 0)
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_message @string false
+            (var System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool]/message)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.ObsoleteAttribute) name:_error @bool false
+            (var System.Core!System.ObsoleteAttribute.ObsoleteAttribute[-@string,-@bool]/error)
+          )
+        )
+      )
+    )
+    (body System.Core!System.ObsoleteAttribute.get_Message[]
+      (block 1
+        (return
+          (memberacc @string _message owner:System.ObsoleteAttribute
+            (this System.ObsoleteAttribute)
+          )
+        )
+      )
+    )
+    (body System.Core!System.ObsoleteAttribute.get_IsError[]
+      (block 1
+        (return
+          (memberacc @bool _error owner:System.ObsoleteAttribute
+            (this System.ObsoleteAttribute)
+          )
+        )
+      )
+    )
     (body System.Core!System.Range.Range[-System.Index,-System.Index]
       (block 2
         (exprstmt
@@ -10609,6 +10778,368 @@
         )
         (return
           (var System.Core!System.String.Join[-@string,-@string[]]/result)
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.TimeSpan[-@i64]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.TimeSpan) name:_ticks @i64 false
+            (var System.Core!System.TimeSpan.TimeSpan[-@i64]/ticks)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Zero[]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (conv @i64
+              (lit @i32 i:0)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromTicks[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (var System.Core!System.TimeSpan.FromTicks[-@i64]/ticks)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromMilliseconds[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop * @i64 @i64)
+              (var System.Core!System.TimeSpan.FromMilliseconds[-@i64]/ms)
+              (conv @i64
+                (lit @i32 i:10000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromSeconds[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop * @i64 @i64)
+              (var System.Core!System.TimeSpan.FromSeconds[-@i64]/seconds)
+              (conv @i64
+                (lit @i32 i:10000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromMinutes[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop * @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (var System.Core!System.TimeSpan.FromMinutes[-@i64]/minutes)
+                (conv @i64
+                  (lit @i32 i:60)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:10000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromHours[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop * @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (var System.Core!System.TimeSpan.FromHours[-@i64]/hours)
+                (conv @i64
+                  (lit @i32 i:3600)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:10000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.FromDays[-@i64]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop * @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (var System.Core!System.TimeSpan.FromDays[-@i64]/days)
+                (conv @i64
+                  (lit @i32 i:86400)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:10000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_Ticks[]
+      (block 1
+        (return
+          (memberacc @i64 _ticks owner:System.TimeSpan
+            (this System.TimeSpan)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_TotalMilliseconds[]
+      (block 1
+        (return
+          (binary
+            (bop / @f64 @f64)
+            (conv @f64
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+            (lit @f64 d:10000)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_TotalSeconds[]
+      (block 1
+        (return
+          (binary
+            (bop / @f64 @f64)
+            (conv @f64
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+            (lit @f64 d:10000000)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_TotalMinutes[]
+      (block 1
+        (return
+          (binary
+            (bop / @f64 @f64)
+            (conv @f64
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+            (lit @f64 d:600000000)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_TotalHours[]
+      (block 1
+        (return
+          (binary
+            (bop / @f64 @f64)
+            (conv @f64
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+            (lit @f64 d:36000000000)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.get_TotalDays[]
+      (block 1
+        (return
+          (binary
+            (bop / @f64 @f64)
+            (conv @f64
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+            (lit @f64 d:864000000000)
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Add[-System.TimeSpan]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (var System.Core!System.TimeSpan.Add[-System.TimeSpan]/other)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Subtract[-System.TimeSpan]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop - @i64 @i64)
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (var System.Core!System.TimeSpan.Subtract[-System.TimeSpan]/other)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Negate[]
+      (block 1
+        (return
+          (objnew System.TimeSpan 1
+            (binary
+              (bop - @i64 @i64)
+              (conv @i64
+                (lit @i32 i:0)
+              )
+              (memberacc @i64 _ticks owner:System.TimeSpan
+                (this System.TimeSpan)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Duration[]
+      (block 2
+        (if
+          (binary
+            (bop < @i64 @i64)
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (this System.TimeSpan)
+            )
+            (conv @i64
+              (lit @i32 i:0)
+            )
+          )
+          (block 1
+            (return
+              (objnew System.TimeSpan 1
+                (binary
+                  (bop - @i64 @i64)
+                  (conv @i64
+                    (lit @i32 i:0)
+                  )
+                  (memberacc @i64 _ticks owner:System.TimeSpan
+                    (this System.TimeSpan)
+                  )
+                )
+              )
+            )
+          ) -
+        )
+        (return
+          (objnew System.TimeSpan 1
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (this System.TimeSpan)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.CompareTo[-System.TimeSpan]
+      (block 3
+        (if
+          (binary
+            (bop < @i64 @i64)
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (this System.TimeSpan)
+            )
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (var System.Core!System.TimeSpan.CompareTo[-System.TimeSpan]/other)
+            )
+          )
+          (block 1
+            (return
+              (unary
+                (uop - @i32)
+                (lit @i32 i:1)
+              )
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop > @i64 @i64)
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (this System.TimeSpan)
+            )
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (var System.Core!System.TimeSpan.CompareTo[-System.TimeSpan]/other)
+            )
+          )
+          (block 1
+            (return
+              (lit @i32 i:1)
+            )
+          ) -
+        )
+        (return
+          (lit @i32 i:0)
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Equals[-System.TimeSpan]
+      (block 1
+        (return
+          (binary
+            (bop == @i64 @i64)
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (this System.TimeSpan)
+            )
+            (memberacc @i64 _ticks owner:System.TimeSpan
+              (var System.Core!System.TimeSpan.Equals[-System.TimeSpan]/other)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan]
+      (block 1
+        (return
+          (membercall @i32 CompareTo System.Core!System.TimeSpan.CompareTo[-System.TimeSpan] 1
+            (var System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan]/a)
+            (var System.Core!System.TimeSpan.Compare[-System.TimeSpan,-System.TimeSpan]/b)
+          )
         )
       )
     )
@@ -18723,4 +19254,4 @@
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:ce433bf79d01a57a6177f1dbd27c52faaf774228881b49d569b8deb112a931f0)
+(checksum sha256:19effcff35d358815189e1841957a7e3a9a9bd5ec33c34f60d544e38cc9b8bfd)

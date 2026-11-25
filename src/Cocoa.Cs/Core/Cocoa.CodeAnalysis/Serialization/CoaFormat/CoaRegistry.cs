@@ -129,7 +129,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             Emitters.Add(w => w.EmitClassSymbol(classType));
         }
 
-        public void RegisterFunction(FunctionSymbol fn)
+        public void RegisterFunction(FunctionSymbol fn, bool force = false)
         {
             if (_ids.ContainsKey(fn))
             {
@@ -153,7 +153,8 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             var isDelegateInvoke = containingClass != null &&
                                    containingClass.TypeKind == TypeKind.Delegate &&
                                    string.Equals(fn.Name, "Invoke", StringComparison.Ordinal);
-            if (!isDelegateInvoke &&
+            if (!force &&
+                !isDelegateInvoke &&
                 containingClass != null && !fn.IsStatic &&
                 !SystemObjectMembers.IsBuiltinSystemClass(containingClass) &&
                 !containingClass.IsGenericDefinition &&

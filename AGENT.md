@@ -286,6 +286,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - `SdkInjectionProbe` 仍 `#DIAGS=0`；发射首错仍是 facade 层 `ConsoleSyscall.WriteLine`。
   - 已知限制：不支持 rvalue 上的 struct 实例方法链式调用（需先存局部变量）、无运算符重载、
     `string(TimeSpan)`/Console 打印需要值类型装箱（未实现）。
+- **非 facade struct 的 `.coa` 打包修复**：
+  - 根因：派生类 ctor 体的 `base()` 引用空容器基类（`System.Attribute`）的隐式 ctor，
+    `CoaRegistry.RegisterFunction` 把该 ctor 过滤掉 → coa 写出悬空引用，读回
+    `Unknown function 'System.Core!System.Attribute.Attribute[]'`（与 struct 无关）。
+  - 修法：`CoaFormatWriter` 收集 `ConstructorChainExpression` 时强制登记目标
+    （`RegisterFunction(fn, force: true)`）；`IlEmitter.ToIlType` 对 coa/外部库类型补
+    `isValueType: classType.IsValueType`（库侧 struct 在消费方签名里曾被编成 CLASS →
+    `TypeLoadException: value type mismatch`）。
+  - 结果：`tools\build-sdk.cmd` 产出的 `src/Cocoa.Cs/libs/System.Core.coa`（920499B）可读回，
+    `TimeSpan` 经 `<Reference Include="System.Core" />` 编译运行通过。
+  - 回归：`Coa_EmptyContainerBaseCtor_ReferenceResolves`（CodeGen）、
+    `Build_SystemCore_TimeSpanStruct_Runs`（Integration）。
 
 ---
 

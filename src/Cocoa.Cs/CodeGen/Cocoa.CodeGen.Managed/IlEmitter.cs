@@ -1536,9 +1536,11 @@ namespace Cocoa.CodeGen.Managed
                 }
 
                 // 动态链接：coa 容器类 → 指向其库 dll 的 TypeRef
+                // 值类型（SDK struct，如 TimeSpan/Index）必须以 VALUETYPE 编码，否则消费方
+                // 局部/形参/返回签名会与库侧 TypeDef 的 valuetype 属性冲突 → TypeLoadException。
                 if (_coaAssemblies.TryGetValue(classType, out var coaAssembly))
                 {
-                    return IlType.Class(CoaClassRef(classType, coaAssembly));
+                    return IlType.Class(CoaClassRef(classType, coaAssembly), isValueType: classType.IsValueType);
                 }
 
                 // 6f-1 库类兜底：溯源表按 identity 索引，消费侧绑定可能经重建符号持有不同实例，
@@ -1556,13 +1558,13 @@ namespace Cocoa.CodeGen.Managed
 
                     if (coaAssembly != null)
                     {
-                        return IlType.Class(CoaClassRef(classType, coaAssembly));
+                        return IlType.Class(CoaClassRef(classType, coaAssembly), isValueType: classType.IsValueType);
                     }
                 }
 
                 if (classType.IsExternal)
                 {
-                    return IlType.Class(ResolveExternalTypeRef(classType));
+                    return IlType.Class(ResolveExternalTypeRef(classType), isValueType: classType.IsValueType);
                 }
 
                 // 6e-M19 M2-a：内建 Object/Type 单例不产生 TypeDef，映射框架 TypeRef
@@ -1597,7 +1599,7 @@ namespace Cocoa.CodeGen.Managed
                     return new IlType(IlTypeKind.GenericInst, defRef, isValueType: classType.IsValueType, genericArguments: instGen.TypeArguments.Select(ToIlType).ToArray());
                 }
 
-                return IlType.Class(_framework.RequireType(classType.FullName));
+                return IlType.Class(_framework.RequireType(classType.FullName), isValueType: classType.IsValueType);
             }
 
             if (type.ElementType != null)

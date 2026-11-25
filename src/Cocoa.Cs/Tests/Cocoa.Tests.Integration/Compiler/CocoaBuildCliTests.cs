@@ -539,6 +539,55 @@ namespace Cocoa.Tests.Integration.Compiler
         }
 
         [Fact]
+        public void Build_SystemCore_TimeSpanStruct_Runs()
+        {
+            // SDK 的 System.Core.coa 里有一个非 facade struct（System.TimeSpan）。
+            // 端到端：引用 System.Core → 编译 → 运行，验证：
+            // ① coa 可读回（空容器基类 ctor 悬空引用已修）；
+            // ② 库侧 struct 类型按 VALUETYPE 参与消费方签名（否则 TypeLoadException: value type mismatch）；
+            // ③ 值语义（let z = a 独立拷贝）。
+            var dir = NewRunDir("sdk-timespan");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "main.co"),
+                "using System\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let a = TimeSpan.FromMilliseconds(1500)\n" +
+                "    let b = TimeSpan.FromSeconds(2)\n" +
+                "    let c = a.Add(b)\n" +
+                "    if c.Ticks != 35000000\n" +
+                "    {\n" +
+                "        return 1\n" +
+                "    }\n" +
+                "    let day = TimeSpan.FromDays(1)\n" +
+                "    if i32(day.TotalHours) != 24\n" +
+                "    {\n" +
+                "        return 2\n" +
+                "    }\n" +
+                "    var z = a\n" +
+                "    z._ticks = 1\n" +
+                "    if a.Ticks == z.Ticks\n" +
+                "    {\n" +
+                "        return 3\n" +
+                "    }\n" +
+                "    return 0\n" +
+                "}\n");
+            File.WriteAllText(Path.Combine(dir, "App.coproj"), "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>App</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"System.Core\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            var build = Run($"build \"{Path.Combine(dir, "App.coproj")}\" -b managed-net --dotnet-runtime net9.0");
+            Assert.True(build.ExitCode == 0, $"build failed: {build.Stdout}\n{build.Stderr}");
+
+            var exe = Path.Combine(dir, "bin", "Debug", "managed", "net9.0", "App.exe");
+            Assert.True(File.Exists(exe), $"exe missing; stdout=[{build.Stdout}]");
+            Assert.Equal(0, RunProcess(exe, "", out _));
+        }
+
+        [Fact]
         public void Build_UnknownNamedFrameworkReference_ReportsError()
         {
             var dir = NewRunDir("named-framework-unknown");

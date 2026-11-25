@@ -109,7 +109,17 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             var md = pe.GetMetadataReader();
             foreach (var tdh in md.TypeDefinitions)
             {
-                foreach (var mh in md.GetTypeDefinition(tdh).GetMethods())
+                var typeDef = md.GetTypeDefinition(tdh);
+                // 只取用户顶层函数体：SDK `.coa` 内联体会随库一起发射（如 System.TimeSpan.Add），
+                // 按名字跨全部 TypeDef 过滤会与语料里的同名函数（Add）撞键/多出条目；
+                // 本差分语料无用户类，用户函数都在 <CocoaTopLevel>。
+                var typeName = md.GetString(typeDef.Name);
+                if (typeName != "<CocoaTopLevel>")
+                {
+                    continue;
+                }
+
+                foreach (var mh in typeDef.GetMethods())
                 {
                     var method = md.GetMethodDefinition(mh);
                     if (method.RelativeVirtualAddress == 0)

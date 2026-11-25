@@ -520,6 +520,54 @@ namespace MyLib
         }
 
         [Fact]
+        public void Coa_EmptyContainerBaseCtor_ReferenceResolves()
+        {
+            // 回归：派生类 ctor 体里的 `base()` 会引用基类的隐式构造器。
+            // 基类是「空容器类」（无实例字段/实例方法）时，RegisterFunction 曾把它过滤掉，
+            // 于是 coa 里写出悬空引用，读回抛
+            // `Unknown function 'Lib!MyLib.Base.Base[]'`。
+            // 修法：收集函数体时把构造链目标强制登记（RegisterFunction(force: true)）。
+            var dir = NewDir();
+            var source = @"
+namespace MyLib
+{
+    public class Base
+    {
+    }
+
+    public class Derived extends Base
+    {
+        private field _value: i32
+
+        public constructor(value: i32)
+        {
+            _value = value
+        }
+
+        public property Value: i32
+        {
+            get
+            {
+                return _value
+            }
+        }
+    }
+}
+";
+            var output = EmitLibrary(dir, source);
+
+            // 旧实现会在这里抛 InvalidDataException（悬空 base ctor 引用）
+            var coa = CoaSerializer.Load(output);
+            var baseClass = Assert.Single(coa.Classes, c => c.Name == "Base");
+            Assert.Contains(baseClass.Methods, m => m.IsConstructor && m.Parameters.Length == 0);
+
+            var ctorFn = Assert.Single(
+                coa.Functions,
+                f => f.IsConstructor && f.ContainingClass != null && f.ContainingClass.Name == "Base");
+            Assert.Equal(0, ctorFn.Parameters.Length);
+        }
+
+        [Fact]
         public void Coa_ContainerClass_RoundTrips()
         {
             var dir = NewDir();

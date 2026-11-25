@@ -436,6 +436,26 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                         CollectExpression(owner, n.Expression, labels);
                         break;
                     }
+                case BoundNodeKind.ConstructorChainExpression:
+                    {
+                        // 构造链目标必须作为 fn 条目写入：派生类 ctor 体引用 base..ctor 时，
+                        // 若基类是「空容器类」（无实例字段/实例方法），RegisterFunction 默认会过滤掉它的
+                        // 隐式 ctor → 序列化出悬空引用，读回时报
+                        // `Unknown function '...System.Attribute.Attribute[]'`。
+                        // 这里对「被已序列化体实际引用的构造链目标」强制登记（force），保证引用闭合。
+                        var n = (BoundConstructorChainExpression)expression;
+                        if (n.Constructor != null)
+                        {
+                            _registry.RegisterFunction(n.Constructor, force: true);
+                        }
+
+                        foreach (var argument in n.Arguments)
+                        {
+                            CollectExpression(owner, argument, labels);
+                        }
+
+                        break;
+                    }
             }
         }
 
