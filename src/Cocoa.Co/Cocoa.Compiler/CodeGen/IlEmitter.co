@@ -117,6 +117,8 @@ private field _pendingCount: i32
         private field _funcCtorToken: i32
         private field _funcInvokeToken: i32
         private field _funcTypeDefRow: i32
+        /// <summary>System.DateTime 的 TypeRef 行号（时钟原语临时局部用；0 = 未使用）。</summary>
+        private field _dateTimeTypeRow: i32
         private field _curReturnType: string
 
         public constructor()
@@ -201,6 +203,7 @@ private field _pendingCount: i32
             _arrayElemTokens = new i32[0]
             _arrayElemCount = 0
             _curReturnType = ""
+            _dateTimeTypeRow = 0
         }
 
         /// <summary>当前函数返回类型（return 值整形：i32 字面量 → i64/f64 形参/返回槽）。</summary>
@@ -407,6 +410,11 @@ private field _pendingCount: i32
         public function SetFuncTypeDefRow(row: i32): void
         {
             _funcTypeDefRow = row
+        }
+
+        public function SetDateTimeTypeRow(row: i32): void
+        {
+            _dateTimeTypeRow = row
         }
 
         /// <summary>把 fn:Ret:Param... 类型标记转成 localSig 用的 genericinst 描述。</summary>
@@ -3506,6 +3514,29 @@ private field _pendingCount: i32
 
                         let idx = _assembler.EmitOperand("Call", 7, staticToken, -1)
                         _assembler.SetCallDelta(idx, 1 - argCount)
+                        return
+                    }
+
+                    // 时钟原语：ClockSyscall.UtcNowTicks() → DateTime.get_UtcNow() → 临时局部 → ldloca → get_Ticks()。
+                    // 值类型实例方法需要托管指针，故必须经临时局部（对齐 Cs 的 DateTime.UtcNow.Ticks 发射）。
+                    if fullName == "ClockSyscall.UtcNowTicks"
+                    {
+                        let utcNowTok = BclToken("DateTime.get_UtcNow0")
+                        let ticksTok = BclToken("DateTime.get_Ticks0")
+                        if utcNowTok < 0 || ticksTok < 0
+                        {
+                            _error = "Unresolved bcl member: DateTime.get_UtcNow/get_Ticks"
+                            return
+                        }
+
+                        let utcSlot = AllocLocalTyped("$utc" + string(_vtTmpSeq), "class:" + string(_dateTimeTypeRow) + ":1:vt")
+                        _vtTmpSeq = _vtTmpSeq + 1
+                        let utcIdx = _assembler.EmitOperand("Call", 7, utcNowTok, -1)
+                        _assembler.SetCallDelta(utcIdx, 1)
+                        _assembler.EmitOperand("Stloc", 12, utcSlot, -1)
+                        _assembler.EmitOperand("Ldloca", 12, utcSlot, -1)
+                        let tickIdx = _assembler.EmitOperand("Call", 7, ticksTok, -1)
+                        _assembler.SetCallDelta(tickIdx, 0)
                         return
                     }
 

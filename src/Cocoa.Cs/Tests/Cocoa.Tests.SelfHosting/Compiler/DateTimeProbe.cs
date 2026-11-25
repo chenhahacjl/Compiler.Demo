@@ -31,7 +31,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         private int RunSdkCo(string userSource, string name)
         {
             var core = Path.Combine(RepoRoot(), "src", "Cocoa.SDK", "System.Core");
-            var sdk = File.ReadAllText(Path.Combine(core, "TimeSpan.co")) + "\n" +
+            var sdk = File.ReadAllText(Path.Combine(core, "Syscall", "ClockSyscall.co")) + "\n" +
+                      File.ReadAllText(Path.Combine(core, "TimeSpan.co")) + "\n" +
                       File.ReadAllText(Path.Combine(core, "DateTime.co"));
             var hex = SelfHostedEndToEndTests.RunSelfDriver(sdk + "\n" + userSource);
             if (hex.StartsWith("ERR:", StringComparison.Ordinal))
@@ -113,6 +114,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    if later.Month != 3 { return 24 }\n" +
                 "    let fromTicks = DateTime.FromTicks(dt.Ticks)\n" +
                 "    if fromTicks.Ticks != dt.Ticks { return 25 }\n" +
+                "    let now = DateTime.UtcNow()\n" +
+                "    if now.Year < 2024 { return 26 }\n" +
+                "    if DateTime.Compare(now, midnight) != 1 { return 27 }\n" +
                 "    return 42\n" +
                 "}\n";
             Assert.Equal(42, RunSdkCo(program, "DateTimeBasic"));

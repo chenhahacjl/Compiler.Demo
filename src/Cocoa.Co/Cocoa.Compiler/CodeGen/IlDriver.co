@@ -141,6 +141,7 @@ namespace Cocoa.CodeGen
             var hasString = false
             var hasFile = false
             var hasStringBuilder = false
+            var hasUtcNow = false
             var brm = 0
             while brm < bclCount[0]
             {
@@ -149,6 +150,7 @@ namespace Cocoa.CodeGen
                 if bclParents[brm] == 7 { needsChar[0] = true }
                 if bclParents[brm] == 11 { hasFile = true }
                 if bclParents[brm] == 13 { hasStringBuilder = true }
+                if bclKeys[brm] == "DateTime.get_UtcNow0" { hasUtcNow = true }
                 brm = brm + 1
             }
 
@@ -224,6 +226,19 @@ namespace Cocoa.CodeGen
             // System.Text.StringBuilder：BCL facade（new/Append/ToString），追加在 File 之后。
             if hasStringBuilder { typeRefCount = typeRefCount + 1 }
             let stringBuilderTypeRow = typeRefCount
+            // System.DateTime：时钟原语（UtcNowTicks → get_UtcNow + get_Ticks），追加在 StringBuilder 之后。
+            if hasUtcNow { typeRefCount = typeRefCount + 1 }
+            let dateTimeTypeRow = typeRefCount
+            if hasUtcNow
+            {
+                // 扫描期 DateTime 行号未定 → 签名先占位，此处 patch 成真实行号（父行走理想标记 14）。
+                let dtNoArgs = new string[0]
+                PatchBclSig(bclKeys, bclSigs, bclCount, "DateTime.get_UtcNow0",
+                    MetadataEncode.EncodeMethodSignatureHex(
+                        "class:" + string(dateTimeTypeRow) + ":1:vt", dtNoArgs, 0, true))
+                PatchBclSig(bclKeys, bclSigs, bclCount, "DateTime.get_Ticks0",
+                    MetadataEncode.EncodeMethodSignatureHex("i64", dtNoArgs, 0, false))
+            }
             if hasStringBuilder
             {
                 // Append 的返回类型是 StringBuilder 自身，签名需要 TypeRef 行号——CollectNodes
@@ -749,6 +764,9 @@ namespace Cocoa.CodeGen
                 emitter.SetFunctionValueTokens(0x0A000000 + baseMr + 1, 0x0A000000 + baseMr + 2)
                 emitter.SetFuncTypeDefRow(funcTypeRow)
             }
+
+            // 时钟原语：DateTime TypeRef 行（仅 UtcNowTicks 使用时有效；否则为 0，不会被引用）。
+            emitter.SetDateTimeTypeRow(hasUtcNow ? dateTimeTypeRow : 0)
             if cmx > 0
             {
                 emitter.SetClassMethods(methodKeysX, methodTokensX, methodReturnsX, cmx)
@@ -1159,6 +1177,15 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
+            if hasUtcNow
+            {
+                // System.DateTime：时钟原语（DateTime.get_UtcNow / get_Ticks）。
+                typeRefScope[typeRow] = 1
+                typeRefNs[typeRow] = "System"
+                typeRefName[typeRow] = "DateTime"
+                typeRow = typeRow + 1
+            }
+
             if hasValueType
             {
                 // System.ValueType：struct 的 TypeDef Extends 目标（行号 = valueTypeRow）。
@@ -1212,7 +1239,7 @@ namespace Cocoa.CodeGen
             while brm < bclCount[0]
             {
                 // 实际 TypeRef 行：按各 BCL 类的存在序动态计算（Object=1/Debuggable=2 起，行号 = 3 + 前置存在类数）
-                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow, stringBuilderTypeRow)
+                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow, stringBuilderTypeRow, dateTimeTypeRow)
                 memberRefName[1 + brm] = bclNames[brm]
                 memberRefSig[1 + brm] = bclSigs[brm]
                 brm = brm + 1
@@ -1936,6 +1963,18 @@ namespace Cocoa.CodeGen
                         "Console." + methodName + "(" + argType + ")", 3, methodName,
                         MetadataEncode.EncodeMethodSignatureHex("void", argParams, 1, true))
                 }
+                else if methodName == "UtcNowTicks"
+                {
+                    // 时钟原语（SDK ClockSyscall.UtcNowTicks）→ DateTime.get_UtcNow + get_Ticks。
+                    // 父行用理想标记 14（ActualTypeRefRow 解析为 dateTimeTypeRow）；签名需真实行号，布局后 PatchBclSig。
+                    let utcNoArgs = new string[0]
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "DateTime.get_UtcNow0", 14, "get_UtcNow",
+                        MetadataEncode.EncodeMethodSignatureHex("class:1:1:vt", utcNoArgs, 0, true))
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "DateTime.get_Ticks0", 14, "get_Ticks",
+                        MetadataEncode.EncodeMethodSignatureHex("i64", utcNoArgs, 0, false))
+                }
                 else if targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")
                 {
                     // System.IO.File 静态 IO（CLI 工具链用）：BCL facade，家长代码 11（追加 TypeRef 在末尾，
@@ -2180,7 +2219,7 @@ namespace Cocoa.CodeGen
 
         /// <summary>BCL 类理想行号 → 实际 TypeRef 行（行 = 3 + 前置存在类数量；Object=1/Debuggable=2）。</summary>
         private static function ActualTypeRefRow(
-            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32, sbRow: i32): i32
+            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32, sbRow: i32, dateTimeRow: i32): i32
         {
             // 11 = System.IO.File（追加在末尾，行号直接由布局阶段的 fileTypeRow 给出）
             if ideal == 11 { return fileRow }
@@ -2188,6 +2227,8 @@ namespace Cocoa.CodeGen
             if ideal == 13 { return sbRow }
             // 12 = System.Convert（Convert.FromHexString 用；行号由布局阶段的 convertTypeRow 给出）
             if ideal == 12 { return convertRow }
+            // 14 = System.DateTime（时钟原语 get_UtcNow/get_Ticks；行号由 dateTimeTypeRow 给出）
+            if ideal == 14 { return dateTimeRow }
             var n = 0
             if ideal > 3 && hasConsole { n = n + 1 }
             if ideal > 4 && usesString { n = n + 1 }

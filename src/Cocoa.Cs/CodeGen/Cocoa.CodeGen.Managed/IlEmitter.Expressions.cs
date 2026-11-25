@@ -72,6 +72,18 @@ namespace Cocoa.CodeGen.Managed
                 case BuiltinKind.TickCount:
                     il.Emit(IlOpCodeTable.Get("Call"), _framework.EnvironmentTickCount);
                     break;
+                case BuiltinKind.UtcNowTicks:
+                {
+                    // DateTime.UtcNow.Ticks：静态属性返回 DateTime（值类型栈值）→ 存临时局部 →
+                    // ldloca → 实例 get_Ticks（值类型实例方法需地址）。
+                    il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeUtcNow);
+                    var utcSlot = _currentFunctionLocals!.Count;
+                    _currentFunctionLocals.Add(IlType.Class(_framework.DateTimeType, isValueType: true));
+                    il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)utcSlot);
+                    il.Emit(IlOpCodeTable.Get("Ldloca"), (ushort)utcSlot);
+                    il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeTicks);
+                    break;
+                }
                 case BuiltinKind.Exit:
                     il.Emit(IlOpCodeTable.Get("Call"), _framework.EnvironmentExit);
                     break;

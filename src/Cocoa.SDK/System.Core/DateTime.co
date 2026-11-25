@@ -2,13 +2,16 @@
 // 纯 Cocoa struct 实现（无 facade）：1 tick = 100ns，纪元 = 0001-01-01 00:00:00（与 .NET BCL 一致）。
 // 纯代码实现的好处：Co 自举编译器（IL）和 Cs 前端都能直接编译运行，不依赖 BCL 重定向。
 //
-// 当前不提供 UtcNow/Now（需要时钟原语或 facade 重定向）——先用 FromTicks / 构造器
-// 构造确定的时间点。公历换算用 Howard Hinnant 的 civil-from-days 整数算法。
+// 时钟：`UtcNow()`（Cocoa 不支持静态属性，故为静态函数）通过 `ClockSyscall.UtcNowTicks()`
+// 取 UTC 当前时间；native 后端暂未接该时钟原语（且 native 不支持 struct），见 BuiltinCoverage。
+// 公历换算用 Howard Hinnant 的 civil-from-days 整数算法（见文件末尾 DaysFromCivil/YearFromDays）。
 //
 // 限制（与当前 Co/Cs 的 struct 能力一致）：
 // - 不支持在 rvalue 上链式调用 struct 实例/属性（`new DateTime(...).Year`），请先存局部变量；
 // - 无运算符重载，比较用 CompareTo/Compare/Equals；
 // - 假定 _ticks >= 0（0001-01-01 起），不校验非法年月日。
+
+using System.Syscall
 
 namespace System
 {
@@ -46,6 +49,15 @@ namespace System
         public static function FromTicks(ticks: i64): DateTime
         {
             return new DateTime(ticks)
+        }
+
+        /// <summary>
+        /// 当前 UTC 时间（等价 BCL `DateTime.UtcNow`）。Cocoa 暂不支持静态属性，
+        /// 故以静态函数形式提供：`DateTime.UtcNow()`；时钟由 `ClockSyscall.UtcNowTicks()` 提供。
+        /// </summary>
+        public static function UtcNow(): DateTime
+        {
+            return new DateTime(ClockSyscall.UtcNowTicks())
         }
 
         public static function IsLeapYear(year: i32): bool

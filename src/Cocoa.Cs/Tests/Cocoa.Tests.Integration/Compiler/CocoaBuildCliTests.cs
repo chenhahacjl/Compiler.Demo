@@ -622,6 +622,9 @@ namespace Cocoa.Tests.Integration.Compiler
                 "    var z = dt\n" +
                 "    z._ticks = 0\n" +
                 "    if dt.Year != 2024 { return 11 }\n" +
+                "    let now = DateTime.UtcNow()\n" +
+                "    if now.Year < 2024 { return 12 }\n" +
+                "    if DateTime.Compare(now, dt) != 1 { return 13 }\n" +
                 "    return 0\n" +
                 "}\n");
             File.WriteAllText(Path.Combine(dir, "App.coproj"), "<Project Version=\"1\">\n" +

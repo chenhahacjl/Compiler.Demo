@@ -315,6 +315,24 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     2. **库侧 struct 构造器**：消费模块没有库 struct 的 MethodDef，`_methods[ctor]` 抛
        `KeyNotFoundException`；值类型创建分支改为优先查 `_coaAssemblies` 并发 `CoaMethodRef`。
   - 基线：`src/Cocoa.Cs/libs/System.Core.coa` **920499 → 978512 B**（含 System.DateTime）。
+- **时钟原语 + `DateTime.UtcNow()`（C）**：
+  - 新增 `BuiltinKind.UtcNowTicks` / `BuiltinFunctions.UtcNowTicks`（`i64`，无参）；
+    `BuiltinCoverage` 行 = Evaluator | Il（native 为已知 gap：DateTime 是 struct，native 不支持；
+    `GetSystemTimeAsFileTime` 也未接入）。
+  - SDK：`src/Cocoa.SDK/System.Core/Syscall/ClockSyscall.co`（`syscall function UtcNowTicks(): i64`），
+    `DateTime.UtcNow()` = `new DateTime(ClockSyscall.UtcNowTicks())`。
+    Cocoa 不支持静态属性，故为静态函数（文档已注明）。
+  - Cs IL：`IlFramework.DateTimeUtcNow/DateTimeTicks`；发射序列
+    `call get_UtcNow → stloc 临时局部(valuetype System.DateTime) → ldloca → call get_Ticks`
+    （值类型实例方法需地址）。Evaluator：`DateTime.UtcNow.Ticks`。
+  - Co 自举 IL：`IlDriver` 按需登记 `System.DateTime` TypeRef（理想父行 **14**，由
+    `ActualTypeRefRow` 解析为真实行）+ `DateTime.get_UtcNow0/get_Ticks0` 两个 MemberRef
+    （签名在布局后 `PatchBclSig`）；`IlEmitter` 在静态调用分支识别
+    `ClockSyscall.UtcNowTicks`，用 `AllocLocalTyped("class:<row>:1:vt")` 临时局部发同样的两段调用。
+  - 测试断言：`DateTimeSdkTests`（Cs）、`DateTimeProbe`（Co）、
+    `Build_SystemCore_DateTimeStruct_Runs`（标准库）都增加 `now.Year >= 2024` 与 `Compare(now, dt) == 1`。
+  - 基线：`src/Cocoa.Cs/libs/System.Core.coa` **978512 → 980021 B**；
+    bootstrap 429568 B；B1 = B2 = **426496 B**。
 
 ---
 

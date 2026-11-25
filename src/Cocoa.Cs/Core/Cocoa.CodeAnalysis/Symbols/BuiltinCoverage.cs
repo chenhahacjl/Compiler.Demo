@@ -24,6 +24,7 @@ namespace Cocoa.CodeAnalysis.Symbols
             new(BuiltinKind.Random, BuiltinBackend.All, null),
             new(BuiltinKind.Sleep, BuiltinBackend.All, null),
             new(BuiltinKind.TickCount, BuiltinBackend.All, null),
+            new(BuiltinKind.UtcNowTicks, BuiltinBackend.Evaluator | BuiltinBackend.Il, "native DateTime（struct）尚不支持，且 GetSystemTimeAsFileTime 时钟原语未接入"),
             new(BuiltinKind.Exit, BuiltinBackend.All, null),
             new(BuiltinKind.Sqrt, BuiltinBackend.All, null),
             new(BuiltinKind.Beep, BuiltinBackend.All, null),

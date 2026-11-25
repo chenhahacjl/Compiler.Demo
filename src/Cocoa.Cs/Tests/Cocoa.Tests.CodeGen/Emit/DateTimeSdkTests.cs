@@ -32,6 +32,7 @@ namespace Cocoa.Tests.CodeGen.Emit
             var core = Path.Combine(RepoRoot(), "src", "Cocoa.SDK", "System.Core");
             var syntaxTrees = new[]
             {
+                Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(File.ReadAllText(Path.Combine(core, "Syscall", "ClockSyscall.co"))),
                 Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(File.ReadAllText(Path.Combine(core, "TimeSpan.co"))),
                 Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(File.ReadAllText(Path.Combine(core, "DateTime.co"))),
                 Cocoa.CodeAnalysis.Syntax.SyntaxTree.Parse(userSource),
@@ -132,6 +133,10 @@ function Main(): i32
 
     let fromTicks = DateTime.FromTicks(dt.Ticks)
     if fromTicks.Ticks != dt.Ticks { return 26 }
+
+    let now = DateTime.UtcNow()
+    if now.Year < 2024 { return 27 }
+    if DateTime.Compare(now, midnight) != 1 { return 28 }
 
     return 42
 }";

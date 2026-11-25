@@ -1,0 +1,11 @@
+// Cocoa 系统标准库 · Syscall 时钟端口（namespace System.Syscall）
+// 与 ConsoleSyscall 同构：`syscall function NAME(...)` 由 Cs/Co 两侧 Binder 按名字映射到
+// BuiltinKind，三后端各自发实现（IL → BCL；native → Win32；Evaluator → 运行时 API）。
+namespace System.Syscall
+{
+    class ClockSyscall
+    {
+        /// <summary>UTC 当前时间，表示为自 0001-01-01 00:00:00 起的 100ns tick 数（与 .NET DateTime.Ticks 同基准）。</summary>
+        syscall function UtcNowTicks(): i64
+    }
+}

@@ -13,6 +13,8 @@ namespace Cocoa.CodeAnalysis.Symbols
         Random,
         Sleep,
         TickCount,
+        /// <summary>UTC 当前时间，自 0001-01-01 00:00:00 起的 100ns tick 数（i64）。</summary>
+        UtcNowTicks,
         Exit,
         Sqrt,
         Beep,

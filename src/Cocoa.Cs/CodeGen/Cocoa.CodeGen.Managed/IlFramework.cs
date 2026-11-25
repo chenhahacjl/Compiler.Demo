@@ -84,6 +84,10 @@ namespace Cocoa.CodeGen.Managed
             ThreadSleep = RequireMethod("System.Threading.Thread", "Sleep", new[] { "System.Int32" });
             EnvironmentTickCount = RequireMethod("System.Environment", "get_TickCount", Array.Empty<string>());
             EnvironmentExit = RequireMethod("System.Environment", "Exit", new[] { "System.Int32" });
+            // 时钟原语：UtcNowTicks = DateTime.get_UtcNow() → 临时局部 → DateTime.get_Ticks()
+            DateTimeType = RequireType("System.DateTime");
+            DateTimeUtcNow = RequireMethod("System.DateTime", "get_UtcNow", Array.Empty<string>());
+            DateTimeTicks = RequireMethod("System.DateTime", "get_Ticks", Array.Empty<string>());
             ObjectCtor = RequireMethod("System.Object", ".ctor", Array.Empty<string>());
             DebuggableAttributeCtor = RequireMethod("System.Diagnostics.DebuggableAttribute", ".ctor", new[] { "System.Boolean", "System.Boolean" });
             StringFormat = RequireMethod("System.String", "Format", new[] { "System.String", "System.Object" });
@@ -120,6 +124,9 @@ namespace Cocoa.CodeGen.Managed
         public IlTypeRef ObjectType { get; }
         public IlTypeRef ValueType { get; }
         public IlTypeRef StringType { get; }
+        public IlTypeRef DateTimeType { get; }
+        public IlMethodRef DateTimeUtcNow { get; }
+        public IlMethodRef DateTimeTicks { get; }
         public IlTypeRef ConsoleKeyInfoType { get; }
         public IlMethodRef ObjectCtor { get; }
         public IlMethodRef ObjectEquals { get; }
