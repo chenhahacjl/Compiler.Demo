@@ -52,6 +52,8 @@ namespace Cocoa.CodeGen
         private field _userTypeMethodList: i32[]
         private field _userTypeIsInterface: bool[]
         private field _userTypeIsAbstract: bool[]
+        // struct 值类型（对齐 Cs NamedTypeSymbol.IsValueType）：TypeDef flags 加 SequentialLayout/Sealed。
+        private field _userTypeIsValueType: bool[]
         // 继承：每个用户类的 Extends coded index（TypeDefOrRef），默认 5 = System.Object。
         private field _userTypeExtendsCoded: i32[]
         private field _userTypeExtendsSet: bool
@@ -90,7 +92,8 @@ namespace Cocoa.CodeGen
             mvidHex: string, usHex: string, localSigBlobs: string[],
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
             userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
-            userTypeIsInterface: bool[], userTypeIsAbstract: bool[], ifaceImplClass: i32[], ifaceImplInterface: i32[],
+            userTypeIsInterface: bool[], userTypeIsAbstract: bool[], userTypeIsValueType: bool[],
+            ifaceImplClass: i32[], ifaceImplInterface: i32[],
             typeSpecSig: string[],
             propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[])
         {
@@ -137,6 +140,7 @@ namespace Cocoa.CodeGen
             _userTypeMethodList = userTypeMethodList
             _userTypeIsInterface = userTypeIsInterface
             _userTypeIsAbstract = userTypeIsAbstract
+            _userTypeIsValueType = userTypeIsValueType
             _userTypeExtendsCoded = new i32[0]
             _userTypeExtendsSet = false
             _ifaceImplClass = ifaceImplClass
@@ -323,7 +327,15 @@ namespace Cocoa.CodeGen
                 else
                 {
                     // abstract class：Public(1) | Abstract(0x80) = 0x81（照搬 Cs TypeAttributes.Abstract）。
-                    let clsFlags = _userTypeIsAbstract[i] ? 0x00000081 : 0x00000001
+                    // struct 值类型：另加 Sealed(0x100) | SequentialLayout(0x08)（对齐 Cs MetadataBuilder）。
+                    var clsFlags = _userTypeIsAbstract[i] ? 0x00000081 : 0x00000001
+                    if i < _userTypeIsValueType.Length
+                    {
+                        if _userTypeIsValueType[i]
+                        {
+                            clsFlags = clsFlags | 0x00000108
+                        }
+                    }
                     t = t + HexCodec.HexU32(clsFlags)
                     t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
                     t = t + HexCodec.HexU16(GetOrAddString(""))

@@ -88,6 +88,7 @@ namespace Cocoa.CodeAnalysis.Binding
         // �ӿڷ��ɣ��� _classNames ƽ�еı�ǣ��ӿ�Ҳ�Ǽ�Ϊ���ͣ���ͬ�?TypeDef ��ʩ��
         private field _classIsInterface: bool[]
         private field _classIsAbstract: bool[]
+        private field _classIsValueType: bool[]
         // ��ʵ�ֵĽӿ�������ƽ��classInterfaceOffsets[ci]/classInterfaceCounts[ci]��
         private field _classInterfaceNames: string[]
         private field _classInterfaceOffsets: i32[]
@@ -206,6 +207,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classCount = 0
             b._classIsInterface = new bool[8]
             b._classIsAbstract = new bool[8]
+            b._classIsValueType = new bool[8]
             b._classInterfaceNames = new string[8]
             b._classInterfaceOffsets = new i32[8]
             b._classInterfaceCounts = new i32[8]
@@ -2172,6 +2174,7 @@ namespace Cocoa.CodeAnalysis.Binding
             var bbase = new string[_classNames.Length * 2]
             var bi = new bool[_classIsInterface.Length * 2]
             var ba = new bool[_classIsAbstract.Length * 2]
+            var bvt = new bool[_classIsValueType.Length * 2]
             var bo = new i32[_classFieldOffsets.Length * 2]
             var bc = new i32[_classFieldCounts.Length * 2]
             var mo = new i32[_classMethodOffsets.Length * 2]
@@ -2185,6 +2188,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 bbase[g] = _classBaseNames[g]
                 bi[g] = _classIsInterface[g]
             ba[g] = _classIsAbstract[g]
+                bvt[g] = _classIsValueType[g]
                 bo[g] = _classFieldOffsets[g]
                 bc[g] = _classFieldCounts[g]
                 mo[g] = _classMethodOffsets[g]
@@ -2198,6 +2202,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _classBaseNames = bbase
             _classIsInterface = bi
             _classIsAbstract = ba
+            _classIsValueType = bvt
             _classFieldOffsets = bo
             _classFieldCounts = bc
             _classMethodOffsets = mo
@@ -2296,6 +2301,36 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             _classIsAbstract[classIndex] = clsAbstract
+            // struct 值类型：Parser 把 `struct` 也归到 ClassDeclaration，但首 token 是 StructKeyword。
+            // 对齐 Cs（6e-M26）：TypeKind.Struct → IsValueType，TypeDef extends System.ValueType、
+            // flags 加 SequentialLayout/Sealed；MVP 仅支持值字段/构造器/方法（无基类/接口）。
+            var clsValueType = false
+            var cvt = 0
+            while cvt < node.ChildCount()
+            {
+                if node.Child(cvt).Kind() == "StructKeyword" { clsValueType = true }
+                cvt = cvt + 1
+            }
+
+            _classIsValueType[classIndex] = clsValueType
+            if clsValueType
+            {
+                // 与 Cs 同文案：struct 不能有基类/接口（MVP）
+                var bvt2 = 0
+                while bvt2 < node.ChildCount()
+                {
+                    let bvc = node.Child(bvt2)
+                    if bvc != null ? bvc.Kind() == "TypeClause" : false
+                    {
+                        if TypeClauseLastName(bvc) != ""
+                        {
+                            ReportError("struct '" + className + "' 不能有基类或实现接口（MVP 阶段仅支持值字段/构造器）。")
+                        }
+                    }
+
+                    bvt2 = bvt2 + 1
+                }
+            }
             // �ӿ�ʵ���б���㣨extends �������·����?
             _classInterfaceOffsets[classIndex] = _classInterfaceTotal
             _classInterfaceCounts[classIndex] = 0
@@ -5409,6 +5444,17 @@ _localCount = 0
             }
 
             return _classIsAbstract[index]
+        }
+
+        /// <summary>struct 值类型（对齐 Cs NamedTypeSymbol.IsValueType）。</summary>
+        public function IsValueTypeClass(index: i32): bool
+        {
+            if index < 0 || index >= _classCount
+            {
+                return false
+            }
+
+            return _classIsValueType[index]
         }
 
         public function GetInterfaceCount(index: i32): i32

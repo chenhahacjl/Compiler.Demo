@@ -262,6 +262,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 - **禁止 `git stash` 误 pop 无关 stash**：pop 前先看 `git stash list`。仓库里有用户的旧 stash
   （`wip-before-eval-exp`）——**不得触碰**。（曾因误 pop 产生合并冲突，已恢复。）
 
+- **本轮（struct 值类型 + 数组元素 TypeRef）**：
+  - `struct` 在 Co IL 里成为真值类型：Binder 按 `StructKeyword` 标 `IsValueTypeClass`；TypeDef
+    flags 加 Sealed(0x100)|SequentialLayout(0x08)、Extends 指向按需登记的 `System.ValueType`；
+    签名用 `class:<row>:0:vt`（VALUETYPE）；`new T()` → 临时局部 + `ldloca` + `call .ctor` + `ldloc`；
+    字段/方法/属性接收者走 `EmitValueTypeAddress`（this=ldarg.0、参数=ldarga、局部=ldloca、
+    字段=ldflda，支持嵌套 `h.p.x` 与 SDK 裸字段 `_x`）；`var p: T` → `ldloca`+`initobj`。
+  - 修两个自举语义坑：① 发射器自造局部（struct 临时量）必须放在 binder 局部数之后，否则
+    `let q = p` 的类型查表错位（静默错类型）；② struct explicit ctor 不能重置 RVA 游标
+    （旧分支让下一个方法体与 ctor 重叠 → `InvalidProgramException`）。
+  - 数组元素 TypeRef 按需注册（i8/u8/i16/u16/i32/u32/i64/u64/f32/f64）；`stelem.u1` 改成
+    `stelem.i1`（ECMA 无前者）。
+  - 新探针：`StructValueTypeProbe`（9 条，含反射断言 IsValueType/Sealed/BaseType=System.ValueType）、
+    `ArrayElemTypesProbe`。`MetadataBuilderStableDifferentialTests` 的 45 参构造调用改为 46 参
+    （补 `userTypeIsValueType`）。
+  - 基线：bootstrap **422912 → 429568 B**；B1 = B2 = **426496 B**（fixpoint 字节一致）；
+    全量套件 **272 项 = 263 通过 / 0 失败 / 9 跳过**（exit 0，约 33min）。
+
 ---
 
 ## 6. 推进方式（用户选定）
