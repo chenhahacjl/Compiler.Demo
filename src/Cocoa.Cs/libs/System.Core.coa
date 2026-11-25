@@ -26,6 +26,21 @@
     (cls System.Char public iface:false ifaces:0 struct:false abs:false bclTarget:System.Char base:- methods:17 ToString[-@char] Parse[-@string] CompareTo[-@char,-@char] IsDigit[-@char] IsLetter[-@char] IsWhiteSpace[-@char] ToUpper[-@char] ToLower[-@char] IsLetterOrDigit[-@char] IsControl[-@char] IsHexDigit[-@char] IsUpper[-@char] IsLower[-@char] Equals[-@char,-@char] GetHashCode[-@char] ToString[-@char,-@string] TryParse[-@string,out:@char] fields:0 events:0 props:0)
     (cls System.Console internal iface:false ifaces:0 struct:false abs:false bclTarget:System.Console base:- methods:26 WriteLine WriteLine[-@string] WriteLine[-@i32] WriteLine[-@f64] WriteLine[-@bool] WriteLine[-@char] WriteLine[-@i64] WriteLine[-@u32] WriteLine[-@u64] WriteLine[-@f32] WriteLine[-@decimal] WriteLine[-@f16] Write[-@string] Write[-@i32] Write[-@f64] Write[-@bool] Write[-@char] Write[-@i64] Write[-@u32] Write[-@u64] Write[-@f32] Write[-@decimal] Write[-@f16] ReadLine ReadKey[-@bool] Beep[-@i32,-@i32] fields:0 events:0 props:0)
     (cls System.Convert public iface:false ifaces:0 struct:false abs:false bclTarget:System.Convert base:- methods:7 ToHexString[-@u8[]] FromHexString[-@string] HexValue[-@char] Base64Alphabet ToBase64String[-@u8[]] FromBase64String[-@string] Base64Value[-@char] fields:0 events:0 props:0)
+    (cls System.DateTime public iface:false ifaces:0 struct:true abs:false bclTarget:- base:- methods:8 FromTicks[-@i64] IsLeapYear[-@i32] DaysInMonth[-@i32,-@i32] Compare[-System.DateTime,-System.DateTime] DaysFromCivil[-@i32,-@i32,-@i32] YearFromDays[-@i64] MonthFromDays[-@i64] DayFromDays[-@i64] fields:1
+      (fld _ticks @i64 public false false) events:0 props:12
+      (prop Ticks @i64 true false public false)
+      (prop Year @i32 true false public false)
+      (prop Month @i32 true false public false)
+      (prop Day @i32 true false public false)
+      (prop Hour @i32 true false public false)
+      (prop Minute @i32 true false public false)
+      (prop Second @i32 true false public false)
+      (prop Millisecond @i32 true false public false)
+      (prop DayOfWeek @i32 true false public false)
+      (prop DayOfYear @i32 true false public false)
+      (prop Date System.DateTime true false public false)
+      (prop TimeOfDay System.TimeSpan true false public false)
+    )
     (cls System.Double public iface:false ifaces:0 struct:false abs:false bclTarget:System.Double base:- methods:10 ToString[-@f64] CompareTo[-@f64,-@f64] Equals[-@f64,-@f64] GetHashCode[-@f64] ToString[-@f64,-@string] TryParse[-@string,out:@f64] Parse[-@string] IsNaN[-@f64] IsInfinity[-@f64] IsFinite[-@f64] fields:0 events:0 props:0)
     (cls System.Environment internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
     (cls System.Exception public iface:false ifaces:0 struct:false abs:false bclTarget:System.Exception base:- methods:1 get_Message[-System.Exception] fields:0 events:0 props:1
@@ -741,6 +756,95 @@
     )
     (fn System.Core!System.Convert.Base64Value[-@char] name:Base64Value tps:0 ret:@i32 ns:- owner:System.Convert extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.Convert.Base64Value[-@char]/c c @char 0 - -)
+    )
+    (fn System.Core!System.DateTime.DateTime[-@i64] name:DateTime tps:0 ret:@void ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.DateTime[-@i64]/ticks ticks @i64 0 - -)
+    )
+    (fn System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32] name:DateTime tps:0 ret:@void ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:3
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/year year @i32 0 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/month month @i32 1 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/day day @i32 2 - -)
+    )
+    (fn System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32] name:DateTime tps:0 ret:@void ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:6
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/year year @i32 0 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/month month @i32 1 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/day day @i32 2 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/hour hour @i32 3 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/minute minute @i32 4 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/second second @i32 5 - -)
+    )
+    (fn System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32] name:DateTime tps:0 ret:@void ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:7
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/year year @i32 0 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/month month @i32 1 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/day day @i32 2 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/hour hour @i32 3 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/minute minute @i32 4 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/second second @i32 5 - -)
+      (par System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/millisecond millisecond @i32 6 - -)
+    )
+    (fn System.Core!System.DateTime.FromTicks[-@i64] name:FromTicks tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.FromTicks[-@i64]/ticks ticks @i64 0 - -)
+    )
+    (fn System.Core!System.DateTime.IsLeapYear[-@i32] name:IsLeapYear tps:0 ret:@bool ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.IsLeapYear[-@i32]/year year @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.DaysInMonth[-@i32,-@i32] name:DaysInMonth tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/year year @i32 0 - -)
+      (par System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month month @i32 1 - -)
+    )
+    (fn System.Core!System.DateTime.get_Ticks[] name:get_Ticks tps:0 ret:@i64 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Year[] name:get_Year tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Month[] name:get_Month tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Day[] name:get_Day tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Hour[] name:get_Hour tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Minute[] name:get_Minute tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Second[] name:get_Second tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Millisecond[] name:get_Millisecond tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_DayOfWeek[] name:get_DayOfWeek tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_DayOfYear[] name:get_DayOfYear tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_Date[] name:get_Date tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.get_TimeOfDay[] name:get_TimeOfDay tps:0 ret:System.TimeSpan ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.AddTicks[-@i64] name:AddTicks tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddTicks[-@i64]/ticks ticks @i64 0 - -)
+    )
+    (fn System.Core!System.DateTime.AddMilliseconds[-@i32] name:AddMilliseconds tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddMilliseconds[-@i32]/milliseconds milliseconds @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.AddSeconds[-@i32] name:AddSeconds tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddSeconds[-@i32]/seconds seconds @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.AddMinutes[-@i32] name:AddMinutes tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddMinutes[-@i32]/minutes minutes @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.AddHours[-@i32] name:AddHours tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddHours[-@i32]/hours hours @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.AddDays[-@i32] name:AddDays tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.AddDays[-@i32]/days days @i32 0 - -)
+    )
+    (fn System.Core!System.DateTime.CompareTo[-System.DateTime] name:CompareTo tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.CompareTo[-System.DateTime]/other other System.DateTime 0 - -)
+    )
+    (fn System.Core!System.DateTime.Equals[-System.DateTime] name:Equals tps:0 ret:@bool ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.Equals[-System.DateTime]/other other System.DateTime 0 - -)
+    )
+    (fn System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime] name:Compare tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime]/a a System.DateTime 0 - -)
+      (par System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime]/b b System.DateTime 1 - -)
+    )
+    (fn System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32] name:DaysFromCivil tps:0 ret:@i64 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:3
+      (par System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/year year @i32 0 - -)
+      (par System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/month month @i32 1 - -)
+      (par System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/day day @i32 2 - -)
+    )
+    (fn System.Core!System.DateTime.YearFromDays[-@i64] name:YearFromDays tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.YearFromDays[-@i64]/days days @i64 0 - -)
+    )
+    (fn System.Core!System.DateTime.MonthFromDays[-@i64] name:MonthFromDays tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.MonthFromDays[-@i64]/days days @i64 0 - -)
+    )
+    (fn System.Core!System.DateTime.DayFromDays[-@i64] name:DayFromDays tps:0 ret:@i32 ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.DateTime.DayFromDays[-@i64]/days days @i64 0 - -)
     )
     (fn System.Core!System.Double.ToString[-@f64] name:ToString tps:0 ret:@string ns:- owner:System.Double extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.Double.ToString[-@f64]/this this @f64 0 - this)
@@ -2013,6 +2117,34 @@
     (loc System.Core!System.Convert.FromBase64String[-@string]/q0 false @i32)
     (loc System.Core!System.Convert.FromBase64String[-@string]/q1 false @i32)
     (loc System.Core!System.Convert.FromBase64String[-@string]/q2 false @i32)
+    (loc System.Core!System.DateTime.get_DayOfYear[]/days true @i64)
+    (loc System.Core!System.DateTime.get_DayOfYear[]/y true @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y false @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/era true @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/yoe true @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/mp false @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doy true @i32)
+    (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doe true @i32)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/z true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/era true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/doe true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/yoe true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/y false @i32)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/doy true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/mp true @i64)
+    (loc System.Core!System.DateTime.YearFromDays[-@i64]/m true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/z true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/era true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/doe true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/yoe true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/doy true @i64)
+    (loc System.Core!System.DateTime.MonthFromDays[-@i64]/mp true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/z true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/era true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/doe true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/yoe true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/doy true @i64)
+    (loc System.Core!System.DateTime.DayFromDays[-@i64]/mp true @i64)
     (loc System.Core!System.Double.TryParse[-@string,out:@f64]/len true @i32)
     (loc System.Core!System.Double.TryParse[-@string,out:@f64]/index false @i32)
     (loc System.Core!System.Double.TryParse[-@string,out:@f64]/negative false @bool)
@@ -5760,6 +5892,1368 @@
           (unary
             (uop - @i32)
             (lit @i32 i:1)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DateTime[-@i64]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.DateTime) name:_ticks @i64 false
+            (var System.Core!System.DateTime.DateTime[-@i64]/ticks)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.DateTime) name:_ticks @i64 false
+            (binary
+              (bop * @i64 @i64)
+              (membercall @i64 DaysFromCivil System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32] 3
+                (this System.DateTime)
+                (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/year)
+                (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/month)
+                (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32]/day)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.DateTime) name:_ticks @i64 false
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop + @i64 @i64)
+                  (binary
+                    (bop * @i64 @i64)
+                    (membercall @i64 DaysFromCivil System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32] 3
+                      (this System.DateTime)
+                      (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/year)
+                      (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/month)
+                      (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/day)
+                    )
+                    (lit @i64 l:864000000000)
+                  )
+                  (binary
+                    (bop * @i64 @i64)
+                    (conv @i64
+                      (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/hour)
+                    )
+                    (lit @i64 l:36000000000)
+                  )
+                )
+                (binary
+                  (bop * @i64 @i64)
+                  (conv @i64
+                    (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/minute)
+                  )
+                  (conv @i64
+                    (lit @i32 i:600000000)
+                  )
+                )
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/second)
+                )
+                (conv @i64
+                  (lit @i32 i:10000000)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.DateTime) name:_ticks @i64 false
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop + @i64 @i64)
+                  (binary
+                    (bop + @i64 @i64)
+                    (binary
+                      (bop * @i64 @i64)
+                      (membercall @i64 DaysFromCivil System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32] 3
+                        (this System.DateTime)
+                        (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/year)
+                        (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/month)
+                        (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/day)
+                      )
+                      (lit @i64 l:864000000000)
+                    )
+                    (binary
+                      (bop * @i64 @i64)
+                      (conv @i64
+                        (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/hour)
+                      )
+                      (lit @i64 l:36000000000)
+                    )
+                  )
+                  (binary
+                    (bop * @i64 @i64)
+                    (conv @i64
+                      (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/minute)
+                    )
+                    (conv @i64
+                      (lit @i32 i:600000000)
+                    )
+                  )
+                )
+                (binary
+                  (bop * @i64 @i64)
+                  (conv @i64
+                    (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/second)
+                  )
+                  (conv @i64
+                    (lit @i32 i:10000000)
+                  )
+                )
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.DateTime[-@i32,-@i32,-@i32,-@i32,-@i32,-@i32,-@i32]/millisecond)
+                )
+                (conv @i64
+                  (lit @i32 i:10000)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.FromTicks[-@i64]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (var System.Core!System.DateTime.FromTicks[-@i64]/ticks)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.IsLeapYear[-@i32]
+      (block 3
+        (if
+          (binary
+            (bop != @i32 @i32)
+            (binary
+              (bop % @i32 @i32)
+              (var System.Core!System.DateTime.IsLeapYear[-@i32]/year)
+              (lit @i32 i:4)
+            )
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return
+              (lit @bool b:false)
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop != @i32 @i32)
+            (binary
+              (bop % @i32 @i32)
+              (var System.Core!System.DateTime.IsLeapYear[-@i32]/year)
+              (lit @i32 i:100)
+            )
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return
+              (lit @bool b:true)
+            )
+          ) -
+        )
+        (return
+          (binary
+            (bop == @i32 @i32)
+            (binary
+              (bop % @i32 @i32)
+              (var System.Core!System.DateTime.IsLeapYear[-@i32]/year)
+              (lit @i32 i:400)
+            )
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]
+      (block 3
+        (if
+          (binary
+            (bop == @i32 @i32)
+            (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month)
+            (lit @i32 i:2)
+          )
+          (block 2
+            (if
+              (membercall @bool IsLeapYear System.Core!System.DateTime.IsLeapYear[-@i32] 1
+                (this System.DateTime)
+                (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/year)
+              )
+              (block 1
+                (return
+                  (lit @i32 i:29)
+                )
+              ) -
+            )
+            (return
+              (lit @i32 i:28)
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop || @bool @bool)
+            (binary
+              (bop || @bool @bool)
+              (binary
+                (bop || @bool @bool)
+                (binary
+                  (bop == @i32 @i32)
+                  (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month)
+                  (lit @i32 i:4)
+                )
+                (binary
+                  (bop == @i32 @i32)
+                  (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month)
+                  (lit @i32 i:6)
+                )
+              )
+              (binary
+                (bop == @i32 @i32)
+                (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month)
+                (lit @i32 i:9)
+              )
+            )
+            (binary
+              (bop == @i32 @i32)
+              (var System.Core!System.DateTime.DaysInMonth[-@i32,-@i32]/month)
+              (lit @i32 i:11)
+            )
+          )
+          (block 1
+            (return
+              (lit @i32 i:30)
+            )
+          ) -
+        )
+        (return
+          (lit @i32 i:31)
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Ticks[]
+      (block 1
+        (return
+          (memberacc @i64 _ticks owner:System.DateTime
+            (this System.DateTime)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Year[]
+      (block 1
+        (return
+          (membercall @i32 YearFromDays System.Core!System.DateTime.YearFromDays[-@i64] 1
+            (this System.DateTime)
+            (binary
+              (bop / @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Month[]
+      (block 1
+        (return
+          (membercall @i32 MonthFromDays System.Core!System.DateTime.MonthFromDays[-@i64] 1
+            (this System.DateTime)
+            (binary
+              (bop / @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Day[]
+      (block 1
+        (return
+          (membercall @i32 DayFromDays System.Core!System.DateTime.DayFromDays[-@i64] 1
+            (this System.DateTime)
+            (binary
+              (bop / @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Hour[]
+      (block 1
+        (return
+          (conv @i32
+            (binary
+              (bop / @i64 @i64)
+              (binary
+                (bop % @i64 @i64)
+                (memberacc @i64 _ticks owner:System.DateTime
+                  (this System.DateTime)
+                )
+                (lit @i64 l:864000000000)
+              )
+              (lit @i64 l:36000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Minute[]
+      (block 1
+        (return
+          (conv @i32
+            (binary
+              (bop / @i64 @i64)
+              (binary
+                (bop % @i64 @i64)
+                (memberacc @i64 _ticks owner:System.DateTime
+                  (this System.DateTime)
+                )
+                (lit @i64 l:36000000000)
+              )
+              (conv @i64
+                (lit @i32 i:600000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Second[]
+      (block 1
+        (return
+          (conv @i32
+            (binary
+              (bop / @i64 @i64)
+              (binary
+                (bop % @i64 @i64)
+                (memberacc @i64 _ticks owner:System.DateTime
+                  (this System.DateTime)
+                )
+                (conv @i64
+                  (lit @i32 i:600000000)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:10000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Millisecond[]
+      (block 1
+        (return
+          (conv @i32
+            (binary
+              (bop / @i64 @i64)
+              (binary
+                (bop % @i64 @i64)
+                (memberacc @i64 _ticks owner:System.DateTime
+                  (this System.DateTime)
+                )
+                (conv @i64
+                  (lit @i32 i:10000000)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:10000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_DayOfWeek[]
+      (block 1
+        (return
+          (conv @i32
+            (binary
+              (bop % @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop / @i64 @i64)
+                  (memberacc @i64 _ticks owner:System.DateTime
+                    (this System.DateTime)
+                  )
+                  (lit @i64 l:864000000000)
+                )
+                (conv @i64
+                  (lit @i32 i:1)
+                )
+              )
+              (conv @i64
+                (lit @i32 i:7)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_DayOfYear[]
+      (block 3
+        (vardecl System.Core!System.DateTime.get_DayOfYear[]/days
+          (binary
+            (bop / @i64 @i64)
+            (memberacc @i64 _ticks owner:System.DateTime
+              (this System.DateTime)
+            )
+            (lit @i64 l:864000000000)
+          )
+        )
+        (vardecl System.Core!System.DateTime.get_DayOfYear[]/y
+          (membercall @i32 YearFromDays System.Core!System.DateTime.YearFromDays[-@i64] 1
+            (this System.DateTime)
+            (var System.Core!System.DateTime.get_DayOfYear[]/days)
+          )
+        )
+        (return
+          (binary
+            (bop + @i32 @i32)
+            (conv @i32
+              (binary
+                (bop - @i64 @i64)
+                (var System.Core!System.DateTime.get_DayOfYear[]/days)
+                (membercall @i64 DaysFromCivil System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32] 3
+                  (this System.DateTime)
+                  (var System.Core!System.DateTime.get_DayOfYear[]/y)
+                  (lit @i32 i:1)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+            (lit @i32 i:1)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_Date[]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop * @i64 @i64)
+              (binary
+                (bop / @i64 @i64)
+                (memberacc @i64 _ticks owner:System.DateTime
+                  (this System.DateTime)
+                )
+                (lit @i64 l:864000000000)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.get_TimeOfDay[]
+      (block 1
+        (return
+          (membercall System.TimeSpan FromTicks System.Core!System.TimeSpan.FromTicks[-@i64] 1
+            (statictype System.TimeSpan)
+            (binary
+              (bop % @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (lit @i64 l:864000000000)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddTicks[-@i64]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (var System.Core!System.DateTime.AddTicks[-@i64]/ticks)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddMilliseconds[-@i32]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.AddMilliseconds[-@i32]/milliseconds)
+                )
+                (conv @i64
+                  (lit @i32 i:10000)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddSeconds[-@i32]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.AddSeconds[-@i32]/seconds)
+                )
+                (conv @i64
+                  (lit @i32 i:10000000)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddMinutes[-@i32]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.AddMinutes[-@i32]/minutes)
+                )
+                (conv @i64
+                  (lit @i32 i:600000000)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddHours[-@i32]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.AddHours[-@i32]/hours)
+                )
+                (lit @i64 l:36000000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.AddDays[-@i32]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (var System.Core!System.DateTime.AddDays[-@i32]/days)
+                )
+                (lit @i64 l:864000000000)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.CompareTo[-System.DateTime]
+      (block 3
+        (if
+          (binary
+            (bop < @i64 @i64)
+            (memberacc @i64 _ticks owner:System.DateTime
+              (this System.DateTime)
+            )
+            (memberacc @i64 _ticks owner:System.DateTime
+              (var System.Core!System.DateTime.CompareTo[-System.DateTime]/other)
+            )
+          )
+          (block 1
+            (return
+              (unary
+                (uop - @i32)
+                (lit @i32 i:1)
+              )
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop > @i64 @i64)
+            (memberacc @i64 _ticks owner:System.DateTime
+              (this System.DateTime)
+            )
+            (memberacc @i64 _ticks owner:System.DateTime
+              (var System.Core!System.DateTime.CompareTo[-System.DateTime]/other)
+            )
+          )
+          (block 1
+            (return
+              (lit @i32 i:1)
+            )
+          ) -
+        )
+        (return
+          (lit @i32 i:0)
+        )
+      )
+    )
+    (body System.Core!System.DateTime.Equals[-System.DateTime]
+      (block 1
+        (return
+          (binary
+            (bop == @i64 @i64)
+            (memberacc @i64 _ticks owner:System.DateTime
+              (this System.DateTime)
+            )
+            (memberacc @i64 _ticks owner:System.DateTime
+              (var System.Core!System.DateTime.Equals[-System.DateTime]/other)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime]
+      (block 1
+        (return
+          (membercall @i32 CompareTo System.Core!System.DateTime.CompareTo[-System.DateTime] 1
+            (var System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime]/a)
+            (var System.Core!System.DateTime.Compare[-System.DateTime,-System.DateTime]/b)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]
+      (block 9
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y
+          (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/year)
+        )
+        (if
+          (binary
+            (bop <= @i32 @i32)
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/month)
+            (lit @i32 i:2)
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y
+                (binary
+                  (bop - @i32 @i32)
+                  (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) -
+        )
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/era
+          (binary
+            (bop / @i32 @i32)
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y)
+            (lit @i32 i:400)
+          )
+        )
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/yoe
+          (binary
+            (bop - @i32 @i32)
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y)
+            (binary
+              (bop * @i32 @i32)
+              (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/era)
+              (lit @i32 i:400)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/mp
+          (binary
+            (bop - @i32 @i32)
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/month)
+            (lit @i32 i:3)
+          )
+        )
+        (if
+          (binary
+            (bop <= @i32 @i32)
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/month)
+            (lit @i32 i:2)
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/mp
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/month)
+                  (lit @i32 i:9)
+                )
+              )
+            )
+          ) -
+        )
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doy
+          (binary
+            (bop - @i32 @i32)
+            (binary
+              (bop + @i32 @i32)
+              (binary
+                (bop / @i32 @i32)
+                (binary
+                  (bop + @i32 @i32)
+                  (binary
+                    (bop * @i32 @i32)
+                    (lit @i32 i:153)
+                    (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/mp)
+                  )
+                  (lit @i32 i:2)
+                )
+                (lit @i32 i:5)
+              )
+              (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/day)
+            )
+            (lit @i32 i:1)
+          )
+        )
+        (vardecl System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doe
+          (binary
+            (bop + @i32 @i32)
+            (binary
+              (bop - @i32 @i32)
+              (binary
+                (bop + @i32 @i32)
+                (binary
+                  (bop * @i32 @i32)
+                  (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/yoe)
+                  (lit @i32 i:365)
+                )
+                (binary
+                  (bop / @i32 @i32)
+                  (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/yoe)
+                  (lit @i32 i:4)
+                )
+              )
+              (binary
+                (bop / @i32 @i32)
+                (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/yoe)
+                (lit @i32 i:100)
+              )
+            )
+            (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doy)
+          )
+        )
+        (return
+          (conv @i64
+            (binary
+              (bop + @i32 @i32)
+              (binary
+                (bop - @i32 @i32)
+                (binary
+                  (bop + @i32 @i32)
+                  (binary
+                    (bop * @i32 @i32)
+                    (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/era)
+                    (lit @i32 i:146097)
+                  )
+                  (var System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/doe)
+                )
+                (lit @i32 i:719468)
+              )
+              (lit @i32 i:719162)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.YearFromDays[-@i64]
+      (block 10
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/z
+          (binary
+            (bop + @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (var System.Core!System.DateTime.YearFromDays[-@i64]/days)
+              (conv @i64
+                (lit @i32 i:719162)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:719468)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/era
+          (binary
+            (bop / @i64 @i64)
+            (var System.Core!System.DateTime.YearFromDays[-@i64]/z)
+            (conv @i64
+              (lit @i32 i:146097)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/doe
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.YearFromDays[-@i64]/z)
+            (binary
+              (bop * @i64 @i64)
+              (var System.Core!System.DateTime.YearFromDays[-@i64]/era)
+              (conv @i64
+                (lit @i32 i:146097)
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/yoe
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop - @i64 @i64)
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/doe)
+                  (binary
+                    (bop / @i64 @i64)
+                    (var System.Core!System.DateTime.YearFromDays[-@i64]/doe)
+                    (conv @i64
+                      (lit @i32 i:1460)
+                    )
+                  )
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/doe)
+                  (conv @i64
+                    (lit @i32 i:36524)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.YearFromDays[-@i64]/doe)
+                (conv @i64
+                  (lit @i32 i:146096)
+                )
+              )
+            )
+            (conv @i64
+              (lit @i32 i:365)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/y
+          (conv @i32
+            (binary
+              (bop + @i64 @i64)
+              (var System.Core!System.DateTime.YearFromDays[-@i64]/yoe)
+              (binary
+                (bop * @i64 @i64)
+                (var System.Core!System.DateTime.YearFromDays[-@i64]/era)
+                (conv @i64
+                  (lit @i32 i:400)
+                )
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/doy
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.YearFromDays[-@i64]/doe)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop * @i64 @i64)
+                  (conv @i64
+                    (lit @i32 i:365)
+                  )
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/yoe)
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/yoe)
+                  (conv @i64
+                    (lit @i32 i:4)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.YearFromDays[-@i64]/yoe)
+                (conv @i64
+                  (lit @i32 i:100)
+                )
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/mp
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (lit @i32 i:5)
+                )
+                (var System.Core!System.DateTime.YearFromDays[-@i64]/doy)
+              )
+              (conv @i64
+                (lit @i32 i:2)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:153)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.YearFromDays[-@i64]/m
+          (binary
+            (bop + @i64 @i64)
+            (var System.Core!System.DateTime.YearFromDays[-@i64]/mp)
+            (conv @i64
+              (cond
+                (binary
+                  (bop < @i64 @i64)
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/mp)
+                  (conv @i64
+                    (lit @i32 i:10)
+                  )
+                )
+                (lit @i32 i:3)
+                (unary
+                  (uop - @i32)
+                  (lit @i32 i:9)
+                )
+              )
+            )
+          )
+        )
+        (if
+          (binary
+            (bop <= @i64 @i64)
+            (var System.Core!System.DateTime.YearFromDays[-@i64]/m)
+            (conv @i64
+              (lit @i32 i:2)
+            )
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.DateTime.YearFromDays[-@i64]/y
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.DateTime.YearFromDays[-@i64]/y)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) -
+        )
+        (return
+          (var System.Core!System.DateTime.YearFromDays[-@i64]/y)
+        )
+      )
+    )
+    (body System.Core!System.DateTime.MonthFromDays[-@i64]
+      (block 7
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/z
+          (binary
+            (bop + @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (var System.Core!System.DateTime.MonthFromDays[-@i64]/days)
+              (conv @i64
+                (lit @i32 i:719162)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:719468)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/era
+          (binary
+            (bop / @i64 @i64)
+            (var System.Core!System.DateTime.MonthFromDays[-@i64]/z)
+            (conv @i64
+              (lit @i32 i:146097)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/doe
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.MonthFromDays[-@i64]/z)
+            (binary
+              (bop * @i64 @i64)
+              (var System.Core!System.DateTime.MonthFromDays[-@i64]/era)
+              (conv @i64
+                (lit @i32 i:146097)
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/yoe
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop - @i64 @i64)
+                  (var System.Core!System.DateTime.MonthFromDays[-@i64]/doe)
+                  (binary
+                    (bop / @i64 @i64)
+                    (var System.Core!System.DateTime.MonthFromDays[-@i64]/doe)
+                    (conv @i64
+                      (lit @i32 i:1460)
+                    )
+                  )
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.MonthFromDays[-@i64]/doe)
+                  (conv @i64
+                    (lit @i32 i:36524)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.MonthFromDays[-@i64]/doe)
+                (conv @i64
+                  (lit @i32 i:146096)
+                )
+              )
+            )
+            (conv @i64
+              (lit @i32 i:365)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/doy
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.MonthFromDays[-@i64]/doe)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop * @i64 @i64)
+                  (conv @i64
+                    (lit @i32 i:365)
+                  )
+                  (var System.Core!System.DateTime.MonthFromDays[-@i64]/yoe)
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.MonthFromDays[-@i64]/yoe)
+                  (conv @i64
+                    (lit @i32 i:4)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.MonthFromDays[-@i64]/yoe)
+                (conv @i64
+                  (lit @i32 i:100)
+                )
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.MonthFromDays[-@i64]/mp
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (lit @i32 i:5)
+                )
+                (var System.Core!System.DateTime.MonthFromDays[-@i64]/doy)
+              )
+              (conv @i64
+                (lit @i32 i:2)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:153)
+            )
+          )
+        )
+        (return
+          (conv @i32
+            (binary
+              (bop + @i64 @i64)
+              (var System.Core!System.DateTime.MonthFromDays[-@i64]/mp)
+              (conv @i64
+                (cond
+                  (binary
+                    (bop < @i64 @i64)
+                    (var System.Core!System.DateTime.MonthFromDays[-@i64]/mp)
+                    (conv @i64
+                      (lit @i32 i:10)
+                    )
+                  )
+                  (lit @i32 i:3)
+                  (unary
+                    (uop - @i32)
+                    (lit @i32 i:9)
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.DayFromDays[-@i64]
+      (block 7
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/z
+          (binary
+            (bop + @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (var System.Core!System.DateTime.DayFromDays[-@i64]/days)
+              (conv @i64
+                (lit @i32 i:719162)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:719468)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/era
+          (binary
+            (bop / @i64 @i64)
+            (var System.Core!System.DateTime.DayFromDays[-@i64]/z)
+            (conv @i64
+              (lit @i32 i:146097)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/doe
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.DayFromDays[-@i64]/z)
+            (binary
+              (bop * @i64 @i64)
+              (var System.Core!System.DateTime.DayFromDays[-@i64]/era)
+              (conv @i64
+                (lit @i32 i:146097)
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/yoe
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop - @i64 @i64)
+                  (var System.Core!System.DateTime.DayFromDays[-@i64]/doe)
+                  (binary
+                    (bop / @i64 @i64)
+                    (var System.Core!System.DateTime.DayFromDays[-@i64]/doe)
+                    (conv @i64
+                      (lit @i32 i:1460)
+                    )
+                  )
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.DayFromDays[-@i64]/doe)
+                  (conv @i64
+                    (lit @i32 i:36524)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.DayFromDays[-@i64]/doe)
+                (conv @i64
+                  (lit @i32 i:146096)
+                )
+              )
+            )
+            (conv @i64
+              (lit @i32 i:365)
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/doy
+          (binary
+            (bop - @i64 @i64)
+            (var System.Core!System.DateTime.DayFromDays[-@i64]/doe)
+            (binary
+              (bop - @i64 @i64)
+              (binary
+                (bop + @i64 @i64)
+                (binary
+                  (bop * @i64 @i64)
+                  (conv @i64
+                    (lit @i32 i:365)
+                  )
+                  (var System.Core!System.DateTime.DayFromDays[-@i64]/yoe)
+                )
+                (binary
+                  (bop / @i64 @i64)
+                  (var System.Core!System.DateTime.DayFromDays[-@i64]/yoe)
+                  (conv @i64
+                    (lit @i32 i:4)
+                  )
+                )
+              )
+              (binary
+                (bop / @i64 @i64)
+                (var System.Core!System.DateTime.DayFromDays[-@i64]/yoe)
+                (conv @i64
+                  (lit @i32 i:100)
+                )
+              )
+            )
+          )
+        )
+        (vardecl System.Core!System.DateTime.DayFromDays[-@i64]/mp
+          (binary
+            (bop / @i64 @i64)
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop * @i64 @i64)
+                (conv @i64
+                  (lit @i32 i:5)
+                )
+                (var System.Core!System.DateTime.DayFromDays[-@i64]/doy)
+              )
+              (conv @i64
+                (lit @i32 i:2)
+              )
+            )
+            (conv @i64
+              (lit @i32 i:153)
+            )
+          )
+        )
+        (return
+          (conv @i32
+            (binary
+              (bop + @i64 @i64)
+              (binary
+                (bop - @i64 @i64)
+                (var System.Core!System.DateTime.DayFromDays[-@i64]/doy)
+                (binary
+                  (bop / @i64 @i64)
+                  (binary
+                    (bop + @i64 @i64)
+                    (binary
+                      (bop * @i64 @i64)
+                      (conv @i64
+                        (lit @i32 i:153)
+                      )
+                      (var System.Core!System.DateTime.DayFromDays[-@i64]/mp)
+                    )
+                    (conv @i64
+                      (lit @i32 i:2)
+                    )
+                  )
+                  (conv @i64
+                    (lit @i32 i:5)
+                  )
+                )
+              )
+              (conv @i64
+                (lit @i32 i:1)
+              )
+            )
           )
         )
       )
@@ -19245,6 +20739,8 @@
     (doc P:System.Collections.Generic.List.Capacity <summary>当前容量（含未使用槽位）。</summary>)
     (doc P:System.Collections.Generic.List.IsReadOnly <summary>BCL\sICollection&lt;T&gt;.IsReadOnly——List\s始终可变，返回\sfalse。</summary>)
     (doc P:System.Collections.Generic.ListEnumerator.Current <summary>当前元素（只读）。</summary>)
+    (doc P:System.DateTime.Date <summary>当天\s00:00:00。</summary>)
+    (doc P:System.DateTime.DayOfWeek <summary>星期：Sunday=0\s…\sSaturday=6（0001-01-01\s是星期一）。</summary>)
     (doc P:System.ObsoleteAttribute.IsError <summary>true\s时使用该成员是**错误**而非警告。</summary>)
     (doc T:System.Collections.Generic.DictionaryEnumerator`2 <summary>Dictionary&lt;K,V&gt;\s的前向枚举器（支撑\sforeach），实现\sIEnumerator&lt;KeyValuePair&lt;K,V&gt;&gt;。</summary>)
     (doc T:System.Collections.Generic.ListEnumerator`1 <summary>List&lt;T&gt;\s的前向枚举器（支撑\sforeach），实现\sIEnumerator&lt;T&gt;。</summary>)
@@ -19254,4 +20750,4 @@
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:19effcff35d358815189e1841957a7e3a9a9bd5ec33c34f60d544e38cc9b8bfd)
+(checksum sha256:58c3243f5498a9d70a01a2f87df398077e5f30e20a6fb0a539e69ff179828849)

@@ -277,9 +277,11 @@ private static int RvaToFileOffset(PEHeaders peHeaders, uint rva)
             sb.Append("    let input = \"").Append(input.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\"\n");
             sb.Append("    let parts = input.Split('|')\n");
             sb.Append("    let bodyCount = EvaluatorRuntime.ParseInt(parts[0])\n");
-            sb.Append("    var bodies = new string[128]\n");
-            sb.Append("    var sigs = new i32[128]\n");
-            sb.Append("    var stacks = new i32[128]\n");
+            // 按 bodyCount 分配：参考 DLL 含被引用库（System.Core coa）的全部可发射体，
+            // 库增长会超过任何固定上限（曾硬编码 128，加入 DateTime 后溢出）。
+            sb.Append("    var bodies = new string[bodyCount]\n");
+            sb.Append("    var sigs = new i32[bodyCount]\n");
+            sb.Append("    var stacks = new i32[bodyCount]\n");
             sb.Append("    var idx = 1\n");
             sb.Append("    var b = 0\n");
             sb.Append("    while b < bodyCount\n");

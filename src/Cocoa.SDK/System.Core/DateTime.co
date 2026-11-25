@@ -1,0 +1,307 @@
+// Cocoa 系统标准库 · System.DateTime（公历日期时间）
+// 纯 Cocoa struct 实现（无 facade）：1 tick = 100ns，纪元 = 0001-01-01 00:00:00（与 .NET BCL 一致）。
+// 纯代码实现的好处：Co 自举编译器（IL）和 Cs 前端都能直接编译运行，不依赖 BCL 重定向。
+//
+// 当前不提供 UtcNow/Now（需要时钟原语或 facade 重定向）——先用 FromTicks / 构造器
+// 构造确定的时间点。公历换算用 Howard Hinnant 的 civil-from-days 整数算法。
+//
+// 限制（与当前 Co/Cs 的 struct 能力一致）：
+// - 不支持在 rvalue 上链式调用 struct 实例/属性（`new DateTime(...).Year`），请先存局部变量；
+// - 无运算符重载，比较用 CompareTo/Compare/Equals；
+// - 假定 _ticks >= 0（0001-01-01 起），不校验非法年月日。
+
+namespace System
+{
+    public struct DateTime
+    {
+        public field _ticks: i64
+
+        public constructor(ticks: i64)
+        {
+            _ticks = ticks
+        }
+
+        public constructor(year: i32, month: i32, day: i32)
+        {
+            _ticks = DaysFromCivil(year, month, day) * 864000000000
+        }
+
+        public constructor(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32)
+        {
+            _ticks = DaysFromCivil(year, month, day) * 864000000000
+                + i64(hour) * 36000000000
+                + i64(minute) * 600000000
+                + i64(second) * 10000000
+        }
+
+        public constructor(year: i32, month: i32, day: i32, hour: i32, minute: i32, second: i32, millisecond: i32)
+        {
+            _ticks = DaysFromCivil(year, month, day) * 864000000000
+                + i64(hour) * 36000000000
+                + i64(minute) * 600000000
+                + i64(second) * 10000000
+                + i64(millisecond) * 10000
+        }
+
+        public static function FromTicks(ticks: i64): DateTime
+        {
+            return new DateTime(ticks)
+        }
+
+        public static function IsLeapYear(year: i32): bool
+        {
+            if year % 4 != 0
+            {
+                return false
+            }
+
+            if year % 100 != 0
+            {
+                return true
+            }
+
+            return year % 400 == 0
+        }
+
+        public static function DaysInMonth(year: i32, month: i32): i32
+        {
+            if month == 2
+            {
+                if IsLeapYear(year)
+                {
+                    return 29
+                }
+
+                return 28
+            }
+
+            if month == 4 || month == 6 || month == 9 || month == 11
+            {
+                return 30
+            }
+
+            return 31
+        }
+
+        public property Ticks: i64
+        {
+            get
+            {
+                return _ticks
+            }
+        }
+
+        public property Year: i32
+        {
+            get
+            {
+                return YearFromDays(_ticks / 864000000000)
+            }
+        }
+
+        public property Month: i32
+        {
+            get
+            {
+                return MonthFromDays(_ticks / 864000000000)
+            }
+        }
+
+        public property Day: i32
+        {
+            get
+            {
+                return DayFromDays(_ticks / 864000000000)
+            }
+        }
+
+        public property Hour: i32
+        {
+            get
+            {
+                return i32((_ticks % 864000000000) / 36000000000)
+            }
+        }
+
+        public property Minute: i32
+        {
+            get
+            {
+                return i32((_ticks % 36000000000) / 600000000)
+            }
+        }
+
+        public property Second: i32
+        {
+            get
+            {
+                return i32((_ticks % 600000000) / 10000000)
+            }
+        }
+
+        public property Millisecond: i32
+        {
+            get
+            {
+                return i32((_ticks % 10000000) / 10000)
+            }
+        }
+
+        /// <summary>星期：Sunday=0 … Saturday=6（0001-01-01 是星期一）。</summary>
+        public property DayOfWeek: i32
+        {
+            get
+            {
+                return i32((_ticks / 864000000000 + 1) % 7)
+            }
+        }
+
+        public property DayOfYear: i32
+        {
+            get
+            {
+                let days = _ticks / 864000000000
+                let y = YearFromDays(days)
+                return i32(days - DaysFromCivil(y, 1, 1)) + 1
+            }
+        }
+
+        /// <summary>当天 00:00:00。</summary>
+        public property Date: DateTime
+        {
+            get
+            {
+                return new DateTime((_ticks / 864000000000) * 864000000000)
+            }
+        }
+
+        public property TimeOfDay: TimeSpan
+        {
+            get
+            {
+                return TimeSpan.FromTicks(_ticks % 864000000000)
+            }
+        }
+
+        public function AddTicks(ticks: i64): DateTime
+        {
+            return new DateTime(_ticks + ticks)
+        }
+
+        public function AddMilliseconds(milliseconds: i32): DateTime
+        {
+            return new DateTime(_ticks + i64(milliseconds) * 10000)
+        }
+
+        public function AddSeconds(seconds: i32): DateTime
+        {
+            return new DateTime(_ticks + i64(seconds) * 10000000)
+        }
+
+        public function AddMinutes(minutes: i32): DateTime
+        {
+            return new DateTime(_ticks + i64(minutes) * 600000000)
+        }
+
+        public function AddHours(hours: i32): DateTime
+        {
+            return new DateTime(_ticks + i64(hours) * 36000000000)
+        }
+
+        public function AddDays(days: i32): DateTime
+        {
+            return new DateTime(_ticks + i64(days) * 864000000000)
+        }
+
+        public function CompareTo(other: DateTime): i32
+        {
+            if _ticks < other._ticks
+            {
+                return -1
+            }
+
+            if _ticks > other._ticks
+            {
+                return 1
+            }
+
+            return 0
+        }
+
+        public function Equals(other: DateTime): bool
+        {
+            return _ticks == other._ticks
+        }
+
+        public static function Compare(a: DateTime, b: DateTime): i32
+        {
+            return a.CompareTo(b)
+        }
+
+        // ---- 公历换算（Howard Hinnant civil_from_days / days_from_civil）----
+        // 算法内部以「1970-01-01 起的天数」为基准：
+        //   days0001 = days1970 + 719162；civil 的反算用 z = days1970 + 719468。
+
+        private static function DaysFromCivil(year: i32, month: i32, day: i32): i64
+        {
+            var y = year
+            if month <= 2
+            {
+                y = y - 1
+            }
+
+            let era = y / 400
+            let yoe = y - era * 400
+            var mp = month - 3
+            if month <= 2
+            {
+                mp = month + 9
+            }
+
+            let doy = (153 * mp + 2) / 5 + day - 1
+            let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+            // 1970-01-01 起的天数 + 到 0001-01-01 的偏移（719162）
+            return i64(era * 146097 + doe - 719468 + 719162)
+        }
+
+        private static function YearFromDays(days: i64): i32
+        {
+            let z = days - 719162 + 719468
+            let era = z / 146097
+            let doe = z - era * 146097
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+            var y = i32(yoe + era * 400)
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+            let mp = (5 * doy + 2) / 153
+            let m = mp + (mp < 10 ? 3 : -9)
+            if m <= 2
+            {
+                y = y + 1
+            }
+
+            return y
+        }
+
+        private static function MonthFromDays(days: i64): i32
+        {
+            let z = days - 719162 + 719468
+            let era = z / 146097
+            let doe = z - era * 146097
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+            let mp = (5 * doy + 2) / 153
+            return i32(mp + (mp < 10 ? 3 : -9))
+        }
+
+        private static function DayFromDays(days: i64): i32
+        {
+            let z = days - 719162 + 719468
+            let era = z / 146097
+            let doe = z - era * 146097
+            let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+            let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+            let mp = (5 * doy + 2) / 153
+            return i32(doy - (153 * mp + 2) / 5 + 1)
+        }
+    }
+}

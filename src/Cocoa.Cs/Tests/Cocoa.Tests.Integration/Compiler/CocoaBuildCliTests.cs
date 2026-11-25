@@ -588,6 +588,58 @@ namespace Cocoa.Tests.Integration.Compiler
         }
 
         [Fact]
+        public void Build_SystemCore_DateTimeStruct_Runs()
+        {
+            // 同 TimeSpan：SDK 的 System.Core.coa 里另有非 facade struct（System.DateTime）。
+            // 端到端：引用 System.Core → 编译 → 运行，额外覆盖：
+            // ① 库侧 struct 的多重载构造函数（消费模块无 MethodDef，需 MemberRef）；
+            // ② 自型属性 `Date: DateTime`（Co 曾为每个属性无条件生成后备字段 →
+            //    struct 内嵌自身类型 → TypeLoadException）；
+            // ③ 公历换算 / 静态辅助 / 值语义。
+            var dir = NewRunDir("sdk-datetime");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "main.co"),
+                "using System\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let dt = new DateTime(2024, 2, 29, 13, 45, 30)\n" +
+                "    if dt.Year != 2024 { return 1 }\n" +
+                "    if dt.DayOfYear != 60 { return 2 }\n" +
+                "    if dt.DayOfWeek != 4 { return 3 }\n" +
+                "    let jan1 = new DateTime(2024, 1, 1)\n" +
+                "    let feb1 = jan1.AddDays(31)\n" +
+                "    if feb1.Month != 2 { return 4 }\n" +
+                "    if feb1.Day != 1 { return 5 }\n" +
+                "    if DateTime.DaysInMonth(2024, 2) != 29 { return 6 }\n" +
+                "    let dateOnly = dt.Date\n" +
+                "    if dateOnly.Hour != 0 { return 7 }\n" +
+                "    let tod = dt.TimeOfDay\n" +
+                "    if tod.Ticks != 495300000000 { return 8 }\n" +
+                "    let ms = new DateTime(2024, 1, 2, 3, 4, 5, 250)\n" +
+                "    if ms.Millisecond != 250 { return 9 }\n" +
+                "    let ticksOnly = DateTime.FromTicks(dt.Ticks)\n" +
+                "    if !ticksOnly.Equals(dt) { return 10 }\n" +
+                "    var z = dt\n" +
+                "    z._ticks = 0\n" +
+                "    if dt.Year != 2024 { return 11 }\n" +
+                "    return 0\n" +
+                "}\n");
+            File.WriteAllText(Path.Combine(dir, "App.coproj"), "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>App</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"System.Core\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            var build = Run($"build \"{Path.Combine(dir, "App.coproj")}\" -b managed-net --dotnet-runtime net9.0");
+            Assert.True(build.ExitCode == 0, $"build failed: {build.Stdout}\n{build.Stderr}");
+
+            var exe = Path.Combine(dir, "bin", "Debug", "managed", "net9.0", "App.exe");
+            Assert.True(File.Exists(exe), $"exe missing; stdout=[{build.Stdout}]");
+            Assert.Equal(0, RunProcess(exe, "", out _));
+        }
+
+        [Fact]
         public void Build_UnknownNamedFrameworkReference_ReportsError()
         {
             var dir = NewRunDir("named-framework-unknown");

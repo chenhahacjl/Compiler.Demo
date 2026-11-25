@@ -1593,7 +1593,17 @@ namespace Cocoa.CodeGen.Managed
                     throw new System.Exception($"struct {classType.Name} has no constructor.");
                 }
 
-                il.Emit(IlOpCodeTable.Get("Call"), _methods[vtCtor]);
+                // 库侧 struct（如 System.Core coa 的 DateTime/TimeSpan）：消费模块里没有它的
+                // MethodDef，_methods 查不到 → KeyNotFoundException。改走 MemberRef 指向库 dll。
+                if (_coaAssemblies.TryGetValue(vtCtor, out var vtCtorAssembly))
+                {
+                    il.Emit(IlOpCodeTable.Get("Call"), CoaMethodRef(vtCtor, vtCtorAssembly));
+                }
+                else
+                {
+                    il.Emit(IlOpCodeTable.Get("Call"), _methods[vtCtor]);
+                }
+
                 il.Emit(IlOpCodeTable.Get("Ldloc"), (ushort)tempLocal);
                 return;
             }

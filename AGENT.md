@@ -298,6 +298,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `TimeSpan` 经 `<Reference Include="System.Core" />` 编译运行通过。
   - 回归：`Coa_EmptyContainerBaseCtor_ReferenceResolves`（CodeGen）、
     `Build_SystemCore_TimeSpanStruct_Runs`（Integration）。
+- **DateTime（纯 Cocoa struct，无 facade，无 `UtcNow`）**：`src/Cocoa.SDK/System.Core/DateTime.co`
+  - `i64 _ticks`（100ns，纪元 0001-01-01）；4 个重载构造器（ticks / ymd / ymdhms / ymdhms+ms）；
+    `FromTicks` / `IsLeapYear` / `DaysInMonth`；`Ticks/Year/Month/Day/Hour/Minute/Second/Millisecond/
+    DayOfWeek/DayOfYear/Date/TimeOfDay`；`AddTicks/Milliseconds/Seconds/Minutes/Hours/Days`；
+    `CompareTo/Equals/Compare`。公历换算用 Howard Hinnant civil-from-days 整数算法。
+  - `UtcNow`/`Now` 暂时缺席：需要 facade 重定向（步骤 ②）或新的时钟原语（步骤 ③）。
+  - Cs 侧：`DateTimeSdkTests`（Cocoa.Tests.CodeGen，exit 42）。Co 侧：`DateTimeProbe` 两条
+    （公历/时间/加算/比较 + 值拷贝），exit 42。
+  - 标准库路径：`Build_SystemCore_DateTimeStruct_Runs`（引用 System.Core → 编译 → 运行）。
+  - 顺带修的两个真 bug：
+    1. **Co Binder 自动属性后备字段**：旧实现为每个 `property` 无条件合成 `_Name` 字段（即使有
+       显式 getter body）；`property Date: DateTime` 于是生成「struct 内嵌自身类型字段」→ 整个
+       类型无法加载（`TypeLoadException: Could not load type 'DateTime'`）。现按 Cs
+       `PropertyDeclarationSyntax.IsAuto` 语义：仅 getter/setter 都无 body 时合成。
+    2. **库侧 struct 构造器**：消费模块没有库 struct 的 MethodDef，`_methods[ctor]` 抛
+       `KeyNotFoundException`；值类型创建分支改为优先查 `_coaAssemblies` 并发 `CoaMethodRef`。
+  - 基线：`src/Cocoa.Cs/libs/System.Core.coa` **920499 → 978512 B**（含 System.DateTime）。
 
 ---
 

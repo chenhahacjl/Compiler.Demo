@@ -2467,32 +2467,11 @@ namespace Cocoa.CodeAnalysis.Binding
 
                     if propName.Length > 0
                     {
-                        let backing = "_" + propName
-                        let fidx = _classFieldOffsets[classIndex] + _classFieldCounts[classIndex]
-                        if fidx >= _classFieldNames.Length
-                        {
-                            var fg = new string[_classFieldNames.Length * 2]
-                            var ft = new string[_classFieldTypes.Length * 2]
-                            var fs = new bool[_classFieldIsStatic.Length * 2]
-                            var q = 0
-                            while q < fidx
-                            {
-                                fg[q] = _classFieldNames[q]
-                                ft[q] = _classFieldTypes[q]
-                                fs[q] = _classFieldIsStatic[q]
-                                q = q + 1
-                            }
-
-                            _classFieldNames = fg
-                            _classFieldTypes = ft
-                            _classFieldIsStatic = fs
-                        }
-
-                        _classFieldNames[fidx] = backing
-                        _classFieldTypes[fidx] = propType
-                        _classFieldIsStatic[fidx] = false
-                        _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
-
+                        // 先解析访问器主体：只有「自动属性」（getter/setter 都无 body）才合成后备字段，
+                        // 与 Cs Binder（PropertyDeclarationSyntax.IsAuto）保持一致。
+                        // 旧实现无条件为每个属性建 `_Name` 字段：显式 getter 的属性会多出无用字段，
+                        // 而 `property Date: DateTime` 这类自型属性会生成「struct 内嵌自身类型的字段」
+                        // → 运行期 TypeLoadException: Could not load type 'DateTime'。
                         var getBody: Node = null
                         var setBody: Node = null
                         var hasGet = false
@@ -2509,6 +2488,36 @@ namespace Cocoa.CodeAnalysis.Binding
                             }
 
                             ai = ai + 1
+                        }
+
+                        let isAuto = getBody == null && setBody == null
+                        let backing = "_" + propName
+                        if isAuto
+                        {
+                            let fidx = _classFieldOffsets[classIndex] + _classFieldCounts[classIndex]
+                            if fidx >= _classFieldNames.Length
+                            {
+                                var fg = new string[_classFieldNames.Length * 2]
+                                var ft = new string[_classFieldTypes.Length * 2]
+                                var fs = new bool[_classFieldIsStatic.Length * 2]
+                                var q = 0
+                                while q < fidx
+                                {
+                                    fg[q] = _classFieldNames[q]
+                                    ft[q] = _classFieldTypes[q]
+                                    fs[q] = _classFieldIsStatic[q]
+                                    q = q + 1
+                                }
+
+                                _classFieldNames = fg
+                                _classFieldTypes = ft
+                                _classFieldIsStatic = fs
+                            }
+
+                            _classFieldNames[fidx] = backing
+                            _classFieldTypes[fidx] = propType
+                            _classFieldIsStatic[fidx] = false
+                            _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
                         }
 
                         var getterRow = 0
@@ -2567,7 +2576,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         }
 
                         // �Զ����ԣ�getter ���Զ��� body���� `= <expr>` ��ʼ����д�� backing field��
-                        if getBody == null
+                        if isAuto
                         {
                             let propInit = FieldInitExprOf(child)
                             if propInit != null
