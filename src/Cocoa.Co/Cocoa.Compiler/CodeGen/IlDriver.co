@@ -18,6 +18,13 @@ namespace Cocoa.CodeGen
         // 库源码注入（SDK 泛型定义）——由 BuildDllHexWithLibrary 同步设置并清空。
         // 单线程编译器无并发风险；BuildDllHex 默认不注入，零回归。
         private static field _pendingLibrarySource: string
+        // B3b：facade 类（按 binder 类下标）→ 其 BCL TypeRef 行（0 = 未分配）。
+        // 静态字段由 BuildDllHex 每次重置；LocalTypeForSig 用它把 facade 类型的字段/局部/参数
+        // 从 TypeDef 行改指向 BCL TypeRef 行（facade TypeDef 已整体跳过）。
+        private static field _facadeTypeRowOf: i32[]
+        // B3b：binder 类下标 → TypeDef 行（facade = 0，不发射）。签名里非 facade 类型用它，
+        // 不能再假设 TypeDef 行 = ci + 3（facade 跳过会使行号前移）。
+        private static field _typeDefRowOf: i32[]
 
         /// <summary>编译程序为托管 .dll（入口 = 顶层 `Main`）；返回 PE 字节 hex（小端），失败返回 "ERR:…"。</summary>
         public static function BuildDllHex(source: string): string
@@ -70,10 +77,9 @@ namespace Cocoa.CodeGen
                 return "ERR:no function Main"
             }
 
-            // B3：facade 类（[Facade("System.X")]）——对齐 Cs：不发射其方法/方法体/ctor，
-            // 只保留 TypeDef 外壳；调用点在绑定树里按 facade 目标重定向到 BCL。
+            // B3：facade 类（[Facade("System.X")]）——对齐 Cs：整体不进 TypeDef 表，
+            // 不发射字段/方法/方法体/ctor；调用点在绑定树里按 facade 目标重定向到 BCL。
             // nint/nuint 载体（System.IntPtr/UIntPtr）例外：真体照常发射（Cs IsNativeIntCarrier）。
-            var isFacadeClass = new bool[classCount]
             var isRedirectFacade = new bool[classCount]
             var isFacadeFn = new bool[fnCount]
             var fci = 0
@@ -81,7 +87,6 @@ namespace Cocoa.CodeGen
             {
                 if binder.IsFacadeClass(fci)
                 {
-                    isFacadeClass[fci] = true
                     let ftg = binder.GetClassFacadeTarget(fci)
                     if ftg != "System.IntPtr" && ftg != "System.UIntPtr"
                     {
@@ -112,6 +117,25 @@ namespace Cocoa.CodeGen
 
                 fci = fci + 1
             }
+
+            // B3b：facade TypeDef 整体跳过（对齐 Cs classes 过滤）。TypeDef 行 = 序号 + 3；
+            // typeDefRowOf[ci] = 0 表示该 binder 类不进 TypeDef 表。
+            _facadeTypeRowOf = new i32[classCount]
+            var typeDefRowOf = new i32[classCount]
+            var emittedClassCount = 0
+            fci = 0
+            while fci < classCount
+            {
+                if !isRedirectFacade[fci]
+                {
+                    typeDefRowOf[fci] = emittedClassCount + 3
+                    emittedClassCount = emittedClassCount + 1
+                }
+
+                fci = fci + 1
+            }
+
+            _typeDefRowOf = typeDefRowOf
 
             // 不支持 非数组 类型限制已解除：数组（i32[]/string[]/类[]）→ newarr/ldelem/stelem/ldlen。
             i = 0
@@ -406,9 +430,12 @@ namespace Cocoa.CodeGen
 
             // ---- B2：延迟 BCL 请求落位（TypeRef 追加在既有布局末尾；MemberRef 随 bclCount 顺移）----
             let dynTypeBase = typeRefCount
-            var dynTypeNs = new string[reqCount[0]]
-            var dynTypeNames = new string[reqCount[0]]
-            var dynTypeValueType = new bool[reqCount[0]]
+            // 额外预留 classCount 格：B3b 把 facade 类型也放进同一 dyn 表（TypeDef 已跳过，
+            // 字段/局部/参数签名需要它们的 BCL TypeRef 行）。
+            let dynCap = reqCount[0] + classCount
+            var dynTypeNs = new string[dynCap]
+            var dynTypeNames = new string[dynCap]
+            var dynTypeValueType = new bool[dynCap]
             var dynTypeCount = 0
             var reqTypeRow = new i32[reqCount[0]]
             var rq = 0
@@ -440,6 +467,44 @@ namespace Cocoa.CodeGen
                 rq = rq + 1
             }
 
+            // B3b：所有可重定向 facade 类型都占一个 BCL TypeRef 行（供签名/接口/基类引用）。
+            var facadeTypeRow = new i32[classCount]
+            fci = 0
+            while fci < classCount
+            {
+                if isRedirectFacade[fci]
+                {
+                    let ftgt2 = binder.GetClassFacadeTarget(fci)
+                    let fns = FullTypeNs(ftgt2)
+                    let fnm = FullTypeName(ftgt2)
+                    var ffound = -1
+                    var fdq = 0
+                    while fdq < dynTypeCount
+                    {
+                        if dynTypeNs[fdq] == fns && dynTypeNames[fdq] == fnm
+                        {
+                            ffound = fdq
+                        }
+
+                        fdq = fdq + 1
+                    }
+
+                    if ffound < 0
+                    {
+                        ffound = dynTypeCount
+                        dynTypeNs[ffound] = fns
+                        dynTypeNames[ffound] = fnm
+                        dynTypeValueType[ffound] = binder.IsValueTypeClass(fci)
+                        dynTypeCount = dynTypeCount + 1
+                    }
+
+                    facadeTypeRow[fci] = dynTypeBase + ffound + 1
+                }
+
+                fci = fci + 1
+            }
+
+            _facadeTypeRowOf = facadeTypeRow
             typeRefCount = typeRefCount + dynTypeCount
             rq = 0
             while rq < reqCount[0]
@@ -484,7 +549,11 @@ namespace Cocoa.CodeGen
                     totalClassMethods = totalClassMethods + binder.GetClassMethodCount(ci) - (ClassCtorMethodIndex(binder, ci) >= 0 ? 1 : 0)
                 }
 
-                totalFields = totalFields + binder.GetClassFieldCount(ci)
+                if !isRedirectFacade[ci]
+                {
+                    totalFields = totalFields + binder.GetClassFieldCount(ci)
+                }
+
                 ci = ci + 1
             }
 
@@ -527,6 +596,15 @@ namespace Cocoa.CodeGen
             var userTypeIsAbstract = new bool[classCount]
             var userTypeIsValueType = new bool[classCount]
             var userTypeDefTokens = new i32[classCount]
+            // B3b：实际写入 TypeDef 表的紧凑数组（facade 已跳过）。
+            var bTypeNames = new string[emittedClassCount]
+            var bFieldLists = new i32[emittedClassCount]
+            var bMethodLists = new i32[emittedClassCount]
+            var bIsInterface = new bool[emittedClassCount]
+            var bIsAbstract = new bool[emittedClassCount]
+            var bIsValueType = new bool[emittedClassCount]
+            var bDefTokens = new i32[emittedClassCount]
+            var bo = 0
 
             var cmc = 0
             var sc = 0
@@ -538,11 +616,21 @@ namespace Cocoa.CodeGen
                 userTypeIsInterface[ci] = binder.IsInterface(ci)
                 userTypeIsAbstract[ci] = binder.IsAbstract(ci)
                 userTypeIsValueType[ci] = binder.IsValueTypeClass(ci)
-                // TypeDef 行 = ci + 3（<Module>=1、<CocoaTopLevel>=2、用户类型从 3 起）
-                userTypeDefTokens[ci] = 0x02000000 | (ci + 3)
+                userTypeDefTokens[ci] = 0x02000000 | (typeDefRowOf[ci] > 0 ? typeDefRowOf[ci] : 3)
                 userTypeMethodLists[ci] = classStartRow[ci] + 1
                 userTypeFieldLists[ci] = totalFields > 0 ? fieldStart[ci] + 1 : 1
                 classCtorNames[ci] = className
+                if !isRedirectFacade[ci]
+                {
+                    bTypeNames[bo] = className
+                    bFieldLists[bo] = totalFields > 0 ? fieldStart[ci] + 1 : 1
+                    bMethodLists[bo] = classStartRow[ci] + 1
+                    bIsInterface[bo] = binder.IsInterface(ci)
+                    bIsAbstract[bo] = binder.IsAbstract(ci)
+                    bIsValueType[bo] = binder.IsValueTypeClass(ci)
+                    bDefTokens[bo] = 0x02000000 | typeDefRowOf[ci]
+                    bo = bo + 1
+                }
                 // MethodDef token 行号 = 数组索引 + 1（ctor 在数组索引 classStartRow[ci]）
                 classCtorTokens[ci] = 0x06000000 + classStartRow[ci] + 1
                 if isRedirectFacade[ci]
@@ -552,7 +640,7 @@ namespace Cocoa.CodeGen
                 }
 
                 var fi = 0
-                while fi < binder.GetClassFieldCount(ci)
+                while !isRedirectFacade[ci] && fi < binder.GetClassFieldCount(ci)
                 {
                     let fr = fieldStart[ci] + fi
                     fieldNames[fr] = binder.GetClassFieldName(ci, fi)
@@ -841,9 +929,19 @@ namespace Cocoa.CodeGen
                 {
                     if binder.GetClassName(cii) == cname
                     {
-                        elemNames[elemCount] = cname
-                        elemTokens[elemCount] = 0x02000000 + 3 + cii
-                        elemCount = elemCount + 1
+                        // 非 facade → TypeDef token；facade → BCL TypeRef token（TypeDef 已跳过）。
+                        if typeDefRowOf[cii] > 0
+                        {
+                            elemNames[elemCount] = cname
+                            elemTokens[elemCount] = 0x02000000 + typeDefRowOf[cii]
+                            elemCount = elemCount + 1
+                        }
+                        else if facadeTypeRow[cii] > 0
+                        {
+                            elemNames[elemCount] = cname
+                            elemTokens[elemCount] = 0x01000000 + facadeTypeRow[cii]
+                            elemCount = elemCount + 1
+                        }
                     }
 
                     cii = cii + 1
@@ -932,14 +1030,19 @@ namespace Cocoa.CodeGen
             {
                 emitter.SetClassCtors(classCtorNames, classCtorTokens, classCount)
                 emitter.SetClassCtorOverloads(ctorOvKeys, ctorOvTokens, ctorOvCount)
-                emitter.SetUserTypeDefTokens(userTypeNames, userTypeDefTokens, classCount)
-                // struct 值类型名表（发射器据此决定字段取址 / new T() 走 ldloca+call）
+                if emittedClassCount > 0
+                {
+                    emitter.SetUserTypeDefTokens(bTypeNames, bDefTokens, emittedClassCount)
+                }
+
+                // struct 值类型名表（发射器据此决定字段取址 / new T() 走 ldloca+call）；
+                // facade struct 已映射到 BCL TypeRef，不再按本地 struct 处理。
                 let vtNames = new string[classCount]
                 var vtN = 0
                 var vtScan = 0
                 while vtScan < classCount
                 {
-                    if userTypeIsValueType[vtScan]
+                    if userTypeIsValueType[vtScan] && !isRedirectFacade[vtScan]
                     {
                         vtNames[vtN] = userTypeNames[vtScan]
                         vtN = vtN + 1
@@ -1160,7 +1263,7 @@ namespace Cocoa.CodeGen
                         if bcn.Length > 0
                         {
                             let bi = ClassIndexByName(binder, bcn, classCount)
-                            if bi >= 0 && bi != ci
+                            if bi >= 0 && bi != ci && !isRedirectFacade[bi]
                             {
                                 ctorTok = classCtorTokens[bi]
                             }
@@ -1497,6 +1600,7 @@ namespace Cocoa.CodeGen
 
             var ifaceImplClass = new i32[ifaceImplTotal]
             var ifaceImplInterface = new i32[ifaceImplTotal]
+            var ifaceImplInterfaceRef = new bool[ifaceImplTotal]
             var iiPos = 0
             ci = 0
             while ci < classCount
@@ -1506,8 +1610,18 @@ namespace Cocoa.CodeGen
                 {
                     let iName = binder.GetInterfaceName(ci, ici)
                     let iRow = binder.FindTypeRow(iName)
-                    ifaceImplClass[iiPos] = ci + 3
-                    ifaceImplInterface[iiPos] = iRow + 3
+                    ifaceImplClass[iiPos] = typeDefRowOf[ci]
+                    if iRow >= 0 && isRedirectFacade[iRow]
+                    {
+                        // facade interface（如 IDisposable）无 TypeDef → InterfaceImpl 指向 BCL TypeRef。
+                        ifaceImplInterface[iiPos] = facadeTypeRow[iRow]
+                        ifaceImplInterfaceRef[iiPos] = true
+                    }
+                    else
+                    {
+                        ifaceImplInterface[iiPos] = iRow >= 0 ? typeDefRowOf[iRow] : 3
+                    }
+
                     iiPos = iiPos + 1
                     ici = ici + 1
                 }
@@ -1545,7 +1659,7 @@ namespace Cocoa.CodeGen
                     propNameBuf[propKeep] = binder.GetPropertyName(pi)
                     let ptype = LocalTypeForSig(binder, binder.GetPropertyType(pi))
                     propSigBuf[propKeep] = MetadataEncode.EncodePropertySignatureHex(ptype)
-                    propOwnerBuf[propKeep] = ownerIdx + 3 // TypeDef 行 = ci+3
+                    propOwnerBuf[propKeep] = typeDefRowOf[ownerIdx]
                     let gr = binder.GetPropertyGetterRow(pi)
                     let sr = binder.GetPropertySetterRow(pi)
                     propGetterBuf[propKeep] = gr > 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, gr - 1) + 1) : 0
@@ -1572,28 +1686,42 @@ namespace Cocoa.CodeGen
                 pk = pk + 1
             }
 
-            // 继承：用户类 Extends coded index（基类 TypeDef row = bi+3，coded = row<<2）。
-            var userTypeExtends = new i32[classCount]
+            // 继承：用户类 Extends coded index（TypeDef tag 0 / facade TypeRef tag 1，coded = (row<<2)|tag）。
+            var bExtends = new i32[emittedClassCount]
+            var be = 0
             ci = 0
             while ci < classCount
             {
-                userTypeExtends[ci] = 5 // 默认 System.Object
-                if binder.IsValueTypeClass(ci)
+                if !isRedirectFacade[ci]
                 {
-                    // struct：Extends System.ValueType TypeRef（coded = (row<<2)|tag1）
-                    userTypeExtends[ci] = (valueTypeRow << 2) | 1
-                }
-                else
-                {
-                    let bcn = binder.GetBaseClassName(ci)
-                    if bcn.Length > 0
+                    var ext = 5 // 默认 System.Object
+                    if binder.IsValueTypeClass(ci)
                     {
-                        let bi = ClassIndexByName(binder, bcn, classCount)
-                        if bi >= 0 && bi != ci
+                        // struct：Extends System.ValueType TypeRef（coded = (row<<2)|tag1）
+                        ext = (valueTypeRow << 2) | 1
+                    }
+                    else
+                    {
+                        let bcn = binder.GetBaseClassName(ci)
+                        if bcn.Length > 0
                         {
-                            userTypeExtends[ci] = (bi + 3) << 2
+                            let bi = ClassIndexByName(binder, bcn, classCount)
+                            if bi >= 0 && bi != ci
+                            {
+                                if isRedirectFacade[bi]
+                                {
+                                    ext = (facadeTypeRow[bi] << 2) | 1
+                                }
+                                else
+                                {
+                                    ext = typeDefRowOf[bi] << 2
+                                }
+                            }
                         }
                     }
+
+                    bExtends[be] = ext
+                    be = be + 1
                 }
 
                 ci = ci + 1
@@ -1608,11 +1736,12 @@ namespace Cocoa.CodeGen
                 "0102030405060708090a0b0c0d0e0f10", usHex,
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
-                userTypeNames, userTypeFieldLists, userTypeMethodLists,
-                userTypeIsInterface, userTypeIsAbstract, userTypeIsValueType, ifaceImplClass, ifaceImplInterface,
+                bTypeNames, bFieldLists, bMethodLists,
+                bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows)
-            builder.SetUserTypeExtends(userTypeExtends)
+            builder.SetIfaceImplInterfaceRef(ifaceImplInterfaceRef)
+            builder.SetUserTypeExtends(bExtends)
             let tables = builder.TablesHex()
             let strings = builder.StringsHex()
             let usStream = builder.UsHex()
@@ -1970,14 +2099,26 @@ namespace Cocoa.CodeGen
             {
                 if binder.GetClassName(ci) == typeName
                 {
-                    // TypeDefOrRef coded：TypeDef tag = 0 → "class:<行>:0"
-                    // struct 值类型 → 追加 :vt，由 EncodeTypeHex 发出 VALUETYPE(0x11) 而非 CLASS(0x12)。
-                    if binder.IsValueTypeClass(ci)
+                    // B3b：facade TypeDef 已跳过 → 类型引用改指向 BCL TypeRef 行（tag 1）。
+                    if _facadeTypeRowOf != null && ci < _facadeTypeRowOf.Length && _facadeTypeRowOf[ci] > 0
                     {
-                        return "class:" + string(3 + ci) + ":0:vt"
+                        if binder.IsValueTypeClass(ci)
+                        {
+                            return "class:" + string(_facadeTypeRowOf[ci]) + ":1:vt"
+                        }
+
+                        return "class:" + string(_facadeTypeRowOf[ci]) + ":1"
                     }
 
-                    return "class:" + string(3 + ci) + ":0"
+                    // TypeDefOrRef coded：TypeDef tag = 0 → "class:<行>:0"
+                    // struct 值类型 → 追加 :vt，由 EncodeTypeHex 发出 VALUETYPE(0x11) 而非 CLASS(0x12)。
+                    let tdr = _typeDefRowOf != null && ci < _typeDefRowOf.Length ? _typeDefRowOf[ci] : (ci + 3)
+                    if binder.IsValueTypeClass(ci)
+                    {
+                        return "class:" + string(tdr) + ":0:vt"
+                    }
+
+                    return "class:" + string(tdr) + ":0"
                 }
 
                 ci = ci + 1

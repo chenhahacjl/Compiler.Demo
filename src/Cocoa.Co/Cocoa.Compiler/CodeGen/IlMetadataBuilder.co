@@ -60,6 +60,8 @@ namespace Cocoa.CodeGen
         // InterfaceImpl 表（表 0x09）：并行数组 class 行 / interface 行（均为 1-based TypeDef 行）
         private field _ifaceImplClass: i32[]
         private field _ifaceImplInterface: i32[]
+        // 对应接口项是否应写成 TypeRef（tag 1，facade interface），默认 TypeDef（tag 0）。
+        private field _ifaceImplInterfaceRef: bool[]
         // TypeSpec 表（表 0x1B）：每行一个签名 blob hex（GENERICINST 等）
         private field _typeSpecSig: string[]
         // 属性三表：PropertyMap(0x15)/Property(0x17)/MethodSemantics(0x18)
@@ -145,6 +147,7 @@ namespace Cocoa.CodeGen
             _userTypeExtendsSet = false
             _ifaceImplClass = ifaceImplClass
             _ifaceImplInterface = ifaceImplInterface
+            _ifaceImplInterfaceRef = new bool[ifaceImplInterface.Length]
             _typeSpecSig = typeSpecSig
             _propNames = propNames
             _propSigs = propSigs
@@ -178,6 +181,12 @@ namespace Cocoa.CodeGen
         {
             _userTypeExtendsCoded = coded
             _userTypeExtendsSet = true
+        }
+
+        /// <summary>InterfaceImpl：标记哪些接口项是 facade TypeRef（tag 1）而非本地 TypeDef（tag 0）。</summary>
+        public function SetIfaceImplInterfaceRef(flags: bool[]): void
+        {
+            _ifaceImplInterfaceRef = flags
         }
 
         public function TablesHex(): string
@@ -407,7 +416,15 @@ namespace Cocoa.CodeGen
             while i < _ifaceImplClass.Length
             {
                 t = t + HexCodec.HexU16(_ifaceImplClass[i])
-                t = t + HexCodec.HexU16(_ifaceImplInterface[i] << 2)
+                if i < _ifaceImplInterfaceRef.Length && _ifaceImplInterfaceRef[i]
+                {
+                    t = t + HexCodec.HexU16((_ifaceImplInterface[i] << 2) | 1)
+                }
+                else
+                {
+                    t = t + HexCodec.HexU16(_ifaceImplInterface[i] << 2)
+                }
+
                 i = i + 1
             }
 

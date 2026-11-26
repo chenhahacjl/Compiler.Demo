@@ -356,23 +356,31 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - 行号约定（踩坑记录）：`typeRefCount` 是「下一个空闲下标」，TypeRef 行号 = 下标 + 1；
     dyn 行号与 `ReqTypeDesc` 的 `typeBase` 都必须 +1。
   - 基线：B1 = B2 = **429568 B**（bootstrap 仍 429568 B）。
-- **B3（facade 发射重定向，第一步）**：把 `[Facade]` 的静态成员调用直链到 BCL。
-  - `IlDriver` 在行规划前建立 `isFacadeClass / isRedirectFacade / isFacadeFn`：
-    facade 类方法不发射（不占 ctor/方法行、不进 `staticKeys/classKeys/ctorOv`、不扫体/不收集 BCL），
-    字段与 TypeDef 外壳暂保留；`System.IntPtr/UIntPtr` 载体（nint/nuint）照 Cs 例外发射真体。
+- **B3（facade 发射重定向）**：`[Facade]` 类整体不进 TypeDef 表，静态成员调用直链 BCL。
+  - `IlDriver` 在行规划前建立 `isRedirectFacade / isFacadeFn`：
+    facade 类不发射 TypeDef/字段/ctor/方法（不占任何行列、不进令牌表、不扫体/不收集 BCL）；
+    `System.IntPtr/UIntPtr` 载体（nint/nuint）照 Cs 例外发射真体。
+  - **TypeDef 行映射**：`typeDefRowOf[ci]`（0 = facade 跳过）替代旧的 `ci + 3` 假设；
+    写入元数据的 `userType*` 用紧凑数组（`emittedClassCount`），继承/属性/数组元素/InterfaceImpl
+    全部走映射。
+  - **facade 类型引用**：所有可重定向 facade 类型也追加到 B2 的 dyn TypeRef 表（`facadeTypeRow`）；
+    `LocalTypeForSig` 把 facade 类型的字段/局部/参数/返回从 TypeDef 行改指 `class:<row>:1[:vt]`。
+  - **facade interface**：`InterfaceImpl` 的 Interface 列支持 TypeRef tag 1（新增
+    `IlMetadataBuilder.SetIfaceImplInterfaceRef`），`IDisposable` 等 facade interface 指向 BCL。
   - `IlEmitter` 新增 `SetFacadeTypes`（简单名 → BCL 全名）；静态调用点用
     `IlDriver.FacadeCallKey(target, member, node)` 查 `BclToken`，命中即 `call` 目标（无接收者）。
   - 收集端（`CollectNodes`）按 facade 类方法的**声明签名**选重载（名 + arity + 实参 `Type` 精确匹配），
     再走 B2 的 `RequestBcl`；既有 Console/File/Convert.FromHexString/Char/时钟专用分支保持原样。
     实参类型取具体 Bound 节点的 `Type`（避免在抽象 `BoundExpression` 上取虚属性，Cs .co 前端会崩）。
   - `ReqTypeDesc` 补 `X[] → szarray:X`，让 `Convert.ToHexString(u8[])` 等数组形参签名正确。
-  - 探针：`FacadeEmitProbe`（Console 静态调用 + 非 facade 代码调 `String.IsNullOrEmpty`，编译并运行）；
-    `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math.co/Convert.co/String.co + Syscall 声明切片，
-    三程序 `Math.Abs(-7)=7`、`"Hello".Length=5`、`Convert.ToHexString` 长度=4 实跑通过）。
-  - 已知剩余（下一片）：facade **TypeDef 外壳**尚未整体跳过；facade 实例创建/实例成员
-    （`new DirectoryInfo` / `FileStream.Read`）与值类型装箱未接；全 SDK 一起注入时非 facade 体仍有
-    `EnvironmentSyscall.*` / `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
-  - 基线：B1 = B2 = **434176 B**；全量 SelfHosting 套件 **280 项 = 271 通过 / 0 失败 / 9 跳过**；
+  - 探针：`FacadeEmitProbe`（Console 静态调用、非 facade 调 `String.IsNullOrEmpty`、
+    facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef，
+    全部编译并实跑）；`SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`
+    （Math/Convert/String + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4）。
+  - 已知剩余（下一片）：facade **实例创建/实例成员**（`new DirectoryInfo` / `FileStream.Read`）
+    与值类型装箱未接；全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
+    `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
+  - 基线：B1 = B2 = **436224 B**；全量 SelfHosting 套件 **282 项 = 273 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

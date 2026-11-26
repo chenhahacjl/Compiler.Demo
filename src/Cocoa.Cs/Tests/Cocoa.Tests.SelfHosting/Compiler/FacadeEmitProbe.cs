@@ -124,5 +124,60 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "}\n";
             AssertRuns(src, "FacadeStringStatic", 3);
         }
+
+        /// <summary>
+        /// facade interface（IDisposable）不发射 TypeDef；实现类的 InterfaceImpl 应指向
+        /// BCL TypeRef（tag 1）而不是本地 TypeDef 行。类型可加载 + Dispose 可调用即通过。
+        /// </summary>
+        [Fact]
+        public void FacadeInterface_Implements_Bcl_TypeRef()
+        {
+            var src =
+                "namespace System\n" +
+                "{\n" +
+                "    [Facade(\"System.IDisposable\")]\n" +
+                "    interface IDisposable\n" +
+                "    {\n" +
+                "        function Dispose(): void\n" +
+                "    }\n" +
+                "}\n" +
+                "class Res extends IDisposable\n" +
+                "{\n" +
+                "    function Dispose(): void { }\n" +
+                "}\n" +
+                // facade 类型作为字段：字段签名必须指向 BCL TypeRef（若仍指本地 TypeDef 行会被 CLR 拒绝）。
+                "class Holder\n" +
+                "{\n" +
+                "    private field _d: IDisposable\n" +
+                "}\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let r = new Res()\n" +
+                "    r.Dispose()\n" +
+                "    let h = new Holder()\n" +
+                "    return 42\n" +
+                "}\n";
+            AssertRuns(src, "FacadeIface", 42);
+        }
+
+        /// <summary>所有类都是 facade → TypeDef 表只剩 &lt;Module&gt;/&lt;CocoaTopLevel&gt;，不能出空/越界行。</summary>
+        [Fact]
+        public void AllFacadeClasses_NoUserTypeDefs()
+        {
+            var src =
+                "namespace System\n" +
+                "{\n" +
+                "    [Facade(\"System.Math\")]\n" +
+                "    class Math\n" +
+                "    {\n" +
+                "        static function Abs(x: i32): i32 { return x }\n" +
+                "    }\n" +
+                "}\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    return System.Math.Abs(-7)\n" +
+                "}\n";
+            AssertRuns(src, "AllFacade", 7);
+        }
     }
 }
