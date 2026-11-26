@@ -91,6 +91,19 @@ namespace Cocoa.CodeGen
             var bclNames = new string[16384]
             var bclCount = new i32[1]
             bclCount[0] = 0
+            // ---- B2：延迟注册的 BCL 类型/成员请求 ----
+            // 扫描期（CollectNodes）只入队「目标类型全名 + 成员名 + 符号化签名」，布局完成后再定
+            // TypeRef 行与 MemberRef token（避免依赖硬编码父行）。B3 的 facade 重定向走这条通路。
+            var reqKeys = new string[1024]
+            var reqTypeNs = new string[1024]
+            var reqTypeNames = new string[1024]
+            var reqTypeValueType = new bool[1024]
+            var reqMemberNames = new string[1024]
+            var reqRetTypes = new string[1024]
+            var reqParamTypes = new string[1024]
+            var reqStatic = new bool[1024]
+            var reqCount = new i32[1]
+            reqCount[0] = 0
             var usTexts = new string[16384]
             var usTokens = new i32[16384]
             var usCount = new i32[1]
@@ -102,6 +115,7 @@ namespace Cocoa.CodeGen
             while i < fnCount
             {
                 CollectNodes(binder, binder.GetFunctionBody(i), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                    reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                     usTexts, usTokens, usCount, usBytes)
                 i = i + 1
             }
@@ -141,7 +155,6 @@ namespace Cocoa.CodeGen
             var hasString = false
             var hasFile = false
             var hasStringBuilder = false
-            var hasUtcNow = false
             var brm = 0
             while brm < bclCount[0]
             {
@@ -150,7 +163,6 @@ namespace Cocoa.CodeGen
                 if bclParents[brm] == 7 { needsChar[0] = true }
                 if bclParents[brm] == 11 { hasFile = true }
                 if bclParents[brm] == 13 { hasStringBuilder = true }
-                if bclKeys[brm] == "DateTime.get_UtcNow0" { hasUtcNow = true }
                 brm = brm + 1
             }
 
@@ -226,19 +238,6 @@ namespace Cocoa.CodeGen
             // System.Text.StringBuilder：BCL facade（new/Append/ToString），追加在 File 之后。
             if hasStringBuilder { typeRefCount = typeRefCount + 1 }
             let stringBuilderTypeRow = typeRefCount
-            // System.DateTime：时钟原语（UtcNowTicks → get_UtcNow + get_Ticks），追加在 StringBuilder 之后。
-            if hasUtcNow { typeRefCount = typeRefCount + 1 }
-            let dateTimeTypeRow = typeRefCount
-            if hasUtcNow
-            {
-                // 扫描期 DateTime 行号未定 → 签名先占位，此处 patch 成真实行号（父行走理想标记 14）。
-                let dtNoArgs = new string[0]
-                PatchBclSig(bclKeys, bclSigs, bclCount, "DateTime.get_UtcNow0",
-                    MetadataEncode.EncodeMethodSignatureHex(
-                        "class:" + string(dateTimeTypeRow) + ":1:vt", dtNoArgs, 0, true))
-                PatchBclSig(bclKeys, bclSigs, bclCount, "DateTime.get_Ticks0",
-                    MetadataEncode.EncodeMethodSignatureHex("i64", dtNoArgs, 0, false))
-            }
             if hasStringBuilder
             {
                 // Append 的返回类型是 StringBuilder 自身，签名需要 TypeRef 行号——CollectNodes
@@ -352,6 +351,55 @@ namespace Cocoa.CodeGen
 
             var convertMemberRow = 1 + bclCount[0]
             if classCount > 0 { convertMemberRow = convertMemberRow + 1 }
+
+            // ---- B2：延迟 BCL 请求落位（TypeRef 追加在既有布局末尾；MemberRef 随 bclCount 顺移）----
+            let dynTypeBase = typeRefCount
+            var dynTypeNs = new string[reqCount[0]]
+            var dynTypeNames = new string[reqCount[0]]
+            var dynTypeValueType = new bool[reqCount[0]]
+            var dynTypeCount = 0
+            var reqTypeRow = new i32[reqCount[0]]
+            var rq = 0
+            while rq < reqCount[0]
+            {
+                var found = -1
+                var dq = 0
+                while dq < dynTypeCount
+                {
+                    if dynTypeNs[dq] == reqTypeNs[rq] && dynTypeNames[dq] == reqTypeNames[rq]
+                    {
+                        found = dq
+                    }
+
+                    dq = dq + 1
+                }
+
+                if found < 0
+                {
+                    found = dynTypeCount
+                    dynTypeNs[found] = reqTypeNs[rq]
+                    dynTypeNames[found] = reqTypeNames[rq]
+                    dynTypeValueType[found] = reqTypeValueType[rq]
+                    dynTypeCount = dynTypeCount + 1
+                }
+
+                // dynTypeBase 是「下一个空闲数组下标」；TypeRef 行号 = 下标 + 1。
+                reqTypeRow[rq] = dynTypeBase + found + 1
+                rq = rq + 1
+            }
+
+            typeRefCount = typeRefCount + dynTypeCount
+            rq = 0
+            while rq < reqCount[0]
+            {
+                // 父行用负值表示「已是真实 TypeRef 行」（ActualTypeRefRow 只处理既有理想标记）。
+                // typeBase 传「dyn 首行」（= 下标 + 1），与 reqTypeRow 的行号约定一致。
+                let reqSig = EncodeReqSignature(reqRetTypes[rq], reqParamTypes[rq], reqStatic[rq],
+                    dynTypeNs, dynTypeNames, dynTypeValueType, dynTypeBase + 1, dynTypeCount)
+                EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                    reqKeys[rq], 0 - reqTypeRow[rq], reqMemberNames[rq], reqSig)
+                rq = rq + 1
+            }
 
             // ---- 方法行规划：顶层（序数序）→ 每类（ctor 行 + 实例方法）。
             // 行号/令牌纯算术：顶层 t → 行 t；类 ci 的 ctor → classStartRow[ci]；
@@ -765,8 +813,20 @@ namespace Cocoa.CodeGen
                 emitter.SetFuncTypeDefRow(funcTypeRow)
             }
 
-            // 时钟原语：DateTime TypeRef 行（仅 UtcNowTicks 使用时有效；否则为 0，不会被引用）。
-            emitter.SetDateTimeTypeRow(hasUtcNow ? dateTimeTypeRow : 0)
+            // 时钟原语：DateTime 的 localSig 描述（B2 延迟表解析；未使用为空串）。
+            var dateTimeDesc = ""
+            var rqDesc = 0
+            while rqDesc < reqCount[0]
+            {
+                if reqKeys[rqDesc] == "DateTime.get_UtcNow0"
+                {
+                    dateTimeDesc = "class:" + string(reqTypeRow[rqDesc]) + ":1:vt"
+                }
+
+                rqDesc = rqDesc + 1
+            }
+
+            emitter.SetDateTimeTypeDesc(dateTimeDesc)
             if cmx > 0
             {
                 emitter.SetClassMethods(methodKeysX, methodTokensX, methodReturnsX, cmx)
@@ -1177,15 +1237,6 @@ namespace Cocoa.CodeGen
                 typeRow = typeRow + 1
             }
 
-            if hasUtcNow
-            {
-                // System.DateTime：时钟原语（DateTime.get_UtcNow / get_Ticks）。
-                typeRefScope[typeRow] = 1
-                typeRefNs[typeRow] = "System"
-                typeRefName[typeRow] = "DateTime"
-                typeRow = typeRow + 1
-            }
-
             if hasValueType
             {
                 // System.ValueType：struct 的 TypeDef Extends 目标（行号 = valueTypeRow）。
@@ -1208,6 +1259,17 @@ namespace Cocoa.CodeGen
                 }
 
                 epp = epp + 1
+            }
+
+            // ---- B2：延迟请求的 BCL 类型 TypeRef（追加在额外元素之后）----
+            var dte = 0
+            while dte < dynTypeCount
+            {
+                let drow = dynTypeBase + dte
+                typeRefScope[drow] = 1
+                typeRefNs[drow] = dynTypeNs[dte]
+                typeRefName[drow] = dynTypeNames[dte]
+                dte = dte + 1
             }
 
             // MemberRef：DebuggableAttribute..ctor(bool,bool)（行 1）+ BCL 成员（行 2..）
@@ -1238,8 +1300,16 @@ namespace Cocoa.CodeGen
             brm = 0
             while brm < bclCount[0]
             {
-                // 实际 TypeRef 行：按各 BCL 类的存在序动态计算（Object=1/Debuggable=2 起，行号 = 3 + 前置存在类数）
-                memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow, stringBuilderTypeRow, dateTimeTypeRow)
+                // 实际 TypeRef 行：B2 延迟请求用负值直接给行号；既有理想标记由 ActualTypeRefRow 换算。
+                if bclParents[brm] < 0
+                {
+                    memberRefParent[1 + brm] = 0 - bclParents[brm]
+                }
+                else
+                {
+                    memberRefParent[1 + brm] = ActualTypeRefRow(bclParents[brm], hasConsole, usesString, usesInt32, usesBool, usesChar, fileTypeRow, convertTypeRow, stringBuilderTypeRow)
+                }
+
                 memberRefName[1 + brm] = bclNames[brm]
                 memberRefSig[1 + brm] = bclSigs[brm]
                 brm = brm + 1
@@ -1922,6 +1992,8 @@ namespace Cocoa.CodeGen
             binder: Binder,
             node: Node,
             bclKeys: string[], bclTokens: i32[], bclParents: i32[], bclSigs: string[], bclNames: string[], bclCount: i32[],
+            reqKeys: string[], reqTypeNs: string[], reqTypeNames: string[], reqTypeValueType: bool[],
+            reqMemberNames: string[], reqRetTypes: string[], reqParamTypes: string[], reqStatic: bool[], reqCount: i32[],
             usTexts: string[], usTokens: i32[], usCount: i32[], usBytes: i32[]): void
         {
             // 抽象方法无 body → GetFunctionBody 返回 null；跳过（照搬 Cs 不发射 abstract 方法体）。
@@ -1966,14 +2038,11 @@ namespace Cocoa.CodeGen
                 else if methodName == "UtcNowTicks"
                 {
                     // 时钟原语（SDK ClockSyscall.UtcNowTicks）→ DateTime.get_UtcNow + get_Ticks。
-                    // 父行用理想标记 14（ActualTypeRefRow 解析为 dateTimeTypeRow）；签名需真实行号，布局后 PatchBclSig。
-                    let utcNoArgs = new string[0]
-                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
-                        "DateTime.get_UtcNow0", 14, "get_UtcNow",
-                        MetadataEncode.EncodeMethodSignatureHex("class:1:1:vt", utcNoArgs, 0, true))
-                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
-                        "DateTime.get_Ticks0", 14, "get_Ticks",
-                        MetadataEncode.EncodeMethodSignatureHex("i64", utcNoArgs, 0, false))
+                    // B2：走延迟注册（TypeRef 行/签名在布局后解析），不再依赖理想父行 + PatchBclSig。
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DateTime.get_UtcNow0", "System", "DateTime", true, "get_UtcNow", "class:System.DateTime", "", true)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DateTime.get_Ticks0", "System", "DateTime", true, "get_Ticks", "i64", "", false)
                 }
                 else if targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")
                 {
@@ -2210,6 +2279,7 @@ namespace Cocoa.CodeGen
                 if !node.Child(c).IsToken()
                 {
                     CollectNodes(binder, node.Child(c), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         usTexts, usTokens, usCount, usBytes)
                 }
 
@@ -2219,7 +2289,7 @@ namespace Cocoa.CodeGen
 
         /// <summary>BCL 类理想行号 → 实际 TypeRef 行（行 = 3 + 前置存在类数量；Object=1/Debuggable=2）。</summary>
         private static function ActualTypeRefRow(
-            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32, sbRow: i32, dateTimeRow: i32): i32
+            ideal: i32, hasConsole: bool, usesString: bool, usesInt32: bool, usesBool: bool, usesChar: bool, fileRow: i32, convertRow: i32, sbRow: i32): i32
         {
             // 11 = System.IO.File（追加在末尾，行号直接由布局阶段的 fileTypeRow 给出）
             if ideal == 11 { return fileRow }
@@ -2227,8 +2297,6 @@ namespace Cocoa.CodeGen
             if ideal == 13 { return sbRow }
             // 12 = System.Convert（Convert.FromHexString 用；行号由布局阶段的 convertTypeRow 给出）
             if ideal == 12 { return convertRow }
-            // 14 = System.DateTime（时钟原语 get_UtcNow/get_Ticks；行号由 dateTimeTypeRow 给出）
-            if ideal == 14 { return dateTimeRow }
             var n = 0
             if ideal > 3 && hasConsole { n = n + 1 }
             if ideal > 4 && usesString { n = n + 1 }
@@ -2253,6 +2321,106 @@ namespace Cocoa.CodeGen
 
                 i = i + 1
             }
+        }
+
+        /// <summary>B2：登记一条 BCL 成员请求（扫描期调用）。签名用符号名：
+        /// `i32/i64/f32/f64/string/bool/char/object/void/szarray:X/class:NS.NAME`（class: 由延迟表解析行号）。</summary>
+        private static function RequestBcl(
+            reqKeys: string[], reqTypeNs: string[], reqTypeNames: string[], reqTypeValueType: bool[],
+            reqMemberNames: string[], reqRetTypes: string[], reqParamTypes: string[], reqStatic: bool[],
+            reqCount: i32[], key: string, typeNs: string, typeName: string, isValueType: bool,
+            memberName: string, retType: string, paramTypes: string, isStatic: bool): void
+        {
+            var i = 0
+            while i < reqCount[0]
+            {
+                if reqKeys[i] == key
+                {
+                    return
+                }
+
+                i = i + 1
+            }
+
+            reqKeys[reqCount[0]] = key
+            reqTypeNs[reqCount[0]] = typeNs
+            reqTypeNames[reqCount[0]] = typeName
+            reqTypeValueType[reqCount[0]] = isValueType
+            reqMemberNames[reqCount[0]] = memberName
+            reqRetTypes[reqCount[0]] = retType
+            reqParamTypes[reqCount[0]] = paramTypes
+            reqStatic[reqCount[0]] = isStatic
+            reqCount[0] = reqCount[0] + 1
+        }
+
+        /// <summary>把符号类型名解析成 EncodeTypeHex 可接受的描述（class:NAME → class:行:1[:vt]）。</summary>
+        private static function ReqTypeDesc(
+            desc: string, typeNs: string[], typeNames: string[], typeValueType: bool[],
+            typeBase: i32, typeCount: i32): string
+        {
+            if desc.Length >= 6 ? desc.substring(0, 6) == "class:" : false
+            {
+                let full = desc.substring(6, desc.Length - 6)
+                var d = 0
+                while d < typeCount
+                {
+                    if typeNs[d] + "." + typeNames[d] == full
+                    {
+                        if typeValueType[d]
+                        {
+                            return "class:" + string(typeBase + d) + ":1:vt"
+                        }
+
+                        return "class:" + string(typeBase + d) + ":1"
+                    }
+
+                    d = d + 1
+                }
+
+                return "object"
+            }
+
+            return desc
+        }
+
+        /// <summary>B2：把请求的符号签名编码成方法签名 hex。</summary>
+        private static function EncodeReqSignature(
+            retType: string, paramTypes: string, isStatic: bool,
+            typeNs: string[], typeNames: string[], typeValueType: bool[],
+            typeBase: i32, typeCount: i32): string
+        {
+            let retDesc = ReqTypeDesc(retType, typeNs, typeNames, typeValueType, typeBase, typeCount)
+            if paramTypes.Length == 0
+            {
+                return MetadataEncode.EncodeMethodSignatureHex(retDesc, new string[0], 0, isStatic)
+            }
+
+            // 手写切分（`Split` 依赖 facade 重定向，B2 阶段不能用）：'|' 分隔。
+            var count = 1
+            var sc = 0
+            while sc < paramTypes.Length
+            {
+                if paramTypes[sc] == '|' { count = count + 1 }
+                sc = sc + 1
+            }
+
+            let descs = new string[count]
+            var start = 0
+            var di = 0
+            var k = 0
+            while k <= paramTypes.Length
+            {
+                if k == paramTypes.Length ? true : paramTypes[k] == '|'
+                {
+                    descs[di] = ReqTypeDesc(paramTypes.substring(start, k - start), typeNs, typeNames, typeValueType, typeBase, typeCount)
+                    di = di + 1
+                    start = k + 1
+                }
+
+                k = k + 1
+            }
+
+            return MetadataEncode.EncodeMethodSignatureHex(retDesc, descs, descs.Length, isStatic)
         }
 
         /// <summary>去重登记 BCL 成员：token = 0x0A000000 + 行号（行 = 登记序 + 1）。</summary>

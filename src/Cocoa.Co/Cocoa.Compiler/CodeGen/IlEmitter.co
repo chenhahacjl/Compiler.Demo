@@ -117,8 +117,8 @@ private field _pendingCount: i32
         private field _funcCtorToken: i32
         private field _funcInvokeToken: i32
         private field _funcTypeDefRow: i32
-        /// <summary>System.DateTime 的 TypeRef 行号（时钟原语临时局部用；0 = 未使用）。</summary>
-        private field _dateTimeTypeRow: i32
+        /// <summary>System.DateTime 的 localSig 类型描述（B2 延迟表解析；"" = 未使用）。</summary>
+        private field _dateTimeTypeDesc: string
         private field _curReturnType: string
 
         public constructor()
@@ -203,7 +203,7 @@ private field _pendingCount: i32
             _arrayElemTokens = new i32[0]
             _arrayElemCount = 0
             _curReturnType = ""
-            _dateTimeTypeRow = 0
+            _dateTimeTypeDesc = ""
         }
 
         /// <summary>当前函数返回类型（return 值整形：i32 字面量 → i64/f64 形参/返回槽）。</summary>
@@ -412,9 +412,9 @@ private field _pendingCount: i32
             _funcTypeDefRow = row
         }
 
-        public function SetDateTimeTypeRow(row: i32): void
+        public function SetDateTimeTypeDesc(desc: string): void
         {
-            _dateTimeTypeRow = row
+            _dateTimeTypeDesc = desc
         }
 
         /// <summary>把 fn:Ret:Param... 类型标记转成 localSig 用的 genericinst 描述。</summary>
@@ -3529,7 +3529,7 @@ private field _pendingCount: i32
                             return
                         }
 
-                        let utcSlot = AllocLocalTyped("$utc" + string(_vtTmpSeq), "class:" + string(_dateTimeTypeRow) + ":1:vt")
+                        let utcSlot = AllocLocalTyped("$utc" + string(_vtTmpSeq), _dateTimeTypeDesc)
                         _vtTmpSeq = _vtTmpSeq + 1
                         let utcIdx = _assembler.EmitOperand("Call", 7, utcNowTok, -1)
                         _assembler.SetCallDelta(utcIdx, 1)

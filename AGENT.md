@@ -345,6 +345,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - **B1 不改发射行为**（现存的 Console/File/StringBuilder/Monitor 仍是硬编码）；
     B2 = 动态 TypeRef/MemberRef 表，B3 = 按该标志重定向 + 值类型装箱。
   - 基线：B1 = B2 = **427520 B**（bootstrap 仍 429568 B）。
+- **B2（延迟 BCL 类型/成员表）**：`IlDriver` 新增
+  `RequestBcl / ReqTypeDesc / EncodeReqSignature`：
+  - 扫描期（`CollectNodes`）只入队：目标类型 `(ns, name, isValueType)`、成员名、符号化签名
+    （`class:NS.NAME` 由延迟表解析行号）、静态标志；
+  - 布局完成后统一分配 TypeRef 行（**追加在既有硬编码布局之后**，不扰动 Console=3/…/Char=7 等行），
+    并解析签名、`EnsureBcl` 登记 MemberRef（父行用负值标记「已是真实行」，避开 `ActualTypeRefRow`）；
+  - `System.DateTime`（C 的时钟原语）已迁移到此通路：`hasUtcNow` 分支与 `PatchBclSig` 专用代码删除，
+    发射器改为接收 `SetDateTimeTypeDesc("class:<row>:1:vt")`；
+  - 行号约定（踩坑记录）：`typeRefCount` 是「下一个空闲下标」，TypeRef 行号 = 下标 + 1；
+    dyn 行号与 `ReqTypeDesc` 的 `typeBase` 都必须 +1。
+  - 基线：B1 = B2 = **429568 B**（bootstrap 仍 429568 B）。
 
 ---
 
