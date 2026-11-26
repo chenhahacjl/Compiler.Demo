@@ -283,7 +283,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   Total* 属性 / Add/Subtract/Negate/Duration/CompareTo/Equals/Compare。
   - Cs 侧：`TimeSpanSdkTests`（Cocoa.Tests.CodeGen）编译并运行，exit 42。
   - Co 侧：`TimeSpanProbe`（拼接 SDK 源文件 + 程序交给自举 Co 编译器）两条测试，exit 42。
-  - `SdkInjectionProbe` 仍 `#DIAGS=0`；发射首错仍是 facade 层 `ConsoleSyscall.WriteLine`。
+  - `SdkInjectionProbe` 仍 `#DIAGS=0`；当时发射首错是 facade 层 `ConsoleSyscall.WriteLine`（B3 已修，见下）。
   - 已知限制：不支持 rvalue 上的 struct 实例方法链式调用（需先存局部变量）、无运算符重载、
     `string(TimeSpan)`/Console 打印需要值类型装箱（未实现）。
 - **非 facade struct 的 `.coa` 打包修复**：
@@ -356,6 +356,24 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - 行号约定（踩坑记录）：`typeRefCount` 是「下一个空闲下标」，TypeRef 行号 = 下标 + 1；
     dyn 行号与 `ReqTypeDesc` 的 `typeBase` 都必须 +1。
   - 基线：B1 = B2 = **429568 B**（bootstrap 仍 429568 B）。
+- **B3（facade 发射重定向，第一步）**：把 `[Facade]` 的静态成员调用直链到 BCL。
+  - `IlDriver` 在行规划前建立 `isFacadeClass / isRedirectFacade / isFacadeFn`：
+    facade 类方法不发射（不占 ctor/方法行、不进 `staticKeys/classKeys/ctorOv`、不扫体/不收集 BCL），
+    字段与 TypeDef 外壳暂保留；`System.IntPtr/UIntPtr` 载体（nint/nuint）照 Cs 例外发射真体。
+  - `IlEmitter` 新增 `SetFacadeTypes`（简单名 → BCL 全名）；静态调用点用
+    `IlDriver.FacadeCallKey(target, member, node)` 查 `BclToken`，命中即 `call` 目标（无接收者）。
+  - 收集端（`CollectNodes`）按 facade 类方法的**声明签名**选重载（名 + arity + 实参 `Type` 精确匹配），
+    再走 B2 的 `RequestBcl`；既有 Console/File/Convert.FromHexString/Char/时钟专用分支保持原样。
+    实参类型取具体 Bound 节点的 `Type`（避免在抽象 `BoundExpression` 上取虚属性，Cs .co 前端会崩）。
+  - `ReqTypeDesc` 补 `X[] → szarray:X`，让 `Convert.ToHexString(u8[])` 等数组形参签名正确。
+  - 探针：`FacadeEmitProbe`（Console 静态调用 + 非 facade 代码调 `String.IsNullOrEmpty`，编译并运行）；
+    `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math.co/Convert.co/String.co + Syscall 声明切片，
+    三程序 `Math.Abs(-7)=7`、`"Hello".Length=5`、`Convert.ToHexString` 长度=4 实跑通过）。
+  - 已知剩余（下一片）：facade **TypeDef 外壳**尚未整体跳过；facade 实例创建/实例成员
+    （`new DirectoryInfo` / `FileStream.Read`）与值类型装箱未接；全 SDK 一起注入时非 facade 体仍有
+    `EnvironmentSyscall.*` / `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
+  - 基线：B1 = B2 = **434176 B**；全量 SelfHosting 套件 **280 项 = 271 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1100/1100、Integration 290/290。
 
 ---
 

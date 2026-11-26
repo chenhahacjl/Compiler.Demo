@@ -16,10 +16,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
     /// 这条闸门锁住两个已修的 1:1 缺口：
     ///   1) 派生类方法体内裸用继承字段（FileHandle/ProcessHandle 的 `Raw`）——字段查找沿 BaseType 链；
     ///   2) 同名重载的裸调用按 arity 选版本（Lock.TryEnter(i32) 里调 TryEnter()）。
-    /// 发射阶段现状（未过闸，仅记录）：SDK 用到 i16/u16/u32/u64/f32/f64/nint 等元素类型，
-    /// self-host IlDriver 的 TypeRef 行号仍是手写布局，只注册了 i32/i64/char/double/bool/string/object，
-    /// 因此首个发射错误是 `Unresolved array element type: f64`（Math/Array 的 f64[]）。
-    /// 下一步（独立的类型注册重构）完成后，这里再升级为「编译 + 运行」断言。
+    /// 发射阶段：TypeRef 已按需注册，B3 起 facade 类不再发射方法体、静态成员直链 BCL。
+    /// 全 SDK 同注时剩余阻塞是非 facade 体里的 syscall 内建（EnvironmentSyscall / StringFromChars），
+    /// 故另设 `SdkFacadeSlice_CompilesAndRuns` 用 Math/Convert/String + Syscall 声明切片做「编译 + 实跑」断言。
     /// </summary>
     public class SdkInjectionProbe
     {
@@ -94,6 +93,71 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             }
 
             Assert.True(allZero, "SDK 注入后 Binder 出现诊断（见上方 #DIAGS / diag dump）");
+        }
+
+        /// <summary>
+        /// B3 验收：facade 静态重定向在 **Co 自举编译器** 上编译并实跑。
+        /// 用最小 facade 切片（Math/Convert/String 三个 facade + Syscall 声明）而不是整个 SDK：
+        /// 全 SDK 的非 facade 体还依赖 Environment/StringFromChars 等 syscall 内建（独立后续切片），
+        /// 与 facade 重定向本身无关。三程序分别覆盖 Math.Abs / string.Length / Convert.ToHexString。
+        /// </summary>
+        [Fact]
+        public void SdkFacadeSlice_CompilesAndRuns()
+        {
+            var root = AppContext.BaseDirectory;
+            while (root != null && !File.Exists(Path.Combine(root, "src", "Cocoa.SDK", "System.Core", "String.co")))
+                root = Path.GetDirectoryName(root);
+            var core = Path.Combine(root!, "src", "Cocoa.SDK", "System.Core");
+            var lib = "";
+            foreach (var f in new[] { "Math.co", "Convert.co", "String.co" })
+                lib += File.ReadAllText(Path.Combine(core, f)) + "\n";
+            foreach (var f in Directory.GetFiles(Path.Combine(core, "Syscall"), "*.co").OrderBy(f => f, StringComparer.Ordinal))
+                lib += File.ReadAllText(f) + "\n";
+
+            var programs = new (string Name, string Src, int Exit)[]
+            {
+                ("math-abs", "using System\nfunction Main(): i32\n{\n    return System.Math.Abs(-7)\n}\n", 7),
+                ("string-len", "using System\nfunction Main(): i32\n{\n    let s = \"Hello\"\n    return s.Length\n}\n", 5),
+                ("convert-hex", "using System\nfunction Main(): i32\n{\n    let b = new u8[2]\n    b[0] = 171\n    b[1] = 205\n    let h = Convert.ToHexString(b)\n    return h.Length\n}\n", 4),
+            };
+
+            foreach (var p in programs)
+            {
+                var hex = SelfHostedEndToEndTests.RunSelfDriver(lib + p.Src);
+                if (hex.StartsWith("ERR:", StringComparison.Ordinal))
+                {
+                    Assert.True(false, p.Name + " 自举发射失败: " + hex.Substring(0, Math.Min(600, hex.Length)));
+                }
+
+                var dir = Path.Combine(Path.GetTempPath(), "sdk-facade-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(dir);
+                var dll = Path.Combine(dir, p.Name + ".dll");
+                File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
+                File.WriteAllText(Path.Combine(dir, p.Name + ".runtimeconfig.json"),
+                    "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+
+                var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+                {
+                    WorkingDirectory = dir,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                };
+                psi.ArgumentList.Add(dll);
+                using var proc = System.Diagnostics.Process.Start(psi)!;
+                var errTask = proc.StandardError.ReadToEndAsync();
+                var outTask = proc.StandardOutput.ReadToEndAsync();
+                if (!proc.WaitForExit(60000))
+                {
+                    try { proc.Kill(true); } catch { }
+                    proc.WaitForExit(5000);
+                }
+
+                var err = errTask.Result;
+                _o.WriteLine(p.Name + ": exit=" + proc.ExitCode + " stderr=" + err.Replace("\r", "").Replace("\n", " | "));
+                Assert.True(err.Length == 0, p.Name + " 运行异常: " + err.Substring(0, Math.Min(400, err.Length)));
+                Assert.Equal(p.Exit, proc.ExitCode);
+            }
         }
 
         private static (string Out, string Err, int Exit) Run(string work, string runnerDll, string programPath, string libPath)

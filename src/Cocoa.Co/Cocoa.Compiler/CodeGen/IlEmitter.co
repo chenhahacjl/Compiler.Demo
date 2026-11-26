@@ -49,6 +49,10 @@ private field _pendingCount: i32
         private field _staticMethodTypeKeys: string[]
         private field _staticMethodTypeVals: string[]
         private field _staticMethodTypeCount: i32
+        // B3：facade 类简单名 → BCL 目标全名（Math → System.Math）；调用点据此重定向。
+        private field _facadeNames: string[]
+        private field _facadeTargets: string[]
+        private field _facadeCount: i32
         private field _curClassKeys: string[]
         private field _curClassTokens: i32[]
         private field _curClassInstance: bool[]
@@ -715,6 +719,30 @@ private field _pendingCount: i32
             _staticMethodTypeKeys = keys
             _staticMethodTypeVals = vals
             _staticMethodTypeCount = count
+        }
+
+        /// <summary>B3：facade 类简单名 → BCL 目标全名（IlDriver 在布局前设置）。</summary>
+        public function SetFacadeTypes(names: string[], targets: string[], count: i32): void
+        {
+            _facadeNames = names
+            _facadeTargets = targets
+            _facadeCount = count
+        }
+
+        private function FacadeTargetOf(simpleName: string): string
+        {
+            var i = 0
+            while i < _facadeCount
+            {
+                if _facadeNames[i] == simpleName
+                {
+                    return _facadeTargets[i]
+                }
+
+                i = i + 1
+            }
+
+            return ""
         }
 
         private function ClassStaticMethodType(key: string): string
@@ -3496,6 +3524,34 @@ private field _pendingCount: i32
                     }
 
                     let fullName = targetName + "." + expr.Child(2).Text()
+
+                    // B3：facade 静态成员 → BCL 直链（收集端已按同一 key 登记）。
+                    let facadeTarget = FacadeTargetOf(targetName)
+                    if facadeTarget.Length > 0
+                    {
+                        let fkey = IlDriver.FacadeCallKey(facadeTarget, expr.Child(2).Text(), expr)
+                        let ftok = BclToken(fkey)
+                        if ftok >= 0
+                        {
+                            var fargCount = 0
+                            var fa = 4
+                            while fa < expr.ChildCount() - 1
+                            {
+                                if !expr.Child(fa).IsToken()
+                                {
+                                    EmitExpression(expr.Child(fa))
+                                    fargCount = fargCount + 1
+                                }
+
+                                fa = fa + 1
+                            }
+
+                            let fidx = _assembler.EmitOperand("Call", 7, ftok, -1)
+                            _assembler.SetCallDelta(fidx, 1 - fargCount)
+                            return
+                        }
+                    }
+
                     let staticToken = ClassStaticToken(fullName)
                     if staticToken >= 0
                     {

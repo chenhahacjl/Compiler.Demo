@@ -70,6 +70,49 @@ namespace Cocoa.CodeGen
                 return "ERR:no function Main"
             }
 
+            // B3：facade 类（[Facade("System.X")]）——对齐 Cs：不发射其方法/方法体/ctor，
+            // 只保留 TypeDef 外壳；调用点在绑定树里按 facade 目标重定向到 BCL。
+            // nint/nuint 载体（System.IntPtr/UIntPtr）例外：真体照常发射（Cs IsNativeIntCarrier）。
+            var isFacadeClass = new bool[classCount]
+            var isRedirectFacade = new bool[classCount]
+            var isFacadeFn = new bool[fnCount]
+            var fci = 0
+            while fci < classCount
+            {
+                if binder.IsFacadeClass(fci)
+                {
+                    isFacadeClass[fci] = true
+                    let ftg = binder.GetClassFacadeTarget(fci)
+                    if ftg != "System.IntPtr" && ftg != "System.UIntPtr"
+                    {
+                        isRedirectFacade[fci] = true
+                    }
+                }
+
+                fci = fci + 1
+            }
+
+            fci = 0
+            while fci < classCount
+            {
+                if isRedirectFacade[fci]
+                {
+                    var fmi = 0
+                    while fmi < binder.GetClassMethodCount(fci)
+                    {
+                        let ffidx = binder.GetClassMethodIndex(fci, fmi)
+                        if ffidx >= 0 && ffidx < fnCount
+                        {
+                            isFacadeFn[ffidx] = true
+                        }
+
+                        fmi = fmi + 1
+                    }
+                }
+
+                fci = fci + 1
+            }
+
             // 不支持 非数组 类型限制已解除：数组（i32[]/string[]/类[]）→ newarr/ldelem/stelem/ldlen。
             i = 0
             while i < fnCount
@@ -114,9 +157,14 @@ namespace Cocoa.CodeGen
             i = 0
             while i < fnCount
             {
-                CollectNodes(binder, binder.GetFunctionBody(i), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
-                    reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
-                    usTexts, usTokens, usCount, usBytes)
+                // facade 类方法体不发射（对齐 Cs 跳过 facade 成员）→ 无需为其收集 BCL/字符串。
+                if !isFacadeFn[i]
+                {
+                    CollectNodes(binder, binder.GetFunctionBody(i), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        usTexts, usTokens, usCount, usBytes)
+                }
+
                 i = i + 1
             }
 
@@ -145,8 +193,12 @@ namespace Cocoa.CodeGen
             i = 0
             while i < fnCount
             {
-                ScanArrayElems(binder.GetFunctionBody(i), needsInt32, needsStringArray, needsBool, needsChar, usesConvert,
-                    classElems, classElemsCount, primElems, primCount)
+                if !isFacadeFn[i]
+                {
+                    ScanArrayElems(binder.GetFunctionBody(i), needsInt32, needsStringArray, needsBool, needsChar, usesConvert,
+                        classElems, classElemsCount, primElems, primCount)
+                }
+
                 i = i + 1
             }
 
@@ -415,7 +467,11 @@ namespace Cocoa.CodeGen
             {
                 classStartRow[ci] = totalRows
                 fieldStart[ci] = totalFields
-                if binder.IsInterface(ci)
+                if isRedirectFacade[ci]
+                {
+                    // facade：只保留 TypeDef 壳（字段），无 ctor/方法行（对齐 Cs 跳过 facade 成员）。
+                }
+                else if binder.IsInterface(ci)
                 {
                     // 接口：无 ctor 行，方法均为 abstract；methodList 指向第一个方法行
                     totalRows = totalRows + binder.GetClassMethodCount(ci)
@@ -489,6 +545,11 @@ namespace Cocoa.CodeGen
                 classCtorNames[ci] = className
                 // MethodDef token 行号 = 数组索引 + 1（ctor 在数组索引 classStartRow[ci]）
                 classCtorTokens[ci] = 0x06000000 + classStartRow[ci] + 1
+                if isRedirectFacade[ci]
+                {
+                    // facade 无 ctor/方法行
+                    classCtorTokens[ci] = 0
+                }
 
                 var fi = 0
                 while fi < binder.GetClassFieldCount(ci)
@@ -505,7 +566,7 @@ namespace Cocoa.CodeGen
                 }
 
                 var mi = 0
-                while mi < binder.GetClassMethodCount(ci)
+                while !isRedirectFacade[ci] && mi < binder.GetClassMethodCount(ci)
                 {
                     // .ctor 不进方法查找表（只能经 newobj 调用）
                     if binder.GetClassMethodName(ci, mi) != ".ctor"
@@ -566,10 +627,10 @@ namespace Cocoa.CodeGen
                 let derivedName = binder.GetClassName(ci)
                 var baseName = binder.GetBaseClassName(ci)
                 var guard = 0
-                while baseName.Length > 0 && guard < 64
+                while baseName.Length > 0 && guard < 64 && !isRedirectFacade[ci]
                 {
                     let bi = ClassIndexByName(binder, baseName, classCount)
-                    if bi < 0
+                    if bi < 0 || isRedirectFacade[bi]
                     {
                         baseName = ""
                     }
@@ -621,10 +682,10 @@ namespace Cocoa.CodeGen
                 let derivedName = binder.GetClassName(ci)
                 var baseNameM = binder.GetBaseClassName(ci)
                 var guardM = 0
-                while baseNameM.Length > 0 && guardM < 64
+                while baseNameM.Length > 0 && guardM < 64 && !isRedirectFacade[ci]
                 {
                     let bi = ClassIndexByName(binder, baseNameM, classCount)
-                    if bi < 0
+                    if bi < 0 || isRedirectFacade[bi]
                     {
                         baseNameM = ""
                     }
@@ -660,6 +721,28 @@ namespace Cocoa.CodeGen
             }
 
             var emitter = new IlEmitter()
+            // B3：facade 表（简单名 → BCL 目标全名）供发射端识别静态 facade 调用。
+            var facadeSimple = new string[classCount]
+            var facadeFull = new string[classCount]
+            var facadeN = 0
+            ci = 0
+            while ci < classCount
+            {
+                if isRedirectFacade[ci]
+                {
+                    facadeSimple[facadeN] = binder.GetClassName(ci)
+                    facadeFull[facadeN] = binder.GetClassFacadeTarget(ci)
+                    facadeN = facadeN + 1
+                }
+
+                ci = ci + 1
+            }
+
+            if facadeN > 0
+            {
+                emitter.SetFacadeTypes(facadeSimple, facadeFull, facadeN)
+            }
+
             var topNames = new string[topCount]
             var topTokens = new i32[topCount]
             var topReturns = new bool[topCount]
@@ -928,6 +1011,13 @@ namespace Cocoa.CodeGen
             ci = 0
             while ci < classCount
             {
+                if isRedirectFacade[ci]
+                {
+                    // facade 成员与方法体均不发射（对齐 Cs）；行列已归零。
+                    ci = ci + 1
+                    continue
+                }
+
                 let ctorRow = classStartRow[ci]
                 if !binder.IsInterface(ci) && ClassCtorMethodIndex(binder, ci) < 0
                 {
@@ -1397,7 +1487,11 @@ namespace Cocoa.CodeGen
             ci = 0
             while ci < classCount
             {
-                ifaceImplTotal = ifaceImplTotal + binder.GetInterfaceCount(ci)
+                if !isRedirectFacade[ci]
+                {
+                    ifaceImplTotal = ifaceImplTotal + binder.GetInterfaceCount(ci)
+                }
+
                 ci = ci + 1
             }
 
@@ -1408,7 +1502,7 @@ namespace Cocoa.CodeGen
             while ci < classCount
             {
                 var ici = 0
-                while ici < binder.GetInterfaceCount(ci)
+                while !isRedirectFacade[ci] && ici < binder.GetInterfaceCount(ci)
                 {
                     let iName = binder.GetInterfaceName(ci, ici)
                     let iRow = binder.FindTypeRow(iName)
@@ -1422,18 +1516,17 @@ namespace Cocoa.CodeGen
             }
 
             // ---- 属性三表数据：从 Binder 属性元数据 → Property/MethodSemantics 行 ----
+            // facade 属性不发射（对齐 Cs 跳过 facade 成员），故压缩掉其 Property 行。
             let propCount = binder.GetPropertyCount()
-            var propNames = new string[propCount]
-            var propSigs = new string[propCount]
-            var propOwnerRows = new i32[propCount]
-            var propGetterRows = new i32[propCount]
-            var propSetterRows = new i32[propCount]
+            var propNameBuf = new string[propCount]
+            var propSigBuf = new string[propCount]
+            var propOwnerBuf = new i32[propCount]
+            var propGetterBuf = new i32[propCount]
+            var propSetterBuf = new i32[propCount]
+            var propKeep = 0
             var pi = 0
             while pi < propCount
             {
-                propNames[pi] = binder.GetPropertyName(pi)
-                let ptype = LocalTypeForSig(binder, binder.GetPropertyType(pi))
-                propSigs[pi] = MetadataEncode.EncodePropertySignatureHex(ptype)
                 let owner = binder.GetPropertyOwner(pi)
                 var ownerIdx = -1
                 var oi = 0
@@ -1447,12 +1540,36 @@ namespace Cocoa.CodeGen
                     oi = oi + 1
                 }
 
-                propOwnerRows[pi] = ownerIdx + 3 // TypeDef 行 = ci+3
-                let gr = binder.GetPropertyGetterRow(pi)
-                let sr = binder.GetPropertySetterRow(pi)
-                propGetterRows[pi] = gr > 0 && ownerIdx >= 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, gr - 1) + 1) : 0
-                propSetterRows[pi] = sr > 0 && ownerIdx >= 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, sr - 1) + 1) : 0
+                if ownerIdx >= 0 && !isRedirectFacade[ownerIdx]
+                {
+                    propNameBuf[propKeep] = binder.GetPropertyName(pi)
+                    let ptype = LocalTypeForSig(binder, binder.GetPropertyType(pi))
+                    propSigBuf[propKeep] = MetadataEncode.EncodePropertySignatureHex(ptype)
+                    propOwnerBuf[propKeep] = ownerIdx + 3 // TypeDef 行 = ci+3
+                    let gr = binder.GetPropertyGetterRow(pi)
+                    let sr = binder.GetPropertySetterRow(pi)
+                    propGetterBuf[propKeep] = gr > 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, gr - 1) + 1) : 0
+                    propSetterBuf[propKeep] = sr > 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, sr - 1) + 1) : 0
+                    propKeep = propKeep + 1
+                }
+
                 pi = pi + 1
+            }
+
+            var propNames = new string[propKeep]
+            var propSigs = new string[propKeep]
+            var propOwnerRows = new i32[propKeep]
+            var propGetterRows = new i32[propKeep]
+            var propSetterRows = new i32[propKeep]
+            var pk = 0
+            while pk < propKeep
+            {
+                propNames[pk] = propNameBuf[pk]
+                propSigs[pk] = propSigBuf[pk]
+                propOwnerRows[pk] = propOwnerBuf[pk]
+                propGetterRows[pk] = propGetterBuf[pk]
+                propSetterRows[pk] = propSetterBuf[pk]
+                pk = pk + 1
             }
 
             // 继承：用户类 Extends coded index（基类 TypeDef row = bi+3，coded = row<<2）。
@@ -2024,6 +2141,69 @@ namespace Cocoa.CodeGen
                     }
                 }
                 let methodName = node.Child(2).Text()
+                // B3：facade 静态成员通用重定向（Math.Abs / String.IsNullOrEmpty / Convert.ToHexString /
+                // Directory.* / Path.* ...）。既有 Console/File/Convert.FromHexString/Char/时钟特例
+                // 仍走下方专用分支（保持既有 key 与行号布局），故此处排除它们。
+                let facadeCi = FacadeClassIndexByName(binder, targetName)
+                if facadeCi >= 0 && !(targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")) &&
+                    !(targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")) &&
+                    !(targetName == "Convert" && methodName == "FromHexString") &&
+                    !(targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")) &&
+                    methodName != "UtcNowTicks"
+                {
+                    let fTarget = binder.GetClassFacadeTarget(facadeCi)
+                    let argTypes = FacadeArgTypes(node)
+                    var chosen = -1
+                    var chosenDecl = ""
+                    var chosenRet = ""
+                    var mj = 0
+                    while mj < binder.GetClassMethodCount(facadeCi)
+                    {
+                        if binder.GetClassMethodName(facadeCi, mj) == methodName && binder.GetClassMethodIsStatic(facadeCi, mj)
+                        {
+                            let fidx2 = binder.GetClassMethodIndex(facadeCi, mj)
+                            if ArgCountOf(node) == binder.GetFunctionParamCount(fidx2)
+                            {
+                                var decl2 = ""
+                                var pq = 0
+                                while pq < binder.GetFunctionParamCount(fidx2)
+                                {
+                                    if pq > 0
+                                    {
+                                        decl2 = decl2 + "|"
+                                    }
+
+                                    decl2 = decl2 + binder.GetFunctionParamType(fidx2, pq)
+                                    pq = pq + 1
+                                }
+
+                                if chosen < 0
+                                {
+                                    chosen = fidx2
+                                    chosenDecl = decl2
+                                    chosenRet = binder.GetFunctionReturnType(fidx2)
+                                }
+
+                                if decl2 == argTypes
+                                {
+                                    chosen = fidx2
+                                    chosenDecl = decl2
+                                    chosenRet = binder.GetFunctionReturnType(fidx2)
+                                }
+                            }
+                        }
+
+                        mj = mj + 1
+                    }
+
+                    if chosen >= 0
+                    {
+                        RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                            FacadeCallKey(fTarget, methodName, node),
+                            FullTypeNs(fTarget), FullTypeName(fTarget), false, methodName, chosenRet, chosenDecl, true)
+                    }
+                }
+
                 if targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")
                 {
                     let argType = FirstArgType(node)
@@ -2358,6 +2538,12 @@ namespace Cocoa.CodeGen
             desc: string, typeNs: string[], typeNames: string[], typeValueType: bool[],
             typeBase: i32, typeCount: i32): string
         {
+            // `X[]` → `szarray:X`（签名编码只认 szarray: 前缀）。
+            if desc.Length >= 2 ? desc.substring(desc.Length - 2, 2) == "[]" : false
+            {
+                return "szarray:" + ReqTypeDesc(desc.substring(0, desc.Length - 2), typeNs, typeNames, typeValueType, typeBase, typeCount)
+            }
+
             if desc.Length >= 6 ? desc.substring(0, 6) == "class:" : false
             {
                 let full = desc.substring(6, desc.Length - 6)
@@ -2515,6 +2701,155 @@ namespace Cocoa.CodeGen
             }
 
             return -1
+        }
+
+        /// <summary>按简单类名找可重定向的 facade 类（nint/nuint 载体除外，对齐 Cs IsNativeIntCarrier）。</summary>
+        private static function FacadeClassIndexByName(binder: Binder, name: string): i32
+        {
+            var i = 0
+            while i < binder.GetClassCount()
+            {
+                if binder.GetClassName(i) == name && binder.IsFacadeClass(i)
+                {
+                    let t = binder.GetClassFacadeTarget(i)
+                    if t != "System.IntPtr" && t != "System.UIntPtr"
+                    {
+                        return i
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        /// <summary>绑定实参的静态类型（按具体 Bound 节点读 Type；避免在抽象 BoundExpression 上取属性）。</summary>
+        public static function FacadeArgTypeOf(c: Node): string
+        {
+            let k = c.Kind()
+            if k == "LiteralExpression"
+            {
+                let l = c as BoundLiteralExpression
+                return l != null ? l.Type : "?"
+            }
+
+            if k == "VariableExpression"
+            {
+                let v = c as BoundVariableExpression
+                return v != null ? v.Type : "?"
+            }
+
+            if k == "UnaryExpression"
+            {
+                let u = c as BoundUnaryExpression
+                return u != null ? u.Type : "?"
+            }
+
+            if k == "BinaryExpression"
+            {
+                let b = c as BoundBinaryExpression
+                return b != null ? b.Type : "?"
+            }
+
+            if k == "ConversionExpression"
+            {
+                let cv = c as BoundConversionExpression
+                return cv != null ? cv.Type : "?"
+            }
+
+            if k == "ElementAccessExpression"
+            {
+                let e = c as BoundElementAccessExpression
+                return e != null ? e.Type : "?"
+            }
+
+            if k == "ArrayCreationExpression"
+            {
+                let ac = c as BoundArrayCreationExpression
+                return ac != null ? ac.Type : "?"
+            }
+
+            if k == "ObjectCreationExpression"
+            {
+                let oc = c as BoundObjectCreationExpression
+                return oc != null ? oc.Type : "?"
+            }
+
+            if k == "CallExpression"
+            {
+                let cl = c as BoundCallExpression
+                return cl != null ? cl.Type : "?"
+            }
+
+            if k == "MemberCallExpression"
+            {
+                let mc = c as BoundMemberCallExpression
+                return mc != null ? mc.Type : "?"
+            }
+
+            if k == "MemberAccessExpression"
+            {
+                let ma = c as BoundMemberAccessExpression
+                return ma != null ? ma.Type : "?"
+            }
+
+            return "?"
+        }
+
+        /// <summary>facade 调用实参类型串（'|' 分隔，来自绑定表达式 Type）——收集端/发射端共用同一 key。</summary>
+        public static function FacadeArgTypes(node: Node): string
+        {
+            var s = ""
+            var a = 4
+            while a < node.ChildCount() - 1
+            {
+                let c = node.Child(a)
+                if !c.IsToken()
+                {
+                    var t = FacadeArgTypeOf(c)
+                    if t.Length == 0 || t == "?" || t == "null"
+                    {
+                        t = "object"
+                    }
+
+                    if s.Length > 0
+                    {
+                        s = s + "|"
+                    }
+
+                    s = s + t
+                }
+
+                a = a + 1
+            }
+
+            return s
+        }
+
+        /// <summary>facade 重定向 MemberRef 的稳定 key（收集端登记、发射端查找）。</summary>
+        public static function FacadeCallKey(fullTarget: string, memberName: string, node: Node): string
+        {
+            return "Facade|" + fullTarget + "|" + memberName + "|" + FacadeArgTypes(node)
+        }
+
+        /// <summary>BCL 全名 → 命名空间（最后一个 '.' 之前）。</summary>
+        public static function FullTypeNs(full: string): string
+        {
+            let last = full.LastIndexOf(".")
+            if last <= 0
+            {
+                return ""
+            }
+
+            return full.substring(0, last)
+        }
+
+        /// <summary>BCL 全名 → 类型名（最后一个 '.' 之后）。</summary>
+        public static function FullTypeName(full: string): string
+        {
+            let last = full.LastIndexOf(".")
+            return full.substring(last + 1, full.Length - last - 1)
         }
 
         /// <summary>第 mi 个 class method 相对 classStartRow 的行偏移。

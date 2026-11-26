@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Cocoa.Tests.SelfHosting.Compiler
+{
+    /// <summary>
+    /// B3：facade 类成员在 **Co 自举编译器** 里重定向到 BCL 的发射闸。
+    /// 覆盖：静态 facade 调用（System.Console.WriteLine）、facade 类方法体不再发射（其内 syscall 不再解析）、
+    /// 非 facade 代码调用 facade 静态成员（String.IsNullOrEmpty）。
+    /// </summary>
+    public class FacadeEmitProbe
+    {
+        private readonly ITestOutputHelper _o;
+        public FacadeEmitProbe(ITestOutputHelper o) { _o = o; }
+
+        private void AssertRuns(string source, string name, int expectedExit, string? expectedStdout = null)
+        {
+            var hex = SelfHostedEndToEndTests.RunSelfDriver(source);
+            Assert.False(hex.StartsWith("ERR:", StringComparison.Ordinal), name + " emit failed: " + hex.Substring(0, Math.Min(500, hex.Length)));
+
+            var dir = Path.Combine(Path.GetTempPath(), "cocoa-facade-co", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var dll = Path.Combine(dir, name + ".dll");
+            File.WriteAllBytes(dll, SelfHostedEndToEndTests.HexToBytes(hex));
+            File.WriteAllText(Path.Combine(dir, name + ".runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+
+            var psi = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                WorkingDirectory = dir,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            psi.ArgumentList.Add(dll);
+            using var proc = System.Diagnostics.Process.Start(psi)!;
+            var errTask = proc.StandardError.ReadToEndAsync();
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            if (!proc.WaitForExit(60000))
+            {
+                try { proc.Kill(true); } catch { }
+                proc.WaitForExit(5000);
+            }
+
+            var err = errTask.Result;
+            var stdout = outTask.Result;
+            if (err.Length > 0)
+            {
+                _o.WriteLine(name + " stderr=" + err.Substring(0, Math.Min(400, err.Length)));
+            }
+
+            _o.WriteLine(name + " exit=" + proc.ExitCode + " stdout=" + stdout.Replace("\r", "").Replace("\n", "\\n"));
+            Assert.True(err.Length == 0, name + " runtime stderr: " + err.Substring(0, Math.Min(400, err.Length)));
+            Assert.Equal(expectedExit, proc.ExitCode);
+            if (expectedStdout != null)
+            {
+                Assert.Contains(expectedStdout, stdout);
+            }
+        }
+
+        // 最小 SDK 形态：facade 类 + syscall 前口。
+        private const string MiniLib =
+            "namespace System.Syscall\n" +
+            "{\n" +
+            "    class ConsoleSyscall\n" +
+            "    {\n" +
+            "        syscall function WriteLine(text: object): void\n" +
+            "    }\n" +
+            "}\n" +
+            "namespace System\n" +
+            "{\n" +
+            "    [Facade(\"System.Console\")]\n" +
+            "    class Console\n" +
+            "    {\n" +
+            "        static function WriteLine(text: string): void\n" +
+            "        {\n" +
+            "            ConsoleSyscall.WriteLine(text)\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n";
+
+        [Fact]
+        public void StaticFacade_ConsoleWriteLine_Redirects_To_Bcl()
+        {
+            var src = MiniLib +
+                "using System\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    System.Console.WriteLine(\"facade-ok\")\n" +
+                "    return 0\n" +
+                "}\n";
+            AssertRuns(src, "FacadeConsole", 0, "facade-ok");
+        }
+
+        [Fact]
+        public void NonFacade_Calls_Facade_Static_StringIsNullOrEmpty()
+        {
+            var lib =
+                "namespace System\n" +
+                "{\n" +
+                "    [Facade(\"System.String\")]\n" +
+                "    class String\n" +
+                "    {\n" +
+                "        static function IsNullOrEmpty(s: string): bool { return false }\n" +
+                "    }\n" +
+                "}\n" +
+                "class Checker\n" +
+                "{\n" +
+                "    static function Empty(s: string): bool\n" +
+                "    {\n" +
+                "        return String.IsNullOrEmpty(s)\n" +
+                "    }\n" +
+                "}\n";
+            var src = lib +
+                "using System\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    var ok = 0\n" +
+                "    if Checker.Empty(\"\") { ok = ok + 1 }\n" +
+                "    if !Checker.Empty(\"x\") { ok = ok + 2 }\n" +
+                "    return ok\n" +
+                "}\n";
+            AssertRuns(src, "FacadeStringStatic", 3);
+        }
+    }
+}
