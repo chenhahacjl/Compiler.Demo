@@ -373,14 +373,27 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     再走 B2 的 `RequestBcl`；既有 Console/File/Convert.FromHexString/Char/时钟专用分支保持原样。
     实参类型取具体 Bound 节点的 `Type`（避免在抽象 `BoundExpression` 上取虚属性，Cs .co 前端会崩）。
   - `ReqTypeDesc` 补 `X[] → szarray:X`，让 `Convert.ToHexString(u8[])` 等数组形参签名正确。
+  - **facade 实例（B3c）**：收集端预登记所有 facade 实例方法（含属性 getter/setter）与 ctor，
+    key = `Facade|<BCL全名>|<成员>|#<arity>`（`FacadeMemberKey`），避免依赖扫描期不可靠的
+    receiver `Type`；发射端用 `owner`（`ExprTypeOf` 已可用）+ arity 查 key。
+    - `ObjectCreationExpression`：facade 目标 → `newobj` BCL `.ctor`；值类型 facade 同样适用。
+    - `MemberCallExpression`：facade 实例方法 → `callvirt`（值类型 facade 取址 + `call`）。
+    - `MemberAccessExpression`：facade 属性读 → `get_<Name>()`。
+    - `FacadeReturns` 表（由 `RequestBcl` 的返回类型生成）区分 void/有返回值，修正栈增量；
+      静态 facade void 方法（如 `Directory.CreateDirectory`）也据此发 `0 - argc`。
+  - **顺带修 Cs `ManagedPEWriter` 的真实 PE 布局 bug**：`.reloc` RVA 在 PDB 调试目录追加**之前**
+    计算；程序较大时 `.text` 越过该 RVA → 节重叠 → CLR 加载 `BadImageFormatException: Bad IL format`。
+    现在 PDB 追加后按**最终节尾**重排 `.reloc`（含 BaseReloc 目录项）。本次 B3c 让 Runner 恰好越过
+    0x74000 才暴露。
   - 探针：`FacadeEmitProbe`（Console 静态调用、非 facade 调 `String.IsNullOrEmpty`、
-    facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef，
-    全部编译并实跑）；`SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`
-    （Math/Convert/String + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4）。
-  - 已知剩余（下一片）：facade **实例创建/实例成员**（`new DirectoryInfo` / `FileStream.Read`）
-    与值类型装箱未接；全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
+    facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef、
+    `new FileInfo` + `.Exists`/`.Length` 属性 + `Refresh()` void 方法，全部编译并实跑）；
+    `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math/Convert/String + **DirectoryInfo/Path/Enums**
+    + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4、`DirectoryInfo.Exists`=42）。
+  - 已知剩余（下一片）：facade 属性 setter、facade enum（`FileMode` 等作为 BCL 参数类型）、
+    泛型 facade、`object` 形参装箱；全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
     `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
-  - 基线：B1 = B2 = **436224 B**；全量 SelfHosting 套件 **282 项 = 273 通过 / 0 失败 / 9 跳过**；
+  - 基线：B1 = B2 = **439808 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

@@ -287,6 +287,36 @@ namespace Cocoa.CodeGen.Managed
                 directories.Add((PeDataDirectoryEntry.Debug, debugDirRva, (uint)ImageDebugDirectory.SizeOfEntry));
             }
 
+            // .reloc must stay after every section (including the PDB debug blob appended to .text).
+            // AppendReloc computed its RVA before the debug blob was appended; for large programs
+            // .text then overlaps .reloc and the CLR reports BadImageFormatException: Bad IL format.
+            var relocIndex = sections.FindIndex(s => s.Name == ".reloc");
+            if (relocIndex >= 0)
+            {
+                var relocSection = sections[relocIndex];
+                var lastEnd2 = 0u;
+                foreach (var sec2 in sections)
+                {
+                    if (sec2.Name == ".reloc") continue;
+                    var end2 = sec2.VirtualAddress + (uint)sec2.RawData.Length;
+                    if (end2 > lastEnd2) lastEnd2 = end2;
+                }
+
+                var newRelocRva = (uint)Align((int)lastEnd2, 0x2000);
+                if (newRelocRva != relocSection.VirtualAddress)
+                {
+                    sections[relocIndex] = new PeSectionSpec(".reloc", relocSection.RawData, newRelocRva, relocSection.Characteristics);
+                    for (var di = 0; di < directories.Count; di++)
+                    {
+                        if (directories[di].Entry == PeDataDirectoryEntry.BaseReloc)
+                        {
+                            directories[di] = (PeDataDirectoryEntry.BaseReloc, newRelocRva, (uint)relocSection.RawData.Length);
+                            break;
+                        }
+                    }
+                }
+            }
+
             return PeImageBuilder.Build(config, sections, directories, (ushort)(pe32 ? PeFileCharacteristics.Machine32Bit : 0));
         }
 

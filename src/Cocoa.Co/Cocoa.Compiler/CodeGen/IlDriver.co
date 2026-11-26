@@ -226,6 +226,50 @@ namespace Cocoa.CodeGen
                 i = i + 1
             }
 
+            // B3c：预登记所有 facade 实例方法（含属性 getter/setter）与构造器，key = 名 + arity。
+            // 实例接收者类型在扫描期不可靠（Bound Variable.Type 可能为空），而发射端 owner 可用，
+            // 故收集端按「全量 facade 成员」登记，发射端按 owner 查 key。
+            fci = 0
+            while fci < classCount
+            {
+                if isRedirectFacade[fci]
+                {
+                    let fTgt = binder.GetClassFacadeTarget(fci)
+                    let fns = FullTypeNs(fTgt)
+                    let fnm = FullTypeName(fTgt)
+                    var mp = 0
+                    while mp < binder.GetClassMethodCount(fci)
+                    {
+                        if !binder.GetClassMethodIsStatic(fci, mp)
+                        {
+                            let fmi2 = binder.GetClassMethodIndex(fci, mp)
+                            let mname = binder.GetClassMethodName(fci, mp)
+                            let argc2 = binder.GetFunctionParamCount(fmi2) - 1
+                            var decl3 = ""
+                            var dq2 = 1
+                            while dq2 < binder.GetFunctionParamCount(fmi2)
+                            {
+                                if dq2 > 1
+                                {
+                                    decl3 = decl3 + "|"
+                                }
+
+                                decl3 = decl3 + binder.GetFunctionParamType(fmi2, dq2)
+                                dq2 = dq2 + 1
+                            }
+
+                            RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                                FacadeMemberKey(fTgt, mname, argc2), fns, fnm, false, mname,
+                                binder.GetFunctionReturnType(fmi2), decl3, false)
+                        }
+
+                        mp = mp + 1
+                    }
+                }
+
+                fci = fci + 1
+            }
+
             // ---- TypeRef 布局计划（发射前定 token）：Object(1) + Debuggable(2) + [Console(3)] + [String] + [Int32] ----
             var hasConsole = false
             var hasString = false
@@ -515,6 +559,23 @@ namespace Cocoa.CodeGen
                     dynTypeNs, dynTypeNames, dynTypeValueType, dynTypeBase + 1, dynTypeCount)
                 EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                     reqKeys[rq], 0 - reqTypeRow[rq], reqMemberNames[rq], reqSig)
+                rq = rq + 1
+            }
+
+            // B3c：facade 调用是否有返回值（发射端据此算栈增量；void 构造/方法不能按 +1 处理）。
+            var facRetKeys = new string[reqCount[0]]
+            var facRetVals = new bool[reqCount[0]]
+            var facRetCount = 0
+            rq = 0
+            while rq < reqCount[0]
+            {
+                if reqKeys[rq].Length >= 7 ? reqKeys[rq].substring(0, 7) == "Facade|" : false
+                {
+                    facRetKeys[facRetCount] = reqKeys[rq]
+                    facRetVals[facRetCount] = reqRetTypes[rq] != "void"
+                    facRetCount = facRetCount + 1
+                }
+
                 rq = rq + 1
             }
 
@@ -809,9 +870,10 @@ namespace Cocoa.CodeGen
             }
 
             var emitter = new IlEmitter()
-            // B3：facade 表（简单名 → BCL 目标全名）供发射端识别静态 facade 调用。
+            // B3：facade 表（简单名 → BCL 目标全名 / 是否值类型）供发射端识别 facade 调用。
             var facadeSimple = new string[classCount]
             var facadeFull = new string[classCount]
+            var facadeVT = new bool[classCount]
             var facadeN = 0
             ci = 0
             while ci < classCount
@@ -820,6 +882,7 @@ namespace Cocoa.CodeGen
                 {
                     facadeSimple[facadeN] = binder.GetClassName(ci)
                     facadeFull[facadeN] = binder.GetClassFacadeTarget(ci)
+                    facadeVT[facadeN] = binder.IsValueTypeClass(ci)
                     facadeN = facadeN + 1
                 }
 
@@ -828,7 +891,12 @@ namespace Cocoa.CodeGen
 
             if facadeN > 0
             {
-                emitter.SetFacadeTypes(facadeSimple, facadeFull, facadeN)
+                emitter.SetFacadeTypes(facadeSimple, facadeFull, facadeVT, facadeN)
+            }
+
+            if facRetCount > 0
+            {
+                emitter.SetFacadeReturns(facRetKeys, facRetVals, facRetCount)
             }
 
             var topNames = new string[topCount]
@@ -2485,6 +2553,7 @@ namespace Cocoa.CodeGen
                         "Char." + methodName, 7, methodName,
                         MetadataEncode.EncodeMethodSignatureHex("bool", cp2, 1, true))
                 }
+
             }
             else if k == "ObjectCreationExpression"
             {
@@ -2507,6 +2576,7 @@ namespace Cocoa.CodeGen
                         "StringBuilder.ToString0", 13, "ToString",
                         MetadataEncode.EncodeMethodSignatureHex("string", noParams, 0, false))
                 }
+
             }
             else if k == "BinaryExpression"
             {
@@ -2550,6 +2620,7 @@ namespace Cocoa.CodeGen
                         "String.Length", 4, "get_Length",
                         MetadataEncode.EncodeMethodSignatureHex("i32", emptyParams, 0, false))
                 }
+
             }
             else if k == "LiteralExpression"
             {
@@ -2972,6 +3043,77 @@ namespace Cocoa.CodeGen
         public static function FacadeCallKey(fullTarget: string, memberName: string, node: Node): string
         {
             return "Facade|" + fullTarget + "|" + memberName + "|" + FacadeArgTypes(node)
+        }
+
+        /// <summary>构造器实参类型串（ObjectCreation 的实参从 child(1) 开始，无右括号 token）。</summary>
+        public static function FacadeCtorArgTypes(node: Node): string
+        {
+            var s = ""
+            var a = 1
+            while a < node.ChildCount()
+            {
+                let c = node.Child(a)
+                if !c.IsToken()
+                {
+                    var t = FacadeArgTypeOf(c)
+                    if t.Length == 0 || t == "?" || t == "null"
+                    {
+                        t = "object"
+                    }
+
+                    if s.Length > 0
+                    {
+                        s = s + "|"
+                    }
+
+                    s = s + t
+                }
+
+                a = a + 1
+            }
+
+            return s
+        }
+
+        /// <summary>facade 构造器 key（收集端/发射端共用）。</summary>
+        public static function FacadeCtorKey(fullTarget: string, node: Node): string
+        {
+            return "Facade|" + fullTarget + "|.ctor|" + FacadeCtorArgTypes(node)
+        }
+
+        /// <summary>facade 实参个数无关的成员 key（实例方法/属性/构造器按名 + arity 预登记）。</summary>
+        public static function FacadeMemberKey(fullTarget: string, memberName: string, arity: i32): string
+        {
+            return "Facade|" + fullTarget + "|" + memberName + "|#" + string(arity)
+        }
+
+        /// <summary>ObjectCreation 的实参个数（child 1..，跳过 token）。</summary>
+        public static function CtorArgCount(node: Node): i32
+        {
+            var n = 0
+            var a = 1
+            while a < node.ChildCount()
+            {
+                if !node.Child(a).IsToken()
+                {
+                    n = n + 1
+                }
+
+                a = a + 1
+            }
+
+            return n
+        }
+
+        /// <summary>实例接收者类型（绑定表达式 Type；静态类型名返回 "?"）。</summary>
+        public static function FacadeReceiverType(node: Node): string
+        {
+            if node == null || node.IsToken()
+            {
+                return "?"
+            }
+
+            return FacadeArgTypeOf(node)
         }
 
         /// <summary>BCL 全名 → 命名空间（最后一个 '.' 之前）。</summary>

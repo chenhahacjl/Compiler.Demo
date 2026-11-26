@@ -109,7 +109,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 root = Path.GetDirectoryName(root);
             var core = Path.Combine(root!, "src", "Cocoa.SDK", "System.Core");
             var lib = "";
-            foreach (var f in new[] { "Math.co", "Convert.co", "String.co" })
+            foreach (var f in new[] { "Math.co", "Convert.co", "String.co", "IO/Enums.co", "IO/DirectoryInfo.co", "IO/Path.co" })
                 lib += File.ReadAllText(Path.Combine(core, f)) + "\n";
             foreach (var f in Directory.GetFiles(Path.Combine(core, "Syscall"), "*.co").OrderBy(f => f, StringComparer.Ordinal))
                 lib += File.ReadAllText(f) + "\n";
@@ -119,6 +119,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 ("math-abs", "using System\nfunction Main(): i32\n{\n    return System.Math.Abs(-7)\n}\n", 7),
                 ("string-len", "using System\nfunction Main(): i32\n{\n    let s = \"Hello\"\n    return s.Length\n}\n", 5),
                 ("convert-hex", "using System\nfunction Main(): i32\n{\n    let b = new u8[2]\n    b[0] = 171\n    b[1] = 205\n    let h = Convert.ToHexString(b)\n    return h.Length\n}\n", 4),
+                ("dirinfo-exists", "using System\nusing System.IO\nfunction Main(): i32\n{\n    let d = new DirectoryInfo(\"C:/Windows\")\n    if !d.Exists { return 1 }\n    return 42\n}\n", 42),
             };
 
             foreach (var p in programs)

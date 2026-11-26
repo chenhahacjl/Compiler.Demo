@@ -41,7 +41,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var ot = pr.StandardOutput.ReadToEndAsync(); var et = pr.StandardError.ReadToEndAsync();
             if (!pr.WaitForExit(900000)) { try { pr.Kill(true); } catch { } pr.WaitForExit(5000); Assert.True(false, "TIMEOUT"); }
             var hex = ot.Result.Split('\n').Select(x => x.Trim()).FirstOrDefault(x => x.StartsWith("R:"))?[2..].Trim() ?? "";
-            Assert.True(hex.StartsWith("4d5a"), "no B1: " + hex.Substring(0, Math.Min(100, hex.Length)));
+            Assert.True(hex.StartsWith("4d5a"), "no B1: " + hex.Substring(0, Math.Min(400, hex.Length))
+                + " | stdout=" + ot.Result.Substring(0, Math.Min(400, ot.Result.Length))
+                + " | stderr=" + et.Result.Substring(0, Math.Min(800, et.Result.Length)));
             var bytes = Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
             // 固定路径（FixpointProbe 会读取）——整套测试并行/串行混跑时可能被其他用例的子进程
             // 短暂占用（IOException: 文件正由另一进程使用），故重试若干次。

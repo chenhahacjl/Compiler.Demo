@@ -179,5 +179,48 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "}\n";
             AssertRuns(src, "AllFacade", 7);
         }
+
+        /// <summary>
+        /// facade 实例路径：`new FileInfo(path)` → BCL ctor；`.Exists` → get_Exists（返回值）；
+        /// `Refresh()` → void 实例方法（栈增量必须为 0-1）。用测试程序集自身路径保证文件存在。
+        /// </summary>
+        [Fact]
+        public void FacadeInstance_CtorPropertyMethod()
+        {
+            // facade 声明（只用于绑定；方法体不发射，重定向到 BCL）。
+            var lib =
+                "namespace System.IO\n" +
+                "{\n" +
+                "    [Facade(\"System.IO.DirectoryInfo\")]\n" +
+                "    class DirectoryInfo\n" +
+                "    {\n" +
+                "        constructor(path: string) { }\n" +
+                "        property Exists: bool { get { return false } }\n" +
+                "    }\n" +
+                "    [Facade(\"System.IO.FileInfo\")]\n" +
+                "    class FileInfo\n" +
+                "    {\n" +
+                "        constructor(path: string) { }\n" +
+                "        property Exists: bool { get { return false } }\n" +
+                "        property Length: i64 { get { return 0 } }\n" +
+                "        public function Refresh(): void { }\n" +
+                "    }\n" +
+                "}\n";
+            var filePath = typeof(FacadeEmitProbe).Assembly.Location.Replace("\\", "/");
+            var src = lib +
+                "using System\n" +
+                "using System.IO\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let d = new DirectoryInfo(\"C:/Windows\")\n" +
+                "    if !d.Exists { return 1 }\n" +
+                "    let f = new FileInfo(\"" + filePath + "\")\n" +
+                "    if !f.Exists { return 2 }\n" +
+                "    if i32(f.Length) < 1 { return 3 }\n" +
+                "    f.Refresh()\n" +
+                "    return 42\n" +
+                "}\n";
+            AssertRuns(src, "FacadeInstance", 42);
+        }
     }
 }

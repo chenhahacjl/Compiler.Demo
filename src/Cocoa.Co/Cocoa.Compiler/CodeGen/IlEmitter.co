@@ -52,7 +52,12 @@ private field _pendingCount: i32
         // B3：facade 类简单名 → BCL 目标全名（Math → System.Math）；调用点据此重定向。
         private field _facadeNames: string[]
         private field _facadeTargets: string[]
+        private field _facadeValueTypes: bool[]
         private field _facadeCount: i32
+        // B3c：facade 调用 key → 是否返回值（void 方法/构造器的栈增量不同）。
+        private field _facadeRetKeys: string[]
+        private field _facadeRetVals: bool[]
+        private field _facadeRetCount: i32
         private field _curClassKeys: string[]
         private field _curClassTokens: i32[]
         private field _curClassInstance: bool[]
@@ -721,12 +726,21 @@ private field _pendingCount: i32
             _staticMethodTypeCount = count
         }
 
-        /// <summary>B3：facade 类简单名 → BCL 目标全名（IlDriver 在布局前设置）。</summary>
-        public function SetFacadeTypes(names: string[], targets: string[], count: i32): void
+        /// <summary>B3：facade 类简单名 → BCL 目标全名 / 是否值类型（IlDriver 在布局前设置）。</summary>
+        public function SetFacadeTypes(names: string[], targets: string[], valueTypes: bool[], count: i32): void
         {
             _facadeNames = names
             _facadeTargets = targets
+            _facadeValueTypes = valueTypes
             _facadeCount = count
+        }
+
+        /// <summary>B3c：facade 调用 key → 是否返回值。</summary>
+        public function SetFacadeReturns(keys: string[], vals: bool[], count: i32): void
+        {
+            _facadeRetKeys = keys
+            _facadeRetVals = vals
+            _facadeRetCount = count
         }
 
         private function FacadeTargetOf(simpleName: string): string
@@ -743,6 +757,38 @@ private field _pendingCount: i32
             }
 
             return ""
+        }
+
+        private function FacadeIsValueType(simpleName: string): bool
+        {
+            var i = 0
+            while i < _facadeCount
+            {
+                if _facadeNames[i] == simpleName
+                {
+                    return _facadeValueTypes[i]
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        private function FacadeReturns(key: string): bool
+        {
+            var i = 0
+            while i < _facadeRetCount
+            {
+                if _facadeRetKeys[i] == key
+                {
+                    return _facadeRetVals[i]
+                }
+
+                i = i + 1
+            }
+
+            return true
         }
 
         private function ClassStaticMethodType(key: string): string
@@ -3353,6 +3399,7 @@ private field _pendingCount: i32
                 let mcallName = mcall.Identifier
                 let target = expr.Child(0)
                 let owner = ExprTypeOf(target)
+                let ownerFacadeTarget = FacadeTargetOf(owner)
                 var methodToken = -1
                 if owner != ""
                 {
@@ -3391,6 +3438,59 @@ private field _pendingCount: i32
                     let callOp = IsValueTypeName(owner) ? "Call" : "Callvirt"
                     let idx = _assembler.EmitOperand(callOp, 7, methodToken, -1)
                     _assembler.SetCallDelta(idx, (retV ? 1 : 0) - (argCount + 1))
+                }
+                else if ownerFacadeTarget.Length > 0
+                {
+                    // B3c：facade 实例方法 → BCL call/callvirt（按名 + arity 查预登记 key）。
+                    let fOwnerTarget = ownerFacadeTarget
+                    var fargCount = 0
+                    var fca = 4
+                    while fca < expr.ChildCount() - 1
+                    {
+                        if !expr.Child(fca).IsToken()
+                        {
+                            fargCount = fargCount + 1
+                        }
+
+                        fca = fca + 1
+                    }
+
+                    let fkey = IlDriver.FacadeMemberKey(fOwnerTarget, mcallName, fargCount)
+                    let ftok = BclToken(fkey)
+                    if ftok < 0
+                    {
+                        _error = "Unresolved facade member: " + owner + "." + mcallName
+                        return
+                    }
+
+                    let fvt = FacadeIsValueType(owner)
+                    if fvt
+                    {
+                        if !EmitValueTypeAddress(target)
+                        {
+                            return
+                        }
+                    }
+                    else
+                    {
+                        EmitExpression(target)
+                    }
+
+                    var fa = 4
+                    while fa < expr.ChildCount() - 1
+                    {
+                        if !expr.Child(fa).IsToken()
+                        {
+                            EmitExpression(expr.Child(fa))
+                        }
+
+                        fa = fa + 1
+                    }
+
+                    let fret = FacadeReturns(fkey) ? 1 : 0
+                    let fop = fvt ? "Call" : "Callvirt"
+                    let fidx = _assembler.EmitOperand(fop, 7, ftok, -1)
+                    _assembler.SetCallDelta(fidx, fret - (fargCount + 1))
                 }
                 else if owner == "StringBuilder"
                 {
@@ -3546,8 +3646,9 @@ private field _pendingCount: i32
                                 fa = fa + 1
                             }
 
+                            let fret = FacadeReturns(fkey) ? 1 : 0
                             let fidx = _assembler.EmitOperand("Call", 7, ftok, -1)
-                            _assembler.SetCallDelta(fidx, 1 - fargCount)
+                            _assembler.SetCallDelta(fidx, fret - fargCount)
                             return
                         }
                     }
@@ -3683,6 +3784,37 @@ private field _pendingCount: i32
                 // 照搬 Cs 的 BoundObjectCreationExpression.Type：直接下转型，legacy 回退工厂。
                 var onode = expr as BoundObjectCreationExpression
                 let objName = onode != null ? onode.Type : BoundNodeFactory.ObjectCreation(expr).Type
+
+                // B3c：facade 构造器 → BCL .ctor（newobj；值类型 BCL 同样适用）。
+                let fCtorTarget = FacadeTargetOf(objName)
+                if fCtorTarget.Length > 0
+                {
+                    let fckey = IlDriver.FacadeMemberKey(fCtorTarget, ".ctor", IlDriver.CtorArgCount(expr))
+                    let fctok = BclToken(fckey)
+                    if fctok < 0
+                    {
+                        _error = "Unresolved facade ctor: " + objName
+                        return
+                    }
+
+                    var fca = 0
+                    var fcp = 1
+                    while fcp < expr.ChildCount()
+                    {
+                        if !expr.Child(fcp).IsToken()
+                        {
+                            EmitExpression(expr.Child(fcp))
+                            fca = fca + 1
+                        }
+
+                        fcp = fcp + 1
+                    }
+
+                    let fcidx = _assembler.EmitOperand("Newobj", 7, fctok, -1)
+                    _assembler.SetCallDelta(fcidx, 1 - fca)
+                    return
+                }
+
                 // 绑定形状：(ObjectCreationExpression type=ClassName <args>)
                 // 先数实参，按 arity 决议构造器重载（多 ctor 类如 BoundLiteralExpression
                 // 有 3/4 参重载；选错重载会弹错实参数 → 栈残留 → ReturnEmpty）。
@@ -3778,6 +3910,7 @@ private field _pendingCount: i32
 
                 // 字段读：this.v / b.v → <目标> <ldfld token>；数组 .Length → <目标> ldlen conv.i4
                 let owner = ExprTypeOf(expr.Child(0))
+                let ownerFacadeTarget2 = FacadeTargetOf(owner)
                 let memberName = macc.Identifier
                 if owner.IndexOf("[]") == owner.Length - 2 && memberName == "Length"
                 {
@@ -3798,6 +3931,37 @@ private field _pendingCount: i32
 
                     let idx = _assembler.EmitOperand("Callvirt", 7, stok, -1)
                     _assembler.SetCallDelta(idx, 0)
+                }
+                else if ownerFacadeTarget2.Length > 0
+                {
+                    // B3c：facade 实例属性读 → BCL get_<Name>()（按名 + 0 参查预登记 key）。
+                    let fOwnerTarget2 = ownerFacadeTarget2
+                    let getterName2 = "get_" + memberName
+                    let gkey2 = IlDriver.FacadeMemberKey(fOwnerTarget2, getterName2, 0)
+                    let gtok2 = BclToken(gkey2)
+                    if gtok2 < 0
+                    {
+                        _error = "Unresolved facade property: " + owner + "." + memberName
+                        return
+                    }
+
+                    let gvt2 = FacadeIsValueType(owner)
+                    if gvt2
+                    {
+                        if !EmitValueTypeAddress(expr.Child(0))
+                        {
+                            return
+                        }
+                    }
+                    else
+                    {
+                        EmitExpression(expr.Child(0))
+                    }
+
+                    let gret2 = FacadeReturns(gkey2) ? 1 : 0
+                    let gop2 = gvt2 ? "Call" : "Callvirt"
+                    let gi2 = _assembler.EmitOperand(gop2, 7, gtok2, -1)
+                    _assembler.SetCallDelta(gi2, gret2 - 1)
                 }
                 else
                 {
