@@ -385,15 +385,24 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     计算；程序较大时 `.text` 越过该 RVA → 节重叠 → CLR 加载 `BadImageFormatException: Bad IL format`。
     现在 PDB 追加后按**最终节尾**重排 `.reloc`（含 BaseReloc 目录项）。本次 B3c 让 Runner 恰好越过
     0x74000 才暴露。
+  - **facade enum + 文件 IO（B3d）**：`[Facade]` 枚举（`FileMode/FileAccess/FileShare`）在 Binder 里
+    记录 facade 目标（`_enumIsFacade/_enumFacadeTargets`）；`IlDriver` 为其分配 dyn TypeRef 行
+    （valuetype），并用 `FacadeSigTypeDesc/FacadeSigTypeList` 把 facade 成员**声明签名**里的
+    枚举/类名映射成 `class:<BCL全名>`（保留 `[]` 后缀），于是
+    `FileStream..ctor(string, FileMode, FileAccess, FileShare)` 的 MemberRef 签名正确；
+    枚举常量本身仍是 i32 字面量，栈型与 BCL 的底层 i32 一致。
+    `LocalTypeForSig` 同步把 facade 枚举映射到 `class:<row>:1:vt`（字段/局部/参数/返回）。
   - 探针：`FacadeEmitProbe`（Console 静态调用、非 facade 调 `String.IsNullOrEmpty`、
     facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef、
     `new FileInfo` + `.Exists`/`.Length` 属性 + `Refresh()` void 方法，全部编译并实跑）；
     `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math/Convert/String + **DirectoryInfo/Path/Enums**
-    + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4、`DirectoryInfo.Exists`=42）。
-  - 已知剩余（下一片）：facade 属性 setter、facade enum（`FileMode` 等作为 BCL 参数类型）、
-    泛型 facade、`object` 形参装箱；全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
+    + **FileStream** + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4、
+    `DirectoryInfo.Exists`=42，以及 `new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)`
+    + `Read(u8[],i32,i32)` + `Close()` 读 5 字节 = 42）。
+  - 已知剩余（下一片）：facade 属性 setter、泛型 facade、`object` 形参装箱；
+    全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
     `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
-  - 基线：B1 = B2 = **439808 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - 基线：B1 = B2 = **442368 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

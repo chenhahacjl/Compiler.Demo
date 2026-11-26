@@ -106,6 +106,9 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _enumCounts: i32[]
         private field _enumCount: i32
         private field _enumMemberTotal: i32
+        // B3d: enum facade metadata (parallel to _enumNames).
+        private field _enumIsFacade: bool[]
+        private field _enumFacadeTargets: string[]
         // �쳣�����������Ƿ� catch �Ӿ䣨�����Ƿ�׷�� System.Exception TypeRef��
         private field _hasCatch: bool
         // lock ��䣺�����Ƿ�?lock�������Ƿ�׷�� System.Threading.Monitor TypeRef + Enter/Exit MemberRef��
@@ -179,6 +182,8 @@ namespace Cocoa.CodeAnalysis.Binding
             b._enumCounts = new i32[8]
             b._enumCount = 0
             b._enumMemberTotal = 0
+            b._enumIsFacade = new bool[8]
+            b._enumFacadeTargets = new string[8]
             b._propNames = new string[8]
             b._propTypes = new string[8]
             b._propOwners = new string[8]
@@ -1404,9 +1409,29 @@ namespace Cocoa.CodeAnalysis.Binding
                 _enumNames = eg
                 _enumOffsets = eo
                 _enumCounts = ec
+                var ef = new bool[_enumIsFacade.Length * 2]
+                var et = new string[_enumFacadeTargets.Length * 2]
+                var qf = 0
+                while qf < _enumCount
+                {
+                    ef[qf] = _enumIsFacade[qf]
+                    et[qf] = _enumFacadeTargets[qf]
+                    qf = qf + 1
+                }
+
+                _enumIsFacade = ef
+                _enumFacadeTargets = et
             }
 
             _enumNames[_enumCount] = ename
+            _enumIsFacade[_enumCount] = false
+            _enumFacadeTargets[_enumCount] = ""
+            let enumFacade = ReadFacadeTarget(node)
+            if enumFacade.Length > 0
+            {
+                _enumIsFacade[_enumCount] = true
+                _enumFacadeTargets[_enumCount] = enumFacade
+            }
             _enumOffsets[_enumCount] = _enumMemberTotal
             let off = _enumMemberTotal
             var cnt = 0
@@ -3047,8 +3072,41 @@ namespace Cocoa.CodeAnalysis.Binding
             return s
         }
 
-        /// <summary>B1：扫描类型声明上的 `[Facade("System.X")]`，落位 IsFacadeClass/FacadeBclTargetName。
-        /// class/struct/interface 共用（enum 走独立数组，见 B3 计划）。</summary>
+        /// <summary>Read [Facade("System.X")] target from a declaration node (class/enum).</summary>
+        private function ReadFacadeTarget(node: Node): string
+        {
+            var target = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child.Kind() == "AttributeList"
+                {
+                    var j = 0
+                    while j < child.ChildCount()
+                    {
+                        let attr = child.Child(j)
+                        if attr.Kind() == "Attribute" && attr.ChildCount() > 1
+                        {
+                            let name = attr.Child(0).Text()
+                            if name == "Facade" || name == "FacadeAttribute"
+                            {
+                                target = UnquoteText(attr.Child(1).Text())
+                            }
+                        }
+
+                        j = j + 1
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return target
+        }
+
+        /// <summary>B1: scan [Facade("System.X")] on type declarations -> IsFacadeClass/FacadeBclTargetName.
+        /// class/struct/interface share this; enums use the parallel arrays wired in B3d.</summary>
         private function ApplyFacadeAttribute(node: Node, classIndex: i32): void
         {
             _classIsFacade[classIndex] = false
@@ -5396,6 +5454,8 @@ _localCount = 0
 
         public function GetEnumCount(): i32 { return _enumCount }
         public function GetEnumName(i: i32): string { return _enumNames[i] }
+        public function IsFacadeEnum(i: i32): bool { return _enumIsFacade[i] }
+        public function GetEnumFacadeTarget(i: i32): string { return _enumFacadeTargets[i] }
         public function GetEnumMemberCount(i: i32): i32 { return _enumCounts[i] }
         public function GetEnumMemberName(i: i32, j: i32): string { return _enumMemberNames[_enumOffsets[i] + j] }
         public function GetEnumMemberValue(i: i32, j: i32): i32 { return _enumMemberValues[_enumOffsets[i] + j] }

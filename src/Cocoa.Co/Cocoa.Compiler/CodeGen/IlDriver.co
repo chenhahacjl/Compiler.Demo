@@ -22,6 +22,8 @@ namespace Cocoa.CodeGen
         // 静态字段由 BuildDllHex 每次重置；LocalTypeForSig 用它把 facade 类型的字段/局部/参数
         // 从 TypeDef 行改指向 BCL TypeRef 行（facade TypeDef 已整体跳过）。
         private static field _facadeTypeRowOf: i32[]
+        // B3d: binder enum index -> dyn TypeRef row (0 = not a facade enum).
+        private static field _facadeEnumRowOf: i32[]
         // B3b：binder 类下标 → TypeDef 行（facade = 0，不发射）。签名里非 facade 类型用它，
         // 不能再假设 TypeDef 行 = ci + 3（facade 跳过会使行号前移）。
         private static field _typeDefRowOf: i32[]
@@ -121,6 +123,7 @@ namespace Cocoa.CodeGen
             // B3b：facade TypeDef 整体跳过（对齐 Cs classes 过滤）。TypeDef 行 = 序号 + 3；
             // typeDefRowOf[ci] = 0 表示该 binder 类不进 TypeDef 表。
             _facadeTypeRowOf = new i32[classCount]
+            _facadeEnumRowOf = new i32[binder.GetEnumCount()]
             var typeDefRowOf = new i32[classCount]
             var emittedClassCount = 0
             fci = 0
@@ -254,13 +257,13 @@ namespace Cocoa.CodeGen
                                     decl3 = decl3 + "|"
                                 }
 
-                                decl3 = decl3 + binder.GetFunctionParamType(fmi2, dq2)
+                                decl3 = decl3 + FacadeSigTypeDesc(binder, binder.GetFunctionParamType(fmi2, dq2))
                                 dq2 = dq2 + 1
                             }
 
                             RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                                 FacadeMemberKey(fTgt, mname, argc2), fns, fnm, false, mname,
-                                binder.GetFunctionReturnType(fmi2), decl3, false)
+                                FacadeSigTypeDesc(binder, binder.GetFunctionReturnType(fmi2)), decl3, false)
                         }
 
                         mp = mp + 1
@@ -476,7 +479,7 @@ namespace Cocoa.CodeGen
             let dynTypeBase = typeRefCount
             // 额外预留 classCount 格：B3b 把 facade 类型也放进同一 dyn 表（TypeDef 已跳过，
             // 字段/局部/参数签名需要它们的 BCL TypeRef 行）。
-            let dynCap = reqCount[0] + classCount
+            let dynCap = reqCount[0] + classCount + binder.GetEnumCount()
             var dynTypeNs = new string[dynCap]
             var dynTypeNames = new string[dynCap]
             var dynTypeValueType = new bool[dynCap]
@@ -548,6 +551,44 @@ namespace Cocoa.CodeGen
                 fci = fci + 1
             }
 
+            // B3d: facade enums also occupy dyn TypeRef rows (valuetype; underlying i32).
+            var facadeEnumRow = new i32[binder.GetEnumCount()]
+            var fei = 0
+            while fei < binder.GetEnumCount()
+            {
+                if binder.IsFacadeEnum(fei)
+                {
+                    let fetgt = binder.GetEnumFacadeTarget(fei)
+                    let fens = FullTypeNs(fetgt)
+                    let fenm = FullTypeName(fetgt)
+                    var fefound = -1
+                    var fedq = 0
+                    while fedq < dynTypeCount
+                    {
+                        if dynTypeNs[fedq] == fens && dynTypeNames[fedq] == fenm
+                        {
+                            fefound = fedq
+                        }
+
+                        fedq = fedq + 1
+                    }
+
+                    if fefound < 0
+                    {
+                        fefound = dynTypeCount
+                        dynTypeNs[fefound] = fens
+                        dynTypeNames[fefound] = fenm
+                        dynTypeValueType[fefound] = true
+                        dynTypeCount = dynTypeCount + 1
+                    }
+
+                    facadeEnumRow[fei] = dynTypeBase + fefound + 1
+                }
+
+                fei = fei + 1
+            }
+
+            _facadeEnumRowOf = facadeEnumRow
             _facadeTypeRowOf = facadeTypeRow
             typeRefCount = typeRefCount + dynTypeCount
             rq = 0
@@ -2162,6 +2203,18 @@ namespace Cocoa.CodeGen
                 return "szarray:" + LocalTypeForSig(binder, typeName.substring(0, typeName.Length - 2))
             }
 
+            // B3d: facade enum -> BCL TypeRef row (valuetype).
+            var fei2 = 0
+            while fei2 < binder.GetEnumCount()
+            {
+                if binder.GetEnumName(fei2) == typeName && _facadeEnumRowOf != null && fei2 < _facadeEnumRowOf.Length && _facadeEnumRowOf[fei2] > 0
+                {
+                    return "class:" + string(_facadeEnumRowOf[fei2]) + ":1:vt"
+                }
+
+                fei2 = fei2 + 1
+            }
+
             var ci = 0
             while ci < binder.GetClassCount()
             {
@@ -2409,7 +2462,7 @@ namespace Cocoa.CodeGen
                     {
                         RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                             FacadeCallKey(fTarget, methodName, node),
-                            FullTypeNs(fTarget), FullTypeName(fTarget), false, methodName, chosenRet, chosenDecl, true)
+                            FullTypeNs(fTarget), FullTypeName(fTarget), false, methodName, FacadeSigTypeDesc(binder, chosenRet), FacadeSigTypeList(binder, chosenDecl), true)
                     }
                 }
 
@@ -2934,6 +2987,80 @@ namespace Cocoa.CodeGen
             }
 
             return -1
+        }
+
+        /// <summary>B3d: facade signature type name -> BCL type desc (enum/class -> class:full, keep [] suffix).</summary>
+        public static function FacadeSigTypeDesc(binder: Binder, typeName: string): string
+        {
+            if typeName.Length >= 2 ? typeName.substring(typeName.Length - 2, 2) == "[]" : false
+            {
+                let innerName = typeName.substring(0, typeName.Length - 2)
+                let innerDesc = FacadeSigTypeDesc(binder, innerName)
+                if innerDesc != innerName
+                {
+                    return innerDesc + "[]"
+                }
+
+                return typeName
+            }
+
+            var ei = 0
+            while ei < binder.GetEnumCount()
+            {
+                if binder.GetEnumName(ei) == typeName && binder.IsFacadeEnum(ei)
+                {
+                    return "class:" + binder.GetEnumFacadeTarget(ei)
+                }
+
+                ei = ei + 1
+            }
+
+            var ci2 = 0
+            while ci2 < binder.GetClassCount()
+            {
+                if binder.GetClassName(ci2) == typeName && binder.IsFacadeClass(ci2)
+                {
+                    let ft = binder.GetClassFacadeTarget(ci2)
+                    if ft != "System.IntPtr" && ft != "System.UIntPtr"
+                    {
+                        return "class:" + ft
+                    }
+                }
+
+                ci2 = ci2 + 1
+            }
+
+            return typeName
+        }
+
+        /// <summary>B3d: map each type in a pipe-separated facade declaration param list.</summary>
+        public static function FacadeSigTypeList(binder: Binder, list: string): string
+        {
+            if list.Length == 0
+            {
+                return list
+            }
+
+            var s = ""
+            var start = 0
+            var k = 0
+            while k <= list.Length
+            {
+                if k == list.Length ? true : list[k] == '|'
+                {
+                    if s.Length > 0
+                    {
+                        s = s + "|"
+                    }
+
+                    s = s + FacadeSigTypeDesc(binder, list.substring(start, k - start))
+                    start = k + 1
+                }
+
+                k = k + 1
+            }
+
+            return s
         }
 
         /// <summary>绑定实参的静态类型（按具体 Bound 节点读 Type；避免在抽象 BoundExpression 上取属性）。</summary>
