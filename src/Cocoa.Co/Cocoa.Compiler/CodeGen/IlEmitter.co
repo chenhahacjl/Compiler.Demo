@@ -4088,6 +4088,37 @@ private field _pendingCount: i32
                 // 字段写 this.v = e / b.v = e → <目标> <值> stfld <token>
                 let owner5 = ExprTypeOf(expr.Child(0))
                 let fname = expr.Child(1).Text()
+                // B3e: facade property write -> BCL set_<Name>(value) via pre-registered key.
+                let facadeOwner5 = FacadeTargetOf(owner5)
+                if facadeOwner5.Length > 0
+                {
+                    let skey5 = IlDriver.FacadeMemberKey(facadeOwner5, "set_" + fname, 1)
+                    let stok5 = BclToken(skey5)
+                    if stok5 < 0
+                    {
+                        _error = "Unresolved facade property: " + owner5 + "." + fname
+                        return
+                    }
+
+                    let svt5 = FacadeIsValueType(owner5)
+                    if svt5
+                    {
+                        if !EmitValueTypeAddress(expr.Child(0))
+                        {
+                            return
+                        }
+                    }
+                    else
+                    {
+                        EmitExpression(expr.Child(0))
+                    }
+
+                    EmitExpression(expr.Child(2))
+                    let sop5 = svt5 ? "Call" : "Callvirt"
+                    let sidx5 = _assembler.EmitOperand(sop5, 7, stok5, -1)
+                    _assembler.SetCallDelta(sidx5, 0 - 2)
+                    return
+                }
                 let ftoken = FieldToken(owner5 + "." + fname)
                 if ftoken < 0
                 {

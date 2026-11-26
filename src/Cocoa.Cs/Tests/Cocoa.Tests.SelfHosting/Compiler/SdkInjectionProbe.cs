@@ -124,7 +124,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 ("string-len", "using System\nfunction Main(): i32\n{\n    let s = \"Hello\"\n    return s.Length\n}\n", 5),
                 ("convert-hex", "using System\nfunction Main(): i32\n{\n    let b = new u8[2]\n    b[0] = 171\n    b[1] = 205\n    let h = Convert.ToHexString(b)\n    return h.Length\n}\n", 4),
                 ("dirinfo-exists", "using System\nusing System.IO\nfunction Main(): i32\n{\n    let d = new DirectoryInfo(\"C:/Windows\")\n    if !d.Exists { return 1 }\n    return 42\n}\n", 42),
-                ("filestream-read", "using System\nusing System.IO\nfunction Main(): i32\n{\n    let f = new FileStream(\"" + dataPath + "\", FileMode.Open, FileAccess.Read, FileShare.Read)\n    let b = new u8[8]\n    let n = f.Read(b, 0, 5)\n    f.Close()\n    if n != 5 { return 1 }\n    if b[0] != 67 { return 2 }\n    return 42\n}\n", 42),
+                ("filestream-read", "using System\nusing System.IO\nfunction Main(): i32\n{\n    let f = new FileStream(\"" + dataPath + "\", FileMode.Open, FileAccess.Read, FileShare.Read)\n    let b = new u8[8]\n    let n = f.Read(b, 0, 5)\n    f.Position = 0\n    let n2 = f.Read(b, 0, 1)\n    f.Close()\n    if n != 5 { return 1 }\n    if n2 != 1 { return 2 }\n    if b[0] != 67 { return 3 }\n    return 42\n}\n", 42),
             };
 
             foreach (var p in programs)

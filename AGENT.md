@@ -392,17 +392,20 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `FileStream..ctor(string, FileMode, FileAccess, FileShare)` 的 MemberRef 签名正确；
     枚举常量本身仍是 i32 字面量，栈型与 BCL 的底层 i32 一致。
     `LocalTypeForSig` 同步把 facade 枚举映射到 `class:<row>:1:vt`（字段/局部/参数/返回）。
+  - **facade 属性写（B3e）**：`MemberAssignmentExpression` 在字段 token 查找前先查 facade owner；
+    命中即按 `Facade|<BCL全名>|set_<Name>|#1` 取 BCL `set_<Name>`（`callvirt`，值类型 facade 取址 + `call`），
+    栈增量 `0 - 2`（receiver + value 弹出、void 无返回）。
   - 探针：`FacadeEmitProbe`（Console 静态调用、非 facade 调 `String.IsNullOrEmpty`、
     facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef、
     `new FileInfo` + `.Exists`/`.Length` 属性 + `Refresh()` void 方法，全部编译并实跑）；
     `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math/Convert/String + **DirectoryInfo/Path/Enums**
     + **FileStream** + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4、
     `DirectoryInfo.Exists`=42，以及 `new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)`
-    + `Read(u8[],i32,i32)` + `Close()` 读 5 字节 = 42）。
-  - 已知剩余（下一片）：facade 属性 setter、泛型 facade、`object` 形参装箱；
+    + `Read(u8[],i32,i32)` + `Position = 0` 属性写 + 再读 1 字节 + `Close()` = 42）。
+  - 已知剩余（下一片）：泛型 facade、`object` 形参装箱；
     全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
     `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
-  - 基线：B1 = B2 = **442368 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - 基线：B1 = B2 = **442880 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---
