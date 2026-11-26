@@ -4928,7 +4928,10 @@ _localCount = 0
             var i = 0
             while i < node.ChildCount()
             {
-                if node.Child(i).Kind() == "StaticKeyword"
+                // B3f: syscall declarations are static builtins (mirror Cs BuiltinFunctions);
+                // the SDK omits `static` on some of them.
+                let mk = node.Child(i).Kind()
+                if mk == "StaticKeyword" || mk == "SyscallKeyword"
                 {
                     return true
                 }
@@ -7138,6 +7141,21 @@ _localCount = 0
                         return lit
                     }
                 }
+
+                if node.ChildCount() > 2
+                {
+                    // B3f: ordinary member access -> BoundMemberAccessExpression with a bound target.
+                    // Previously returned null; `new char[data.Length]` then fell back to length 0.
+                    let target2 = BuildBound(node.Child(0)) as BoundExpression
+                    if target2 != null
+                    {
+                        let m2 = new BoundMemberAccessExpression(target2, node.Child(2).Text(), "")
+                        m2.Add(target2)
+                        m2.Add(node.Child(1))
+                        m2.Add(node.Child(2))
+                        return m2
+                    }
+                }
             }
 
             if k == "MemberCallExpression"
@@ -7423,6 +7441,31 @@ _localCount = 0
                 }
 
                 return ia
+            }
+
+            if k == "CastExpression"
+            {
+                // B3f: C-style numeric cast `(T)e` -> function-style conversion `T(e)`.
+                // Same bound shape as the compiler's own `i32(x)` calls, so the emitter
+                // emits the matching Conv.* instruction.
+                let ct = node.ChildCount() > 3 ? node.Child(1).Text() : ""
+                let operand = node.ChildCount() > 3 ? node.Child(3) : null
+                if operand != null
+                {
+                    if ct == "string" || ct == "i32" || ct == "i64" || ct == "f32" || ct == "f64" ||
+                       ct == "bool" || ct == "char" || ct == "i8" || ct == "i16" ||
+                       ct == "u8" || ct == "u16" || ct == "u32" || ct == "u64"
+                    {
+                        let syn = Node.MakeCompound("CallExpression")
+                        syn.Add(Node.MakeToken("IdentifierToken", ct))
+                        syn.Add(operand)
+                        return BuildBound(syn)
+                    }
+
+                    return BuildBound(operand)
+                }
+
+                return null
             }
 
             return null

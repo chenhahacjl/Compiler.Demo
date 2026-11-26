@@ -3273,6 +3273,33 @@ private field _pendingCount: i32
                         }
                     }
                 }
+                else if callName == "StringFromChars"
+                {
+                    // B3f: bare syscall StringFromChars(chars) -> newobj System.String::.ctor(char[]).
+                    let chKey2 = "Syscall|StringSyscall.StringFromChars"
+                    let chTok2 = BclToken(chKey2)
+                    if chTok2 < 0
+                    {
+                        _error = "Unresolved syscall: StringFromChars"
+                        return
+                    }
+
+                    var chArgc2 = 0
+                    var ch2 = 1
+                    while ch2 < expr.ChildCount()
+                    {
+                        if !expr.Child(ch2).IsToken()
+                        {
+                            EmitExpression(expr.Child(ch2))
+                            chArgc2 = chArgc2 + 1
+                        }
+
+                        ch2 = ch2 + 1
+                    }
+
+                    let chIdx2 = _assembler.EmitOperand("Newobj", 7, chTok2, -1)
+                    _assembler.SetCallDelta(chIdx2, 1 - chArgc2)
+                }
                 else
                 {
                     let curIdx = CurClassMethodIndex(expr.Child(0).Text())
@@ -3625,6 +3652,58 @@ private field _pendingCount: i32
 
                     let fullName = targetName + "." + expr.Child(2).Text()
 
+                    // B3f: SDK syscall declarations -> BCL calls (collection registered under Syscall| keys).
+                    if fullName == "StringSyscall.StringFromChars"
+                    {
+                        let chKey = "Syscall|StringSyscall.StringFromChars"
+                        let chTok = BclToken(chKey)
+                        if chTok < 0
+                        {
+                            _error = "Unresolved syscall: " + fullName
+                            return
+                        }
+
+                        var chArgc = 0
+                        var cha = 4
+                        while cha < expr.ChildCount() - 1
+                        {
+                            if !expr.Child(cha).IsToken()
+                            {
+                                EmitExpression(expr.Child(cha))
+                                chArgc = chArgc + 1
+                            }
+
+                            cha = cha + 1
+                        }
+
+                        let chIdx = _assembler.EmitOperand("Newobj", 7, chTok, -1)
+                        _assembler.SetCallDelta(chIdx, 1 - chArgc)
+                        return
+                    }
+
+                    let sysKey = "Syscall|" + fullName
+                    let sysTok = BclToken(sysKey)
+                    if sysTok >= 0
+                    {
+                        var sysArgc = 0
+                        var sya = 4
+                        while sya < expr.ChildCount() - 1
+                        {
+                            if !expr.Child(sya).IsToken()
+                            {
+                                EmitExpression(expr.Child(sya))
+                                sysArgc = sysArgc + 1
+                            }
+
+                            sya = sya + 1
+                        }
+
+                        let sysRet = FacadeReturns(sysKey) ? 1 : 0
+                        let sysIdx = _assembler.EmitOperand("Call", 7, sysTok, -1)
+                        _assembler.SetCallDelta(sysIdx, sysRet - sysArgc)
+                        return
+                    }
+
                     // B3：facade 静态成员 → BCL 直链（收集端已按同一 key 登记）。
                     let facadeTarget = FacadeTargetOf(targetName)
                     if facadeTarget.Length > 0
@@ -3653,27 +3732,6 @@ private field _pendingCount: i32
                         }
                     }
 
-                    let staticToken = ClassStaticToken(fullName)
-                    if staticToken >= 0
-                    {
-                        var argCount = 0
-                        var a = 4
-                        while a < expr.ChildCount() - 1
-                        {
-                            if !expr.Child(a).IsToken()
-                            {
-                                EmitExpression(expr.Child(a))
-                                argCount = argCount + 1
-                            }
-
-                            a = a + 1
-                        }
-
-                        let idx = _assembler.EmitOperand("Call", 7, staticToken, -1)
-                        _assembler.SetCallDelta(idx, 1 - argCount)
-                        return
-                    }
-
                     // 时钟原语：ClockSyscall.UtcNowTicks() → DateTime.get_UtcNow() → 临时局部 → ldloca → get_Ticks()。
                     // 值类型实例方法需要托管指针，故必须经临时局部（对齐 Cs 的 DateTime.UtcNow.Ticks 发射）。
                     if fullName == "ClockSyscall.UtcNowTicks"
@@ -3696,6 +3754,28 @@ private field _pendingCount: i32
                         _assembler.SetCallDelta(tickIdx, 0)
                         return
                     }
+
+                    let staticToken = ClassStaticToken(fullName)
+                    if staticToken >= 0
+                    {
+                        var argCount = 0
+                        var a = 4
+                        while a < expr.ChildCount() - 1
+                        {
+                            if !expr.Child(a).IsToken()
+                            {
+                                EmitExpression(expr.Child(a))
+                                argCount = argCount + 1
+                            }
+
+                            a = a + 1
+                        }
+
+                        let idx = _assembler.EmitOperand("Call", 7, staticToken, -1)
+                        _assembler.SetCallDelta(idx, 1 - argCount)
+                        return
+                    }
+
 
                     // 收集侧 key 带实参类型（Console.WriteLine(string) / (i32) 各一份 MemberRef sig），
                     // 此处必须用同一约定查找，否则两种实参会撞 sig → CLR 校验 InvalidProgram。

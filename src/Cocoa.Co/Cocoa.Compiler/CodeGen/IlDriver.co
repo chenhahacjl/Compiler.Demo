@@ -610,7 +610,8 @@ namespace Cocoa.CodeGen
             rq = 0
             while rq < reqCount[0]
             {
-                if reqKeys[rq].Length >= 7 ? reqKeys[rq].substring(0, 7) == "Facade|" : false
+                let rk = reqKeys[rq]
+                if (rk.Length >= 7 ? rk.substring(0, 7) == "Facade|" : false) || (rk.Length >= 8 ? rk.substring(0, 8) == "Syscall|" : false)
                 {
                     facRetKeys[facRetCount] = reqKeys[rq]
                     facRetVals[facRetCount] = reqRetTypes[rq] != "void"
@@ -2383,7 +2384,18 @@ namespace Cocoa.CodeGen
 
             let k = node.Kind()
 
-            if k == "MemberCallExpression"
+            if k == "CallExpression"
+            {
+                // B3f: bare StringFromChars(...) (inside StringSyscall itself) -> BCL string ctor.
+                let bc = node as BoundCallExpression
+                let bcn = bc != null ? bc.FunctionName : ""
+                if bcn == "StringFromChars"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|StringSyscall.StringFromChars", "System", "String", false, ".ctor", "void", "char[]", false)
+                }
+            }
+            else if k == "MemberCallExpression"
             {
                 var targetName = ""
                 let tg0 = node.Child(0)
@@ -2466,7 +2478,33 @@ namespace Cocoa.CodeGen
                     }
                 }
 
-                if targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")
+                // B3f: SDK syscall declarations -> BCL members (mirror Cs BuiltinKind IL mappings).
+                if targetName == "EnvironmentSyscall" && methodName == "GetEnvironmentVariable"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|EnvironmentSyscall.GetEnvironmentVariable", "System", "Environment", false, "GetEnvironmentVariable", "string", "string", true)
+                }
+                else if targetName == "EnvironmentSyscall" && methodName == "GetCurrentDirectory"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|EnvironmentSyscall.GetCurrentDirectory", "System", "Environment", false, "get_CurrentDirectory", "string", "", true)
+                }
+                else if targetName == "EnvironmentSyscall" && methodName == "SetCurrentDirectory"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|EnvironmentSyscall.SetCurrentDirectory", "System", "Environment", false, "SetCurrentDirectory", "void", "string", true)
+                }
+                else if targetName == "EnvironmentSyscall" && methodName == "GetExecutablePath"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|EnvironmentSyscall.GetExecutablePath", "System", "AppContext", false, "get_BaseDirectory", "string", "", true)
+                }
+                else if targetName == "StringSyscall" && methodName == "StringFromChars"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Syscall|StringSyscall.StringFromChars", "System", "String", false, ".ctor", "void", "char[]", false)
+                }
+                else if targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")
                 {
                     let argType = FirstArgType(node)
                     let argParams = new string[1]
@@ -2596,6 +2634,14 @@ namespace Cocoa.CodeGen
                     EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                         "String.Replace2", 4, "Replace",
                         MetadataEncode.EncodeMethodSignatureHex("string", rp, 2, false))
+                }
+                else if methodName == "ToCharArray"
+                {
+                    // B3f: s.ToCharArray() -> String::ToCharArray() (instance, returns char[]).
+                    let tcp = new string[0]
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "String.ToCharArray0", 4, "ToCharArray",
+                        MetadataEncode.EncodeMethodSignatureHex("szarray:char", tcp, 0, false))
                 }
                 else if targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")
                 {

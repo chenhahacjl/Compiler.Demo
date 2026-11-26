@@ -395,17 +395,32 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - **facade 属性写（B3e）**：`MemberAssignmentExpression` 在字段 token 查找前先查 facade owner；
     命中即按 `Facade|<BCL全名>|set_<Name>|#1` 取 BCL `set_<Name>`（`callvirt`，值类型 facade 取址 + `call`），
     栈增量 `0 - 2`（receiver + value 弹出、void 无返回）。
+  - **syscall 内建 + C 风格 cast + 成员访问绑定（B3f）**：
+    - syscall 声明（`syscall function`）按 Cs `BuiltinKind` 映射到 BCL：
+      `EnvironmentSyscall.GetEnvironmentVariable/GetCurrentDirectory/SetCurrentDirectory/GetExecutablePath`
+      → `System.Environment.*` / `System.AppContext.get_BaseDirectory`；
+      `StringSyscall.StringFromChars` → `newobj System.String::.ctor(char[])`。
+      收集端用 `Syscall|<Owner>.<Member>` key 走 `RequestBcl`，发射端在 `ClassStaticToken` 之前拦截；
+      `FacadeReturns` 表同时覆盖 `Syscall|` key（void/返回值栈增量）。
+    - `MethodIsStatic` 识别 `SyscallKeyword`（SDK 中部分 syscall 声明省略 `static`）；时钟原语
+      `ClockSyscall.UtcNowTicks` 的专用分支移到 `ClassStaticToken` 之前，避免被静态 MethodDef 抢先解析。
+    - **C 风格数值 cast** `(T)e` 在 `BuildBound` 降级为函数式转换 `T(e)`（与编译器自身 `i32(x)` 同构），
+      修正 SDK `StringSyscall.StringFromBytes/StringToBytes` 的 `(char)b0`/`(u8)cp` 等。
+    - **普通成员访问绑定**：`BuildBound(MemberAccessExpression)` 生成带 bound target 的
+      `BoundMemberAccessExpression`（此前返回 null）；修正 `new char[data.Length]` 长度退化为 0。
   - 探针：`FacadeEmitProbe`（Console 静态调用、非 facade 调 `String.IsNullOrEmpty`、
     facade interface 实现的 TypeRef InterfaceImpl、字段为 facade 类型、全 facade 类无用户 TypeDef、
     `new FileInfo` + `.Exists`/`.Length` 属性 + `Refresh()` void 方法，全部编译并实跑）；
     `SdkInjectionProbe.SdkFacadeSlice_CompilesAndRuns`（Math/Convert/String + **DirectoryInfo/Path/Enums**
     + **FileStream** + Syscall 切片，`Math.Abs(-7)=7`、`"Hello".Length=5`、`ToHexString` 长度=4、
-    `DirectoryInfo.Exists`=42，以及 `new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)`
-    + `Read(u8[],i32,i32)` + `Position = 0` 属性写 + 再读 1 字节 + `Close()` = 42）。
-  - 已知剩余（下一片）：泛型 facade、`object` 形参装箱；
-    全 SDK 一起注入时非 facade 体仍有 `EnvironmentSyscall.*` /
-    `StringSyscall.StringFromChars` 等 syscall 内建未映射（独立切片）。
-  - 基线：B1 = B2 = **442880 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    `DirectoryInfo.Exists`=42，`new FileStream(...)` + `Read` + `Position = 0` + `Close()`=42，
+    `StringSyscall.StringFromChars(char[])`=42）；
+    `SdkInjectionProbe.SdkFullCorpus_CompilesAndRuns`（**全 SDK** 注入：0 诊断 + 完整发射 +
+    7 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
+    `GetCurrentDirectory` / `GetExecutablePath` / `StringSyscall.StringFromBytes`）。
+  - 已知剩余（下一片）：`import`（P/Invoke）块的 ImplMap/ModuleRef 发射（暂跳过 `Handle/` 4 个文件）、
+    `Enumerable.co` 泛型接口、泛型 facade、`object` 形参装箱。
+  - 基线：B1 = B2 = **446464 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---
