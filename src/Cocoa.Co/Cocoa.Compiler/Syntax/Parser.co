@@ -161,7 +161,7 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if IsKeywordText("interface")
             {
-                return ParseInterfaceDeclaration(mods, modCount)
+                return ParseInterfaceDeclaration(attrs, mods, modCount)
             }
 
             if IsKeywordText("enum")
@@ -318,9 +318,16 @@ namespace Cocoa.CodeAnalysis.Syntax
             return cls
         }
 
-        private function ParseInterfaceDeclaration(mods: Node[], modCount: i32): Node
+        private function ParseInterfaceDeclaration(attrs: Node, mods: Node[], modCount: i32): Node
         {
             let iface = Node.MakeCompound("InterfaceDeclaration")
+            // 与 ParseClassDeclaration 对齐：attribute 挂在声明节点首位（B1 facade interface 依赖此形状；
+            // Cs 解析器本来就保留 interface 的 attribute，Co 侧此前丢弃 → 1:1 缺口）。
+            if attrs.ChildCount() > 0
+            {
+                iface.Add(attrs)
+            }
+
             var mi = 0
             while mi < modCount
             {

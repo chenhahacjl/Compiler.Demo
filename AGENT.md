@@ -333,6 +333,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `Build_SystemCore_DateTimeStruct_Runs`（标准库）都增加 `now.Year >= 2024` 与 `Compare(now, dt) == 1`。
   - 基线：`src/Cocoa.Cs/libs/System.Core.coa` **978512 → 980021 B**；
     bootstrap 429568 B；B1 = B2 = **426496 B**。
+- **B1（facade 绑定层，第一步）**：Co Binder 识别类级 `[Facade("System.X")]`：
+  - `ClassSymbol` 侧以平行数组落位（Co Binder 是数组式）：`_classIsFacade` / `_classFacadeTargets`，
+    随 `EnsureClassCapacity` 一起扩容；新增 `IsFacadeClass(index)` / `GetClassFacadeTarget(index)`。
+  - 目标名去引号（`UnquoteText`），对齐 Cs `FacadeBclTargetName` 语义。
+  - 探针 `FacadeBindingProbe`（Cs 前端编出 Runner → 绑定含 `[Facade("System.Console")]` 的源码）：
+    `console=System.Console`、`iface=System.IDisposable`、`plain=""`、0 诊断，exit 42。
+  - **顺带修 1:1 缺口**：Co Parser 的 `ParseInterfaceDeclaration` 此前**丢弃** interface 上的
+    attribute list（Cs 解析器保留）。现改为与 `ParseClassDeclaration` 同形状（attrs 挂声明节点首位），
+    facade interface（`IDisposable` 等）才能在 Binder 侧命中。
+  - **B1 不改发射行为**（现存的 Console/File/StringBuilder/Monitor 仍是硬编码）；
+    B2 = 动态 TypeRef/MemberRef 表，B3 = 按该标志重定向 + 值类型装箱。
+  - 基线：B1 = B2 = **427520 B**（bootstrap 仍 429568 B）。
 
 ---
 

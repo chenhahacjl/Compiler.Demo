@@ -59,6 +59,10 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classNames: string[]
         // �̳У��� _classNames ƽ�еĻ���������"" ��ʾ�޻��ࣩ���հ� Cs NamedTypeSymbol.BaseType��
         private field _classBaseNames: string[]
+        // facade（B1）：`[Facade("System.X")]` 绑定期落位；与 _classNames 平行。
+        // IsFacade=true 时，IL 后端应把该类的类型/成员重定向到 bclTarget（后续 B3）；B1 只建立单一数据源。
+        private field _classIsFacade: bool[]
+        private field _classFacadeTargets: string[]
         private field _classMethodVirtual: bool[]   // virtual �������� abstract/override��
         private field _classMethodOverride: bool[]  // override ���������û��� vtable �ۣ�
         private field _knownClassNames: string[]
@@ -183,6 +187,8 @@ namespace Cocoa.CodeAnalysis.Binding
             b._propCount = 0
             b._classNames = new string[8]
             b._classBaseNames = new string[8]
+            b._classIsFacade = new bool[8]
+            b._classFacadeTargets = new string[8]
             b._classMethodVirtual = new bool[8]
             b._classMethodOverride = new bool[8]
             b._knownClassNames = new string[16]
@@ -2129,6 +2135,8 @@ namespace Cocoa.CodeAnalysis.Binding
             _classBaseNames[ci] = ""
             _classIsInterface[ci] = true
             _classIsAbstract[ci] = true
+            // B1：facade interface（SDK 的 `[Facade("System.IDisposable")] interface`）同样落位。
+            ApplyFacadeAttribute(node, ci)
             var fieldRun = 0
             var p = 0
             while p < ci
@@ -2172,6 +2180,8 @@ namespace Cocoa.CodeAnalysis.Binding
 
             var bn = new string[_classNames.Length * 2]
             var bbase = new string[_classNames.Length * 2]
+            var bfacade = new bool[_classIsFacade.Length * 2]
+            var bfacadeTarget = new string[_classFacadeTargets.Length * 2]
             var bi = new bool[_classIsInterface.Length * 2]
             var ba = new bool[_classIsAbstract.Length * 2]
             var bvt = new bool[_classIsValueType.Length * 2]
@@ -2186,6 +2196,8 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 bn[g] = _classNames[g]
                 bbase[g] = _classBaseNames[g]
+                bfacade[g] = _classIsFacade[g]
+                bfacadeTarget[g] = _classFacadeTargets[g]
                 bi[g] = _classIsInterface[g]
             ba[g] = _classIsAbstract[g]
                 bvt[g] = _classIsValueType[g]
@@ -2200,6 +2212,8 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classNames = bn
             _classBaseNames = bbase
+            _classIsFacade = bfacade
+            _classFacadeTargets = bfacadeTarget
             _classIsInterface = bi
             _classIsAbstract = ba
             _classIsValueType = bvt
@@ -2291,6 +2305,9 @@ namespace Cocoa.CodeAnalysis.Binding
 
             _classNames[classIndex] = className
             _classIsInterface[classIndex] = false
+            // B1：[Facade("System.X")] → IsFacadeClass/FacadeBclTargetName（对齐 Cs 6e-M32 attribute 通道）。
+            // B1 只建立单一数据源（不改发射行为）；B3 再让 IL 后端按此标志重定向到 BCL。
+            ApplyFacadeAttribute(node, classIndex)
             // �հ� Cs��abstract class �����ͼ� Abstract ��־��TypeDef flags 0x80����
             var clsAbstract = false
             var cmi = 0
@@ -3014,6 +3031,54 @@ namespace Cocoa.CodeAnalysis.Binding
         private function LiteralText(t: Node): string
         {
             return t.Text()
+        }
+
+        /// <summary>attribute 字符串实参的原始 token 文本 → 去引号内容（`"System.Console"` → `System.Console`）。</summary>
+        private function UnquoteText(s: string): string
+        {
+            if s.Length >= 2
+            {
+                if s[0] == '"' && s[s.Length - 1] == '"'
+                {
+                    return s.substring(1, s.Length - 2)
+                }
+            }
+
+            return s
+        }
+
+        /// <summary>B1：扫描类型声明上的 `[Facade("System.X")]`，落位 IsFacadeClass/FacadeBclTargetName。
+        /// class/struct/interface 共用（enum 走独立数组，见 B3 计划）。</summary>
+        private function ApplyFacadeAttribute(node: Node, classIndex: i32): void
+        {
+            _classIsFacade[classIndex] = false
+            _classFacadeTargets[classIndex] = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child.Kind() == "AttributeList"
+                {
+                    var j = 0
+                    while j < child.ChildCount()
+                    {
+                        let attr = child.Child(j)
+                        if attr.Kind() == "Attribute" && attr.ChildCount() > 1
+                        {
+                            let name = attr.Child(0).Text()
+                            if name == "Facade" || name == "FacadeAttribute"
+                            {
+                                _classIsFacade[classIndex] = true
+                                _classFacadeTargets[classIndex] = UnquoteText(attr.Child(1).Text())
+                            }
+                        }
+
+                        j = j + 1
+                    }
+                }
+
+                i = i + 1
+            }
         }
 
         private function CollectFunctionAttributes(node: Node, fn: FunctionSymbol): void
@@ -5355,6 +5420,28 @@ _localCount = 0
         public function GetClassName(index: i32): string
         {
             return _classNames[index]
+        }
+
+        /// <summary>B1：`[Facade(...)]` 是否命中（对齐 Cs NamedTypeSymbol.IsFacadeClass）。</summary>
+        public function IsFacadeClass(index: i32): bool
+        {
+            if index < 0 || index >= _classCount
+            {
+                return false
+            }
+
+            return _classIsFacade[index]
+        }
+
+        /// <summary>B1：facade 的 BCL 目标全名（如 `System.Console`）；非 facade 返回 ""。</summary>
+        public function GetClassFacadeTarget(index: i32): string
+        {
+            if index < 0 || index >= _classCount
+            {
+                return ""
+            }
+
+            return _classFacadeTargets[index]
         }
 
         /// <summary>�̳в�ѯ�����ֱ�ӻ���������?" ��ʾ�ޣ���</summary>
