@@ -210,7 +210,7 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             sb.Append($"    let b = new Cocoa.CodeGen.IlMetadataBuilder(\"").Append(moduleName).Append("\", \"").Append(assemblyName).Append("\",\n");
             sb.Append("        typeScope, typeNs, typeName,\n");
             sb.Append("        mrParent, mrName, mrSig, mrTag,\n");
-            sb.Append("        mName, mSig, mRva, mParam, mFlags,\n");
+            sb.Append("        mName, mSig, mRva, mParam, mFlags, new i32[1], new string[1], new i32[1],\n");
             sb.Append("        aName, aMajor, aMinor, aBuild, aRev, aFlags, aPk, aCulture,\n");
             sb.Append("        ").Append(debugCtorRow).Append(", new i32[0], new i32[0], new string[0], \"").Append(mvidHex).Append("\", \"").Append(usHex).Append("\", new string[0], new string[0], new string[0], new i32[0], new string[0], new i32[0], new i32[0], new bool[0], new bool[0], new bool[0], new i32[0], new i32[0], typeSpecSig, new string[0], new string[0], new i32[0], new i32[0], new i32[0]" + ")\n");
             sb.Append("    System.Console.WriteLine(\"T:\" + b.TablesHex())\n");

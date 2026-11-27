@@ -383,8 +383,10 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       静态 facade void 方法（如 `Directory.CreateDirectory`）也据此发 `0 - argc`。
   - **顺带修 Cs `ManagedPEWriter` 的真实 PE 布局 bug**：`.reloc` RVA 在 PDB 调试目录追加**之前**
     计算；程序较大时 `.text` 越过该 RVA → 节重叠 → CLR 加载 `BadImageFormatException: Bad IL format`。
-    现在 PDB 追加后按**最终节尾**重排 `.reloc`（含 BaseReloc 目录项）。本次 B3c 让 Runner 恰好越过
-    0x74000 才暴露。
+    现在顺序固定为：先给 `.text` 追加 PDB 调试块 → 按最终节尾放 `.reloc` → 最后放 `.rsrc`，并在
+    `PeImageBuilder.Build` 前对节表按 `VirtualAddress` 升序排序（`PeImageBuilder` 也按此顺序铺放原始数据）。
+    只把 `.reloc` 挪到 `.rsrc` 之后会造成节表 VA 逆序，新版 Windows 载入器直接以
+    `ERROR_BAD_EXE_FORMAT (193)` 拒绝，net48 直跑测试全部失败；升序后 290/290 恢复。
   - **facade enum + 文件 IO（B3d）**：`[Facade]` 枚举（`FileMode/FileAccess/FileShare`）在 Binder 里
     记录 facade 目标（`_enumIsFacade/_enumFacadeTargets`）；`IlDriver` 为其分配 dyn TypeRef 行
     （valuetype），并用 `FacadeSigTypeDesc/FacadeSigTypeList` 把 facade 成员**声明签名**里的
@@ -418,9 +420,14 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `SdkInjectionProbe.SdkFullCorpus_CompilesAndRuns`（**全 SDK** 注入：0 诊断 + 完整发射 +
     7 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
     `GetCurrentDirectory` / `GetExecutablePath` / `StringSyscall.StringFromBytes`）。
-  - 已知剩余（下一片）：`import`（P/Invoke）块的 ImplMap/ModuleRef 发射（暂跳过 `Handle/` 4 个文件）、
-    `Enumerable.co` 泛型接口、泛型 facade、`object` 形参装箱。
-  - 基线：B1 = B2 = **446464 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **`import`（P/Invoke）块（B3g）**：`Binder` 在类体 `ImportBlock` 中按函数声明的
+    `cdecl`/`stdcall` 记录 callconv（0x0200 / 0x0300，默认 0x0100）与 dll 名；
+    `IlDriver` 对导入方法置 `PInvokeImpl`（0x2000）、ImplFlags=`PreserveSig`（0x0080）、RVA=0
+    并跳过方法体；`IlMetadataBuilder` 发射 ModuleRef（0x1A）与 ImplMap（0x1C），
+    `MappingFlags = callconv | 0x0004(CharSetUnicode)`、`MemberForwarded = (methodRow<<1)|1`。
+    `SdkFullCorpus` 校验 `Kernel32.CloseHandle` 的 Import 行；`Handle/` 4 个文件已纳入全 SDK 注入。
+  - 已知剩余（下一片）：`Enumerable.co` 泛型接口、泛型 facade、`object` 形参装箱。
+  - 基线：B1 = B2 = **449024 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

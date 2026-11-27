@@ -25,6 +25,10 @@ namespace Cocoa.CodeGen
         private field _methodRva: i32[]
         private field _methodParamCount: i32[]
         private field _methodFlags: i32[]
+        // B3g: import (P/Invoke) metadata per MethodDef row.
+        private field _methodImplFlags: i32[]
+        private field _methodDllName: string[]
+        private field _methodImportFlags: i32[]
         private field _asmRefCount: i32
         private field _asmRefName: string[]
         private field _asmRefMajor: i32[]
@@ -88,6 +92,7 @@ namespace Cocoa.CodeGen
             typeRefScope: i32[], typeRefNs: string[], typeRefName: string[],
             memberRefParent: i32[], memberRefName: string[], memberRefSig: string[], memberRefParentTag: i32[],
             methodName: string[], methodSig: string[], methodRva: i32[], methodParamCount: i32[], methodFlags: i32[],
+            methodImplFlags: i32[], methodDllName: string[], methodImportFlags: i32[],
             asmRefName: string[], asmRefMajor: i32[], asmRefMinor: i32[], asmRefBuild: i32[], asmRefRev: i32[],
             asmRefFlags: i32[], asmRefPk: string[], asmRefCulture: string[],
             debugCtorRow: i32, attrParentCoded: i32[], attrCtorCoded: i32[], attrValueBlob: string[],
@@ -116,6 +121,9 @@ namespace Cocoa.CodeGen
             _methodRva = methodRva
             _methodParamCount = methodParamCount
             _methodFlags = methodFlags
+            _methodImplFlags = methodImplFlags
+            _methodDllName = methodDllName
+            _methodImportFlags = methodImportFlags
             _asmRefCount = asmRefName.Length
             _asmRefName = asmRefName
             _asmRefMajor = asmRefMajor
@@ -219,6 +227,35 @@ namespace Cocoa.CodeGen
                 p = p + 1
             }
 
+            // B3g: ModuleRef (distinct dll names) + ImplMap (one row per imported method).
+            var moduleRefCount = 0
+            var moduleRefNames = new string[_methodCount]
+            var importCount = 0
+            var impI = 0
+            while impI < _methodCount
+            {
+                let dn = _methodDllName[impI] != null ? _methodDllName[impI] : ""
+                if dn.Length > 0
+                {
+                    importCount = importCount + 1
+                    var found = false
+                    var mr = 0
+                    while mr < moduleRefCount
+                    {
+                        if moduleRefNames[mr] == dn { found = true }
+                        mr = mr + 1
+                    }
+
+                    if !found
+                    {
+                        moduleRefNames[moduleRefCount] = dn
+                        moduleRefCount = moduleRefCount + 1
+                    }
+                }
+
+                impI = impI + 1
+            }
+
             // AssemblyRef pkt blob 注册期预置（硬编码顺序与 DefineAssemblyRef 一致）
             var a = 0
             while a < _asmRefCount
@@ -253,6 +290,9 @@ namespace Cocoa.CodeGen
                 validLow = validLow | 0x01000000  // MethodSemantics 0x18
             }
 
+            if moduleRefCount > 0 { validLow = validLow | 0x04000000 } // ModuleRef 0x1A
+            if importCount > 0 { validLow = validLow | 0x10000000 }    // ImplMap 0x1C
+
             var validHigh = 0x00000001
             if assemblyRefCount > 0 { validHigh = validHigh | 0x00000008 }
             t = t + HexCodec.HexU32(validLow)
@@ -278,7 +318,9 @@ namespace Cocoa.CodeGen
                 t = t + HexCodec.HexU32(PropSemanticsCount()) // MethodSemantics 0x18
             }
 
+            if moduleRefCount > 0 { t = t + HexCodec.HexU32(moduleRefCount) }
             if _typeSpecSig.Length > 0 { t = t + HexCodec.HexU32(_typeSpecSig.Length) }
+            if importCount > 0 { t = t + HexCodec.HexU32(importCount) }
             t = t + HexCodec.HexU32(1)            // Assembly
             if assemblyRefCount > 0 { t = t + HexCodec.HexU32(assemblyRefCount) }
 
@@ -383,7 +425,7 @@ namespace Cocoa.CodeGen
             while i < methodDefCount
             {
                 t = t + HexCodec.HexU32(_methodRva[i])
-                t = t + HexCodec.HexU16(0)        // ImplFlags
+                t = t + HexCodec.HexU16(_methodImplFlags[i]) // ImplFlags (P/Invoke => 0x0080)
                 t = t + HexCodec.HexU16(_methodFlags[i])
                 t = t + HexCodec.HexU16(GetOrAddString(_methodName[i]))
                 t = t + HexCodec.HexU16(GetOrAddBlob(_methodSig[i]))
@@ -553,11 +595,44 @@ namespace Cocoa.CodeGen
                 si = si + 1
             }
 
+            // ---- ModuleRef (0x1A): Name ----
+            i = 0
+            while i < moduleRefCount
+            {
+                t = t + HexCodec.HexU16(GetOrAddString(moduleRefNames[i]))
+                i = i + 1
+            }
+
             // ---- TypeSpec（表 0x1B；单列 Signature = #Blob 索引）----
             i = 0
             while i < _typeSpecSig.Length
             {
                 t = t + HexCodec.HexU16(GetOrAddBlob(_typeSpecSig[i]))
+                i = i + 1
+            }
+
+            // ---- ImplMap (0x1C): MappingFlags + MemberForwarded + ImportName + ImportScope ----
+            i = 0
+            while i < _methodCount
+            {
+                let dn2 = _methodDllName[i] != null ? _methodDllName[i] : ""
+                if dn2.Length > 0
+                {
+                    let mappingFlags = _methodImportFlags[i] | 0x0004 // CharSet = Unicode (align Cs)
+                    t = t + HexCodec.HexU16(mappingFlags)
+                    t = t + HexCodec.HexU16(((i + 1) << 1) | 1)      // MemberForwarded: MethodDef tag=1
+                    t = t + HexCodec.HexU16(GetOrAddString(_methodName[i]))
+                    var scopeRow2 = 1
+                    var mr2 = 0
+                    while mr2 < moduleRefCount
+                    {
+                        if moduleRefNames[mr2] == dn2 { scopeRow2 = mr2 + 1 }
+                        mr2 = mr2 + 1
+                    }
+
+                    t = t + HexCodec.HexU16(scopeRow2)
+                }
+
                 i = i + 1
             }
 

@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Xunit;
 using Xunit.Abstractions;
 using Cocoa.CodeAnalysis;
@@ -11,11 +15,11 @@ using Cocoa.Targeting;
 namespace Cocoa.Tests.SelfHosting.Compiler
 {
     /// <summary>
-    /// SDK 源码注入的**端到端闸门**：把用户程序 + SDK 文件（排除含泛型接口声明的 Enumerable.co，
-    /// 以及含 import（P/Invoke）块的 Handle/）注入 self-host Binder，要求 0 诊断，
-    /// 再走完整发射并把产物写成 dll **实跑**。
+    /// SDK 源码注入的**端到端闸门**：把用户程序 + SDK 文件（仅排除含泛型接口声明的 Enumerable.co）
+    /// 注入 self-host Binder，要求 0 诊断，再走完整发射并把产物写成 dll **实跑**。
     /// 这条闸门锁住：继承字段裸访问、同名重载按 arity、facade 静态/实例重定向、
-    /// syscall 内建（EnvironmentSyscall / StringFromChars）与 C 风格数值转换。
+    /// syscall 内建（EnvironmentSyscall / StringFromChars）、C 风格数值转换，
+    /// 以及 `import`（P/Invoke）块（ModuleRef + ImplMap + PInvokeImpl/PreserveSig）。
     /// 另设 `SdkFacadeSlice_CompilesAndRuns` 用最小切片做更快的内层回归。
     /// </summary>
     public class SdkInjectionProbe
@@ -54,11 +58,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             foreach (var f in sdkFiles)
             {
                 var text = File.ReadAllText(f);
-                // Handle/ 含 import（P/Invoke）块与 Kernel32.CloseHandle 调用：Co IL 尚未发射 ImplMap/ModuleRef，
-                // 与 Enumerable.co（泛型接口）一样暂不注入；见工具链已知限制。
-                if (f.Contains(Path.DirectorySeparatorChar + "Handle" + Path.DirectorySeparatorChar))
-                    skipped.Add(Path.GetFileName(f) + "(import)");
-                else if (genericIface.IsMatch(text)) skipped.Add(Path.GetFileName(f));
+                if (genericIface.IsMatch(text)) skipped.Add(Path.GetFileName(f));
                 else kept.Add(text);
             }
 
@@ -133,6 +133,25 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             }
 
             Assert.True(allZero, "SDK 注入后 Binder 出现诊断（见上方 #DIAGS / diag dump）");
+
+            // B3g：Handle/Kernel32 的 import 块必须发射成 ImplMap + ModuleRef（P/Invoke）。
+            using (var fs = File.OpenRead(Path.Combine(work, "math-abs.dll")))
+            using (var pe = new PEReader(fs))
+            {
+                var md = pe.GetMetadataReader();
+                Assert.Equal(1, md.GetTableRowCount(TableIndex.ModuleRef));
+                Assert.Equal(1, md.GetTableRowCount(TableIndex.ImplMap));
+                var closeHandle = md.MethodDefinitions
+                    .Select(h => md.GetMethodDefinition(h))
+                    .FirstOrDefault(m => md.GetString(m.Name) == "CloseHandle");
+                Assert.False(closeHandle.Name.IsNil, "CloseHandle MethodDef missing");
+                var import = closeHandle.GetImport();
+                Assert.Equal((MethodImportAttributes)0x0304, import.Attributes); // stdcall | CharSetUnicode
+                Assert.Equal("CloseHandle", md.GetString(import.Name));
+                Assert.Equal("kernel32.dll", md.GetString(md.GetModuleReference(import.Module).Name));
+                Assert.True((closeHandle.Attributes & MethodAttributes.PinvokeImpl) != 0, "CloseHandle must be PInvokeImpl");
+                Assert.True((closeHandle.ImplAttributes & MethodImplAttributes.PreserveSig) != 0, "CloseHandle must be PreserveSig");
+            }
         }
 
         /// <summary>

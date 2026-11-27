@@ -84,6 +84,11 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodIndexes: i32[]
         private field _classMethodNodes: Node[]
         private field _classMethodStatic: bool[]
+        // B3g: import (P/Invoke) metadata: dll name + callconv (0x0100 Winapi / 0x0200 Cdecl / 0x0300 Stdcall).
+        private field _classMethodDllName: string[]
+        private field _classMethodImportFlags: i32[]
+        private field _pendingImportDll: string
+        private field _pendingImportFlags: i32
         private field _classMethodOffsets: i32[]
         private field _classMethodCounts: i32[]
         private field _classMethodTotal: i32
@@ -212,6 +217,10 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classMethodIndexes = new i32[8]
             b._classMethodNodes = new Node[8]
             b._classMethodStatic = new bool[8]
+            b._classMethodDllName = new string[8]
+            b._classMethodImportFlags = new i32[8]
+            b._pendingImportDll = ""
+            b._pendingImportFlags = 0
             b._classMethodOffsets = new i32[8]
             b._classMethodCounts = new i32[8]
             b._classMethodTotal = 0
@@ -2296,6 +2305,58 @@ namespace Cocoa.CodeAnalysis.Binding
             _fieldInitCount = _fieldInitCount + 1
         }
 
+        /// <summary>B3g: bind `import dll { static stdcall function ... }` members as P/Invoke.</summary>
+        private function BindImportBlock(node: Node, classIndex: i32): void
+        {
+            var dll = ""
+            var i = 1
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch.Kind() == "OpenBraceToken"
+                {
+                    break
+                }
+
+                if ch.Kind() == "IdentifierToken"
+                {
+                    dll = dll + ch.Text()
+                }
+                else if ch.Kind() == "DotToken"
+                {
+                    dll = dll + "."
+                }
+
+                i = i + 1
+            }
+
+            i = 0
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch.Kind() == "FunctionDeclaration"
+                {
+                    var callConv = 0x0100
+                    var mi = 0
+                    while mi < ch.ChildCount()
+                    {
+                        let mk = ch.Child(mi).Kind()
+                        if mk == "CdeclKeyword" { callConv = 0x0200 }
+                        if mk == "StdcallKeyword" { callConv = 0x0300 }
+                        mi = mi + 1
+                    }
+
+                    _pendingImportDll = dll
+                    _pendingImportFlags = callConv
+                    BindClassMethod(ch, classIndex)
+                    _pendingImportDll = ""
+                    _pendingImportFlags = 0
+                }
+
+                i = i + 1
+            }
+        }
+
         /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��</summary>
         private function BindClassDeclaration(node: Node): void
         {
@@ -2486,6 +2547,10 @@ namespace Cocoa.CodeAnalysis.Binding
                 else if k == "FunctionDeclaration"
                 {
                     BindClassMethod(child, classIndex)
+                }
+                else if k == "ImportBlock"
+                {
+                    BindImportBlock(child, classIndex)
                 }
                 else if k == "ConstructorDeclaration"
                 {
@@ -2686,6 +2751,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 var ms = new bool[_classMethodStatic.Length * 2]
                 var mv = new bool[_classMethodVirtual.Length * 2]
                 var mo = new bool[_classMethodOverride.Length * 2]
+                var md = new string[_classMethodDllName.Length * 2]
+                var mf = new i32[_classMethodImportFlags.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -2695,6 +2762,8 @@ namespace Cocoa.CodeAnalysis.Binding
                     ms[g2] = _classMethodStatic[g2]
                     mv[g2] = _classMethodVirtual[g2]
                     mo[g2] = _classMethodOverride[g2]
+                    md[g2] = _classMethodDllName[g2]
+                    mf[g2] = _classMethodImportFlags[g2]
                     g2 = g2 + 1
                 }
 
@@ -2704,6 +2773,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodStatic = ms
                 _classMethodVirtual = mv
                 _classMethodOverride = mo
+                _classMethodDllName = md
+                _classMethodImportFlags = mf
             }
 
             _classMethodIndexes[midx] = methodIndex
@@ -2712,6 +2783,8 @@ namespace Cocoa.CodeAnalysis.Binding
             _classMethodStatic[midx] = isStatic
             _classMethodVirtual[midx] = MethodIsVirtual(node)
             _classMethodOverride[midx] = MethodIsOverride(node)
+            _classMethodDllName[midx] = _pendingImportDll
+            _classMethodImportFlags[midx] = _pendingImportFlags
             _classMethodCounts[classIndex] = _classMethodCounts[classIndex] + 1
             _classMethodTotal = _classMethodTotal + 1
 
@@ -2755,6 +2828,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 var ms = new bool[_classMethodStatic.Length * 2]
                 var mv = new bool[_classMethodVirtual.Length * 2]
                 var mo = new bool[_classMethodOverride.Length * 2]
+                var md = new string[_classMethodDllName.Length * 2]
+                var mf = new i32[_classMethodImportFlags.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -2764,6 +2839,8 @@ namespace Cocoa.CodeAnalysis.Binding
                     ms[g2] = _classMethodStatic[g2]
                     mv[g2] = _classMethodVirtual[g2]
                     mo[g2] = _classMethodOverride[g2]
+                    md[g2] = _classMethodDllName[g2]
+                    mf[g2] = _classMethodImportFlags[g2]
                     g2 = g2 + 1
                 }
 
@@ -2773,6 +2850,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodStatic = ms
                 _classMethodVirtual = mv
                 _classMethodOverride = mo
+                _classMethodDllName = md
+                _classMethodImportFlags = mf
             }
 
             _classMethodIndexes[midx] = methodIndex
@@ -5697,6 +5776,16 @@ _localCount = 0
         public function GetClassMethodIsStatic(index: i32, methodIndex: i32): bool
         {
             return _classMethodStatic[_classMethodOffsets[index] + methodIndex]
+        }
+
+        public function GetClassMethodDllName(index: i32, methodIndex: i32): string
+        {
+            return _classMethodDllName[_classMethodOffsets[index] + methodIndex]
+        }
+
+        public function GetClassMethodImportFlags(index: i32, methodIndex: i32): i32
+        {
+            return _classMethodImportFlags[_classMethodOffsets[index] + methodIndex]
         }
 
         public function GetClassMethodIsVirtual(index: i32, methodIndex: i32): bool

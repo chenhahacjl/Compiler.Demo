@@ -665,6 +665,10 @@ namespace Cocoa.CodeGen
             var mRvas = new i32[totalRows]
             var mParamCounts = new i32[totalRows]
             var mFlags = new i32[totalRows]
+            // B3g: import (P/Invoke) row data: ImplFlags / dll name / callconv.
+            var mImplFlags = new i32[totalRows]
+            var mDllNames = new string[totalRows]
+            var mImportFlags = new i32[totalRows]
             var mBodies = new string[totalRows]
             var mMaxStacks = new i32[totalRows]
             var mEhTables = new string[totalRows]
@@ -1286,6 +1290,14 @@ namespace Cocoa.CodeGen
                     if isStat
                     {
                         mFlags[r] = 0x96
+                        let impDll = binder.GetClassMethodDllName(ci, mi2)
+                        if impDll.Length > 0
+                        {
+                            mFlags[r] = 0x2096
+                            mImplFlags[r] = 0x0080
+                            mDllNames[r] = impDll
+                            mImportFlags[r] = binder.GetClassMethodImportFlags(ci, mi2)
+                        }
                         mParamCounts[r] = binder.GetFunctionParamCount(fidx)
                         mSigs[r] = MethodSig(binder, fidx, true, 0)
                     }
@@ -1338,6 +1350,15 @@ namespace Cocoa.CodeGen
                     {
                         // 抽象类方法：abstract virtual newslot，无方法体/RVA（照搬接口方法处理）。
                         mFlags[r] = 0x546
+                        mBodies[r] = ""
+                        mMaxStacks[r] = 0
+                        mRvas[r] = 0
+                        mSigBlobs[r] = ""
+                        mSigTokens[r] = 0
+                    }
+                    else if mDllNames[r] != null ? mDllNames[r].Length > 0 : false
+                    {
+                        // B3g: P/Invoke method: no body/RVA (ImplMap/ModuleRef emitted by metadata builder).
                         mBodies[r] = ""
                         mMaxStacks[r] = 0
                         mRvas[r] = 0
@@ -1840,7 +1861,7 @@ namespace Cocoa.CodeGen
             let builder = new IlMetadataBuilder("Min", "Min",
                 typeRefScope, typeRefNs, typeRefName,
                 memberRefParent, memberRefName, memberRefSig, memberRefParentTag,
-                mNames, mSigs, mRvas, mParamCounts, mFlags,
+                mNames, mSigs, mRvas, mParamCounts, mFlags, mImplFlags, mDllNames, mImportFlags,
                 asmRefNames, asmRefMajor, asmRefMinor, asmRefBuild, asmRefRev, asmRefFlags, asmRefPk, asmRefCulture,
                 1, emptyInts, emptyInts, new string[0],
                 "0102030405060708090a0b0c0d0e0f10", usHex,
