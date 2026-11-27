@@ -2524,9 +2524,19 @@ namespace Cocoa.CodeGen
 
                     if chosen >= 0
                     {
+                        // B3l: BCL System.IO.Directory.CreateDirectory returns DirectoryInfo while the
+                        // Cocoa facade declares void. The MemberRef must carry the real return type,
+                        // otherwise the runtime throws MissingMethodException when resolving it.
+                        // The call site (IlEmitter static facade path) emits a Pop afterwards.
+                        var retDesc = FacadeSigTypeDesc(binder, chosenRet)
+                        if fTarget == "System.IO.Directory" && methodName == "CreateDirectory"
+                        {
+                            retDesc = "class:System.IO.DirectoryInfo"
+                        }
+
                         RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                             FacadeCallKey(fTarget, methodName, node),
-                            FullTypeNs(fTarget), FullTypeName(fTarget), false, methodName, FacadeSigTypeDesc(binder, chosenRet), FacadeSigTypeList(binder, chosenDecl), true)
+                            FullTypeNs(fTarget), FullTypeName(fTarget), false, methodName, retDesc, FacadeSigTypeList(binder, chosenDecl), true)
                     }
                 }
 

@@ -794,6 +794,14 @@ private field _pendingCount: i32
             return false
         }
 
+        /// <summary>B3l: BCL method returns a value while the Cocoa facade declares void
+        /// (System.IO.Directory.CreateDirectory returns DirectoryInfo). The static facade call
+        /// path must emit Pop to keep the evaluation stack balanced.</summary>
+        private function FacadeBclReturnsValueWhileVoid(facadeTarget: string, memberName: string): bool
+        {
+            return facadeTarget == "System.IO.Directory" && memberName == "CreateDirectory"
+        }
+
         private function FacadeReturns(key: string): bool
         {
             var i = 0
@@ -3811,6 +3819,12 @@ private field _pendingCount: i32
                             let fret = FacadeReturns(fkey) ? 1 : 0
                             let fidx = _assembler.EmitOperand("Call", 7, ftok, -1)
                             _assembler.SetCallDelta(fidx, fret - fargCount)
+                            // B3l: declared void but BCL returns a value -> drop it.
+                            if FacadeBclReturnsValueWhileVoid(facadeTarget, expr.Child(2).Text())
+                            {
+                                _assembler.EmitOperand("Pop", 0, 0, -1)
+                            }
+
                             return
                         }
                     }

@@ -475,9 +475,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       集合表达式只求值一次（`__fc` 暂存）。
     - `SdkFullCorpus` 新增 3 个程序实跑：`i32[]` foreach（含方法返回数组）、数组 foreach +
       `continue`、`string` foreach（字符比较）。
+  - **facade 返回类型与 BCL 不一致（B3l：`Directory.CreateDirectory`）**：
+    - 现象：`Directory.CreateDirectory(d)` 生成的 MemberRef 签名按 Cocoa 声明是
+      `void CreateDirectory(string)`，但 BCL 实际返回 `DirectoryInfo`；运行时解析失败
+      （`MissingMethodException: Method not found: 'Void System.IO.Directory.CreateDirectory(String)'`）。
+    - 修法（对齐 Cs `FacadeBclReturnsValueWhileVoid`）：`IlDriver` 静态 facade 成员注册时，
+      `System.IO.Directory.CreateDirectory` 的返回描述改用真实 BCL 类型
+      `class:System.IO.DirectoryInfo`（该 TypeRef 由 `DirectoryInfo` facade 的实例成员预注册保证存在）；
+      `IlEmitter` 静态 facade 调用后补 `Pop`，保持求值栈平衡（Cocoa 侧声明仍是 void）。
+    - `SdkFullCorpus` 新增 `directory-create` 实跑（创建 + `Directory.Exists` 校验）。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、`object` 形参位置的
-    通用值类型装箱（`Equals` 之外的调用点）、`Directory.CreateDirectory` 的 void/`DirectoryInfo`
-    签名不一致。
+    通用值类型装箱（`Equals` 之外的调用点）。
   - 基线：B1 = B2 = **461312 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 

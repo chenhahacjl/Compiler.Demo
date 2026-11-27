@@ -78,6 +78,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 ("foreach-array", "using System\nfunction Get(): i32[]\n{\n    let r = new i32[2]\n    r[0] = 7\n    r[1] = 8\n    return r\n}\nfunction Main(): i32\n{\n    let a = new i32[3]\n    a[0] = 10\n    a[1] = 20\n    a[2] = 30\n    var sum = 0\n    foreach (var x in a) { sum = sum + x }\n    if sum != 60 { return 1 }\n    let b = Get()\n    var sum2 = 0\n    foreach (var y in b) { sum2 = sum2 + y }\n    if sum2 != 15 { return 2 }\n    return 42\n}\n", 42),
                 ("foreach-array-continue", "using System\nfunction Main(): i32\n{\n    let a = new i32[4]\n    a[0] = 1\n    a[1] = 2\n    a[2] = 3\n    a[3] = 4\n    var sum = 0\n    foreach (var x in a) { if x == 2 { continue } sum = sum + x }\n    if sum != 8 { return 1 }\n    return 42\n}\n", 42),
                 ("foreach-string", "using System\nfunction Main(): i32\n{\n    let s = \"aXbXc\"\n    var n = 0\n    foreach (var c in s) { if c == 'X' { n = n + 1 } }\n    if n != 2 { return 1 }\n    return 42\n}\n", 42),
+                ("directory-create", "using System\nusing System.IO\nfunction Main(): i32\n{\n    let d = Environment.GetEnvironmentVariable(\"TEMP\") + \"\\\\cocoa-b3l-dir\"\n    Directory.CreateDirectory(d)\n    if Directory.Exists(d) { return 42 }\n    return 1\n}\n", 42),
             };
 
             var allZero = true;
