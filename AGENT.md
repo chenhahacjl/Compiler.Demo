@@ -426,8 +426,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     并跳过方法体；`IlMetadataBuilder` 发射 ModuleRef（0x1A）与 ImplMap（0x1C），
     `MappingFlags = callconv | 0x0004(CharSetUnicode)`、`MemberForwarded = (methodRow<<1)|1`。
     `SdkFullCorpus` 校验 `Kernel32.CloseHandle` 的 Import 行；`Handle/` 4 个文件已纳入全 SDK 注入。
-  - 已知剩余（下一片）：`Enumerable.co` 泛型接口、泛型 facade、`object` 形参装箱。
-  - 基线：B1 = B2 = **449024 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **泛型接口 + 多类型参数 + 嵌套泛型（B3h）**：
+    - `Parser`：`ParseInterfaceDeclaration` 支持 `<T>` 与 `extends A<T>, B<T>`；新增
+      `ParseTypeReference/ParseTypeArgument` 支持多实参、嵌套泛型与 `[]` 后缀；
+      `MatchGreaterInType`/`_pendingGt` 把词法上的 `>>`/`>>>` 拆成多个 `>`。
+    - 属性：支持接口/抽象属性的 `{ get; }`/`{ get; set; }` 分号访问器；
+      新增 `IndexerDeclaration` 解析 `property this[...]`（`ImmutableArray<T>`/`List<T>`/`Dictionary<K,V>` 已受益）。
+    - `Binder`：`FindGenericClassParam/Node` 覆盖 `InterfaceDeclaration`；
+      `ClassHasTypeParam` 识别全部类型参数（`TKey`/`TValue`），不再误报 `Type 'T' doesn't exist.`。
+    - `SdkFullCorpus` 不再排除 `Enumerable.co`：**全 SDK（含泛型接口）0 诊断 + 完整发射 + 7 程序实跑**。
+  - 已知剩余（下一片）：泛型 facade、`object` 形参装箱。
+  - 基线：B1 = B2 = **451584 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

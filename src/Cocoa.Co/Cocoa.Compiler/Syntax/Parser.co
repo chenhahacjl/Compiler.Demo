@@ -20,6 +20,8 @@ namespace Cocoa.CodeAnalysis.Syntax
         private field _diagCount: i32
         private field _switchCounter: i32   // switch 降级生成的临时名/标签名唯一序号
         private field _cmpCounter: i32      // 链式比较捕获中间值的临时名唯一序号
+        // 泛型类型参数 `>>`/`>>>` 在词法上是单个 token；解析嵌套泛型时需拆成多个 `>`。
+        private field _pendingGt: i32
 
         public static function Create(source: string): Parser
         {
@@ -32,12 +34,19 @@ namespace Cocoa.CodeAnalysis.Syntax
             p._diags = new string[16]
             p._diagCount = 0
             p._switchCounter = 0
+            p._pendingGt = 0
             return p
         }
 
         /// <summary>推进一个 token（_cur 取 _look，_look 取 _look2，_look2 取 _look3，_look3 取新 token）。</summary>
         private function Advance(): void
         {
+            if _pendingGt > 0
+            {
+                _pendingGt = _pendingGt - 1
+                return
+            }
+
             _cur = _look
             _look = _look2
             _look2 = _look3
@@ -47,6 +56,11 @@ namespace Cocoa.CodeAnalysis.Syntax
         /// <summary>当前 token 的 SyntaxKind 名（对齐 C# SyntaxKind 配置名）。</summary>
         private function KindName(): string
         {
+            if _pendingGt > 0
+            {
+                return "GreaterToken"
+            }
+
             return TokenKindName(_cur)
         }
 
@@ -296,6 +310,7 @@ namespace Cocoa.CodeAnalysis.Syntax
                 let first = Node.MakeCompound("TypeClause")
                 first.Add(Match("ExtendsKeyword"))
                 first.Add(Match("IdentifierToken"))
+                SkipTypeArguments()
                 cls.Add(first)
 
                 while KindName() == "CommaToken"
@@ -304,6 +319,7 @@ namespace Cocoa.CodeAnalysis.Syntax
                     let next = Node.MakeCompound("TypeClause")
                     next.Add(Node.MakeToken("ColonToken", ""))
                     next.Add(Match("IdentifierToken"))
+                    SkipTypeArguments()
                     cls.Add(next)
                 }
             }
@@ -337,6 +353,30 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             iface.Add(Match("InterfaceKeyword"))
             iface.Add(Match("IdentifierToken"))
+            if KindName() == "LessToken"
+            {
+                iface.Add(ParseTypeParameterList())
+            }
+
+            if KindName() == "ExtendsKeyword"
+            {
+                let first = Node.MakeCompound("TypeClause")
+                first.Add(Match("ExtendsKeyword"))
+                first.Add(Match("IdentifierToken"))
+                SkipTypeArguments()
+                iface.Add(first)
+
+                while KindName() == "CommaToken"
+                {
+                    Advance()
+                    let next = Node.MakeCompound("TypeClause")
+                    next.Add(Node.MakeToken("ColonToken", ""))
+                    next.Add(Match("IdentifierToken"))
+                    SkipTypeArguments()
+                    iface.Add(next)
+                }
+            }
+
             iface.Add(Match("OpenBraceToken"))
             while KindName() != "CloseBraceToken" && _cur.Kind() != "EOF"
             {
@@ -523,6 +563,65 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return c
             }
 
+            if IsKeywordText("property") && LookKindName() == "ThisKeyword"
+            {
+                let ix = Node.MakeCompound("IndexerDeclaration")
+                if attrs.ChildCount() > 0
+                {
+                    ix.Add(attrs)
+                }
+
+                var im = 0
+                while im < modCount
+                {
+                    ix.Add(mods[im])
+                    im = im + 1
+                }
+
+                ix.Add(Match("PropertyKeyword"))
+                ix.Add(Match("ThisKeyword"))
+                ix.Add(Match("OpenBracketToken"))
+                if KindName() != "CloseBracketToken"
+                {
+                    ix.Add(ParseParameter())
+                    while KindName() == "CommaToken"
+                    {
+                        ix.Add(Match("CommaToken"))
+                        ix.Add(ParseParameter())
+                    }
+                }
+
+                ix.Add(Match("CloseBracketToken"))
+                if KindName() == "ColonToken"
+                {
+                    ix.Add(ParseTypeClause())
+                }
+
+                if KindName() == "OpenBraceToken"
+                {
+                    ix.Add(Match("OpenBraceToken"))
+                    while KindName() == "GetKeyword" || KindName() == "SetKeyword"
+                    {
+                        let iacc = Node.MakeCompound("PropertyAccessor")
+                        iacc.Add(Match(KindName()))
+                        if KindName() == "OpenBraceToken"
+                        {
+                            iacc.Add(ParseBlockStatement())
+                        }
+                        else if KindName() == "SemicolonToken"
+                        {
+                            iacc.Add(Match("SemicolonToken"))
+                        }
+
+                        ix.Add(iacc)
+                    }
+
+                    ix.Add(Match("CloseBraceToken"))
+                }
+
+                return ix
+            }
+
             if IsKeywordText("property")
             {
                 let p = Node.MakeCompound("PropertyDeclaration")
@@ -553,6 +652,10 @@ namespace Cocoa.CodeAnalysis.Syntax
                     if KindName() == "OpenBraceToken"
                     {
                         acc.Add(ParseBlockStatement())
+                    }
+                    else if KindName() == "SemicolonToken"
+                    {
+                        acc.Add(Match("SemicolonToken"))
                     }
 
                     p.Add(acc)
@@ -740,35 +843,139 @@ namespace Cocoa.CodeAnalysis.Syntax
         private function ParseTypeClause(): Node
         {
             let colon = Match("ColonToken")
+            return ParseTypeReference(colon)
+        }
+
+        /// <summary>解析类型引用：标识符 + 可选泛型实参（多参数/嵌套）+ 可选 `[]` 后缀。</summary>
+        private function ParseTypeReference(lead: Node): Node
+        {
             let name = Match("IdentifierToken")
+            var typeNode: Node = null
             if KindName() == "LessToken"
             {
                 let gt = Node.MakeCompound("GenericTypeClause")
-                gt.Add(colon)
+                if lead != null
+                {
+                    gt.Add(lead)
+                }
+
                 gt.Add(name)
                 gt.Add(Match("LessToken"))
-                let arg = Node.MakeCompound("TypeClause")
-                arg.Add(Match("IdentifierToken"))
-                gt.Add(arg)
-                gt.Add(Match("GreaterToken"))
-                return gt
+                gt.Add(ParseTypeArgument())
+                while KindName() == "CommaToken"
+                {
+                    gt.Add(Match("CommaToken"))
+                    gt.Add(ParseTypeArgument())
+                }
+
+                gt.Add(MatchGreaterInType())
+                typeNode = gt
+            }
+            else
+            {
+                let tc = Node.MakeCompound("TypeClause")
+                if lead != null
+                {
+                    tc.Add(lead)
+                }
+
+                tc.Add(name)
+                typeNode = tc
             }
 
-            let tc = Node.MakeCompound("TypeClause")
-            tc.Add(colon)
-            tc.Add(name)
-            if KindName() == "OpenBracketToken"
+            while KindName() == "OpenBracketToken"
             {
                 let atc = Node.MakeCompound("ArrayTypeClause")
-                atc.Add(colon)
+                if lead != null
+                {
+                    atc.Add(lead)
+                }
+
                 atc.Add(name)
-                atc.Add(tc)
+                atc.Add(typeNode)
                 atc.Add(Match("OpenBracketToken"))
                 atc.Add(Match("CloseBracketToken"))
-                return atc
+                typeNode = atc
             }
 
-            return tc
+            return typeNode
+        }
+
+        /// <summary>泛型实参：无冒号前缀的类型引用（保持既有 TypeClause 形状）。</summary>
+        private function ParseTypeArgument(): Node
+        {
+            return ParseTypeReference(null)
+        }
+
+        /// <summary>消费一个 `>`；把词法上的 `>>`/`>>>` 拆成多个虚拟 `>`（嵌套泛型）。</summary>
+        private function MatchGreaterInType(): Node
+        {
+            if _pendingGt > 0
+            {
+                _pendingGt = _pendingGt - 1
+                return Node.MakeToken("GreaterToken", ">")
+            }
+
+            let k = KindName()
+            if k == "ShiftRightToken"
+            {
+                Advance()
+                _pendingGt = 1
+                return Node.MakeToken("GreaterToken", ">")
+            }
+
+            if k == "UnsignedShiftRightToken"
+            {
+                Advance()
+                _pendingGt = 2
+                return Node.MakeToken("GreaterToken", ">")
+            }
+
+            return Match("GreaterToken")
+        }
+
+        /// <summary>跳过基类/接口列表里的泛型实参（`&lt;...&gt;`，支持嵌套 `&gt;&gt;`）。</summary>
+        private function SkipTypeArguments(): void
+        {
+            if KindName() != "LessToken"
+            {
+                return
+            }
+
+            var depth = 0
+            while _cur.Kind() != "EOF"
+            {
+                let k = KindName()
+                if k == "LessToken"
+                {
+                    depth = depth + 1
+                    Advance()
+                }
+                else if k == "GreaterToken"
+                {
+                    depth = depth - 1
+                    Advance()
+                }
+                else if k == "ShiftRightToken"
+                {
+                    depth = depth - 2
+                    Advance()
+                }
+                else if k == "UnsignedShiftRightToken"
+                {
+                    depth = depth - 3
+                    Advance()
+                }
+                else
+                {
+                    Advance()
+                }
+
+                if depth <= 0
+                {
+                    return
+                }
+            }
         }
 
         private function ParseBlockStatement(): Node

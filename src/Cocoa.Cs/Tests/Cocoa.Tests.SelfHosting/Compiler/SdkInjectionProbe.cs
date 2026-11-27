@@ -15,11 +15,12 @@ using Cocoa.Targeting;
 namespace Cocoa.Tests.SelfHosting.Compiler
 {
     /// <summary>
-    /// SDK 源码注入的**端到端闸门**：把用户程序 + SDK 文件（仅排除含泛型接口声明的 Enumerable.co）
+    /// SDK 源码注入的**端到端闸门**：把用户程序 + **全部** SDK 文件（含泛型接口 Enumerable.co）
     /// 注入 self-host Binder，要求 0 诊断，再走完整发射并把产物写成 dll **实跑**。
     /// 这条闸门锁住：继承字段裸访问、同名重载按 arity、facade 静态/实例重定向、
-    /// syscall 内建（EnvironmentSyscall / StringFromChars）、C 风格数值转换，
-    /// 以及 `import`（P/Invoke）块（ModuleRef + ImplMap + PInvokeImpl/PreserveSig）。
+    /// syscall 内建（EnvironmentSyscall / StringFromChars）、C 风格数值转换、
+    /// `import`（P/Invoke）块（ModuleRef + ImplMap + PInvokeImpl/PreserveSig），
+    /// 以及泛型接口/多类型参数/嵌套泛型（`>>` 拆分）与接口 `get;`/索引器解析。
     /// 另设 `SdkFacadeSlice_CompilesAndRuns` 用最小切片做更快的内层回归。
     /// </summary>
     public class SdkInjectionProbe
@@ -48,21 +49,16 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             File.WriteAllText(Path.Combine(work, "Runner.runtimeconfig.json"),
                 "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
 
-            // SDK 库源码：排除含泛型接口声明的 Enumerable.co（Co 暂不支持泛型接口定义体）。
-            var genericIface = new System.Text.RegularExpressions.Regex(@"^\s*(public\s+)?interface\s+\w+\s*<",
-                System.Text.RegularExpressions.RegexOptions.Multiline);
+            // SDK 库源码：全量注入（含泛型接口声明 Enumerable.co）。
             var sdkFiles = Directory.GetFiles(Path.Combine(root!, "src", "Cocoa.SDK"), "*.co", SearchOption.AllDirectories)
                 .OrderBy(f => f, StringComparer.Ordinal).ToArray();
             var kept = new List<string>();
-            var skipped = new List<string>();
             foreach (var f in sdkFiles)
             {
-                var text = File.ReadAllText(f);
-                if (genericIface.IsMatch(text)) skipped.Add(Path.GetFileName(f));
-                else kept.Add(text);
+                kept.Add(File.ReadAllText(f));
             }
 
-            _o.WriteLine("sdk kept=" + kept.Count + " skipped=" + string.Join(",", skipped));
+            _o.WriteLine("sdk kept=" + kept.Count);
             var libPath = Path.Combine(work, "lib.co");
             File.WriteAllText(libPath, string.Join("\n", kept));
 

@@ -401,7 +401,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return ""
             }
 
-            if root.Kind() == "ClassDeclaration"
+            if root.Kind() == "ClassDeclaration" || root.Kind() == "InterfaceDeclaration"
             {
                 let nm = ClassNameOf(root)
                 if nm == className
@@ -449,7 +449,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return null
             }
 
-            if root.Kind() == "ClassDeclaration" && ClassNameOf(root) == className
+            if (root.Kind() == "ClassDeclaration" || root.Kind() == "InterfaceDeclaration") && ClassNameOf(root) == className
             {
                 return root
             }
@@ -2152,6 +2152,40 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>Return true when `name` is one of the type parameters of class/interface `className`.</summary>
+        private function ClassHasTypeParam(className: string, name: string): bool
+        {
+            let node = FindGenericClassNode(_root, className)
+            if node == null
+            {
+                return false
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null && c.Kind() == "TypeParameterList"
+                {
+                    var j = 0
+                    while j < c.ChildCount()
+                    {
+                        let tp = c.Child(j)
+                        if tp != null && tp.Kind() == "TypeParameter" && tp.ChildCount() > 0 && tp.Child(0).Text() == name
+                        {
+                            return true
+                        }
+
+                        j = j + 1
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         private function BindInterfaceDeclaration(node: Node): void
         {
             let ifaceName = ClassNameOf(node)
@@ -3446,7 +3480,7 @@ _localCount = 0
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)
-                    if child.Kind() == "TypeClause"
+                    if child.Kind() == "TypeClause" || child.Kind() == "GenericTypeClause" || child.Kind() == "ArrayTypeClause"
                     {
                         return TypeOfClause(child) + "[]"
                     }
@@ -8472,7 +8506,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 {
                     let child = node.Child(i)
                     let ck = child.Kind()
-                    if ck == "TypeClause" || ck == "ArrayTypeClause"
+                    if ck == "TypeClause" || ck == "ArrayTypeClause" || ck == "GenericTypeClause"
                     {
                         CheckTypeClause(child)
                     }
@@ -8487,13 +8521,9 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             // 泛型模板类的开放类型参数（如 ImmutableArray<T> 里的 T）不是具体类型，
             // 绑定模板本身时不应报 "Type doesn't exist"（Cs 把 TypeParameterSymbol 注册进 scope）。
             // 实例类里 T 已被 SubstituteTypeParamIn 替换成实参，不会走这里。
-            if _currentClass.Length > 0
+            if _currentClass.Length > 0 && ClassHasTypeParam(_currentClass, raw)
             {
-                let clsTparam = FindGenericClassParam(_root, _currentClass)
-                if clsTparam.Length > 0 && raw == clsTparam
-                {
-                    return
-                }
+                return
             }
             if !KnownType(CanonicalType(raw))
             {
