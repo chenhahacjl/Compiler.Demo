@@ -5782,6 +5782,30 @@ _localCount = 0
             return _classFieldNames[_classFieldOffsets[index] + fieldIndex]
         }
 
+        /// <summary>True when class/interface className is a generic template (has a TypeParameterList).</summary>
+        public function ClassIsGeneric(className: string): bool
+        {
+            let node = FindGenericClassNode(_root, className)
+            if node == null
+            {
+                return false
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null && c.Kind() == "TypeParameterList"
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         public function GetClassFieldType(index: i32, fieldIndex: i32): string
         {
             return _classFieldTypes[_classFieldOffsets[index] + fieldIndex]

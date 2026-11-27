@@ -365,6 +365,17 @@ private field _pendingCount: i32
             _valueTypeNameCount = count
         }
 
+        /// <summary>Boxable: primitives + user structs/enums. Reference types must not be boxed.</summary>
+        private function IsBoxedValueType(name: string): bool
+        {
+            if name == "i8" || name == "u8" || name == "i16" || name == "u16" || name == "i32" || name == "u32" || name == "i64" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char"
+            {
+                return true
+            }
+
+            return IsValueTypeName(name)
+        }
+
         private function IsValueTypeName(name: string): bool
         {
             var i = 0
@@ -440,6 +451,14 @@ private field _pendingCount: i32
             let ret = body.substring(0, bar)
             let pList = body.substring(bar + 1, body.Length - bar - 1)
             return "genericinst:" + string(_funcTypeDefRow) + "|" + pList + "|" + ret
+        }
+
+        public function SetBoxTokens(boxInt32Token: i32, boxDoubleToken: i32, boxCharToken: i32, boxBoolToken: i32): void
+        {
+            _boxInt32Token = boxInt32Token
+            _boxDoubleToken = boxDoubleToken
+            _boxCharToken = boxCharToken
+            _boxBoolToken = boxBoolToken
         }
 
         public function SetStringConvert(convertToken: i32, boxInt32Token: i32, boxDoubleToken: i32,
@@ -3548,6 +3567,70 @@ private field _pendingCount: i32
 
                     let sbIdx = _assembler.EmitOperand("Callvirt", 7, sbTok, -1)
                     _assembler.SetCallDelta(sbIdx, 1 - (argCount + 1))
+                }
+                else if mcallName == "GetHashCode"
+                {
+                    // B3i: object.GetHashCode -> box value-type receiver, then callvirt System.Object::GetHashCode
+                    EmitExpression(target)
+                    if IsBoxedValueType(owner)
+                    {
+                        _assembler.EmitOperand("Box", 8, BoxTokenFor(owner), -1)
+                    }
+
+                    let ghTok = BclToken("Object.GetHashCode0")
+                    if ghTok < 0
+                    {
+                        _error = "Unresolved bcl member: Object.GetHashCode"
+                        return
+                    }
+
+                    let ghIdx = _assembler.EmitOperand("Callvirt", 7, ghTok, -1)
+                    _assembler.SetCallDelta(ghIdx, 0)
+                }
+                else if mcallName == "Equals"
+                {
+                    // B3i: object.Equals(object) -> box receiver and argument when they are value types
+                    var eqArgCount = 0
+                    var eqa = 4
+                    while eqa < expr.ChildCount() - 1
+                    {
+                        if !expr.Child(eqa).IsToken()
+                        {
+                            eqArgCount = eqArgCount + 1
+                        }
+
+                        eqa = eqa + 1
+                    }
+
+                    if eqArgCount != 1
+                    {
+                        _error = "object.Equals expects 1 argument"
+                        return
+                    }
+
+                    let eqArg = expr.Child(4)
+                    let eqArgType = ExprTypeOf(eqArg)
+                    EmitExpression(target)
+                    if IsBoxedValueType(owner)
+                    {
+                        _assembler.EmitOperand("Box", 8, BoxTokenFor(owner), -1)
+                    }
+
+                    EmitExpression(eqArg)
+                    if IsBoxedValueType(eqArgType)
+                    {
+                        _assembler.EmitOperand("Box", 8, BoxTokenFor(eqArgType), -1)
+                    }
+
+                    let eqTok = BclToken("Object.Equals1")
+                    if eqTok < 0
+                    {
+                        _error = "Unresolved bcl member: Object.Equals"
+                        return
+                    }
+
+                    let eqIdx = _assembler.EmitOperand("Callvirt", 7, eqTok, -1)
+                    _assembler.SetCallDelta(eqIdx, -1)
                 }
                 else if mcallName == "ToString"
                 {

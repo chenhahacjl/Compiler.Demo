@@ -418,8 +418,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `DirectoryInfo.Exists`=42，`new FileStream(...)` + `Read` + `Position = 0` + `Close()`=42，
     `StringSyscall.StringFromChars(char[])`=42）；
     `SdkInjectionProbe.SdkFullCorpus_CompilesAndRuns`（**全 SDK** 注入：0 诊断 + 完整发射 +
-    7 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
-    `GetCurrentDirectory` / `GetExecutablePath` / `StringSyscall.StringFromBytes`）。
+    8 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
+    `GetCurrentDirectory` / `GetExecutablePath` / `StringSyscall.StringFromBytes` /
+    `List<i32>` 的 Add + IndexOf + Contains）。
   - **`import`（P/Invoke）块（B3g）**：`Binder` 在类体 `ImportBlock` 中按函数声明的
     `cdecl`/`stdcall` 记录 callconv（0x0200 / 0x0300，默认 0x0100）与 dll 名；
     `IlDriver` 对导入方法置 `PInvokeImpl`（0x2000）、ImplFlags=`PreserveSig`（0x0080）、RVA=0
@@ -435,8 +436,22 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - `Binder`：`FindGenericClassParam/Node` 覆盖 `InterfaceDeclaration`；
       `ClassHasTypeParam` 识别全部类型参数（`TKey`/`TValue`），不再误报 `Type 'T' doesn't exist.`。
     - `SdkFullCorpus` 不再排除 `Enumerable.co`：**全 SDK（含泛型接口）0 诊断 + 完整发射 + 7 程序实跑**。
-  - 已知剩余（下一片）：泛型 facade、`object` 形参装箱。
-  - 基线：B1 = B2 = **451584 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **泛型集合单态化 + `object` 装箱（B3i）**：
+    - 单态化：`PrepareGenericClasses` 为 `new List<i32>()` 合成 `Listi32__`，类体内
+      `new ListEnumerator<i32>()` 继续合成 `ListEnumeratori32__`（模板方法体已替换 `T`）。
+    - `Binder.ClassIsGeneric(name)`：发射端跳过泛型接口的 `InterfaceImpl`（Co 尚无真实
+      GenericParam，泛型接口也不实例化；否则 CLR 以 `does not have an implementation` 拒绝加载）。
+    - 行号表一致性：`ClassRowStart` / `ClassFieldStart` 改为与全局 `classStartRow`/`fieldStart`
+      同构（redirect facade 不占 MethodDef/FieldDef 行、接口不占隐式 ctor 行）。修正此前 SDK
+      单态化类里裸方法/字段 token 指向越界行（运行期 `Index not found` / `Invalid FieldDef record`）。
+    - `object` 实例方法：发射端对 `GetHashCode()` / `Equals(object)` 的值类型接收者与实参加 `box`
+      （`BoxTokenFor`，基元 + 用户 struct），驱动端注册 `System.Object::GetHashCode`/`Equals`
+      MemberRef；扫描到这些成员调用即保证 Int32 TypeRef 存在（`SetBoxTokens` 独立于 `string(x)`）。
+    - `SdkFullCorpus` 新增 `List<i32>` 实跑（Add + IndexOf + Contains），覆盖 `SameItem` 的
+      `GetHashCode`/`Equals` 装箱路径。
+  - 已知剩余（下一片）：`foreach` 语句发射、集合索引器（`this[...]` 的绑定与 `get_Item`/`set_Item` 发射）、
+    多类型参数单态化（`Dictionary<K,V>` 目前只替换首个类型参数）、`object` 形参位置的通用值类型装箱。
+  - 基线：B1 = B2 = **454144 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

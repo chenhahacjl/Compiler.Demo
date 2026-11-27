@@ -1085,6 +1085,13 @@ namespace Cocoa.CodeGen
                     usesChar ? 0x01000000 + charTypeRow : -1,
                     usesBool ? 0x01000000 + boolTypeRow : -1)
             }
+
+            // B3i: box tokens are needed outside string(x) too (value-type receiver/argument of Object members).
+            emitter.SetBoxTokens(
+                usesInt32 ? 0x01000000 + int32TypeRow : -1,
+                usesBoxDouble ? 0x01000000 + doubleTypeRow : -1,
+                usesChar ? 0x01000000 + charTypeRow : -1,
+                usesBool ? 0x01000000 + boolTypeRow : -1)
             if usesException
             {
                 emitter.SetExceptionTypeToken(0x01000000 + exceptionTypeRow)
@@ -1723,7 +1730,16 @@ namespace Cocoa.CodeGen
             {
                 if !isRedirectFacade[ci]
                 {
-                    ifaceImplTotal = ifaceImplTotal + binder.GetInterfaceCount(ci)
+                    var iq1 = 0
+                    while iq1 < binder.GetInterfaceCount(ci)
+                    {
+                        if !binder.ClassIsGeneric(binder.GetInterfaceName(ci, iq1))
+                        {
+                            ifaceImplTotal = ifaceImplTotal + 1
+                        }
+
+                        iq1 = iq1 + 1
+                    }
                 }
 
                 ci = ci + 1
@@ -1740,6 +1756,12 @@ namespace Cocoa.CodeGen
                 while !isRedirectFacade[ci] && ici < binder.GetInterfaceCount(ci)
                 {
                     let iName = binder.GetInterfaceName(ci, ici)
+                    if binder.ClassIsGeneric(iName)
+                    {
+                        ici = ici + 1
+                        continue
+                    }
+
                     let iRow = binder.FindTypeRow(iName)
                     ifaceImplClass[iiPos] = typeDefRowOf[ci]
                     if iRow >= 0 && isRedirectFacade[iRow]
@@ -2374,6 +2396,15 @@ namespace Cocoa.CodeGen
                     usesConvert[0] = true
                 }
             }
+            else if node.Kind() == "MemberCallExpression"
+            {
+                // B3i: object.Equals/GetHashCode/ToString may box value types; ensure the Int32 TypeRef exists.
+                let bmName = node.ChildCount() > 2 ? node.Child(2).Text() : ""
+                if bmName == "GetHashCode" || bmName == "Equals" || bmName == "ToString"
+                {
+                    needsInt32[0] = true
+                }
+            }
 
             var c = 0
             while c < node.ChildCount()
@@ -2663,6 +2694,23 @@ namespace Cocoa.CodeGen
                     EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                         "String.ToCharArray0", 4, "ToCharArray",
                         MetadataEncode.EncodeMethodSignatureHex("szarray:char", tcp, 0, false))
+                }
+                else if methodName == "GetHashCode"
+                {
+                    // B3i: object.GetHashCode() -> System.Object instance member (receiver boxed at emit)
+                    let ghp = new string[0]
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "Object.GetHashCode0", -1, "GetHashCode",
+                        MetadataEncode.EncodeMethodSignatureHex("i32", ghp, 0, false))
+                }
+                else if methodName == "Equals"
+                {
+                    // B3i: object.Equals(object) -> System.Object instance member (both sides boxed at emit)
+                    let eqp = new string[1]
+                    eqp[0] = "object"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "Object.Equals1", -1, "Equals",
+                        MetadataEncode.EncodeMethodSignatureHex("bool", eqp, 1, false))
                 }
                 else if targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")
                 {
@@ -3338,7 +3386,30 @@ namespace Cocoa.CodeGen
             var k = 0
             while k < ci
             {
-                row = row + 1 + binder.GetClassMethodCount(k) - (ClassCtorMethodIndex(binder, k) >= 0 ? 1 : 0)
+                // Mirror the global classStartRow computation: redirect facades emit no rows,
+                // interfaces emit no ctor row.
+                var skip = false
+                if binder.IsFacadeClass(k)
+                {
+                    let ft = binder.GetClassFacadeTarget(k)
+                    if ft != "System.IntPtr" && ft != "System.UIntPtr"
+                    {
+                        skip = true
+                    }
+                }
+
+                if !skip
+                {
+                    if binder.IsInterface(k)
+                    {
+                        row = row + binder.GetClassMethodCount(k)
+                    }
+                    else
+                    {
+                        row = row + 1 + binder.GetClassMethodCount(k) - (ClassCtorMethodIndex(binder, k) >= 0 ? 1 : 0)
+                    }
+                }
+
                 k = k + 1
             }
 
@@ -3352,7 +3423,22 @@ namespace Cocoa.CodeGen
             var k = 0
             while k < ci
             {
-                s = s + binder.GetClassFieldCount(k)
+                // Redirect facades emit no FieldDef rows, so mirror the global fieldStart computation.
+                var skip = false
+                if binder.IsFacadeClass(k)
+                {
+                    let ft = binder.GetClassFacadeTarget(k)
+                    if ft != "System.IntPtr" && ft != "System.UIntPtr"
+                    {
+                        skip = true
+                    }
+                }
+
+                if !skip
+                {
+                    s = s + binder.GetClassFieldCount(k)
+                }
+
                 k = k + 1
             }
 

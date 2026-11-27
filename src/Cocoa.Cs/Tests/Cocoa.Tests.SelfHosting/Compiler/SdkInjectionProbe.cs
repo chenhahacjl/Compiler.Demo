@@ -71,6 +71,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 ("env-cwd", "using System\nfunction Main(): i32\n{\n    let d = Environment.GetCurrentDirectory()\n    if d.Length > 0 { return 42 }\n    return 1\n}\n", 42),
                 ("env-exe", "using System\nfunction Main(): i32\n{\n    let p = Environment.GetExecutablePath()\n    if p.Length > 0 { return 42 }\n    return 1\n}\n", 42),
                 ("string-fromchars", "using System\nusing System.Syscall\nfunction Main(): i32\n{\n    let b = new u8[2]\n    b[0] = 72\n    b[1] = 105\n    let s = StringSyscall.StringFromBytes(b)\n    if s.Length == 2 { return 42 }\n    return 1\n}\n", 42),
+                ("list-indexof", "using System\nusing System.Collections.Generic\nfunction Main(): i32\n{\n    let list = new List<i32>()\n    list.Add(10)\n    list.Add(20)\n    list.Add(30)\n    if list.IndexOf(20) != 1 { return 1 }\n    if !list.Contains(30) { return 2 }\n    if list.IndexOf(99) != -1 { return 3 }\n    return 42\n}\n", 42),
             };
 
             var allZero = true;
