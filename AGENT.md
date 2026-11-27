@@ -463,9 +463,22 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       开放自引用（`new KeyValuePair<K,V>`）仍按参数表相等跳过合成。
     - `SdkFullCorpus` 新增 3 个程序实跑：`List<i32>` foreach（求和 + Count）、
       `List<i32>` 索引器读写、`Dictionary<string,i32>` 索引器读写 + Count。
-  - 已知剩余（下一片）：数组/字符串上的 `foreach`（当前仅展开枚举器协议）、泛型接口真正实例化
-    （仍跳过其 `InterfaceImpl`）、`object` 形参位置的通用值类型装箱（`Equals` 之外的调用点）。
-  - 基线：B1 = B2 = **458752 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **数组/字符串 foreach 索引路径（B3k）**：
+    - 去掉 `PrepareForeach` 预扫描（`CheckNode` 前无法拿到局部/字段/方法返回类型）；
+      `CheckNode` 遇到 `ForeachStatement` 时调 `ExpandForeachStatement`，用
+      `InferTypeOfExpression` 取集合类型：`T[]`/`string` 展开为索引路径
+      `var __fcN = coll; var __fiN = -1; while (__fiN + 1 < __fcN.Length) { __fiN = __fiN + 1;
+      var x = __fcN[__fiN]; body }`，其它集合仍走
+      `GetEnumerator/MoveNext/Current`。生成 AST 原地替换 `ForeachStatement` 节点后立即
+      `CheckNode`，局部注册/类型推断/`break`/`continue` 全沿用常规路径。
+    - 计数器在循环体开头自增（`continue` 回到条件判断后仍会自增，等价 `for` 语义）；
+      集合表达式只求值一次（`__fc` 暂存）。
+    - `SdkFullCorpus` 新增 3 个程序实跑：`i32[]` foreach（含方法返回数组）、数组 foreach +
+      `continue`、`string` foreach（字符比较）。
+  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、`object` 形参位置的
+    通用值类型装箱（`Equals` 之外的调用点）、`Directory.CreateDirectory` 的 void/`DirectoryInfo`
+    签名不一致。
+  - 基线：B1 = B2 = **461312 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---

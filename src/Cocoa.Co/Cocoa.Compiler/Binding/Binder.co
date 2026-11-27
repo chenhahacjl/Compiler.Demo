@@ -321,35 +321,195 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��</summary>
-        /// <summary>Prepare: expand `foreach (var x in coll) body` into an enumerator + while AST
-        /// (pre-pass, before binding, so the lowered locals get normal type inference).</summary>
-        private function PrepareForeach(node: Node): void
+        /// <summary>Expand foreach at bind time (from CheckNode) so the collection type is
+        /// known: arrays and string use the index path, other collections use the
+        /// GetEnumerator/MoveNext/Current protocol.</summary>
+        private function ExpandForeachStatement(node: Node): Node
         {
-            if !(node != null) || node.IsToken()
+            if node.ChildCount() < 8
             {
-                return
+                return null
             }
 
-            var i = 0
-            while i < node.ChildCount()
+            let collection = node.Child(5)
+            let cty = InferTypeOfExpression(collection)
+            var indexed = cty == "string"
+            if cty.Length > 2 && cty.EndsWith("[]")
             {
-                let child = node.Child(i)
-                if child != null && !child.IsToken() && child.Kind() == "ForeachStatement"
+                indexed = true
+            }
+
+            if !indexed && collection.Kind() == "ArrayCreationExpression"
+            {
+                indexed = true
+            }
+
+            if indexed
+            {
+                return ExpandForeachIndexed(node)
+            }
+
+            return ExpandForeachEnumerator(node)
+        }
+
+        private function MakeSyntheticNameRef(name: string): Node
+        {
+            let v = Node.MakeCompound("NameExpression")
+            v.Add(Node.MakeToken("IdentifierToken", name))
+            return v
+        }
+
+        private function MakeSyntheticIntLiteral(value: i32): Node
+        {
+            if value < 0
+            {
+                let u = Node.MakeCompound("UnaryExpression")
+                u.Add(Node.MakeToken("MinusToken", "-"))
+                let magnitude = 0 - value
+                let inner = Node.MakeCompound("LiteralExpression")
+                inner.Add(Node.MakeToken("NumberToken", magnitude.ToString()))
+                u.Add(inner)
+                return u
+            }
+
+            let lit = Node.MakeCompound("LiteralExpression")
+            lit.Add(Node.MakeToken("NumberToken", value.ToString()))
+            return lit
+        }
+
+        /// <summary>
+        /// { var __fcN = coll; var __fiN = -1; while (__fiN + 1 < __fcN.Length)
+        ///   { __fiN = __fiN + 1; var x = __fcN[__fiN]; body } }
+        /// The counter advances at the top of the body, so continue still advances.
+        /// </summary>
+        private function ExpandForeachIndexed(node: Node): Node
+        {
+            let collection = node.Child(5)
+            let body = node.Child(7)
+            let n = MakeLoopLabel()
+            let collName = "__fc" + n
+            let indexName = "__fi" + n
+            let block = BoundNodeFactory.BlockStmt(null)
+
+            let collDecl = Node.MakeCompound("VariableDeclaration")
+            collDecl.Add(Node.MakeToken("VarKeyword", "var"))
+            collDecl.Add(Node.MakeToken("IdentifierToken", collName))
+            collDecl.Add(Node.MakeToken("EqualsToken", "="))
+            collDecl.Add(collection)
+            block.Add(collDecl)
+
+            let indexDecl = Node.MakeCompound("VariableDeclaration")
+            indexDecl.Add(Node.MakeToken("VarKeyword", "var"))
+            indexDecl.Add(Node.MakeToken("IdentifierToken", indexName))
+            indexDecl.Add(Node.MakeToken("EqualsToken", "="))
+            indexDecl.Add(MakeSyntheticIntLiteral(0 - 1))
+            block.Add(indexDecl)
+
+            let whileNode = Node.MakeCompound("WhileStatement")
+            let cond = Node.MakeCompound("BinaryExpression")
+            let nextIndex = Node.MakeCompound("BinaryExpression")
+            nextIndex.Add(MakeSyntheticNameRef(indexName))
+            nextIndex.Add(Node.MakeToken("PlusToken", "+"))
+            nextIndex.Add(MakeSyntheticIntLiteral(1))
+            cond.Add(nextIndex)
+            cond.Add(Node.MakeToken("LessToken", "<"))
+            cond.Add(MakeSyntheticMemberAccess(MakeSyntheticNameRef(collName), "Length"))
+            whileNode.Add(cond)
+
+            let bodyBlock = Node.MakeCompound("BlockStatement")
+            let advance = Node.MakeCompound("AssignmentExpression")
+            advance.Add(MakeSyntheticNameRef(indexName))
+            advance.Add(Node.MakeToken("EqualsToken", "="))
+            let advanceSum = Node.MakeCompound("BinaryExpression")
+            advanceSum.Add(MakeSyntheticNameRef(indexName))
+            advanceSum.Add(Node.MakeToken("PlusToken", "+"))
+            advanceSum.Add(MakeSyntheticIntLiteral(1))
+            advance.Add(advanceSum)
+            let advanceStmt = Node.MakeCompound("ExpressionStatement")
+            advanceStmt.Add(advance)
+            bodyBlock.Add(advanceStmt)
+
+            let elemAccess = Node.MakeCompound("ElementAccessExpression")
+            elemAccess.Add(MakeSyntheticNameRef(collName))
+            elemAccess.Add(Node.MakeToken("OpenBracketToken", "["))
+            elemAccess.Add(MakeSyntheticNameRef(indexName))
+            elemAccess.Add(Node.MakeToken("CloseBracketToken", "]"))
+            let elemDecl = Node.MakeCompound("VariableDeclaration")
+            elemDecl.Add(node.Child(2))
+            elemDecl.Add(node.Child(3))
+            elemDecl.Add(Node.MakeToken("EqualsToken", "="))
+            elemDecl.Add(elemAccess)
+            bodyBlock.Add(elemDecl)
+
+            if body != null && !body.IsToken()
+            {
+                if body.Kind() == "BlockStatement"
                 {
-                    let repl = ExpandForeach(child)
-                    if repl != null
+                    var bi = 0
+                    while bi < body.ChildCount()
                     {
-                        PrepareForeach(repl)
-                        node.SetChild(i, repl)
+                        bodyBlock.Add(body.Child(bi))
+                        bi = bi + 1
                     }
                 }
                 else
                 {
-                    PrepareForeach(child)
+                    bodyBlock.Add(body)
                 }
-
-                i = i + 1
             }
+
+            whileNode.Add(bodyBlock)
+            block.Add(whileNode)
+            return block
+        }
+
+        /// <summary>
+        /// { var __feN = coll.GetEnumerator(); while (__feN.MoveNext()) { var x = __feN.Current; body } }
+        /// </summary>
+        private function ExpandForeachEnumerator(node: Node): Node
+        {
+            if node.ChildCount() < 8
+            {
+                return null
+            }
+
+            let collection = node.Child(5)
+            let body = node.Child(7)
+            let enumName = "__fe" + MakeLoopLabel()
+            let block = BoundNodeFactory.BlockStmt(null)
+            let enumDecl = Node.MakeCompound("VariableDeclaration")
+            enumDecl.Add(Node.MakeToken("VarKeyword", "var"))
+            enumDecl.Add(Node.MakeToken("IdentifierToken", enumName))
+            enumDecl.Add(MakeSyntheticMemberCall(collection, "GetEnumerator"))
+            block.Add(enumDecl)
+            let whileNode = Node.MakeCompound("WhileStatement")
+            whileNode.Add(MakeSyntheticMemberCall(MakeSyntheticVarRef(enumName), "MoveNext"))
+            let bodyBlock = Node.MakeCompound("BlockStatement")
+            let elemDecl = Node.MakeCompound("VariableDeclaration")
+            elemDecl.Add(node.Child(2))
+            elemDecl.Add(node.Child(3))
+            elemDecl.Add(MakeSyntheticMemberAccess(MakeSyntheticVarRef(enumName), "Current"))
+            bodyBlock.Add(elemDecl)
+            if body != null && !body.IsToken()
+            {
+                if body.Kind() == "BlockStatement"
+                {
+                    var bi = 0
+                    while bi < body.ChildCount()
+                    {
+                        bodyBlock.Add(body.Child(bi))
+                        bi = bi + 1
+                    }
+                }
+                else
+                {
+                    bodyBlock.Add(body)
+                }
+            }
+
+            whileNode.Add(bodyBlock)
+            block.Add(whileNode)
+            return block
         }
 
         private function MakeSyntheticVarRef(name: string): Node
@@ -1467,7 +1627,6 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareYields(_root)
             PrepareTuples(_root)
             PrepareLambdas(_root, new string[0], 0)
-            PrepareForeach(_root)
             WalkClassNames(_root)
 
             var fiState = new i32[1]
@@ -8759,7 +8918,25 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return
             }
 
-            if k == "ForeachStatement" || k == "ForRangeStatement"
+            if k == "ForeachStatement"
+            {
+                let repl = ExpandForeachStatement(node)
+                if repl != null
+                {
+                    node.InitCompound("BlockStatement")
+                    var rj = 0
+                    while rj < repl.ChildCount()
+                    {
+                        node.Add(repl.Child(rj))
+                        rj = rj + 1
+                    }
+
+                    CheckNode(node)
+                    return
+                }
+            }
+
+            if k == "ForRangeStatement"
             {
                 // ѭ������������ֲ���������?token ͬ�գ�����ȫֻ©�����󱨣�M9-a3 �ս���
                 var i = 0
