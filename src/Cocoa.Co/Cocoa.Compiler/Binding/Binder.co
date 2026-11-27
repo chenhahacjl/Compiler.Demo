@@ -321,6 +321,112 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>��� AST �ڵ㣨�ϳɾ�����ʱ�ã������дģ�壩��</summary>
+        /// <summary>Prepare: expand `foreach (var x in coll) body` into an enumerator + while AST
+        /// (pre-pass, before binding, so the lowered locals get normal type inference).</summary>
+        private function PrepareForeach(node: Node): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let child = node.Child(i)
+                if child != null && !child.IsToken() && child.Kind() == "ForeachStatement"
+                {
+                    let repl = ExpandForeach(child)
+                    if repl != null
+                    {
+                        PrepareForeach(repl)
+                        node.SetChild(i, repl)
+                    }
+                }
+                else
+                {
+                    PrepareForeach(child)
+                }
+
+                i = i + 1
+            }
+        }
+
+        private function MakeSyntheticVarRef(name: string): Node
+        {
+            let v = Node.MakeCompound("VariableExpression")
+            v.Add(Node.MakeToken("IdentifierToken", name))
+            return v
+        }
+
+        private function MakeSyntheticMemberCall(receiver: Node, name: string): Node
+        {
+            let c = Node.MakeCompound("MemberCallExpression")
+            c.Add(receiver)
+            c.Add(Node.MakeToken("dot", "."))
+            c.Add(Node.MakeToken("name", name))
+            c.Add(Node.MakeToken("openparen", "("))
+            c.Add(Node.MakeToken("closeparen", ")"))
+            return c
+        }
+
+        private function MakeSyntheticMemberAccess(receiver: Node, name: string): Node
+        {
+            let a = Node.MakeCompound("MemberAccessExpression")
+            a.Add(receiver)
+            a.Add(Node.MakeToken("dot", "."))
+            a.Add(Node.MakeToken("name", name))
+            return a
+        }
+
+        /// <summary>
+        /// { var __feN = coll.GetEnumerator(); while (__feN.MoveNext()) { var x = __feN.Current; body } }
+        /// </summary>
+        private function ExpandForeach(node: Node): Node
+        {
+            if node.ChildCount() < 8
+            {
+                return null
+            }
+
+            let collection = node.Child(5)
+            let body = node.Child(7)
+            let enumName = "__fe" + MakeLoopLabel()
+            let block = BoundNodeFactory.BlockStmt(null)
+            let enumDecl = Node.MakeCompound("VariableDeclaration")
+            enumDecl.Add(Node.MakeToken("VarKeyword", "var"))
+            enumDecl.Add(Node.MakeToken("IdentifierToken", enumName))
+            enumDecl.Add(MakeSyntheticMemberCall(collection, "GetEnumerator"))
+            block.Add(enumDecl)
+            let whileNode = Node.MakeCompound("WhileStatement")
+            whileNode.Add(MakeSyntheticMemberCall(MakeSyntheticVarRef(enumName), "MoveNext"))
+            let bodyBlock = Node.MakeCompound("BlockStatement")
+            let elemDecl = Node.MakeCompound("VariableDeclaration")
+            elemDecl.Add(node.Child(2))
+            elemDecl.Add(node.Child(3))
+            elemDecl.Add(MakeSyntheticMemberAccess(MakeSyntheticVarRef(enumName), "Current"))
+            bodyBlock.Add(elemDecl)
+            if body != null && !body.IsToken()
+            {
+                if body.Kind() == "BlockStatement"
+                {
+                    var bi = 0
+                    while bi < body.ChildCount()
+                    {
+                        bodyBlock.Add(body.Child(bi))
+                        bi = bi + 1
+                    }
+                }
+                else
+                {
+                    bodyBlock.Add(body)
+                }
+            }
+
+            whileNode.Add(bodyBlock)
+            block.Add(whileNode)
+            return block
+        }
         private function CloneAst(node: Node): Node
         {
             if node.IsToken()
@@ -548,6 +654,89 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>ɨ�� ObjectCreationExpression �ķ���ʵ�������ϳɾ����ಢ��д���õ㡣</summary>
+        /// <summary>All type parameters of a generic template, `|`-separated (e.g. "K|V").</summary>
+        private function TypeParamSpecOf(className: string): string
+        {
+            let node = FindGenericClassNode(_root, className)
+            if node == null
+            {
+                return ""
+            }
+
+            var s = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? c.Kind() == "TypeParameterList" : false
+                {
+                    var j = 0
+                    while j < c.ChildCount()
+                    {
+                        let tp = c.Child(j)
+                        if tp != null ? tp.Kind() == "TypeParameter" : false
+                        {
+                            if s.Length > 0
+                            {
+                                s = s + "|"
+                            }
+
+                            s = s + (tp.ChildCount() > 0 ? tp.Child(0).Text() : "")
+                        }
+
+                        j = j + 1
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return s
+        }
+
+        /// <summary>Clone a generic template, drop its TypeParameterList, rename it, and substitute
+        /// every type parameter with its concrete argument (`pspec`/`aspec` are `|`-separated).</summary>
+        private function SynthesizeGenericClassMulti(template: Node, pspec: string, aspec: string, mangled: string): void
+        {
+            if IsSynthDone(mangled) == true
+            {
+                return
+            }
+
+            MarkSynth(mangled)
+            let cls = CloneAst(template)
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "TypeParameterList" : false
+                {
+                    cls.SetChild(i, Node.MakeToken("", ""))
+                }
+                else if c != null ? c.Kind() == "IdentifierToken" : false
+                {
+                    if i == ClassNameIndex(cls)
+                    {
+                        cls.SetChild(i, Node.MakeToken("IdentifierToken", mangled))
+                    }
+                }
+
+                i = i + 1
+            }
+
+            let ps = new string[8]
+            let as2 = new string[8]
+            let pc = SplitPipe(pspec, ps)
+            let ac = SplitPipe(aspec, as2)
+            var k = 0
+            while k < pc && k < ac
+            {
+                SubstituteTypeParamIn(cls, ps[k], as2[k])
+                k = k + 1
+            }
+
+            _root.Add(cls)
+        }
         private function PrepareGenericClasses(node: Node): void
         {
             if !(node != null) || node.IsToken()
@@ -561,43 +750,38 @@ namespace Cocoa.CodeAnalysis.Binding
                 if tal != null ? tal.Kind() == "TypeArgumentList" : false
                 {
                     let baseName = node.Child(1).Text()
-                    var targ = ""
-                    if tal.ChildCount() > 1
+                    var argSpec = ""
+                    var ta = 0
+                    while ta < tal.ChildCount()
                     {
-                        let ta = tal.Child(1)
-                        if ta != null ? ta.Kind() == "TypeClause" : false
+                        let targNode = tal.Child(ta)
+                        if targNode != null && !targNode.IsToken()
                         {
-                            targ = ta.ChildCount() > 0 ? ta.Child(0).Text() : ""
+                            let tk2 = targNode.Kind()
+                            if tk2 == "TypeClause" || tk2 == "ArrayTypeClause" || tk2 == "GenericTypeClause"
+                            {
+                                if argSpec.Length > 0 { argSpec = argSpec + "|" }
+                                argSpec = argSpec + TypeOfClause(targNode)
+                            }
                         }
-                        else
-                        {
-                            targ = ta != null ? ta.Text() : ""
-                        }
+
+                        ta = ta + 1
                     }
 
-                    if baseName.Length > 0 && targ.Length > 0
+                    if baseName.Length > 0 && argSpec.Length > 0
                     {
-                        let tparam = FindGenericClassParam(_root, baseName)
-                        // 开放参数自引用：模板方法体里 new ImmutableArray<T> 的实参 T 就是
-                        // 该类类型参数，不能当具体实例化合成（否则合成 ImmutableArrayT__，
-                        // 其方法体再递归 → 实际错误是 Cannot return 'ImmutableArrayT__'）。
-                        // 合成后的类里 T 已被替换成具体实参，InferTypeOfExpression 会据
-                        // TypeArgumentList 算出正确 mangled 名。
-                        if tparam.Length > 0 && targ != tparam
+                        let pspec = TypeParamSpecOf(baseName)
+                        // Open self-reference (`new ImmutableArray<T>` / `new KeyValuePair<K, V>`)
+                        // must not be synthesized; the clone already substitutes concrete args.
+                        if pspec.Length > 0 && argSpec != pspec
                         {
-                            // 与 InferTypeOfExpression 的 MakeMangled(name, argSpec) 统一 mangling：
-                            // 此前这里用 name + "__" + targ（ImmutableArray__i32），而类型推断用
-                            // MakeMangled（ImmutableArrayi32__），两者不一致 → 合成类的成员访问
-                            // （如 x.Length）按错误的类名查找，报 Unresolved field: ...__i32i32__。
-                            let mangled = MakeMangled(baseName, targ)
+                            let mangled = MakeMangled(baseName, argSpec)
                             let template = FindGenericClassNode(_root, baseName)
                             if template != null
                             {
-                                SynthesizeGenericClass(template, tparam, targ, mangled)
+                                SynthesizeGenericClassMulti(template, pspec, argSpec, mangled)
                             }
 
-                            // ��д���õ㣺���� �� mangled��TypeArgumentList ���� Child(2)��
-                            // BuildBound ObjectCreation ֻ�� Child(3) ����ʵ�Σ����Զ����ԣ���
                             node.SetChild(1, Node.MakeToken("IdentifierToken", mangled))
                         }
                     }
@@ -1283,6 +1467,7 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareYields(_root)
             PrepareTuples(_root)
             PrepareLambdas(_root, new string[0], 0)
+            PrepareForeach(_root)
             WalkClassNames(_root)
 
             var fiState = new i32[1]
@@ -2590,6 +2775,10 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     BindClassConstructor(child, classIndex)
                 }
+                else if k == "IndexerDeclaration"
+                {
+                    BindIndexerDeclaration(child, classIndex)
+                }
                 else if k == "PropertyDeclaration"
                 {
                     let propName = FieldNameOf(child)
@@ -2742,6 +2931,90 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>��ʵ������ �� FunctionSymbol��param 0 = `this`������Ϊ������+ ��¼��������/�ڵ㡣</summary>
+        /// <summary>Bind `property this[p0, p1]: T { get {...} set {...} }` as get_Item/set_Item methods.
+        /// Co has no Property row parameters yet, so the accessors are emitted as plain methods
+        /// (`get_Item`, `set_Item`); element access/assignment bind straight to them.</summary>
+        private function BindIndexerDeclaration(node: Node, classIndex: i32): void
+        {
+            var propType = "i32"
+            var ti = 0
+            while ti < node.ChildCount()
+            {
+                let tc0 = node.Child(ti)
+                if !tc0.IsToken()
+                {
+                    let tk0 = tc0.Kind()
+                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause"
+                    {
+                        propType = TypeOfClause(tc0)
+                    }
+                }
+
+                ti = ti + 1
+            }
+
+            var getBody: Node = null
+            var setBody: Node = null
+            var hasGet = false
+            var hasSet = false
+            var ai = 0
+            while ai < node.ChildCount()
+            {
+                let acc = node.Child(ai)
+                if acc != null ? acc.Kind() == "PropertyAccessor" : false
+                {
+                    let akw = acc.ChildCount() > 0 ? acc.Child(0).Text() : ""
+                    if akw == "get" { hasGet = true if acc.ChildCount() > 1 { getBody = acc.Child(1) } }
+                    if akw == "set" { hasSet = true if acc.ChildCount() > 1 { setBody = acc.Child(1) } }
+                }
+
+                ai = ai + 1
+            }
+
+            if hasGet && getBody != null
+            {
+                let gfn = Node.MakeCompound("FunctionDeclaration")
+                gfn.Add(Node.MakeToken("IdentifierToken", "get_Item"))
+                gfn.Add(MakeTypeClauseNode(propType))
+                AddIndexerParameters(gfn, node, false, propType)
+                gfn.Add(getBody)
+                BindClassMethod(gfn, classIndex)
+            }
+
+            if hasSet && setBody != null
+            {
+                let sfn = Node.MakeCompound("FunctionDeclaration")
+                sfn.Add(Node.MakeToken("IdentifierToken", "set_Item"))
+                sfn.Add(MakeTypeClauseNode("void"))
+                AddIndexerParameters(sfn, node, true, propType)
+                sfn.Add(setBody)
+                BindClassMethod(sfn, classIndex)
+            }
+        }
+
+        /// <summary>Copy the indexer's Parameter nodes onto the accessor; setters also get `value`.</summary>
+        private function AddIndexerParameters(fn: Node, indexer: Node, isSetter: bool, propType: string): void
+        {
+            var i = 0
+            while i < indexer.ChildCount()
+            {
+                let c = indexer.Child(i)
+                if c.Kind() == "Parameter"
+                {
+                    fn.Add(c)
+                }
+
+                i = i + 1
+            }
+
+            if isSetter
+            {
+                let param = Node.MakeCompound("Parameter")
+                param.Add(Node.MakeToken("IdentifierToken", "value"))
+                param.Add(MakeTypeClauseNode(propType))
+                fn.Add(param)
+            }
+        }
         private function BindClassMethod(node: Node, classIndex: i32): void
         {
             let className = _classNames[classIndex]
@@ -4421,14 +4694,31 @@ _localCount = 0
                 // x[i]��x �Ĳ���/�ֲ�����Ϊ���� �� Ԫ�����ͣ�args[0] �� string��
                 if node.ChildCount() > 0
                 {
-                    let tn = node.Child(0).ChildCount() > 0 ? node.Child(0).Child(0).Text() : node.Child(0).Text()
-                    let at = LocalTypeOrParamOf(tn)
+                    var at = ""
+                    if node.Child(0).Kind() == "ThisExpression"
+                    {
+                        at = _currentClass
+                    }
+                    else
+                    {
+                        let tn = node.Child(0).ChildCount() > 0 ? node.Child(0).Child(0).Text() : node.Child(0).Text()
+                        at = LocalTypeOrParamOf(tn)
+                    }
                     if at.Length > 2 && at.IndexOf("[]") == at.Length - 2
                     {
                         return at.substring(0, at.Length - 2)
                     }
 
                     // �ַ����±� s[i] �� char��C# ���壻Node.Escape �� let c = text[i] �����ˣ�
+                    if at.Length > 0
+                    {
+                        let giElem = FindClassMethodFnIndex(at, "get_Item")
+                        if giElem >= 0
+                        {
+                            return _functions[giElem].ReturnType
+                        }
+                    }
+
                     if at == "string"
                     {
                         return "char"

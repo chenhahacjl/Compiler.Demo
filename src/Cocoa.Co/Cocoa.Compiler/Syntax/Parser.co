@@ -2061,10 +2061,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             {
                 let tal = Node.MakeCompound("TypeArgumentList")
                 tal.Add(Match("LessToken"))
-                let arg = Node.MakeCompound("TypeClause")
-                arg.Add(Match("IdentifierToken"))
-                tal.Add(arg)
-                tal.Add(Match("GreaterToken"))
+                tal.Add(ParseTypeArgument())
+                while KindName() == "CommaToken"
+                {
+                    tal.Add(Match("CommaToken"))
+                    tal.Add(ParseTypeArgument())
+                }
+
+                tal.Add(MatchGreaterInType())
                 node.Add(tal)
             }
 

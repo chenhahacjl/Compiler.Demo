@@ -418,9 +418,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     `DirectoryInfo.Exists`=42，`new FileStream(...)` + `Read` + `Position = 0` + `Close()`=42，
     `StringSyscall.StringFromChars(char[])`=42）；
     `SdkInjectionProbe.SdkFullCorpus_CompilesAndRuns`（**全 SDK** 注入：0 诊断 + 完整发射 +
-    8 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
+    11 个程序实跑：Math.Abs / Length / ToHexString / `Environment.GetEnvironmentVariable` /
     `GetCurrentDirectory` / `GetExecutablePath` / `StringSyscall.StringFromBytes` /
-    `List<i32>` 的 Add + IndexOf + Contains）。
+    `List<i32>` 的 Add + IndexOf + Contains / foreach / 索引器 / `Dictionary<string,i32>` 索引器）。
   - **`import`（P/Invoke）块（B3g）**：`Binder` 在类体 `ImportBlock` 中按函数声明的
     `cdecl`/`stdcall` 记录 callconv（0x0200 / 0x0300，默认 0x0100）与 dll 名；
     `IlDriver` 对导入方法置 `PInvokeImpl`（0x2000）、ImplFlags=`PreserveSig`（0x0080）、RVA=0
@@ -449,9 +449,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       MemberRef；扫描到这些成员调用即保证 Int32 TypeRef 存在（`SetBoxTokens` 独立于 `string(x)`）。
     - `SdkFullCorpus` 新增 `List<i32>` 实跑（Add + IndexOf + Contains），覆盖 `SameItem` 的
       `GetHashCode`/`Equals` 装箱路径。
-  - 已知剩余（下一片）：`foreach` 语句发射、集合索引器（`this[...]` 的绑定与 `get_Item`/`set_Item` 发射）、
-    多类型参数单态化（`Dictionary<K,V>` 目前只替换首个类型参数）、`object` 形参位置的通用值类型装箱。
-  - 基线：B1 = B2 = **454144 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **集合 foreach + 索引器 + 多类型参数单态化（B3j）**：
+    - `foreach`：`Binder.PrepareForeach` 在绑定前把 `foreach (var x in coll) body` 展开成
+      `var __feN = coll.GetEnumerator(); while (__feN.MoveNext()) { var x = __feN.Current; body }`
+      （AST 级展开，走正常局部类型推断；`break`/`continue` 由既有 while lowering 处理）。
+    - 索引器：`BindIndexerDeclaration` 把 `property this[p...]: T` 的访问器绑定成
+      `get_Item`/`set_Item` 方法（setter 额外 `value: T` 形参）；`InferTypeOfExpression`
+      经 `get_Item` 反推元素类型；发射端 `ElementAccess/ElementAssignment` 对非数组类型
+      命中 `get_Item`/`set_Item` 即 `callvirt`（`list[i]`、`d[k] = v`、类内 `this[k]`）。
+    - 多类型参数：`Parser` 的对象创建 `new T<A, B>()` 复用 `ParseTypeArgument` 解析多个实参；
+      `Binder.TypeParamSpecOf` + `SynthesizeGenericClassMulti` 按 `|` 顺序逐一替换
+      （`new Dictionary<string,i32>()` → `Dictionarystring__i32__`），
+      开放自引用（`new KeyValuePair<K,V>`）仍按参数表相等跳过合成。
+    - `SdkFullCorpus` 新增 3 个程序实跑：`List<i32>` foreach（求和 + Count）、
+      `List<i32>` 索引器读写、`Dictionary<string,i32>` 索引器读写 + Count。
+  - 已知剩余（下一片）：数组/字符串上的 `foreach`（当前仅展开枚举器协议）、泛型接口真正实例化
+    （仍跳过其 `InterfaceImpl`）、`object` 形参位置的通用值类型装箱（`Equals` 之外的调用点）。
+  - 基线：B1 = B2 = **458752 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290。
 
 ---
