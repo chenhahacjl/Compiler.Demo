@@ -188,32 +188,8 @@ namespace Cocoa.CodeGen.Managed
                 directories.Add((PeDataDirectoryEntry.Import, importLayout.ImportRva, importLayout.ImportSize));
                 directories.Add((PeDataDirectoryEntry.Iat, iatSlotRva, (uint)(2 * ImageThunkData32.SizeOfEntry)));
 
-                // .reloc：stub �?jmp 操作数（64 �?AnyCPU 进程 FF 25 �?RIP 相对解码）需 HIGHLOW 重定�?
-                AppendReloc(sections, directories, addressOfEntryPoint + 2);
             }
 
-            // ---- .rsrc（win32 图标 / 通用 RT_RCDATA）：紧随既有节布局，DataEntry.OffsetToData 回填�?RVA ----
-            if (win32Resources != null && win32Resources.Blob.Length > 0)
-            {
-                var sectionAlignment = pe32 ? 0x2000u : 0x1000u;
-                var lastEnd = 0u;
-                foreach (var sect in sections)
-                {
-                    var end = sect.VirtualAddress + (uint)sect.RawData.Length;
-                    if (end > lastEnd) lastEnd = end;
-                }
-
-                var rsrcRva = PeBinary.Align(lastEnd, sectionAlignment);
-                var resourceBlob = (byte[])win32Resources.Blob.Clone();
-                foreach (var dataEntryOffset in win32Resources.DataEntryOffsets)
-                {
-                    var dataOffsetInBlob = (int)PeBinary.ReadUInt32(resourceBlob, dataEntryOffset);
-                    PeBinary.WriteUInt32(resourceBlob, dataEntryOffset, (int)(rsrcRva + (uint)dataOffsetInBlob));
-                }
-
-                directories.Add((PeDataDirectoryEntry.Resource, rsrcRva, (uint)resourceBlob.Length));
-                sections.Add(new PeSectionSpec(".rsrc", resourceBlob, rsrcRva, PeSectionCharacteristics.Data));
-            }
 
             PeImageConfig config;
             if (isNetFxLayout)
@@ -287,36 +263,42 @@ namespace Cocoa.CodeGen.Managed
                 directories.Add((PeDataDirectoryEntry.Debug, debugDirRva, (uint)ImageDebugDirectory.SizeOfEntry));
             }
 
-            // .reloc must stay after every section (including the PDB debug blob appended to .text).
-            // AppendReloc computed its RVA before the debug blob was appended; for large programs
-            // .text then overlaps .reloc and the CLR reports BadImageFormatException: Bad IL format.
-            var relocIndex = sections.FindIndex(s => s.Name == ".reloc");
-            if (relocIndex >= 0)
+            // .reloc must follow the final .text contents (import stub + PDB debug blob) but
+            // precede .rsrc, so the section table stays ordered by ascending VirtualAddress:
+            // .text, .reloc, .rsrc. The Windows loader rejects images whose section VAs are
+            // not ascending with ERROR_BAD_EXE_FORMAT (193), which broke net48 direct runs.
+            if (isNetFxLayout)
             {
-                var relocSection = sections[relocIndex];
-                var lastEnd2 = 0u;
-                foreach (var sec2 in sections)
-                {
-                    if (sec2.Name == ".reloc") continue;
-                    var end2 = sec2.VirtualAddress + (uint)sec2.RawData.Length;
-                    if (end2 > lastEnd2) lastEnd2 = end2;
-                }
-
-                var newRelocRva = (uint)Align((int)lastEnd2, 0x2000);
-                if (newRelocRva != relocSection.VirtualAddress)
-                {
-                    sections[relocIndex] = new PeSectionSpec(".reloc", relocSection.RawData, newRelocRva, relocSection.Characteristics);
-                    for (var di = 0; di < directories.Count; di++)
-                    {
-                        if (directories[di].Entry == PeDataDirectoryEntry.BaseReloc)
-                        {
-                            directories[di] = (PeDataDirectoryEntry.BaseReloc, newRelocRva, (uint)relocSection.RawData.Length);
-                            break;
-                        }
-                    }
-                }
+                AppendReloc(sections, directories, addressOfEntryPoint + 2);
             }
 
+            // ---- .rsrc（win32 图标 / 通用 RT_RCDATA）：紧随既有节布局，DataEntry.OffsetToData 回填�?RVA ----
+            if (win32Resources != null && win32Resources.Blob.Length > 0)
+            {
+                var sectionAlignment = pe32 ? 0x2000u : 0x1000u;
+                var lastEnd = 0u;
+                foreach (var sect in sections)
+                {
+                    var end = sect.VirtualAddress + (uint)sect.RawData.Length;
+                    if (end > lastEnd) lastEnd = end;
+                }
+
+                var rsrcRva = PeBinary.Align(lastEnd, sectionAlignment);
+                var resourceBlob = (byte[])win32Resources.Blob.Clone();
+                foreach (var dataEntryOffset in win32Resources.DataEntryOffsets)
+                {
+                    var dataOffsetInBlob = (int)PeBinary.ReadUInt32(resourceBlob, dataEntryOffset);
+                    PeBinary.WriteUInt32(resourceBlob, dataEntryOffset, (int)(rsrcRva + (uint)dataOffsetInBlob));
+                }
+
+                directories.Add((PeDataDirectoryEntry.Resource, rsrcRva, (uint)resourceBlob.Length));
+                sections.Add(new PeSectionSpec(".rsrc", resourceBlob, rsrcRva, PeSectionCharacteristics.Data));
+            }
+
+
+            // Defensive: emit sections in ascending VirtualAddress order (PeImageBuilder lays
+            // raw data out in list order as well).
+            sections.Sort((a, b) => a.VirtualAddress.CompareTo(b.VirtualAddress));
             return PeImageBuilder.Build(config, sections, directories, (ushort)(pe32 ? PeFileCharacteristics.Machine32Bit : 0));
         }
 
