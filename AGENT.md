@@ -513,9 +513,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       否则 `Pick(c)` 这类 enum 传参会误报 `cannot pass 'Color' to 'Color'`。
     - `SdkFullCorpus` 新增 `enum-box` 实跑：enum 局部 + `object` 装箱 + `Equals`/`GetHashCode`、
       enum 形参/返回值（`Pick`）往返。
-  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、
-    SDK 内 `var n = a.Length` 推断出 `object` 局部导致 `stloc` 缺 boxing（`Array.Reverse` 的
-    `i32[]`/`f64[]` 重载 ilverify 报错，但未被语料调用）、静态 facade / syscall 实参的 `object` 装箱。
+  - **局部类型推断补齐（B3o）**：
+    - 现象：`var n = a.Length`（`a: T[]`/`string`）与 `var h = o.GetHashCode()` 推断为 `?`，
+      局部量在 IL 里退化为 `object`，后续 `stloc` 缺 boxing（ilverify 报 `found Int32 expected ref object`）。
+    - 修法：`Binder.InferTypeOfExpression` 的 `MemberAccessExpression` 分支补 `T[].Length`/`string.Length` → `i32`；
+      `MemberCallExpression` 分支补 `System.Object` 成员返回类型（`GetHashCode` → `i32`、`Equals` → `bool`，
+      `ToString` 已有）。
+    - 效果：SDK 内 `Array.Reverse/Sort` 的 `var n = a.Length` 局部变成 `int32`，相关 ilverify 报错消失。
+    - `SdkFullCorpus` 新增 `local-type-infer` 实跑：`var n = a.Length` 求和、`var h = o.GetHashCode()`、
+      `var sl = s.Length`。
+  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
+    `object` 装箱、同名重载按实参类型选 token（`Array.Average(f64[])` 仍会选到 `Sum(i32[])`，
+    ilverify 报 `found ref 'float64[]' expected ref 'int32[]'`；语料未调用该重载）。
   - 基线：B1 = B2 = **465408 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 

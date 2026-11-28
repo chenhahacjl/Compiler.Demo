@@ -2345,7 +2345,6 @@ namespace Cocoa.CodeGen
             return ""
         }
 
-        /// <summary>签名用类型描述：用户类名 → `class:<TypeDef行>:0`；`T[]` → `szarray:T`（递归）；其余原样。</summary>
         /// <summary>B3n: non-facade enum type names, so the emitter boxes them as System.Int32.</summary>
         private static function CollectUserEnumNames(binder: Binder): string[]
         {
@@ -2380,6 +2379,7 @@ namespace Cocoa.CodeGen
             return res
         }
 
+        /// <summary>签名用类型描述：用户类名 → `class:<TypeDef行>:0`；`T[]` → `szarray:T`（递归）；其余原样。</summary>
         private static function LocalTypeForSig(binder: Binder, typeName: string): string
         {
             if typeName.IndexOf("[]") >= 0 && typeName.IndexOf("[]") == typeName.Length - 2
@@ -2401,8 +2401,9 @@ namespace Cocoa.CodeGen
 
             // B3n: non-facade enum values use their underlying Int32 in metadata
             // (mirrors Cs IlEmitter.ToIlType = IlType.Int32 for TypeKind.Enum).
+            var nec = binder.GetEnumCount()
             var nei = 0
-            while nei < binder.GetEnumCount()
+            while nei < nec
             {
                 if binder.GetEnumName(nei) == typeName
                 {

@@ -4746,6 +4746,15 @@ _localCount = 0
                                 {
                                     return pOther
                                 }
+
+                                // B3o: T[] / string .Length infers as i32 (Cs: int32).
+                                if fname == "Length"
+                                {
+                                    if ownerType == "string" || (ownerType.Length > 2 && ownerType.IndexOf("[]") == ownerType.Length - 2)
+                                    {
+                                        return "i32"
+                                    }
+                                }
                             }
                         }
                     }
@@ -4895,6 +4904,10 @@ _localCount = 0
                 {
                     return "i32"
                 }
+
+                // B3o: System.Object members (Cs: GetHashCode -> int, Equals -> bool).
+                if m == "GetHashCode" { return "i32" }
+                if m == "Equals" { return "bool" }
 
                 if m == "substring" || m == "ToString" || m == "ToUpper" || m == "ToLower" ||
                    m == "Trim" || m == "TrimStart" || m == "TrimEnd" || m == "Replace"
