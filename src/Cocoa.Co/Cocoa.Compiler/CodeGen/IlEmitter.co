@@ -106,6 +106,9 @@ private field _pendingCount: i32
         // struct 值类型名表（对齐 Cs NamedTypeSymbol.IsValueType）：字段读写取址、new T() 走 ldloca+call。
         private field _valueTypeNames: string[]
         private field _valueTypeNameCount: i32
+        // B3n: non-facade enum names (stack/metadata type is Int32, box target System.Int32).
+        private field _enumTypeNames: string[]
+        private field _enumTypeCount: i32
         // 发射器自分配的临时局部类型描述（与 _localNames 平行）；非空时覆盖 binder 局部类型，
         // 供 IlDriver 生成 localSig（struct 临时量必须是 valuetype 局部，否则 CLR 校验失败）。
         private field _localTypeDescs: string[]
@@ -215,6 +218,8 @@ private field _pendingCount: i32
             _varTypeCount = 0
             _valueTypeNames = new string[0]
             _valueTypeNameCount = 0
+            _enumTypeNames = new string[0]
+            _enumTypeCount = 0
             _localTypeDescs = new string[16]
             _vtTmpSeq = 0
             _extraLocalBase = 0
@@ -370,6 +375,29 @@ private field _pendingCount: i32
         }
 
         /// <summary>struct 值类型名表（字段取址 / new T() 判定用）。</summary>
+        /// <summary>B3n: register non-facade enum type names (boxed as System.Int32).</summary>
+        public function SetEnumTypeNames(names: string[], count: i32): void
+        {
+            _enumTypeNames = names
+            _enumTypeCount = count
+        }
+
+        private function IsUserEnumType(name: string): bool
+        {
+            var i = 0
+            while i < _enumTypeCount
+            {
+                if _enumTypeNames[i] == name
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
         public function SetValueTypeNames(names: string[], count: i32): void
         {
             _valueTypeNames = names
@@ -380,6 +408,11 @@ private field _pendingCount: i32
         private function IsBoxedValueType(name: string): bool
         {
             if name == "i8" || name == "u8" || name == "i16" || name == "u16" || name == "i32" || name == "u32" || name == "i64" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char"
+            {
+                return true
+            }
+
+            if IsUserEnumType(name)
             {
                 return true
             }
@@ -515,6 +548,11 @@ private field _pendingCount: i32
             }
 
             if typeName == "i32"
+            {
+                return _boxInt32Token
+            }
+
+            if IsUserEnumType(typeName)
             {
                 return _boxInt32Token
             }
@@ -2293,6 +2331,17 @@ private field _pendingCount: i32
             if fromType.Length == 0 || toType.Length == 0 || fromType == toType
             {
                 return
+            }
+
+            // B3n: enum values are carried as i32 on the stack (Cs ToIlType(enum)=Int32).
+            if IsUserEnumType(fromType)
+            {
+                fromType = "i32"
+            }
+
+            if IsUserEnumType(toType)
+            {
+                toType = "i32"
             }
 
             // B3m: value type -> object (method argument / assignment / return / field / property).

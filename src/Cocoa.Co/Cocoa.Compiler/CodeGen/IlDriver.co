@@ -1224,6 +1224,12 @@ namespace Cocoa.CodeGen
             }
 
             emitter.SetDateTimeTypeDesc(dateTimeDesc)
+            // B3n: register non-facade enum names (box target System.Int32).
+            var userEnumNames = CollectUserEnumNames(binder)
+            if userEnumNames.Length > 0
+            {
+                emitter.SetEnumTypeNames(userEnumNames, userEnumNames.Length)
+            }
             if callParamKeyCount > 0
             {
                 emitter.SetCallParamTypes(callParamKeys, callParamTypes, callParamOffsets, callParamCounts, callParamKeyCount)
@@ -2340,6 +2346,40 @@ namespace Cocoa.CodeGen
         }
 
         /// <summary>签名用类型描述：用户类名 → `class:<TypeDef行>:0`；`T[]` → `szarray:T`（递归）；其余原样。</summary>
+        /// <summary>B3n: non-facade enum type names, so the emitter boxes them as System.Int32.</summary>
+        private static function CollectUserEnumNames(binder: Binder): string[]
+        {
+            var cnt = binder.GetEnumCount()
+            var acc = new string[cnt]
+            var n = 0
+            var i = 0
+            while i < cnt
+            {
+                if !binder.IsFacadeEnum(i)
+                {
+                    acc[n] = binder.GetEnumName(i)
+                    n = n + 1
+                }
+
+                i = i + 1
+            }
+
+            if n == acc.Length
+            {
+                return acc
+            }
+
+            var res = new string[n]
+            var j = 0
+            while j < n
+            {
+                res[j] = acc[j]
+                j = j + 1
+            }
+
+            return res
+        }
+
         private static function LocalTypeForSig(binder: Binder, typeName: string): string
         {
             if typeName.IndexOf("[]") >= 0 && typeName.IndexOf("[]") == typeName.Length - 2
@@ -2357,6 +2397,19 @@ namespace Cocoa.CodeGen
                 }
 
                 fei2 = fei2 + 1
+            }
+
+            // B3n: non-facade enum values use their underlying Int32 in metadata
+            // (mirrors Cs IlEmitter.ToIlType = IlType.Int32 for TypeKind.Enum).
+            var nei = 0
+            while nei < binder.GetEnumCount()
+            {
+                if binder.GetEnumName(nei) == typeName
+                {
+                    return "i32"
+                }
+
+                nei = nei + 1
             }
 
             var ci = 0

@@ -8273,7 +8273,8 @@ let k = node.Kind()
                                actual.Length > 0 && actual != "?" && KnownType(retType)
                             {
                                 let checkRet = IsEnumType(retType) ? "i32" : retType
-                                if !IsAssignableInherit(actual, checkRet)
+                                let actualRet = IsEnumType(actual) ? "i32" : actual
+                                if !IsAssignableInherit(actualRet, checkRet)
                                 {
                                     ReportErrorWithCode("Cannot return '" + actual + "' from function '" + _currentFunction.Name + "' returning '" + retType + "'.", "COC1010")
                                 }
@@ -8618,7 +8619,8 @@ let k = node.Kind()
                                 if outVarName.Length == 0 && atype.Length > 0 && atype != "?" && KnownType(ptype) && ptype != "?"
                                 {
                                     let checkArg = IsEnumType(ptype) ? "i32" : ptype
-                                    if !IsAssignableInherit(atype, checkArg)
+                                    let argTy = IsEnumType(atype) ? "i32" : atype
+                                    if !IsAssignableInherit(argTy, checkArg)
                                     {
                                         ReportErrorWithCode("Argument " + string(argi + 1) + " of '" + callee + "': cannot pass '" + atype + "' to '" + ptype + "'.", "COC1009")
                                     }
@@ -8706,7 +8708,8 @@ let k = node.Kind()
                         if initType.Length > 0 && initType != "?"
                         {
                             let checkTy = IsEnumType(declType) ? "i32" : declType
-                            if !IsAssignableInherit(initType, checkTy)
+                            let initTy = IsEnumType(initType) ? "i32" : initType
+                            if !IsAssignableInherit(initTy, checkTy)
                             {
                                 ReportErrorWithCode("Cannot assign '" + initType + "' to '" + declType + "'.", "COC1008")
                             }

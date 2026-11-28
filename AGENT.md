@@ -502,10 +502,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `box i64` 发成 `box UInt32`）。现在新行按 1-based 行号分配、名字写入 `行号-1` 下标。
     - `SdkFullCorpus` 新增 4 个程序实跑：基元装箱（i32/bool/char/f64/i64/u8 + `Equals`）、
       struct 装箱 + `Equals` 值语义、实例/静态/ctor/struct ctor 的 `object` 实参。
+  - **非 facade enum 按 Int32 处理（B3n）**：
+    - 现象：`let o: object = c`（`c: Color`）不装箱，`c.Equals(...)` 运行时 `NullReferenceException`；
+      enum 形参/返回值/字段在 IL 里被当作 `object`（`LocalTypeForSig` 查不到类名时原样返回）。
+    - 修法（对齐 Cs `ToIlType(enum)=Int32`）：`IlDriver.LocalTypeForSig` 命中非 facade enum 返回 `"i32"`
+      （方法签名/字段/局部量统一走这里）；`IlDriver.CollectUserEnumNames` 把非 facade enum 名传给
+      `IlEmitter.SetEnumTypeNames`，发射端 `IsBoxedValueType`/`BoxValueTypeToken` 视其为值类型并以
+      `System.Int32` 装箱，`CoerceOnStack` 出入口先把 enum 归一为 `i32`。
+    - `Binder` 的类型检查同步归一化实参/返回值/声明初始化（`IsEnumType(x) ? "i32" : x`，两侧都归一），
+      否则 `Pick(c)` 这类 enum 传参会误报 `cannot pass 'Color' to 'Color'`。
+    - `SdkFullCorpus` 新增 `enum-box` 实跑：enum 局部 + `object` 装箱 + `Equals`/`GetHashCode`、
+      enum 形参/返回值（`Pick`）往返。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、
     SDK 内 `var n = a.Length` 推断出 `object` 局部导致 `stloc` 缺 boxing（`Array.Reverse` 的
     `i32[]`/`f64[]` 重载 ilverify 报错，但未被语料调用）、静态 facade / syscall 实参的 `object` 装箱。
-  - 基线：B1 = B2 = **464384 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - 基线：B1 = B2 = **465408 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
