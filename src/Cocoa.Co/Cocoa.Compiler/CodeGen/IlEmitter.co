@@ -68,6 +68,12 @@ private field _pendingCount: i32
         private field _methodParamTypes: string[]
         private field _methodParamOffsets: i32[]
         private field _methodParamCounts: i32[]
+        // B3m: class method / ctor parameter types for object-boxing at call sites.
+        private field _callParamKeys: string[]
+        private field _callParamTypes: string[]
+        private field _callParamOffsets: i32[]
+        private field _callParamCounts: i32[]
+        private field _callParamKeyCount: i32
         private field _curClassParamTypes: string[]
         private field _curClassParamOffsets: i32[]
         private field _curClassParamCounts: i32[]
@@ -172,6 +178,11 @@ private field _pendingCount: i32
             _methodParamTypes = new string[0]
             _methodParamOffsets = new i32[0]
             _methodParamCounts = new i32[0]
+            _callParamKeys = new string[0]
+            _callParamTypes = new string[0]
+            _callParamOffsets = new i32[0]
+            _callParamCounts = new i32[0]
+            _callParamKeyCount = 0
             _curClassParamTypes = new string[0]
             _curClassParamOffsets = new i32[0]
             _curClassParamCounts = new i32[0]
@@ -483,6 +494,55 @@ private field _pendingCount: i32
             return _boxInt32Token
         }
 
+        /// <summary>B3m: box token for a value-typed expression converted to `object`.
+        /// Mirrors Cs BoxedTypeName: primitives map to corlib TypeRefs, user structs to their TypeDef.
+        /// Returns -1 for reference types (no boxing needed).</summary>
+        private function BoxValueTypeToken(typeName: string): i32
+        {
+            if typeName == "f64" || typeName == "double"
+            {
+                return _boxDoubleToken
+            }
+
+            if typeName == "char"
+            {
+                return _boxCharToken
+            }
+
+            if typeName == "bool"
+            {
+                return _boxBoolToken
+            }
+
+            if typeName == "i32"
+            {
+                return _boxInt32Token
+            }
+
+            let at = ArrayElemToken(typeName)
+            if at >= 0
+            {
+                return at
+            }
+
+            return UserTypeDefToken(typeName)
+        }
+
+        /// <summary>B3m: emit box only when the source is a value type (no-op for reference types).</summary>
+        private function BoxIfValueTypeOnStack(typeName: string): void
+        {
+            if !IsBoxedValueType(typeName)
+            {
+                return
+            }
+
+            let tok = BoxValueTypeToken(typeName)
+            if tok >= 0
+            {
+                _assembler.EmitOperand("Box", 8, tok, -1)
+            }
+        }
+
         private function ArrayElemToken(typeName: string): i32
         {
             var i = 0
@@ -590,6 +650,37 @@ private field _pendingCount: i32
             _methodParamTypes = paramTypes
             _methodParamOffsets = offsets
             _methodParamCounts = counts
+        }
+
+        /// <summary>B3m: class method / ctor parameter types keyed by `Owner.Method` or `Owner#arity`.</summary>
+        public function SetCallParamTypes(keys: string[], types: string[], offsets: i32[], counts: i32[], keyCount: i32): void
+        {
+            _callParamKeys = keys
+            _callParamTypes = types
+            _callParamOffsets = offsets
+            _callParamCounts = counts
+            _callParamKeyCount = keyCount
+        }
+
+        private function CallParamTypeAt(key: string, argIdx: i32): string
+        {
+            var i = 0
+            while i < _callParamKeyCount
+            {
+                if _callParamKeys[i] == key
+                {
+                    if argIdx >= 0 && argIdx < _callParamCounts[i]
+                    {
+                        return _callParamTypes[_callParamOffsets[i] + argIdx]
+                    }
+
+                    return ""
+                }
+
+                i = i + 1
+            }
+
+            return ""
         }
 
         /// <summary>当前类方法形参类型表（扁平，同 SetMethodParamTypes）。</summary>
@@ -2204,6 +2295,13 @@ private field _pendingCount: i32
                 return
             }
 
+            // B3m: value type -> object (method argument / assignment / return / field / property).
+            if toType == "object"
+            {
+                BoxIfValueTypeOnStack(fromType)
+                return
+            }
+
             if toType == "i64" || toType == "u64"
             {
                 if fromType == "i32" || fromType == "i8" || fromType == "i16" ||
@@ -3481,7 +3579,9 @@ private field _pendingCount: i32
                     {
                         if !expr.Child(a).IsToken()
                         {
+                            let cpType = CallParamTypeAt(owner + "." + mcallName, argCount)
                             EmitExpression(expr.Child(a))
+                            CoerceOnStack(ExprTypeOf(expr.Child(a)), cpType)
                             argCount = argCount + 1
                         }
 
@@ -3580,10 +3680,7 @@ private field _pendingCount: i32
                 {
                     // B3i: object.GetHashCode -> box value-type receiver, then callvirt System.Object::GetHashCode
                     EmitExpression(target)
-                    if IsBoxedValueType(owner)
-                    {
-                        _assembler.EmitOperand("Box", 8, BoxTokenFor(owner), -1)
-                    }
+                    BoxIfValueTypeOnStack(owner)
 
                     let ghTok = BclToken("Object.GetHashCode0")
                     if ghTok < 0
@@ -3619,16 +3716,10 @@ private field _pendingCount: i32
                     let eqArg = expr.Child(4)
                     let eqArgType = ExprTypeOf(eqArg)
                     EmitExpression(target)
-                    if IsBoxedValueType(owner)
-                    {
-                        _assembler.EmitOperand("Box", 8, BoxTokenFor(owner), -1)
-                    }
+                    BoxIfValueTypeOnStack(owner)
 
                     EmitExpression(eqArg)
-                    if IsBoxedValueType(eqArgType)
-                    {
-                        _assembler.EmitOperand("Box", 8, BoxTokenFor(eqArgType), -1)
-                    }
+                    BoxIfValueTypeOnStack(eqArgType)
 
                     let eqTok = BclToken("Object.Equals1")
                     if eqTok < 0
@@ -3646,7 +3737,7 @@ private field _pendingCount: i32
                     EmitExpression(target)
                     if owner != "string"
                     {
-                        _assembler.EmitOperand("Box", 8, BoxTokenFor(owner), -1)
+                        BoxIfValueTypeOnStack(owner)
                         let cidx = _assembler.EmitOperand("Call", 7, _convertToken, -1)
                         _assembler.SetCallDelta(cidx, 0)
                     }
@@ -3861,7 +3952,9 @@ private field _pendingCount: i32
                         {
                             if !expr.Child(a).IsToken()
                             {
+                                let cpType = CallParamTypeAt(fullName, argCount)
                                 EmitExpression(expr.Child(a))
+                                CoerceOnStack(ExprTypeOf(expr.Child(a)), cpType)
                                 argCount = argCount + 1
                             }
 
@@ -4033,7 +4126,9 @@ private field _pendingCount: i32
                     {
                         if !expr.Child(va).IsToken()
                         {
+                            let cpType = CallParamTypeAt(objName + "#" + string(preArgc), vtArgc)
                             EmitExpression(expr.Child(va))
+                            CoerceOnStack(ExprTypeOf(expr.Child(va)), cpType)
                             vtArgc = vtArgc + 1
                         }
 
@@ -4066,7 +4161,9 @@ private field _pendingCount: i32
                 {
                     if !expr.Child(a).IsToken()
                     {
+                        let cpType = CallParamTypeAt(objName + "#" + string(preArgc), argCount)
                         EmitExpression(expr.Child(a))
+                        CoerceOnStack(ExprTypeOf(expr.Child(a)), cpType)
                         argCount = argCount + 1
                     }
 

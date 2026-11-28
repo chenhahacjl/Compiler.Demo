@@ -484,10 +484,29 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `class:System.IO.DirectoryInfo`（该 TypeRef 由 `DirectoryInfo` facade 的实例成员预注册保证存在）；
       `IlEmitter` 静态 facade 调用后补 `Pop`，保持求值栈平衡（Cocoa 侧声明仍是 void）。
     - `SdkFullCorpus` 新增 `directory-create` 实跑（创建 + `Directory.Exists` 校验）。
-  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、`object` 形参位置的
-    通用值类型装箱（`Equals` 之外的调用点）。
-  - 基线：B1 = B2 = **461312 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1100/1100、Integration 290/290。
+  - **`object` 位置的值类型装箱（B3m）**：
+    - 现象：`function Take(x: object)` 调 `Take(42)`（或 `let o: object = 42`、字段/返回值/属性赋值）
+      生成的 IL 缺 `box`，运行时 `InvalidProgramException`。Co Binder 不插转换节点，
+      只能在发射端按目标槽类型 coercion。
+    - 修法：`IlEmitter.CoerceOnStack` 新增 `toType == "object"` 分支，仅对值类型
+      （`IsBoxedValueType`：基元 + 用户 struct）发 `box`；新增 `BoxValueTypeToken`
+      （基元走专用 token → `ArrayElemToken` 兜底 → `UserTypeDefToken`）。`GetHashCode`/
+      `Equals`/`ToString` 旧有的手写 `Box` 统一改用 `BoxIfValueTypeOnStack`。
+    - 调用点实参：`IlDriver` 新增 `SetCallParamTypes` 表（`Owner.Method` / `Owner#arity` →
+      形参类型，实例方法跳过 `this`；派生类继承方法按基类表别名），`IlEmitter` 在实例调用、
+      静态调用、class ctor、struct ctor 实参循环里 `EmitExpression` 后 `CoerceOnStack(实参类型, 形参类型)`。
+    - 附带修复：`SignatureTypes` 出现 `object` 时预登记 Int32/Boolean/Char + `i8/u8/i16/u16/u32/i64/u64/f32`
+      的 TypeRef 行，避免 `box` token 缺失。
+    - **附带修复（原有缺陷）**：`extraElemRows` 混用“下标/行号”，导致额外基元元素类型
+      （`u8[]`、`i64` 等）的 TypeRef token 指向上一行（`new u8[n]` 发射成 `newarr System.ValueType`，
+      `box i64` 发成 `box UInt32`）。现在新行按 1-based 行号分配、名字写入 `行号-1` 下标。
+    - `SdkFullCorpus` 新增 4 个程序实跑：基元装箱（i32/bool/char/f64/i64/u8 + `Equals`）、
+      struct 装箱 + `Equals` 值语义、实例/静态/ctor/struct ctor 的 `object` 实参。
+  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、
+    SDK 内 `var n = a.Length` 推断出 `object` 局部导致 `stloc` 缺 boxing（`Array.Reverse` 的
+    `i32[]`/`f64[]` 重载 ilverify 报错，但未被语料调用）、静态 facade / syscall 实参的 `object` 装箱。
+  - 基线：B1 = B2 = **464384 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
 

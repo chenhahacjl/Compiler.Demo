@@ -295,6 +295,10 @@ namespace Cocoa.CodeGen
             // 此前只由 BCL 成员与数组创建推导，方法签名用到的原始类型会被漏掉
             // （例：function Pick(a: string, b: string): string → TypeRef 表缺 String → CLR 校验失败）。
             var sigTypes = SignatureTypes(binder, classCount, classElems, classElemsCount[0])
+            // B3m: boxing a value into an `object` slot requires a TypeRef for the source type.
+            // When any signature/local/field is `object`, pre-register every primitive box target
+            // so CoerceOnStack can emit box <primitive> without a missing token.
+            var hasObjectSlot = false
             var sti = 0
             while sti < sigTypes.Length
             {
@@ -302,7 +306,23 @@ namespace Cocoa.CodeGen
                 else if sigTypes[sti] == "i32" { needsInt32[0] = true }
                 else if sigTypes[sti] == "bool" { needsBool[0] = true }
                 else if sigTypes[sti] == "char" { needsChar[0] = true }
+                else if sigTypes[sti] == "object" { hasObjectSlot = true }
                 sti = sti + 1
+            }
+
+            if hasObjectSlot
+            {
+                needsInt32[0] = true
+                needsBool[0] = true
+                needsChar[0] = true
+                AddPrimElem(primElems, primCount, "i8")
+                AddPrimElem(primElems, primCount, "u8")
+                AddPrimElem(primElems, primCount, "i16")
+                AddPrimElem(primElems, primCount, "u16")
+                AddPrimElem(primElems, primCount, "u32")
+                AddPrimElem(primElems, primCount, "i64")
+                AddPrimElem(primElems, primCount, "u64")
+                AddPrimElem(primElems, primCount, "f32")
             }
 
             // string(x) 转换按实参真实类型装箱：char/bool 也要各自 TypeRef（否则被当 Int32，
@@ -331,7 +351,7 @@ namespace Cocoa.CodeGen
             // （CollectNodes 的 EnsureBcl 调用，Char 为 7），把 Double 插在中间
             // 会把 Char 挤到 8、导致 Char.IsDigit 等被挂到 System.Boolean 上
             // （表现为 MissingMethodException: 'Boolean System.Boolean.IsDigit(Char)'）。
-            var usesBoxDouble = usesConvert[0]
+            var usesBoxDouble = usesConvert[0] || hasObjectSlot
             if usesBool { typeRefCount = typeRefCount + 1 }
             if usesChar { typeRefCount = typeRefCount + 1 }
             if usesBoxDouble { typeRefCount = typeRefCount + 1 }
@@ -445,7 +465,8 @@ namespace Cocoa.CodeGen
                 var isNewRow = false
                 if prow < 0
                 {
-                    prow = extraRowBase + extraNewIdx
+                    // extraRowBase = last used TypeRef row; metadata rows are 1-based.
+                    prow = extraRowBase + extraNewIdx + 1
                     extraNewIdx = extraNewIdx + 1
                     isNewRow = true
                 }
@@ -713,6 +734,16 @@ namespace Cocoa.CodeGen
             var bDefTokens = new i32[emittedClassCount]
             var bo = 0
 
+            // B3m: parameter types for class method / ctor call sites, so CoerceOnStack can box
+            // value-type arguments passed to `object` parameters.
+            var callParamCap = totalClassMethods * 2 + classCount + 16
+            var callParamKeys = new string[callParamCap]
+            var callParamTypes = new string[totalClassMethods * 16 + classCount * 8 + 128]
+            var callParamOffsets = new i32[callParamCap]
+            var callParamCounts = new i32[callParamCap]
+            var callParamKeyCount = 0
+            var callParamTypeCount = 0
+
             var cmc = 0
             var sc = 0
             ci = 0
@@ -767,6 +798,23 @@ namespace Cocoa.CodeGen
                     if binder.GetClassMethodName(ci, mi) != ".ctor"
                     {
                         let fidx = binder.GetClassMethodIndex(ci, mi)
+                        let mIsStatic = binder.GetClassMethodIsStatic(ci, mi)
+                        let mPBase = mIsStatic ? 0 : 1
+                        let mPC = binder.GetFunctionParamCount(fidx)
+                        callParamKeys[callParamKeyCount] = className + "." + binder.GetClassMethodName(ci, mi)
+                        callParamOffsets[callParamKeyCount] = callParamTypeCount
+                        var mPCnt = 0
+                        var mPP = mPBase
+                        while mPP < mPC
+                        {
+                            callParamTypes[callParamTypeCount] = binder.GetFunctionParamType(fidx, mPP)
+                            callParamTypeCount = callParamTypeCount + 1
+                            mPCnt = mPCnt + 1
+                            mPP = mPP + 1
+                        }
+
+                        callParamCounts[callParamKeyCount] = mPCnt
+                        callParamKeyCount = callParamKeyCount + 1
                         if binder.GetClassMethodIsStatic(ci, mi)
                         {
                             staticKeys[sc] = className + "." + binder.GetClassMethodName(ci, mi)
@@ -788,6 +836,21 @@ namespace Cocoa.CodeGen
                     {
                         // 构造器重载登记：键含实参数，供 newobj 按 arity 决议（对齐 Cs 重载决议）
                         let cfidx = binder.GetClassMethodIndex(ci, mi)
+                        let cPC = binder.GetFunctionParamCount(cfidx)
+                        callParamKeys[callParamKeyCount] = className + "#" + string(cPC - 1)
+                        callParamOffsets[callParamKeyCount] = callParamTypeCount
+                        var cPCnt = 0
+                        var cPP = 1
+                        while cPP < cPC
+                        {
+                            callParamTypes[callParamTypeCount] = binder.GetFunctionParamType(cfidx, cPP)
+                            callParamTypeCount = callParamTypeCount + 1
+                            cPCnt = cPCnt + 1
+                            cPP = cPP + 1
+                        }
+
+                        callParamCounts[callParamKeyCount] = cPCnt
+                        callParamKeyCount = callParamKeyCount + 1
                         // GetFunctionParamCount 含隐式 this；实参 arity 须减 1
                         ctorOvKeys[ctorOvCount] = className + "#" + string(binder.GetFunctionParamCount(cfidx) - 1)
                         ctorOvTokens[ctorOvCount] = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
@@ -898,6 +961,38 @@ namespace Cocoa.CodeGen
                                 // 方法（如 Node::Add）误标为产生值 → ProducesValue 多 emit pop → 栈下溢。
                                 // 对齐 Cs 轨 typed symbol 的 Type != Void 语义。
                                 methodReturnsX[cmx] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(bi, bmi)) != "void"
+                                // B3m: alias the base method's parameter types under the derived receiver name.
+                                let baseCpKey = binder.GetClassName(bi) + "." + mn
+                                var bcp = 0
+                                var bcpOff = -1
+                                var bcpCnt = 0
+                                while bcp < callParamKeyCount
+                                {
+                                    if callParamKeys[bcp] == baseCpKey
+                                    {
+                                        bcpOff = callParamOffsets[bcp]
+                                        bcpCnt = callParamCounts[bcp]
+                                    }
+
+                                    bcp = bcp + 1
+                                }
+
+                                if bcpOff >= 0 && callParamKeyCount < callParamCap
+                                {
+                                    callParamKeys[callParamKeyCount] = derivedName + "." + mn
+                                    callParamOffsets[callParamKeyCount] = callParamTypeCount
+                                    var bcpj = 0
+                                    while bcpj < bcpCnt
+                                    {
+                                        callParamTypes[callParamTypeCount] = callParamTypes[bcpOff + bcpj]
+                                        callParamTypeCount = callParamTypeCount + 1
+                                        bcpj = bcpj + 1
+                                    }
+
+                                    callParamCounts[callParamKeyCount] = bcpCnt
+                                    callParamKeyCount = callParamKeyCount + 1
+                                }
+
                                 typeKeysX[cmx] = derivedName + "." + mn
                                 typeValsX[cmx] = ""
                                 cmx = cmx + 1
@@ -1129,6 +1224,11 @@ namespace Cocoa.CodeGen
             }
 
             emitter.SetDateTimeTypeDesc(dateTimeDesc)
+            if callParamKeyCount > 0
+            {
+                emitter.SetCallParamTypes(callParamKeys, callParamTypes, callParamOffsets, callParamCounts, callParamKeyCount)
+            }
+
             if cmx > 0
             {
                 emitter.SetClassMethods(methodKeysX, methodTokensX, methodReturnsX, cmx)
@@ -1584,9 +1684,9 @@ namespace Cocoa.CodeGen
                 if extraElemIsNew[epp]
                 {
                     let prow = extraElemRows[epp]
-                    typeRefScope[prow] = 1
-                    typeRefNs[prow] = "System"
-                    typeRefName[prow] = ClrPrimTypeName(extraElemNames[epp])
+                    typeRefScope[prow - 1] = 1
+                    typeRefNs[prow - 1] = "System"
+                    typeRefName[prow - 1] = ClrPrimTypeName(extraElemNames[epp])
                 }
 
                 epp = epp + 1
@@ -3469,6 +3569,26 @@ namespace Cocoa.CodeGen
             }
 
             return true
+        }
+        /// <summary>B3m: append a primitive type to the TypeRef-row request list (dedupe).</summary>
+        private static function AddPrimElem(primElems: string[], primCount: i32[], name: string): void
+        {
+            var i = 0
+            while i < primCount[0]
+            {
+                if primElems[i] == name
+                {
+                    return
+                }
+
+                i = i + 1
+            }
+
+            if primCount[0] < primElems.Length
+            {
+                primElems[primCount[0]] = name
+                primCount[0] = primCount[0] + 1
+            }
         }
 
         /// <summary>Cocoa 基元类型名 → BCL TypeRef 类名（newarr 元素 token 用）。</summary>
