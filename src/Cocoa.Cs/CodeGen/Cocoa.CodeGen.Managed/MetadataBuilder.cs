@@ -767,15 +767,15 @@ namespace Cocoa.CodeGen.Managed
             var moduleRefIsBig = moduleRefCount > 0xFFFF;
 
             // coded index 宽（tag 位后余量 < 16 → 4 字节）
-            var resolutionScopeIsBig = typeRefCount + assemblyRefCount + 1 > (1 << 14);
-            var typeDefOrRefIsBig = typeDefCount + typeRefCount > (1 << 14);
-            var memberRefParentIsBig = typeDefCount + typeRefCount + methodDefCount + fieldDefCount + typeSpecCount > (1 << 13);
-            var hasCustomAttributeIsBig = new[] { typeRefCount, typeDefCount, methodDefCount, paramCount, memberRefCount, standAloneSigCount, 1, assemblyRefCount }.Max() > (1 << 11);
-            var customAttributeTypeIsBig = Math.Max(methodDefCount, memberRefCount) > (1 << 13);
-            var memberForwardedIsBig = Math.Max(methodDefCount, fieldDefCount) > (1 << 15); // 1 位 tag（MemberForwarded: Field=0/MethodDef=1）
-            var hasConstantIsBig = new[] { fieldDefCount, paramCount, propertyCount }.Max() > (1 << 14); // HasConstant: Field=0/Param=1/Property=2
-            var hasSemanticsIsBig = Math.Max(propertyCount, 1) > (1 << 15); // HasSemantics: Event=0/Property=1
-            var methodDefOrRefIsBig = Math.Max(methodDefCount, memberRefCount) > (1 << 15); // MethodDefOrRef: MethodDef=0/MemberRef=1
+            var resolutionScopeIsBig = typeRefCount + assemblyRefCount + 1 >= (1 << 14);
+            var typeDefOrRefIsBig = typeDefCount + typeRefCount >= (1 << 14);
+            var memberRefParentIsBig = typeDefCount + typeRefCount + methodDefCount + fieldDefCount + typeSpecCount >= (1 << 13);
+            var hasCustomAttributeIsBig = new[] { typeRefCount, typeDefCount, methodDefCount, paramCount, memberRefCount, standAloneSigCount, 1, assemblyRefCount }.Max() >= (1 << 11);
+            var customAttributeTypeIsBig = Math.Max(methodDefCount, memberRefCount) >= (1 << 13);
+            var memberForwardedIsBig = Math.Max(methodDefCount, fieldDefCount) >= (1 << 15); // 1 位 tag（MemberForwarded: Field=0/MethodDef=1）
+            var hasConstantIsBig = new[] { fieldDefCount, paramCount, propertyCount }.Max() >= (1 << 14); // HasConstant: Field=0/Param=1/Property=2
+            var hasSemanticsIsBig = Math.Max(propertyCount, 1) >= (1 << 15); // HasSemantics: Event=0/Property=1
+            var methodDefOrRefIsBig = Math.Max(methodDefCount, memberRefCount) >= (1 << 15); // MethodDefOrRef: MethodDef=0/MemberRef=1
 
             var heapSizes = (stringIsBig ? 0x01 : 0) | (guidIsBig ? 0x02 : 0) | (blobIsBig ? 0x04 : 0);
 
@@ -1243,7 +1243,7 @@ namespace Cocoa.CodeGen.Managed
 
             // Implementation 为 2 位 coded index（File=0/AssemblyRef=1/ExportedType=2），列宽由
             // max(File, AssemblyRef, ExportedType 行数) 决定——本实现 File/ExportedType 恒空，按 AssemblyRef 判宽。
-            var manifestImplIsBig = assemblyRefCount > (1 << 14);
+            var manifestImplIsBig = assemblyRefCount >= (1 << 14);
             for (var i = 0; i < _manifestResources.Count; i++)
             {
                 var nameIndex = GetOrAddString(_manifestResources[i].Name);

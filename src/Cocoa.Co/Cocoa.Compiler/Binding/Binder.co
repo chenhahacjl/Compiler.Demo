@@ -5933,6 +5933,11 @@ _localCount = 0
             return _functions[index].Local(localIndex).Type
         }
 
+        public function GetFunctionLocalName(index: i32, localIndex: i32): string
+        {
+            return _functions[index].Local(localIndex).Name
+        }
+
         public function HasExceptionCatch(): bool
         {
             return _hasCatch

@@ -187,7 +187,7 @@ namespace Cocoa.CodeGen
                 // facade 类方法体不发射（对齐 Cs 跳过 facade 成员）→ 无需为其收集 BCL/字符串。
                 if !isFacadeFn[i]
                 {
-                    CollectNodes(binder, binder.GetFunctionBody(i), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                    CollectNodes(binder, i, binder.GetFunctionBody(i), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                         reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         usTexts, usTokens, usCount, usBytes)
                 }
@@ -697,14 +697,16 @@ namespace Cocoa.CodeGen
             var mSigTokens = new i32[totalRows]
 
             // ---- 令牌表 ----
-            var classKeys = new string[totalClassMethods]
-            var classTokens = new i32[totalClassMethods]
-            var staticKeys = new string[totalClassMethods]
-            var staticTokens = new i32[totalClassMethods]
-            var staticTypeVals = new string[totalClassMethods]
-            var classReturns = new bool[totalClassMethods]
-            var typeKeys = new string[totalClassMethods]
-            var typeVals = new string[totalClassMethods]
+            // B3p: each method is registered under a plain key (first overload wins, legacy behavior)
+            // and a signature-qualified key `Owner.Name(t1,t2)` for overload resolution by argument types.
+            var classKeys = new string[totalClassMethods * 2 + 8]
+            var classTokens = new i32[totalClassMethods * 2 + 8]
+            var staticKeys = new string[totalClassMethods * 2 + 8]
+            var staticTokens = new i32[totalClassMethods * 2 + 8]
+            var staticTypeVals = new string[totalClassMethods * 2 + 8]
+            var classReturns = new bool[totalClassMethods * 2 + 8]
+            var typeKeys = new string[totalClassMethods * 2 + 8]
+            var typeVals = new string[totalClassMethods * 2 + 8]
             var classCtorNames = new string[classCount]
             var classCtorTokens = new i32[classCount]
             // 构造器重载表：键 `类名#实参数` → MethodDef token（newobj 按实参数决议重载）
@@ -736,9 +738,9 @@ namespace Cocoa.CodeGen
 
             // B3m: parameter types for class method / ctor call sites, so CoerceOnStack can box
             // value-type arguments passed to `object` parameters.
-            var callParamCap = totalClassMethods * 2 + classCount + 16
+            var callParamCap = totalClassMethods * 4 + classCount * 3 + 32
             var callParamKeys = new string[callParamCap]
-            var callParamTypes = new string[totalClassMethods * 16 + classCount * 8 + 128]
+            var callParamTypes = new string[totalClassMethods * 32 + classCount * 16 + 256]
             var callParamOffsets = new i32[callParamCap]
             var callParamCounts = new i32[callParamCap]
             var callParamKeyCount = 0
@@ -813,21 +815,52 @@ namespace Cocoa.CodeGen
                             mPP = mPP + 1
                         }
 
+                        let mSigOff = callParamOffsets[callParamKeyCount]
+                        var mSig = className + "." + binder.GetClassMethodName(ci, mi) + "("
+                        var msi = 0
+                        while msi < mPCnt
+                        {
+                            if msi > 0
+                            {
+                                mSig = mSig + ","
+                            }
+
+                            mSig = mSig + callParamTypes[mSigOff + msi]
+                            msi = msi + 1
+                        }
+
+                        mSig = mSig + ")"
+                        callParamCounts[callParamKeyCount] = mPCnt
+                        callParamKeyCount = callParamKeyCount + 1
+                        callParamKeys[callParamKeyCount] = mSig
+                        callParamOffsets[callParamKeyCount] = mSigOff
                         callParamCounts[callParamKeyCount] = mPCnt
                         callParamKeyCount = callParamKeyCount + 1
                         if binder.GetClassMethodIsStatic(ci, mi)
                         {
+                            let sTok = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
                             staticKeys[sc] = className + "." + binder.GetClassMethodName(ci, mi)
-                            staticTokens[sc] = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
+                            staticTokens[sc] = sTok
+                            staticTypeVals[sc] = binder.GetFunctionReturnType(fidx)
+                            sc = sc + 1
+                            staticKeys[sc] = mSig
+                            staticTokens[sc] = sTok
                             staticTypeVals[sc] = binder.GetFunctionReturnType(fidx)
                             sc = sc + 1
                         }
                         else
                         {
+                            let cTok = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
                             classKeys[cmc] = className + "." + binder.GetClassMethodName(ci, mi)
-                            classTokens[cmc] = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
+                            classTokens[cmc] = cTok
                             classReturns[cmc] = binder.GetFunctionReturnType(fidx) != "void"
                             typeKeys[cmc] = className + "." + binder.GetClassMethodName(ci, mi)
+                            typeVals[cmc] = binder.GetFunctionReturnType(fidx)
+                            cmc = cmc + 1
+                            classKeys[cmc] = mSig
+                            classTokens[cmc] = cTok
+                            classReturns[cmc] = binder.GetFunctionReturnType(fidx) != "void"
+                            typeKeys[cmc] = mSig
                             typeVals[cmc] = binder.GetFunctionReturnType(fidx)
                             cmc = cmc + 1
                         }
@@ -916,14 +949,14 @@ namespace Cocoa.CodeGen
 
             // 继承方法别名：为派生类登记 `Derived.method -> Base.method token`，
             // 使在派生类实例上调用基类继承方法（如 typed BoundNode.SetNode）能解析。
-            var methodKeysX = new string[totalClassMethods * 4 + 8]
-            var methodTokensX = new i32[totalClassMethods * 4 + 8]
-            var methodReturnsX = new bool[totalClassMethods * 4 + 8]
-            var typeKeysX = new string[totalClassMethods * 4 + 8]
-            var typeValsX = new string[totalClassMethods * 4 + 8]
+            var methodKeysX = new string[totalClassMethods * 8 + 16]
+            var methodTokensX = new i32[totalClassMethods * 8 + 16]
+            var methodReturnsX = new bool[totalClassMethods * 8 + 16]
+            var typeKeysX = new string[totalClassMethods * 8 + 16]
+            var typeValsX = new string[totalClassMethods * 8 + 16]
             var cmx = 0
             var cm0 = 0
-            while cm0 < totalClassMethods
+            while cm0 < cmc
             {
                 methodKeysX[cmx] = classKeys[cm0]
                 methodTokensX[cmx] = classTokens[cm0]
@@ -977,6 +1010,8 @@ namespace Cocoa.CodeGen
                                     bcp = bcp + 1
                                 }
 
+                                var bSig = derivedName + "." + mn + "("
+                                var bSigRow = -1
                                 if bcpOff >= 0 && callParamKeyCount < callParamCap
                                 {
                                     callParamKeys[callParamKeyCount] = derivedName + "." + mn
@@ -990,12 +1025,43 @@ namespace Cocoa.CodeGen
                                     }
 
                                     callParamCounts[callParamKeyCount] = bcpCnt
+                                    bSigRow = callParamTypeCount - bcpCnt
                                     callParamKeyCount = callParamKeyCount + 1
+                                    // B3p: same signature alias under the derived receiver name.
+                                    var bsgj = 0
+                                    while bsgj < bcpCnt
+                                    {
+                                        if bsgj > 0
+                                        {
+                                            bSig = bSig + ","
+                                        }
+
+                                        bSig = bSig + callParamTypes[bSigRow + bsgj]
+                                        bsgj = bsgj + 1
+                                    }
+
+                                    bSig = bSig + ")"
+                                    if callParamKeyCount < callParamCap
+                                    {
+                                        callParamKeys[callParamKeyCount] = bSig
+                                        callParamOffsets[callParamKeyCount] = bSigRow
+                                        callParamCounts[callParamKeyCount] = bcpCnt
+                                        callParamKeyCount = callParamKeyCount + 1
+                                    }
                                 }
 
                                 typeKeysX[cmx] = derivedName + "." + mn
                                 typeValsX[cmx] = ""
                                 cmx = cmx + 1
+                                if bSigRow >= 0 && cmx < methodKeysX.Length
+                                {
+                                    methodKeysX[cmx] = bSig
+                                    methodTokensX[cmx] = 0x06000000 + classStartRow[bi] + ClassMethodRowOffset(binder, bi, bmi) + 1
+                                    methodReturnsX[cmx] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(bi, bmi)) != "void"
+                                    typeKeysX[cmx] = bSig
+                                    typeValsX[cmx] = ""
+                                    cmx = cmx + 1
+                                }
                             }
 
                             bmi = bmi + 1
@@ -2576,6 +2642,7 @@ namespace Cocoa.CodeGen
         /// <summary>递归收集：BCL 静态调用（Console.WriteLine(i32|string) + 字符串运算 ==/!=/+）+ 字符串字面量（去重）。</summary>
         private static function CollectNodes(
             binder: Binder,
+            fn: i32,
             node: Node,
             bclKeys: string[], bclTokens: i32[], bclParents: i32[], bclSigs: string[], bclNames: string[], bclCount: i32[],
             reqKeys: string[], reqTypeNs: string[], reqTypeNames: string[], reqTypeValueType: bool[],
@@ -2915,7 +2982,7 @@ namespace Cocoa.CodeGen
                 let op = node.Child(0).Text()
                 if op == "==" || op == "!=" || op == "+"
                 {
-                    if IsStringish(binder, node.Child(1)) || IsStringish(binder, node.Child(2))
+                    if IsStringish(binder, fn, node.Child(1)) || IsStringish(binder, fn, node.Child(2))
                     {
                         let stringParams = new string[2]
                         stringParams[0] = "string"
@@ -3002,7 +3069,7 @@ namespace Cocoa.CodeGen
             {
                 if !node.Child(c).IsToken()
                 {
-                    CollectNodes(binder, node.Child(c), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                    CollectNodes(binder, fn, node.Child(c), bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                         reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         usTexts, usTokens, usCount, usBytes)
                 }
@@ -3900,11 +3967,57 @@ namespace Cocoa.CodeGen
 
         /// <summary>binder 版（CollectNodes 收集 String.Concat 用）：旧逻辑 + 类静态方法返回 string 识别
         /// （HexCodec.HexByte(..)，经 IsClassMethodString 按 "类名.方法名" 查 binder 返回类型）。</summary>
-        private static function IsStringish(binder: Binder, expr: Node): bool
+        private static function IsStringish(binder: Binder, fn: i32, expr: Node): bool
         {
             if expr.Kind() == "LiteralExpression"
             {
                 return expr.Child(0).Kind() == "StringToken"
+            }
+
+            // B3p: `x + x` where x is a string param/local/field must register String.Concat too.
+            if expr.Kind() == "VariableExpression" || expr.Kind() == "NameExpression"
+            {
+                let vn = expr.ChildCount() > 0 ? expr.Child(0).Text() : expr.Text()
+                var pi = 0
+                while pi < binder.GetFunctionParamCount(fn)
+                {
+                    if binder.GetFunctionParamName(fn, pi) == vn
+                    {
+                        return binder.GetFunctionParamType(fn, pi) == "string"
+                    }
+
+                    pi = pi + 1
+                }
+
+                var li = 0
+                while li < binder.GetFunctionLocalCount(fn)
+                {
+                    if binder.GetFunctionLocalName(fn, li) == vn
+                    {
+                        return binder.GetFunctionLocalType(fn, li) == "string"
+                    }
+
+                    li = li + 1
+                }
+
+                var cfi = 0
+                while cfi < binder.GetClassCount()
+                {
+                    var cff = 0
+                    while cff < binder.GetClassFieldCount(cfi)
+                    {
+                        if binder.GetClassFieldName(cfi, cff) == vn && binder.GetClassFieldType(cfi, cff) == "string"
+                        {
+                            return true
+                        }
+
+                        cff = cff + 1
+                    }
+
+                    cfi = cfi + 1
+                }
+
+                return false
             }
 
             if expr.Kind() == "BinaryExpression"
@@ -3912,7 +4025,7 @@ namespace Cocoa.CodeGen
                 let op = expr.Child(0).Text()
                 if op == "+"
                 {
-                    return IsStringish(binder, expr.Child(1)) || IsStringish(binder, expr.Child(2))
+                    return IsStringish(binder, fn, expr.Child(1)) || IsStringish(binder, fn, expr.Child(2))
                 }
             }
 

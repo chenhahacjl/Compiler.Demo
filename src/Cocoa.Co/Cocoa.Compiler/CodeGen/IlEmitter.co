@@ -825,6 +825,61 @@ private field _pendingCount: i32
             return fi >= 0 ? _curFieldTypes[fi] : ""
         }
 
+        /// <summary>B3p: same-class method overload selection by argument types (mirrors MethodIndexBySignature).</summary>
+        private function CurClassMethodIndexBySignature(name: string, arity: i32, argTypes: string[]): i32
+        {
+            var bestIdx = -1
+            var bestScore = 1000000
+            var i = 0
+            while i < _curClassCount
+            {
+                if i < _curClassParamCounts.Length
+                {
+                    if _curClassKeys[i] == name && _curClassParamCounts[i] == arity
+                    {
+                        var score = 0
+                        var p = 0
+                        while p < arity
+                        {
+                            if p < argTypes.Length
+                            {
+                                let ptype = CurClassParamTypeAt(i, p)
+                                let conv = Cocoa.CodeAnalysis.Binding.TypeRules.ClassifyConversion(argTypes[p], ptype)
+                                if conv == 3
+                                {
+                                    score = score + 0
+                                }
+                                else if conv == 1
+                                {
+                                    score = score + 1
+                                }
+                                else if conv == 2
+                                {
+                                    score = score + 5
+                                }
+                                else
+                                {
+                                    score = score + 100
+                                }
+                            }
+
+                            p = p + 1
+                        }
+
+                        if score < bestScore
+                        {
+                            bestScore = score
+                            bestIdx = i
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return bestIdx
+        }
+
         private function CurClassMethodIndex(name: string): i32
         {
             var i = 0
@@ -1000,6 +1055,80 @@ private field _pendingCount: i32
             return ""
         }
 
+        /// <summary>B3p: signature-qualified key `base(t1,t2)` used to resolve method overloads.</summary>
+        private function MethodSigKeyOf(baseKey: string, argTypes: string[]): string
+        {
+            var s = baseKey + "("
+            var i = 0
+            while i < argTypes.Length
+            {
+                if i > 0
+                {
+                    s = s + ","
+                }
+
+                s = s + argTypes[i]
+                i = i + 1
+            }
+
+            return s + ")"
+        }
+
+        /// <summary>B3p: types of the call arguments (same child layout as the call emit loops).</summary>
+        private function CallArgTypesOf(expr: Node): string[]
+        {
+            var n = 0
+            var a = 4
+            while a < expr.ChildCount() - 1
+            {
+                if !expr.Child(a).IsToken()
+                {
+                    n = n + 1
+                }
+
+                a = a + 1
+            }
+
+            var res = new string[n]
+            var i = 0
+            a = 4
+            while a < expr.ChildCount() - 1
+            {
+                if !expr.Child(a).IsToken()
+                {
+                    res[i] = ExprTypeOf(expr.Child(a))
+                    i = i + 1
+                }
+
+                a = a + 1
+            }
+
+            return res
+        }
+
+        /// <summary>B3p: exact-overload key when the argument types match a registration, else the plain key.</summary>
+        private function ClassMethodKeyFor(owner: string, name: string, argTypes: string[]): string
+        {
+            let sig = MethodSigKeyOf(owner + "." + name, argTypes)
+            if ClassMethodToken(sig) >= 0
+            {
+                return sig
+            }
+
+            return owner + "." + name
+        }
+
+        private function ClassStaticKeyFor(fullName: string, argTypes: string[]): string
+        {
+            let sig = MethodSigKeyOf(fullName, argTypes)
+            if ClassStaticToken(sig) >= 0
+            {
+                return sig
+            }
+
+            return fullName
+        }
+
         private function ClassMethodToken(key: string): i32
         {
             var i = 0
@@ -1173,6 +1302,15 @@ private field _pendingCount: i32
                     let ownerType = ExprTypeOf(tgt0)
                     if ownerType.Length > 0
                     {
+                        // B3p: T[].Length / string.Length is i32 (needed for numeric promotion in binary ops).
+                        if expr.Child(2).Text() == "Length"
+                        {
+                            if ownerType == "string" || (ownerType.Length > 2 && ownerType.IndexOf("[]") == ownerType.Length - 2)
+                            {
+                                return "i32"
+                            }
+                        }
+
                         return GlobalFieldTypeOf(ownerType + "." + expr.Child(2).Text())
                     }
                 }
@@ -1206,6 +1344,31 @@ private field _pendingCount: i32
                    fn == "u8" || fn == "u16" || fn == "u32" || fn == "u64"
                 {
                     return fn
+                }
+
+                // B3p: same-class overload selection by argument types (return type must follow the chosen overload).
+                var ctArgTypes = new string[expr.ChildCount() + 4]
+                var ctArgCount = 0
+                var cta = 1
+                while cta < expr.ChildCount()
+                {
+                    if expr.Child(cta) != null ? !expr.Child(cta).IsToken() : false
+                    {
+                        if ctArgCount < ctArgTypes.Length
+                        {
+                            ctArgTypes[ctArgCount] = ExprTypeOf(expr.Child(cta))
+                        }
+
+                        ctArgCount = ctArgCount + 1
+                    }
+
+                    cta = cta + 1
+                }
+
+                let cidx = CurClassMethodIndexBySignature(fn, ctArgCount, ctArgTypes)
+                if cidx >= 0 && cidx < _curClassReturnTypes.Length
+                {
+                    return _curClassReturnTypes[cidx]
                 }
 
                 let curT = CurClassReturnType(fn)
@@ -3255,6 +3418,7 @@ private field _pendingCount: i32
                     // 移位（<< >>）例外：移位数量恒为 int32，右操作数不得加宽。
                     let rWide = isShift ? "" : WidenOpcodeOf(lType)
                     let lWide = isShift ? "" : WidenOpcodeOf(rType)
+
                     if rType == "i32" && rWide.Length > 0
                     {
                         EmitExpression(lop)
@@ -3476,17 +3640,6 @@ private field _pendingCount: i32
                 }
                 else
                 {
-                    let curIdx = CurClassMethodIndex(expr.Child(0).Text())
-                    if curIdx >= 0 ? _curClassInstance[curIdx] : false
-                    {
-                        _assembler.EmitOperand("Ldarg", 12, 0, -1)
-                    }
-
-                    // 被调方法索引提前（参数 coerce 需按形参类型）。
-                    // 顶层函数 vs 当前类方法：形参类型表各自扁平索引。
-                    // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
-                    // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
-                    // 重载决议：先收集实参类型（非 token 子），按签名选最佳函数版本。
                     var argTypesForOverload = new string[expr.ChildCount() + 8]
                     var argCountForOverload = 0
                     var ac = 1
@@ -3505,6 +3658,22 @@ private field _pendingCount: i32
                         ac = ac + 1
                     }
 
+                    var curIdx = CurClassMethodIndexBySignature(expr.Child(0).Text(), argCountForOverload, argTypesForOverload)
+                    if curIdx < 0
+                    {
+                        curIdx = CurClassMethodIndex(expr.Child(0).Text())
+                    }
+
+                    if curIdx >= 0 ? _curClassInstance[curIdx] : false
+                    {
+                        _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                    }
+
+                    // 被调方法索引提前（参数 coerce 需按形参类型）。
+                    // 顶层函数 vs 当前类方法：形参类型表各自扁平索引。
+                    // 实参索引 argIdx 只计非 token 子（CallExpression 子含 OpenParen/Comma/CloseParen，
+                    // 若用 i-1 会把 token 也算入 → 形参类型表错位 → coerce 漏发）。
+                    // 重载决议：先收集实参类型（非 token 子），按签名选最佳函数版本。
                     var index = MethodIndexBySignature(expr.Child(0).Text(), argCountForOverload, argTypesForOverload)
                     if index < 0
                     {
@@ -3601,10 +3770,13 @@ private field _pendingCount: i32
                 let target = expr.Child(0)
                 let owner = ExprTypeOf(target)
                 let ownerFacadeTarget = FacadeTargetOf(owner)
+                let mArgTypes = CallArgTypesOf(expr)
+                var mkey = owner + "." + mcallName
                 var methodToken = -1
                 if owner != ""
                 {
-                    methodToken = ClassMethodToken(owner + "." + mcallName)
+                    mkey = ClassMethodKeyFor(owner, mcallName, mArgTypes)
+                    methodToken = ClassMethodToken(mkey)
                 }
 
                 if methodToken >= 0
@@ -3628,7 +3800,7 @@ private field _pendingCount: i32
                     {
                         if !expr.Child(a).IsToken()
                         {
-                            let cpType = CallParamTypeAt(owner + "." + mcallName, argCount)
+                            let cpType = CallParamTypeAt(mkey, argCount)
                             EmitExpression(expr.Child(a))
                             CoerceOnStack(ExprTypeOf(expr.Child(a)), cpType)
                             argCount = argCount + 1
@@ -3637,7 +3809,7 @@ private field _pendingCount: i32
                         a = a + 1
                     }
 
-                    let retV = ClassMethodReturns(owner + "." + mcallName)
+                    let retV = ClassMethodReturns(mkey)
                     let callOp = IsValueTypeName(owner) ? "Call" : "Callvirt"
                     let idx = _assembler.EmitOperand(callOp, 7, methodToken, -1)
                     _assembler.SetCallDelta(idx, (retV ? 1 : 0) - (argCount + 1))
@@ -3992,7 +4164,9 @@ private field _pendingCount: i32
                         return
                     }
 
-                    let staticToken = ClassStaticToken(fullName)
+                    let sArgTypes = CallArgTypesOf(expr)
+                    let sKey = ClassStaticKeyFor(fullName, sArgTypes)
+                    let staticToken = ClassStaticToken(sKey)
                     if staticToken >= 0
                     {
                         var argCount = 0
@@ -4001,7 +4175,7 @@ private field _pendingCount: i32
                         {
                             if !expr.Child(a).IsToken()
                             {
-                                let cpType = CallParamTypeAt(fullName, argCount)
+                                let cpType = CallParamTypeAt(sKey, argCount)
                                 EmitExpression(expr.Child(a))
                                 CoerceOnStack(ExprTypeOf(expr.Child(a)), cpType)
                                 argCount = argCount + 1

@@ -522,10 +522,30 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 效果：SDK 内 `Array.Reverse/Sort` 的 `var n = a.Length` 局部变成 `int32`，相关 ilverify 报错消失。
     - `SdkFullCorpus` 新增 `local-type-infer` 实跑：`var n = a.Length` 求和、`var h = o.GetHashCode()`、
       `var sl = s.Length`。
+  - **同名重载按实参类型选 token（B3p）**：
+    - 现象：`Array.Average(f64[])` 内部的 `Sum(a)` 会选到 `Sum(i32[])`（ilverify 报
+      `found ref 'float64[]' expected ref 'int32[]'`），用户调用 `Array.Average(f64[])` 结果错误。
+    - 修法：方法注册时同时登记 `Owner.Name(t1,t2)` 签名 key（`IlDriver` 实例/静态/继承别名），
+      `IlEmitter` 用实参类型先查签名 key、再退回原名 key（保持"首个重载"旧行为）；
+      同类内部调用新增 `CurClassMethodIndexBySignature`（复用 `TypeRules.ClassifyConversion` 打分，
+      与顶层 `MethodIndexBySignature` 同构），并让 `ExprTypeOf(CallExpression)` 的返回类型跟随所选重载。
+    - 附带：`ExprTypeOf` 补 `T[].Length`/`string.Length` → `i32`（否则 `Sum(a) / a.Length` 不提升
+      `conv.r8`，`f64 / i32` 直接 `div` 得到错误结果）。
+    - 附带（原有缺陷）：`IlDriver.IsStringish` 只看字面量/成员调用，类方法里 `x + x`（x 为 string
+      形参/局部/字段）不登记 `String.Concat` → 编译报 `Unresolved bcl member: String.Concat`。
+      现在按当前函数（新增 `Binder.GetFunctionLocalName`）与类字段类型识别。
+  - **Cs `MetadataBuilder` coded index 宽度阈值（ECMA-335 II.24.2.6）**：
+    - 现象：自举测试 IL 轨（Cs 编译器发射整个 Co 测试套件）报
+      `SecurityException: Invalid assembly public key`；`MethodDef` 恰好 2048 时，
+      `HasCustomAttribute` 需 4 字节（`>= 2^11`），而代码用 `> 2^11` 写成 2 字节，
+      读取器按 4 字节解析 → CustomAttribute 行少 2 字节，后续 Assembly/AssemblyRef 全部错位。
+    - 修法：把 `resolutionScope/typeDefOrRef/memberRefParent/hasCustomAttribute/customAttributeType/
+      memberForwarded/hasConstant/hasSemantics/methodDefOrRef/manifestImpl` 的阈值统一改成 `>=`。
+    - Co 侧 `IlMetadataBuilder` 仍固定 2 字节宽度（假定小堆/小表），未对齐此修复（列入已知限制）。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
-    `object` 装箱、同名重载按实参类型选 token（`Array.Average(f64[])` 仍会选到 `Sum(i32[])`，
-    ilverify 报 `found ref 'float64[]' expected ref 'int32[]'`；语料未调用该重载）。
-  - 基线：B1 = B2 = **465408 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    `object` 装箱、Co `IlMetadataBuilder` 的大堆/大表（4 字节索引与 heapSizes）支持、
+    同 arity 不同类型的 ctor 重载（`new T(x)` 仍按 arity 取首个）。
+  - 基线：B1 = B2 = **468992 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
