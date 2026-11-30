@@ -594,10 +594,20 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       ctor 与 syscall 四条实参路径上按 `CallParamTypeAt` 做 `CoerceOnStack`（object → box）。
     - 实跑：`SdkFullCorpus` 新增 `facade-object-arg`（测试内 `[Facade("System.String")]` 包
       `String.Format(string, object)`，i32/bool 实参装箱后得到 "42"/"True"）。
-  - 已知剩余：协变 `GetEnumerator(): ListEnumerator<T>` 与
-    `IEnumerable<T>.GetEnumerator(): IEnumerator<T>` 签名不一致，`IEnumerable`/`IList`/`Dictionary`
-    的 `InterfaceImpl` 仍跳过（B3t 遗留）。
-  - 基线：B1 = B2 = **478208 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **协变返回接口方法的桥接实现（B3v）**：
+    - 现象：`List<T>.GetEnumerator(): ListEnumerator<T>` 与
+      `IEnumerable<T>.GetEnumerator(): IEnumerator<T>` 返回类型不一致；CLR 对隐式接口实现要求精确签名，
+      实测缺方法时 `TypeLoadException: Method 'GetEnumerator' ... does not have an implementation`。
+    - 修法（Co-only，不改 SDK/Cs）：合成泛型类时 `AddCovariantInterfaceBridges` 递归接口（含父接口），
+      对零参、类方法返回类型可赋给接口返回类型（`AstTypeImplements` 走 extends 链）且尚无精确匹配的
+      方法，追加桥接方法 `{ return this.<Name>(); }`（`MethodDef` 名保持接口方法名，签名用接口返回
+      mangle 类型）。CLR 隐式映射按“名称 + 完整签名（含返回类型）”即可命中桥接方法。
+    - SDK 对齐：`ICollection<T>` 补 `extends IEnumerable<T>`（与 BCL 一致；`IList<T>` 已显式列出）。
+    - 实跑：`generic-interface-dispatch` 扩展为 `IEnumerable<i32>` 形参 foreach、`IList<i32>` 形参索引器、
+      `ICollection<i32>` 形参 `Count`/`Contains`；`IEnumerable`/`IList`/`ICollection` 的 `InterfaceImpl`
+      现在全部发射，List/HashSet/Dictionary 可正常加载与分派。
+  - 已知剩余：显式接口实现（`MethodImpl` 表）仍不支持；`IDictionary<K,V>` 仍为简化继承形状。
+  - 基线：B1 = B2 = **480768 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---

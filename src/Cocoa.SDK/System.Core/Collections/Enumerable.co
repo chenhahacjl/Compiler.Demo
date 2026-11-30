@@ -16,7 +16,7 @@ namespace System.Collections.Generic
         function GetEnumerator(): IEnumerator<T>
     }
 
-    public interface ICollection<T>
+    public interface ICollection<T> extends IEnumerable<T>
     {
         property Count: i32 { get; }
         property IsReadOnly: bool { get; }

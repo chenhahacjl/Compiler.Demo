@@ -901,6 +901,7 @@ namespace Cocoa.CodeAnalysis.Binding
             // B3t: also materialize generic types referenced by the clone signature/body
             // (extends clauses, parameter/return types, fields).
             SynthesizeGenericTypeRefs(cls)
+            AddCovariantInterfaceBridges(cls)
             _root.Add(cls)
         }
         private function PrepareGenericClasses(node: Node): void
@@ -3001,6 +3002,233 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>B3t: `|`-joined concrete type arguments of a GenericTypeClause.</summary>
+        /// <summary>B3v: count direct Parameter children.</summary>
+        private function AstParamCount(node: Node): i32
+        {
+            var n = 0
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? c.Kind() == "Parameter" : false
+                {
+                    n = n + 1
+                }
+
+                i = i + 1
+            }
+
+            return n
+        }
+
+        /// <summary>B3v: `type` declares (transitively) `iface` in its extends clauses.</summary>
+        private function AstTypeImplements(typeName: string, ifaceName: string, depth: i32): bool
+        {
+            if depth > 16
+            {
+                return false
+            }
+
+            if typeName == ifaceName
+            {
+                return true
+            }
+
+            let decl = FindGenericClassNode(_root, typeName)
+            if decl == null
+            {
+                return false
+            }
+
+            var i = 0
+            while i < decl.ChildCount()
+            {
+                let c = decl.Child(i)
+                if c != null
+                {
+                    let k = c.Kind()
+                    if k == "TypeClause" || k == "GenericTypeClause"
+                    {
+                        let pname = TypeOfClause(c)
+                        if pname.Length > 0
+                        {
+                            if AstTypeImplements(pname, ifaceName, depth + 1)
+                            {
+                                return true
+                            }
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>B3v: the class already declares a zero-param method with this exact return.</summary>
+        private function AstClassHasMethodExact(cls: Node, methodName: string, retType: string): bool
+        {
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "FunctionDeclaration" : false
+                {
+                    if MethodNameOf(c) == methodName
+                    {
+                        if AstParamCount(c) == 0
+                        {
+                            if MethodReturnTypeOf(c) == retType
+                            {
+                                return true
+                            }
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>B3v: a zero-param method whose return type is assignable to `retType`.</summary>
+        private function AstClassHasCovariantMethod(cls: Node, methodName: string, retType: string): bool
+        {
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "FunctionDeclaration" : false
+                {
+                    if MethodNameOf(c) == methodName
+                    {
+                        if AstParamCount(c) == 0
+                        {
+                            let cret = MethodReturnTypeOf(c)
+                            if cret == retType
+                            {
+                                return true
+                            }
+
+                            if AstTypeImplements(cret, retType, 0)
+                            {
+                                return true
+                            }
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>B3v: append `{ return this.Name(); }` with the interface return type. The emitted
+        /// MethodDef keeps the interface method name so the CLR implicit interface mapping finds it.
+        /// </summary>
+        private function AppendCovariantBridge(cls: Node, methodName: string, retType: string): void
+        {
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("IdentifierToken", methodName))
+            fn.Add(MakeTypeClauseNode(retType))
+            let body = Node.MakeCompound("BlockStatement")
+            let ret = Node.MakeCompound("ReturnStatement")
+            let th = Node.MakeCompound("ThisExpression")
+            ret.Add(MakeSyntheticMemberCall(th, methodName))
+            body.Add(ret)
+            fn.Add(body)
+            cls.Add(fn)
+        }
+
+        private function AddBridgesForInterface(cls: Node, ifaceName: string, depth: i32): void
+        {
+            if depth > 16
+            {
+                return
+            }
+
+            let idecl = FindGenericClassNode(_root, ifaceName)
+            if idecl == null
+            {
+                return
+            }
+
+            // parent interfaces first
+            var pi = 0
+            while pi < idecl.ChildCount()
+            {
+                let pch = idecl.Child(pi)
+                if pch != null
+                {
+                    let pk = pch.Kind()
+                    if pk == "TypeClause" || pk == "GenericTypeClause"
+                    {
+                        let pname = TypeOfClause(pch)
+                        if pname.Length > 0
+                        {
+                            AddBridgesForInterface(cls, pname, depth + 1)
+                        }
+                    }
+                }
+
+                pi = pi + 1
+            }
+
+            var mi = 0
+            while mi < idecl.ChildCount()
+            {
+                let m = idecl.Child(mi)
+                if m != null ? m.Kind() == "FunctionDeclaration" : false
+                {
+                    if AstParamCount(m) == 0
+                    {
+                        let mname = MethodNameOf(m)
+                        let ireturn = MethodReturnTypeOf(m)
+                        if mname.Length > 0 && ireturn.Length > 0 && ireturn != "void"
+                        {
+                            if !AstClassHasMethodExact(cls, mname, ireturn)
+                            {
+                                if AstClassHasCovariantMethod(cls, mname, ireturn)
+                                {
+                                    AppendCovariantBridge(cls, mname, ireturn)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                mi = mi + 1
+            }
+        }
+
+        /// <summary>B3v: synthesize exact interface bridges for covariant returns (e.g.
+        /// `List<T>.GetEnumerator(): ListEnumerator<T>` vs `IEnumerable<T>.GetEnumerator()`).</summary>
+        private function AddCovariantInterfaceBridges(cls: Node): void
+        {
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null
+                {
+                    let k = c.Kind()
+                    if k == "TypeClause" || k == "GenericTypeClause"
+                    {
+                        let iname = TypeOfClause(c)
+                        if iname.Length > 0
+                        {
+                            AddBridgesForInterface(cls, iname, 0)
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+        }
+
         private function TypeArgSpecOf(node: Node): string
         {
             var s = ""
