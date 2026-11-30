@@ -984,6 +984,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             block.Add(Match("OpenBraceToken"))
             while KindName() != "CloseBraceToken" && _cur.Kind() != "EOF"
             {
+                // B3s: mirror the Cs parser, which skips stray semicolons between statements
+                // (single-line `a = 1; b = 2` blocks).
+                if KindName() == "SemicolonToken"
+                {
+                    Match("SemicolonToken")
+                    continue
+                }
+
                 block.Add(ParseStatement())
             }
 

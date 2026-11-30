@@ -563,9 +563,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `ctorOvKeys/Tokens` 容量相应翻倍。
     - 实跑：`SdkFullCorpus` 新增 `ctor-overloads`（3 个 ctor：i32 / string / i32+string），三处 `new` 均
       命中正确重载并返回 42。
+  - **单行 `;` 多语句块的 `EmitExpression null`（B3s）**：
+    - 现象：`{ a = 1; b = 2 }` 里 `ParseBlockStatement` 不跳过语句间分号，`;` 被当成表达式语句解析出
+      null，最终发射报 `EmitExpression null`；多行写法正常。
+    - 修法：对齐 Cs `Parser.Statements.cs` 的 `ParseBlockStatement`，在循环里遇到 `SemicolonToken`
+      先 `Match` 跳过再继续（Co 原先缺这段）。
+    - 实跑：`SdkFullCorpus` 新增 `semicolon-statements`（单行 `a = 1; b = 2` + `return 42;`）。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
     `object` 装箱。
-  - 基线：B1 = B2 = **471552 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - 基线：B1 = B2 = **472064 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
