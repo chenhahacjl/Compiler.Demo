@@ -553,9 +553,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       新增 `RefHex(value,big)`、`Max2(a,b)`；B1/B2 fixpoint 仍逐字节相等。
     - 实测：2100 个长名函数（`#Strings > 64KB`、`MethodDef > 2048`）经 B1 发射后 ilverify 全绿、
       运行退出码 42；临时强制 `blobIsBig=true` 同法验证 `#Blob` 4 字节路径。
+  - **同 arity 不同类型的 ctor 重载（B3r）**：
+    - 现象：`new T(x)` 仅按 arity 查 ctor（`Owner#arity`），同类两个同参数个数的构造函数时永远取第一个
+      （如 `CtorProbe(i32)` / `CtorProbe(string)`，传 string 仍调 i32 重载）。
+    - 修法：`IlDriver` 为每个 ctor 额外登记签名 key `Owner(t1,t2)`（与 B3p 方法重载同形），并把该 ctor
+      的形参类型也登记到 `callParamKeys`；`IlEmitter` 新增 `CtorKeyFor`（同 arity 候选按
+      `TypeRules.ClassifyConversion` 打分，identity=0/implicit=1/explicit=5/none=100）、`CtorTokenByKey`、
+      `CallParamCountAt`；命中签名 key 时 token 与形参类型都用该 key，否则退回 arity key（旧行为）。
+      `ctorOvKeys/Tokens` 容量相应翻倍。
+    - 实跑：`SdkFullCorpus` 新增 `ctor-overloads`（3 个 ctor：i32 / string / i32+string），三处 `new` 均
+      命中正确重载并返回 42。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
-    `object` 装箱、同 arity 不同类型的 ctor 重载（`new T(x)` 仍按 arity 取首个）。
-  - 基线：B1 = B2 = **470528 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    `object` 装箱。
+  - 基线：B1 = B2 = **471552 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
