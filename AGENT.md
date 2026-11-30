@@ -541,11 +541,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       读取器按 4 字节解析 → CustomAttribute 行少 2 字节，后续 Assembly/AssemblyRef 全部错位。
     - 修法：把 `resolutionScope/typeDefOrRef/memberRefParent/hasCustomAttribute/customAttributeType/
       memberForwarded/hasConstant/hasSemantics/methodDefOrRef/manifestImpl` 的阈值统一改成 `>=`。
-    - Co 侧 `IlMetadataBuilder` 仍固定 2 字节宽度（假定小堆/小表），未对齐此修复（列入已知限制）。
+  - **Co `IlMetadataBuilder` 大堆/大表宽度支持（B3q）**：
+    - 现象：Co 侧 `IlMetadataBuilder.TablesHex` 把所有 heap/table/coded 索引固定写成 2 字节，
+      仅在「`#Strings`/`#Blob` 堆 < 64KB、所有表 < 64K 行、coded 索引未超阈值」时成立；
+      更大程序（如 `MethodDef >= 2048` 时的 `HasCustomAttribute`）会与 Cs 发射的字节不一致或错位。
+    - 修法：把 `TablesHex` 拆成两遍——第一遍（丢弃输出）只填充 `#Strings`/`#Blob` 堆，得到
+      `_stringBytes`/`_blobBytes`；第二遍按 Cs `MetadataBuilder` 完全相同的规则选择宽度：
+      堆索引用 `heapSizes`（bit0=`#Strings`、bit2=`#Blob`），表索引用 `> 0xFFFF`，
+      coded 索引用 Cs 的 `>= 2^(16-tagBits)` 公式（`resolutionScope/typeDefOrRef/memberRefParent/
+      hasCustomAttribute/customAttributeType/memberForwarded/hasSemantics`）。
+      新增 `RefHex(value,big)`、`Max2(a,b)`；B1/B2 fixpoint 仍逐字节相等。
+    - 实测：2100 个长名函数（`#Strings > 64KB`、`MethodDef > 2048`）经 B1 发射后 ilverify 全绿、
+      运行退出码 42；临时强制 `blobIsBig=true` 同法验证 `#Blob` 4 字节路径。
   - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
-    `object` 装箱、Co `IlMetadataBuilder` 的大堆/大表（4 字节索引与 heapSizes）支持、
-    同 arity 不同类型的 ctor 重载（`new T(x)` 仍按 arity 取首个）。
-  - 基线：B1 = B2 = **468992 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    `object` 装箱、同 arity 不同类型的 ctor 重载（`new T(x)` 仍按 arity 取首个）。
+  - 基线：B1 = B2 = **470528 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---

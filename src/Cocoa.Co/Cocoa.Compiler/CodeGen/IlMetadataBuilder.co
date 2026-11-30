@@ -197,7 +197,37 @@ namespace Cocoa.CodeGen
             _ifaceImplInterfaceRef = flags
         }
 
+        private function Max2(a: i32, b: i32): i32
+        {
+            return a > b ? a : b
+        }
+
+        private function RefHex(value: i32, big: bool): string
+        {
+            if big
+            {
+                return HexCodec.HexU32(value)
+            }
+
+            return HexCodec.HexU16(value)
+        }
+
         public function TablesHex(): string
+        {
+            // B3q: first pass only populates #Strings/#Blob heaps; second pass emits with the
+            // same index widths that the Cs MetadataBuilder would choose (fixpoint byte equality).
+            var probe = EmitTables(false, false)
+            if probe.Length == 0
+            {
+                return ""
+            }
+
+            let sBig = _stringBytes > 0xFFFF
+            let bBig = _blobBytes > 0xFFFF
+            return EmitTables(sBig, bBig)
+        }
+
+        private function EmitTables(stringIsBig: bool, blobIsBig: bool): string
         {
             var t = ""
             let typeDefCount = 2 + _userTypeCount
@@ -265,10 +295,35 @@ namespace Cocoa.CodeGen
             }
 
             // ---- #~ 表流头 ----
+            // B3q: index widths must match the Cs MetadataBuilder rules byte-for-byte (fixpoint).
+            let typeDefBig = typeDefCount > 0xFFFF
+            let fieldBig = fieldCount > 0xFFFF
+            let methodBig = methodDefCount > 0xFFFF
+            let paramBig = paramCount > 0xFFFF
+            let propertyBig = _propNames.Length > 0xFFFF
+            let moduleRefBig = moduleRefCount > 0xFFFF
+            let resolutionScopeBig = typeRefCount + assemblyRefCount + 1 >= (1 << 14)
+            let typeDefOrRefBig = typeDefCount + typeRefCount >= (1 << 14)
+            let memberRefParentBig = typeDefCount + typeRefCount + methodDefCount + fieldCount + _typeSpecSig.Length >= (1 << 13)
+            let hasCustomAttributeBig = Max2(Max2(Max2(Max2(typeRefCount, typeDefCount), Max2(methodDefCount, paramCount)), Max2(memberRefCount, standAloneSigCount)), Max2(1, assemblyRefCount)) >= (1 << 11)
+            let customAttributeTypeBig = Max2(methodDefCount, memberRefCount) >= (1 << 13)
+            let memberForwardedBig = Max2(methodDefCount, fieldCount) >= (1 << 15)
+            let hasSemanticsBig = Max2(_propNames.Length, 1) >= (1 << 15)
+            var heapSizes = 0
+            if stringIsBig
+            {
+                heapSizes = heapSizes | 0x01
+            }
+
+            if blobIsBig
+            {
+                heapSizes = heapSizes | 0x04
+            }
+
             t = t + HexCodec.HexU32(0)            // reserved
             t = t + HexCodec.HexByte(2)           // major
             t = t + HexCodec.HexByte(0)           // minor
-            t = t + HexCodec.HexByte(0)           // heapSizes（small）
+            t = t + HexCodec.HexByte(heapSizes)   // heapSizes（small）
             t = t + HexCodec.HexByte(1)           // reserved
             // valid low/high（按实际行数计算，对齐 C# MetadataBuilder.Serialize 的自定义表号：
             // Module=0/TypeRef=1/TypeDef=2/Field=4/MethodDef=6/Param=8/MemberRef=0xA/CustomAttribute=0xC/StandAloneSig=0x11/Assembly=0x20/AssemblyRef=0x23）
@@ -326,7 +381,7 @@ namespace Cocoa.CodeGen
 
             // ---- Module（1 行）----
             t = t + HexCodec.HexU16(0)
-            t = t + HexCodec.HexU16(GetOrAddString(_moduleName))
+            t = t + RefHex(GetOrAddString(_moduleName), stringIsBig)
             t = t + HexCodec.HexU16(1)            // MVID（GUID 堆偏移 0）
             t = t + HexCodec.HexU16(0)
             t = t + HexCodec.HexU16(0)
@@ -337,9 +392,9 @@ namespace Cocoa.CodeGen
             {
                 // ResolutionScope：AssemblyRef（tag 2）→ (row << 2) | 2
                 let scope = (_typeRefScope[i] << 2) | 2
-                t = t + HexCodec.HexU16(scope)
-                t = t + HexCodec.HexU16(GetOrAddString(_typeRefName[i]))
-                t = t + HexCodec.HexU16(GetOrAddString(_typeRefNs[i]))
+                t = t + RefHex(scope, resolutionScopeBig)
+                t = t + RefHex(GetOrAddString(_typeRefName[i]), stringIsBig)
+                t = t + RefHex(GetOrAddString(_typeRefNs[i]), stringIsBig)
                 i = i + 1
             }
 
@@ -348,18 +403,18 @@ namespace Cocoa.CodeGen
             // ---- TypeDef（<Module> + <CocoaTopLevel>）----
             // <Module>：flags=0 name="<Module>" ns="" extends=0 fieldList=1 methodList=1
             t = t + HexCodec.HexU32(0)
-            t = t + HexCodec.HexU16(GetOrAddString("<Module>"))
-            t = t + HexCodec.HexU16(GetOrAddString(""))
-            t = t + HexCodec.HexU16(0)
-            t = t + HexCodec.HexU16(1)
-            t = t + HexCodec.HexU16(1)
+            t = t + RefHex(GetOrAddString("<Module>"), stringIsBig)
+            t = t + RefHex(GetOrAddString(""), stringIsBig)
+            t = t + RefHex(0, typeDefOrRefBig)
+            t = t + RefHex(1, fieldBig)
+            t = t + RefHex(1, methodBig)
             // <CocoaTopLevel>：flags=Public(1) extends=System.Object TypeRef 行 1（coded=(1<<2)|1=5）
             t = t + HexCodec.HexU32(0x00000001)
-            t = t + HexCodec.HexU16(GetOrAddString("<CocoaTopLevel>"))
-            t = t + HexCodec.HexU16(GetOrAddString(""))
-            t = t + HexCodec.HexU16(5)
-            t = t + HexCodec.HexU16(1)
-            t = t + HexCodec.HexU16(1)
+            t = t + RefHex(GetOrAddString("<CocoaTopLevel>"), stringIsBig)
+            t = t + RefHex(GetOrAddString(""), stringIsBig)
+            t = t + RefHex(5, typeDefOrRefBig)
+            t = t + RefHex(1, fieldBig)
+            t = t + RefHex(1, methodBig)
             // 用户类 TypeDef 行：flags=Public(1) extends=System.Object TypeRef 行 1（coded=5）
             // fieldList/methodList 由驱动算好（对齐 <CocoaTopLevel> 方法行在 row 1..T、用户类方法紧随其后）。
             i = 0
@@ -369,11 +424,11 @@ namespace Cocoa.CodeGen
                 if _userTypeIsInterface[i]
                 {
                     t = t + HexCodec.HexU32(0x000000A1)
-                    t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
-                    t = t + HexCodec.HexU16(GetOrAddString(""))
-                    t = t + HexCodec.HexU16(0)
-                    t = t + HexCodec.HexU16(_userTypeFieldList[i])
-                    t = t + HexCodec.HexU16(_userTypeMethodList[i])
+                    t = t + RefHex(GetOrAddString(_userTypeName[i]), stringIsBig)
+                    t = t + RefHex(GetOrAddString(""), stringIsBig)
+                    t = t + RefHex(0, typeDefOrRefBig)
+                    t = t + RefHex(_userTypeFieldList[i], fieldBig)
+                    t = t + RefHex(_userTypeMethodList[i], methodBig)
                 }
                 else
                 {
@@ -388,8 +443,8 @@ namespace Cocoa.CodeGen
                         }
                     }
                     t = t + HexCodec.HexU32(clsFlags)
-                    t = t + HexCodec.HexU16(GetOrAddString(_userTypeName[i]))
-                    t = t + HexCodec.HexU16(GetOrAddString(""))
+                    t = t + RefHex(GetOrAddString(_userTypeName[i]), stringIsBig)
+                    t = t + RefHex(GetOrAddString(""), stringIsBig)
                     // 继承：有基类则用其 TypeDef coded index（row<<2），否则 System.Object coded=5。
                     var extendsCoded = 5
                     if _userTypeExtendsSet && i < _userTypeExtendsCoded.Length
@@ -401,9 +456,9 @@ namespace Cocoa.CodeGen
                         }
                     }
 
-                    t = t + HexCodec.HexU16(extendsCoded)
-                    t = t + HexCodec.HexU16(_userTypeFieldList[i])
-                    t = t + HexCodec.HexU16(_userTypeMethodList[i])
+                    t = t + RefHex(extendsCoded, typeDefOrRefBig)
+                    t = t + RefHex(_userTypeFieldList[i], fieldBig)
+                    t = t + RefHex(_userTypeMethodList[i], methodBig)
                 }
 
                 i = i + 1
@@ -414,8 +469,8 @@ namespace Cocoa.CodeGen
             while i < fieldCount
             {
                 t = t + HexCodec.HexU16(_fieldFlags[i])
-                t = t + HexCodec.HexU16(GetOrAddString(_fieldName[i]))
-                t = t + HexCodec.HexU16(GetOrAddBlob(_fieldSig[i]))
+                t = t + RefHex(GetOrAddString(_fieldName[i]), stringIsBig)
+                t = t + RefHex(GetOrAddBlob(_fieldSig[i]), blobIsBig)
                 i = i + 1
             }
 
@@ -427,9 +482,9 @@ namespace Cocoa.CodeGen
                 t = t + HexCodec.HexU32(_methodRva[i])
                 t = t + HexCodec.HexU16(_methodImplFlags[i]) // ImplFlags (P/Invoke => 0x0080)
                 t = t + HexCodec.HexU16(_methodFlags[i])
-                t = t + HexCodec.HexU16(GetOrAddString(_methodName[i]))
-                t = t + HexCodec.HexU16(GetOrAddBlob(_methodSig[i]))
-                t = t + HexCodec.HexU16(paramRow)
+                t = t + RefHex(GetOrAddString(_methodName[i]), stringIsBig)
+                t = t + RefHex(GetOrAddBlob(_methodSig[i]), blobIsBig)
+                t = t + RefHex(paramRow, paramBig)
                 paramRow = paramRow + _methodParamCount[i]
                 i = i + 1
             }
@@ -444,7 +499,7 @@ namespace Cocoa.CodeGen
                 {
                     t = t + HexCodec.HexU16(0)
                     t = t + HexCodec.HexU16(seq)
-                    t = t + HexCodec.HexU16(GetOrAddString(""))
+                    t = t + RefHex(GetOrAddString(""), stringIsBig)
                     seq = seq + 1
                     q = q + 1
                 }
@@ -457,14 +512,14 @@ namespace Cocoa.CodeGen
             i = 0
             while i < _ifaceImplClass.Length
             {
-                t = t + HexCodec.HexU16(_ifaceImplClass[i])
+                t = t + RefHex(_ifaceImplClass[i], typeDefBig)
                 if i < _ifaceImplInterfaceRef.Length && _ifaceImplInterfaceRef[i]
                 {
-                    t = t + HexCodec.HexU16((_ifaceImplInterface[i] << 2) | 1)
+                    t = t + RefHex((_ifaceImplInterface[i] << 2) | 1, typeDefOrRefBig)
                 }
                 else
                 {
-                    t = t + HexCodec.HexU16(_ifaceImplInterface[i] << 2)
+                    t = t + RefHex(_ifaceImplInterface[i] << 2, typeDefOrRefBig)
                 }
 
                 i = i + 1
@@ -477,9 +532,9 @@ namespace Cocoa.CodeGen
                 // Parent coded（3 位 tag）：TypeRef=1 / TypeSpec=4（为空时默认 1）
                 let mtag = i < _memberRefParentTag.Length ? _memberRefParentTag[i] : 1
                 let parentCoded = (_memberRefParent[i] << 3) | mtag
-                t = t + HexCodec.HexU16(parentCoded)
-                t = t + HexCodec.HexU16(GetOrAddString(_memberRefName[i]))
-                t = t + HexCodec.HexU16(GetOrAddBlob(_memberRefSig[i]))
+                t = t + RefHex(parentCoded, memberRefParentBig)
+                t = t + RefHex(GetOrAddString(_memberRefName[i]), stringIsBig)
+                t = t + RefHex(GetOrAddBlob(_memberRefSig[i]), blobIsBig)
                 i = i + 1
             }
 
@@ -490,17 +545,17 @@ namespace Cocoa.CodeGen
                 i = 0
                 while i < _attrCount
                 {
-                    t = t + HexCodec.HexU16(_attrParentCoded[i])
-                    t = t + HexCodec.HexU16(_attrCtorCoded[i])
-                    t = t + HexCodec.HexU16(GetOrAddBlob(_attrValueBlob[i]))
+                    t = t + RefHex(_attrParentCoded[i], hasCustomAttributeBig)
+                    t = t + RefHex(_attrCtorCoded[i], customAttributeTypeBig)
+                    t = t + RefHex(GetOrAddBlob(_attrValueBlob[i]), blobIsBig)
                     i = i + 1
                 }
             }
             else
             {
-                t = t + HexCodec.HexU16((1 << 5) | 0x0E)
-                t = t + HexCodec.HexU16((_debugCtorRow << 3) | 3)
-                t = t + HexCodec.HexU16(GetOrAddBlob("010001010000"))
+                t = t + RefHex((1 << 5) | 0x0E, hasCustomAttributeBig)
+                t = t + RefHex((_debugCtorRow << 3) | 3, customAttributeTypeBig)
+                t = t + RefHex(GetOrAddBlob("010001010000"), blobIsBig)
             }
 
             // ---- StandAloneSig（局部变量签名；行 = #Blob 索引，2B small）----
@@ -510,7 +565,7 @@ namespace Cocoa.CodeGen
             {
                 if _localSigBlobs[i].Length > 0
                 {
-                    t = t + HexCodec.HexU16(GetOrAddBlob(_localSigBlobs[i]))
+                    t = t + RefHex(GetOrAddBlob(_localSigBlobs[i]), blobIsBig)
                 }
 
                 i = i + 1
@@ -521,8 +576,8 @@ namespace Cocoa.CodeGen
             i = 0
             while i < _propNames.Length
             {
-                t = t + HexCodec.HexU16(_propOwnerRows[i])
-                t = t + HexCodec.HexU16(i + 1)
+                t = t + RefHex(_propOwnerRows[i], typeDefBig)
+                t = t + RefHex(i + 1, propertyBig)
                 i = i + 1
             }
 
@@ -531,8 +586,8 @@ namespace Cocoa.CodeGen
             while i < _propNames.Length
             {
                 t = t + HexCodec.HexU16(0)
-                t = t + HexCodec.HexU16(GetOrAddString(_propNames[i]))
-                t = t + HexCodec.HexU16(GetOrAddBlob(_propSigs[i]))
+                t = t + RefHex(GetOrAddString(_propNames[i]), stringIsBig)
+                t = t + RefHex(GetOrAddBlob(_propSigs[i]), blobIsBig)
                 i = i + 1
             }
 
@@ -590,8 +645,8 @@ namespace Cocoa.CodeGen
             while si < semCount
             {
                 t = t + HexCodec.HexU16(semKinds[si])
-                t = t + HexCodec.HexU16(semRows[si])
-                t = t + HexCodec.HexU16((semProps[si] << 1) | 1) // HasSemantics: Property tag=1
+                t = t + RefHex(semRows[si], methodBig)
+                t = t + RefHex((semProps[si] << 1) | 1, hasSemanticsBig) // HasSemantics: Property tag=1
                 si = si + 1
             }
 
@@ -599,7 +654,7 @@ namespace Cocoa.CodeGen
             i = 0
             while i < moduleRefCount
             {
-                t = t + HexCodec.HexU16(GetOrAddString(moduleRefNames[i]))
+                t = t + RefHex(GetOrAddString(moduleRefNames[i]), stringIsBig)
                 i = i + 1
             }
 
@@ -607,7 +662,7 @@ namespace Cocoa.CodeGen
             i = 0
             while i < _typeSpecSig.Length
             {
-                t = t + HexCodec.HexU16(GetOrAddBlob(_typeSpecSig[i]))
+                t = t + RefHex(GetOrAddBlob(_typeSpecSig[i]), blobIsBig)
                 i = i + 1
             }
 
@@ -620,8 +675,8 @@ namespace Cocoa.CodeGen
                 {
                     let mappingFlags = _methodImportFlags[i] | 0x0004 // CharSet = Unicode (align Cs)
                     t = t + HexCodec.HexU16(mappingFlags)
-                    t = t + HexCodec.HexU16(((i + 1) << 1) | 1)      // MemberForwarded: MethodDef tag=1
-                    t = t + HexCodec.HexU16(GetOrAddString(_methodName[i]))
+                    t = t + RefHex(((i + 1) << 1) | 1, memberForwardedBig)      // MemberForwarded: MethodDef tag=1
+                    t = t + RefHex(GetOrAddString(_methodName[i]), stringIsBig)
                     var scopeRow2 = 1
                     var mr2 = 0
                     while mr2 < moduleRefCount
@@ -630,7 +685,7 @@ namespace Cocoa.CodeGen
                         mr2 = mr2 + 1
                     }
 
-                    t = t + HexCodec.HexU16(scopeRow2)
+                    t = t + RefHex(scopeRow2, moduleRefBig)
                 }
 
                 i = i + 1
@@ -643,9 +698,9 @@ namespace Cocoa.CodeGen
             t = t + HexCodec.HexU16(0)
             t = t + HexCodec.HexU16(0)
             t = t + HexCodec.HexU32(0)            // Flags
-            t = t + HexCodec.HexU16(GetOrAddBlob(""))   // PublicKey（空）
-            t = t + HexCodec.HexU16(GetOrAddString(_assemblyName))
-            t = t + HexCodec.HexU16(GetOrAddString(""))
+            t = t + RefHex(GetOrAddBlob(""), blobIsBig)   // PublicKey（空）
+            t = t + RefHex(GetOrAddString(_assemblyName), stringIsBig)
+            t = t + RefHex(GetOrAddString(""), stringIsBig)
 
             // ---- AssemblyRef ----
             i = 0
@@ -656,10 +711,10 @@ namespace Cocoa.CodeGen
                 t = t + HexCodec.HexU16(_asmRefBuild[i])
                 t = t + HexCodec.HexU16(_asmRefRev[i])
                 t = t + HexCodec.HexU32(_asmRefFlags[i])
-                t = t + HexCodec.HexU16(GetOrAddBlob(_asmRefPk[i]))
-                t = t + HexCodec.HexU16(GetOrAddString(_asmRefName[i]))
-                t = t + HexCodec.HexU16(GetOrAddString(_asmRefCulture[i]))
-                t = t + HexCodec.HexU16(GetOrAddBlob(""))   // HashValue（空）
+                t = t + RefHex(GetOrAddBlob(_asmRefPk[i]), blobIsBig)
+                t = t + RefHex(GetOrAddString(_asmRefName[i]), stringIsBig)
+                t = t + RefHex(GetOrAddString(_asmRefCulture[i]), stringIsBig)
+                t = t + RefHex(GetOrAddBlob(""), blobIsBig)   // HashValue（空）
                 i = i + 1
             }
 
