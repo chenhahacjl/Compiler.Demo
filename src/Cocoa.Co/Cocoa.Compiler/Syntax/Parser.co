@@ -307,20 +307,13 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if KindName() == "ExtendsKeyword"
             {
-                let first = Node.MakeCompound("TypeClause")
-                first.Add(Match("ExtendsKeyword"))
-                first.Add(Match("IdentifierToken"))
-                SkipTypeArguments()
-                cls.Add(first)
+                let firstLead = Match("ExtendsKeyword")
+                cls.Add(ParseTypeReference(firstLead))
 
                 while KindName() == "CommaToken"
                 {
                     Advance() // 消费逗号（C# 侧合成空文本 ColonToken）
-                    let next = Node.MakeCompound("TypeClause")
-                    next.Add(Node.MakeToken("ColonToken", ""))
-                    next.Add(Match("IdentifierToken"))
-                    SkipTypeArguments()
-                    cls.Add(next)
+                    cls.Add(ParseTypeReference(Node.MakeToken("ColonToken", "")))
                 }
             }
 
@@ -360,20 +353,13 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if KindName() == "ExtendsKeyword"
             {
-                let first = Node.MakeCompound("TypeClause")
-                first.Add(Match("ExtendsKeyword"))
-                first.Add(Match("IdentifierToken"))
-                SkipTypeArguments()
-                iface.Add(first)
+                let firstLead = Match("ExtendsKeyword")
+                iface.Add(ParseTypeReference(firstLead))
 
                 while KindName() == "CommaToken"
                 {
                     Advance()
-                    let next = Node.MakeCompound("TypeClause")
-                    next.Add(Node.MakeToken("ColonToken", ""))
-                    next.Add(Match("IdentifierToken"))
-                    SkipTypeArguments()
-                    iface.Add(next)
+                    iface.Add(ParseTypeReference(Node.MakeToken("ColonToken", "")))
                 }
             }
 

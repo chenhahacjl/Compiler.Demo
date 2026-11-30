@@ -135,6 +135,8 @@ namespace Cocoa.CodeAnalysis.Binding
         // 泛型类合成去重（防递归泛型如 ImmutableArray<T>.Add 返回 ImmutableArray<T> 无限合成）。
         private field _synthClassKeys: string[]
         private field _synthClassCount: i32
+        // B3t: >0 while walking a generic template declaration; do not synthesize open instantiations.
+        private field _prepareInTemplate: i32
         private field _functionNodes: Node[]
         private field _substTableFrom: string[]
         private field _substTableTo: string[]
@@ -176,6 +178,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._instanceCount = 0
             b._synthClassKeys = new string[16]
             b._synthClassCount = 0
+            b._prepareInTemplate = 0
             b._functionNodes = new Node[8]
             b._substTableFrom = new string[8]
             b._substTableTo = new string[8]
@@ -895,6 +898,9 @@ namespace Cocoa.CodeAnalysis.Binding
                 k = k + 1
             }
 
+            // B3t: also materialize generic types referenced by the clone signature/body
+            // (extends clauses, parameter/return types, fields).
+            SynthesizeGenericTypeRefs(cls)
             _root.Add(cls)
         }
         private function PrepareGenericClasses(node: Node): void
@@ -904,7 +910,37 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
-            if node.Kind() == "ObjectCreationExpression" && node.ChildCount() > 2
+            if node.Kind() == "ClassDeclaration" || node.Kind() == "InterfaceDeclaration"
+            {
+                var inTpl = false
+                var tpi = 0
+                while tpi < node.ChildCount()
+                {
+                    let tpc = node.Child(tpi)
+                    if tpc != null ? tpc.Kind() == "TypeParameterList" : false
+                    {
+                        inTpl = true
+                    }
+
+                    tpi = tpi + 1
+                }
+
+                if inTpl
+                {
+                    _prepareInTemplate = _prepareInTemplate + 1
+                    var tci3 = 0
+                    while tci3 < node.ChildCount()
+                    {
+                        PrepareGenericClasses(node.Child(tci3))
+                        tci3 = tci3 + 1
+                    }
+
+                    _prepareInTemplate = _prepareInTemplate - 1
+                    return
+                }
+            }
+
+            if _prepareInTemplate == 0 && node.Kind() == "ObjectCreationExpression" && node.ChildCount() > 2
             {
                 let tal = node.Child(2)
                 if tal != null ? tal.Kind() == "TypeArgumentList" : false
@@ -2579,6 +2615,23 @@ namespace Cocoa.CodeAnalysis.Binding
                 i = i + 1
             }
 
+            // B3t: interface properties/indexers own abstract accessors too (mirrors Cs).
+            var pi = 0
+            while pi < node.ChildCount()
+            {
+                let pchild = node.Child(pi)
+                if pchild != null ? pchild.Kind() == "PropertyDeclaration" : false
+                {
+                    BindInterfaceProperty(pchild, ci, ifaceName)
+                }
+                else if pchild != null ? pchild.Kind() == "IndexerDeclaration" : false
+                {
+                    BindInterfaceIndexer(pchild, ci)
+                }
+
+                pi = pi + 1
+            }
+
             _currentClass = ""
         }
 
@@ -2736,6 +2789,245 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ռ������������� + ʵ���ֶΣ���/���ͣ�+ �������� `this` Ϊ param 0 ��ɺ��������������ࣩ��</summary>
+        /// <summary>B3t: append a Property row (owner can be a class or an interface).</summary>
+        private function RecordInterfaceProperty(owner: string, propName: string, propType: string, getterRow: i32, setterRow: i32): void
+        {
+            if _propCount >= _propNames.Length
+            {
+                var pg = new string[_propNames.Length * 2]
+                var pt = new string[_propTypes.Length * 2]
+                var po = new string[_propOwners.Length * 2]
+                var pgr = new i32[_propGetterRows.Length * 2]
+                var psr = new i32[_propSetterRows.Length * 2]
+                var z = 0
+                while z < _propCount
+                {
+                    pg[z] = _propNames[z]
+                    pt[z] = _propTypes[z]
+                    po[z] = _propOwners[z]
+                    pgr[z] = _propGetterRows[z]
+                    psr[z] = _propSetterRows[z]
+                    z = z + 1
+                }
+
+                _propNames = pg
+                _propTypes = pt
+                _propOwners = po
+                _propGetterRows = pgr
+                _propSetterRows = psr
+            }
+
+            _propNames[_propCount] = propName
+            _propTypes[_propCount] = propType
+            _propOwners[_propCount] = owner
+            _propGetterRows[_propCount] = getterRow
+            _propSetterRows[_propCount] = setterRow
+            _propCount = _propCount + 1
+        }
+
+        /// <summary>B3t: bodyless accessor for an interface member (IlDriver forces abstract).</summary>
+        private function BindBodylessAccessor(name: string, returnType: string, isSetter: bool, valueType: string, classIndex: i32): void
+        {
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("IdentifierToken", name))
+            fn.Add(MakeTypeClauseNode(returnType))
+            if isSetter
+            {
+                let param = Node.MakeCompound("Parameter")
+                param.Add(Node.MakeToken("IdentifierToken", "value"))
+                param.Add(MakeTypeClauseNode(valueType))
+                fn.Add(param)
+            }
+
+            BindClassMethod(fn, classIndex)
+        }
+
+        private function BindInterfaceProperty(node: Node, classIndex: i32, ifaceName: string): void
+        {
+            let propName = FieldNameOf(node)
+            let propType = FieldTypeOf(node)
+            if propName.Length == 0
+            {
+                return
+            }
+
+            var hasGet = false
+            var hasSet = false
+            var ai = 0
+            while ai < node.ChildCount()
+            {
+                let acc = node.Child(ai)
+                if acc != null ? acc.Kind() == "PropertyAccessor" : false
+                {
+                    let akw = acc.ChildCount() > 0 ? acc.Child(0).Text() : ""
+                    if akw == "get" { hasGet = true }
+                    if akw == "set" { hasSet = true }
+                }
+
+                ai = ai + 1
+            }
+
+            var getterRow = 0
+            var setterRow = 0
+            if hasGet
+            {
+                BindBodylessAccessor("get_" + propName, propType, false, "", classIndex)
+                getterRow = _classMethodCounts[classIndex]
+            }
+
+            if hasSet
+            {
+                BindBodylessAccessor("set_" + propName, "void", true, propType, classIndex)
+                setterRow = _classMethodCounts[classIndex]
+            }
+
+            RecordInterfaceProperty(ifaceName, propName, propType, getterRow, setterRow)
+        }
+
+        private function BindInterfaceIndexer(node: Node, classIndex: i32): void
+        {
+            var propType = "i32"
+            var ti = 0
+            while ti < node.ChildCount()
+            {
+                let tc0 = node.Child(ti)
+                if !tc0.IsToken()
+                {
+                    let tk0 = tc0.Kind()
+                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause"
+                    {
+                        propType = TypeOfClause(tc0)
+                    }
+                }
+
+                ti = ti + 1
+            }
+
+            var hasGet = false
+            var hasSet = false
+            var ai = 0
+            while ai < node.ChildCount()
+            {
+                let acc = node.Child(ai)
+                if acc != null ? acc.Kind() == "PropertyAccessor" : false
+                {
+                    let akw = acc.ChildCount() > 0 ? acc.Child(0).Text() : ""
+                    if akw == "get" { hasGet = true }
+                    if akw == "set" { hasSet = true }
+                }
+
+                ai = ai + 1
+            }
+
+            if hasGet
+            {
+                let gfn = Node.MakeCompound("FunctionDeclaration")
+                gfn.Add(Node.MakeToken("IdentifierToken", "get_Item"))
+                gfn.Add(MakeTypeClauseNode(propType))
+                AddIndexerParameters(gfn, node, false, propType)
+                BindClassMethod(gfn, classIndex)
+            }
+
+            if hasSet
+            {
+                let sfn = Node.MakeCompound("FunctionDeclaration")
+                sfn.Add(Node.MakeToken("IdentifierToken", "set_Item"))
+                sfn.Add(MakeTypeClauseNode("void"))
+                AddIndexerParameters(sfn, node, true, propType)
+                BindClassMethod(sfn, classIndex)
+            }
+        }
+
+        /// <summary>B3t: materialize every concrete GenericTypeClause under `node` and rewrite it
+        /// to a plain TypeClause carrying the mangled name (type argument lists of `new` are left
+        /// to PrepareGenericClasses).</summary>
+        private function SynthesizeGenericTypeRefs(node: Node): Node
+        {
+            if node == null || node.IsToken()
+            {
+                return node
+            }
+
+            if node.Kind() == "TypeArgumentList"
+            {
+                return node
+            }
+
+            if node.Kind() == "GenericTypeClause"
+            {
+                let baseName = TypeClauseLastName(node)
+                let argSpec = TypeArgSpecOf(node)
+                let pspec = TypeParamSpecOf(baseName)
+                if baseName.Length > 0 && argSpec.Length > 0 && pspec.Length > 0 && argSpec != pspec
+                {
+                    let template = FindGenericClassNode(_root, baseName)
+                    if template != null
+                    {
+                        let mangled = MakeMangled(baseName, argSpec)
+                        SynthesizeGenericClassMulti(template, pspec, argSpec, mangled)
+                        let repl = Node.MakeCompound("TypeClause")
+                        let lead = node.ChildCount() > 0 ? node.Child(0) : null
+                        if lead != null ? lead.IsToken() : false
+                        {
+                            if lead.Kind() == "ExtendsKeyword" || lead.Kind() == "ColonToken"
+                            {
+                                repl.Add(lead)
+                            }
+                        }
+
+                        repl.Add(Node.MakeToken("IdentifierToken", mangled))
+                        return repl
+                    }
+                }
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let ch = node.Child(i)
+                if ch != null ? !ch.IsToken() : false
+                {
+                    let rep = SynthesizeGenericTypeRefs(ch)
+                    if rep != ch
+                    {
+                        node.SetChild(i, rep)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return node
+        }
+
+        /// <summary>B3t: `|`-joined concrete type arguments of a GenericTypeClause.</summary>
+        private function TypeArgSpecOf(node: Node): string
+        {
+            var s = ""
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? !c.IsToken() : false
+                {
+                    let k = c.Kind()
+                    if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                    {
+                        if s.Length > 0
+                        {
+                            s = s + "|"
+                        }
+
+                        s = s + TypeOfClause(c)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return s
+        }
+
         private function BindClassDeclaration(node: Node): void
         {
             let className = ClassNameOf(node)
@@ -3934,7 +4226,24 @@ _localCount = 0
                 while gi < node.ChildCount()
                 {
                     let gc = node.Child(gi)
-                    if gc != null ? gc.Kind() == "TypeClause" : false
+                    var isTypeArg = false
+                    if gc != null
+                    {
+                        if gc.Kind() == "TypeClause"
+                        {
+                            isTypeArg = true
+                        }
+                        else if gc.Kind() == "ArrayTypeClause"
+                        {
+                            isTypeArg = true
+                        }
+                        else if gc.Kind() == "GenericTypeClause"
+                        {
+                            isTypeArg = true
+                        }
+                    }
+
+                    if isTypeArg
                     {
                         if argSpec.Length > 0 { argSpec = argSpec + "|" }
                         argSpec = argSpec + TypeOfClause(gc)
@@ -5590,7 +5899,7 @@ _localCount = 0
             while i < node.ChildCount()
             {
                 let child = node.Child(i)
-                if child.Kind() == "TypeClause" || child.Kind() == "ArrayTypeClause"
+                if child.Kind() == "TypeClause" || child.Kind() == "ArrayTypeClause" || child.Kind() == "GenericTypeClause"
                 {
                     return TypeOfClause(child)
                 }
@@ -6250,6 +6559,12 @@ _localCount = 0
         }
 
         /// <summary>True when class/interface className is a generic template (has a TypeParameterList).</summary>
+        /// <summary>B3t: true when `name` is a monomorphized clone produced by PrepareGenericClasses.</summary>
+        public function IsSynthesizedType(name: string): bool
+        {
+            return IsSynthDone(name)
+        }
+
         public function ClassIsGeneric(className: string): bool
         {
             let node = FindGenericClassNode(_root, className)
@@ -8694,7 +9009,7 @@ let k = node.Kind()
                 while ci2 < node.ChildCount()
                 {
                     let ck2 = node.Child(ci2) != null ? node.Child(ci2).Kind() : ""
-                    if ck2 == "TypeClause" || ck2 == "ArrayTypeClause"
+                    if ck2 == "TypeClause" || ck2 == "ArrayTypeClause" || ck2 == "GenericTypeClause"
                     {
                         typeClauseFound = true
                     }

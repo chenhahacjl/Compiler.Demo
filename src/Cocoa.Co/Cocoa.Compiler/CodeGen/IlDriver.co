@@ -1542,7 +1542,17 @@ namespace Cocoa.CodeGen
                     {
                         // 接口方法：abstract virtual newslot，无方法体/RVA。
                         // flags = public(6) | newslot(0x100) | virtual(0x40) | abstract(0x400) = 0x546
-                        mFlags[r] = 0x546
+                        var ifaceSpecial = 0
+                        if mname.StartsWith("get_")
+                        {
+                            ifaceSpecial = 0x0800
+                        }
+                        else if mname.StartsWith("set_")
+                        {
+                            ifaceSpecial = 0x0800
+                        }
+
+                        mFlags[r] = 0x546 | ifaceSpecial
                         mBodies[r] = ""
                         mMaxStacks[r] = 0
                         mRvas[r] = 0
@@ -1929,7 +1939,10 @@ namespace Cocoa.CodeGen
                     var iq1 = 0
                     while iq1 < binder.GetInterfaceCount(ci)
                     {
-                        if !binder.ClassIsGeneric(binder.GetInterfaceName(ci, iq1))
+                        let qName = binder.GetInterfaceName(ci, iq1)
+                        let qRow = binder.FindTypeRow(qName)
+                        let qFacade = qRow >= 0 ? isRedirectFacade[qRow] : false
+                        if ShouldEmitInterfaceRow(binder, ci, qName, qRow, qFacade, classCount)
                         {
                             ifaceImplTotal = ifaceImplTotal + 1
                         }
@@ -1952,13 +1965,13 @@ namespace Cocoa.CodeGen
                 while !isRedirectFacade[ci] && ici < binder.GetInterfaceCount(ci)
                 {
                     let iName = binder.GetInterfaceName(ci, ici)
-                    if binder.ClassIsGeneric(iName)
+                    let iRow = binder.FindTypeRow(iName)
+                    let iFacadePre = iRow >= 0 ? isRedirectFacade[iRow] : false
+                    if !ShouldEmitInterfaceRow(binder, ci, iName, iRow, iFacadePre, classCount)
                     {
                         ici = ici + 1
                         continue
                     }
-
-                    let iRow = binder.FindTypeRow(iName)
                     ifaceImplClass[iiPos] = typeDefRowOf[ci]
                     if iRow >= 0 && isRedirectFacade[iRow]
                     {
@@ -3756,6 +3769,142 @@ namespace Cocoa.CodeGen
             if name == "nuint" { return "UIntPtr" }
             if name == "object" { return "Object" }
             return name
+        }
+
+        /// <summary>B3t: emit InterfaceImpl only when a synthesized interface is fully implemented.</summary>
+        private static function ShouldEmitInterfaceRow(binder: Binder, classIndex: i32, ifaceName: string, ifaceRow: i32, isFacadeIface: bool, classCount: i32): bool
+        {
+            if binder.ClassIsGeneric(ifaceName)
+            {
+                return false
+            }
+
+            if isFacadeIface || ifaceRow < 0
+            {
+                return true
+            }
+
+            if binder.IsInterface(classIndex)
+            {
+                return true
+            }
+
+            if !binder.IsSynthesizedType(ifaceName)
+            {
+                return true
+            }
+
+            return ClassSatisfiesInterface(binder, classIndex, ifaceRow, classCount, 0)
+        }
+
+        /// <summary>B3t: every method of the interface (and its parents) is implemented exactly.</summary>
+        private static function ClassSatisfiesInterface(binder: Binder, classIndex: i32, ifaceRow: i32, classCount: i32, depth: i32): bool
+        {
+            if depth > 32
+            {
+                return false
+            }
+
+            var k = 0
+            while k < binder.GetInterfaceCount(ifaceRow)
+            {
+                let pName = binder.GetInterfaceName(ifaceRow, k)
+                if !binder.ClassIsGeneric(pName)
+                {
+                    let pRow = binder.FindTypeRow(pName)
+                    if pRow >= 0
+                    {
+                        if !ClassSatisfiesInterface(binder, classIndex, pRow, classCount, depth + 1)
+                        {
+                            return false
+                        }
+                    }
+                }
+
+                k = k + 1
+            }
+
+            var m = 0
+            while m < binder.GetClassMethodCount(ifaceRow)
+            {
+                let iFn = binder.GetClassMethodIndex(ifaceRow, m)
+                if iFn >= 0
+                {
+                    if !ClassHasMatchingMethod(binder, classIndex, binder.GetClassMethodName(ifaceRow, m), iFn, classCount, 0)
+                    {
+                        return false
+                    }
+                }
+
+                m = m + 1
+            }
+
+            return true
+        }
+
+        /// <summary>B3t: exact (name, params, return) match on the class or its base chain.</summary>
+        private static function ClassHasMatchingMethod(binder: Binder, classIndex: i32, methodName: string, ifaceFn: i32, classCount: i32, depth: i32): bool
+        {
+            if classIndex < 0 || depth > 32
+            {
+                return false
+            }
+
+            let wantCount = binder.GetFunctionParamCount(ifaceFn)
+            let wantRet = LocalTypeForSig(binder, binder.GetFunctionReturnType(ifaceFn))
+            var mi = 0
+            while mi < binder.GetClassMethodCount(classIndex)
+            {
+                if binder.GetClassMethodName(classIndex, mi) == methodName
+                {
+                    let cf = binder.GetClassMethodIndex(classIndex, mi)
+                    if cf >= 0
+                    {
+                        if !binder.GetClassMethodIsStatic(classIndex, mi)
+                        {
+                            if binder.GetFunctionParamCount(cf) == wantCount
+                            {
+                                var ok = true
+                                var p = 1
+                                while p < wantCount
+                                {
+                                    let ct = LocalTypeForSig(binder, binder.GetFunctionParamType(cf, p))
+                                    let it2 = LocalTypeForSig(binder, binder.GetFunctionParamType(ifaceFn, p))
+                                    if ct != it2
+                                    {
+                                        ok = false
+                                    }
+
+                                    p = p + 1
+                                }
+
+                                if ok
+                                {
+                                    let cr = LocalTypeForSig(binder, binder.GetFunctionReturnType(cf))
+                                    if cr == wantRet
+                                    {
+                                        return true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                mi = mi + 1
+            }
+
+            let baseName = binder.GetBaseClassName(classIndex)
+            if baseName.Length > 0
+            {
+                let bi = ClassIndexByName(binder, baseName, classCount)
+                if bi >= 0 && bi != classIndex
+                {
+                    return ClassHasMatchingMethod(binder, bi, methodName, ifaceFn, classCount, depth + 1)
+                }
+            }
+
+            return false
         }
 
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32

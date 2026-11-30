@@ -569,9 +569,25 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 修法：对齐 Cs `Parser.Statements.cs` 的 `ParseBlockStatement`，在循环里遇到 `SemicolonToken`
       先 `Match` 跳过再继续（Co 原先缺这段）。
     - 实跑：`SdkFullCorpus` 新增 `semicolon-statements`（单行 `a = 1; b = 2` + `return 42;`）。
-  - 已知剩余（下一片）：泛型接口真正实例化（仍跳过其 `InterfaceImpl`）、静态 facade / syscall 实参的
-    `object` 装箱。
-  - 基线：B1 = B2 = **472064 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **泛型接口真正实例化（B3t）**：
+    - 解析：`extends` 不再 `SkipTypeArguments()`，改用 `ParseTypeReference(lead)` 保留类型实参
+      （`IList<T>` 的 extends 变成 `GenericTypeClause`）。
+    - 合成：`SynthesizeGenericClassMulti` 新增 `SynthesizeGenericTypeRefs`，在替换类型参数后把
+      extends / 参数 / 返回值 / 字段里的具体 `GenericTypeClause` 全部合成为 mangle 类型并改写成
+      `TypeClause`；`PrepareGenericClasses` 在 `_prepareInTemplate` 期间跳过（避免在模板里合成 K|V
+      这类开放实例）；`TypeOfClause` 的类型实参支持 `ArrayTypeClause`/`GenericTypeClause`；
+      `ParameterType` 补 `GenericTypeClause`（泛型形参此前推断为 `?`）。
+    - 接口属性：`BindInterfaceDeclaration` 绑定 `PropertyDeclaration`/`IndexerDeclaration`（无 body
+      的 `get_X`/`set_X`/`get_Item`/`set_Item`）并写 Property 行；IlDriver 对接口 accessor 额外加
+      `SpecialName`。
+    - `InterfaceImpl`：仅对**合成接口**要求类精确实现其全部方法（递归父接口 + base 类链，按
+      `LocalTypeForSig` 比较参数/返回）才发；接口类型自身不裁剪。
+    - 实跑：`SdkFullCorpus` 新增 `generic-interface-dispatch`（`ICollection<i32>` 形参 + 接口分派
+      `Count`/`Contains`，List 实现）。
+    - 剩余：协变 `GetEnumerator(): ListEnumerator<T>` 与 `IEnumerable<T>.GetEnumerator(): IEnumerator<T>`
+      签名不一致，`IEnumerable`/`IList`/`Dictionary` 的 `InterfaceImpl` 仍跳过。
+  - 已知剩余（下一片）：静态 facade / syscall 实参的 `object` 装箱。
+  - 基线：B1 = B2 = **477184 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
