@@ -738,9 +738,9 @@ namespace Cocoa.CodeGen
 
             // B3m: parameter types for class method / ctor call sites, so CoerceOnStack can box
             // value-type arguments passed to `object` parameters.
-            var callParamCap = totalClassMethods * 4 + classCount * 3 + 32
+            var callParamCap = totalClassMethods * 4 + classCount * 24 + 512
             var callParamKeys = new string[callParamCap]
-            var callParamTypes = new string[totalClassMethods * 32 + classCount * 16 + 256]
+            var callParamTypes = new string[totalClassMethods * 32 + classCount * 32 + 1024]
             var callParamOffsets = new i32[callParamCap]
             var callParamCounts = new i32[callParamCap]
             var callParamKeyCount = 0
@@ -836,6 +836,12 @@ namespace Cocoa.CodeGen
                         callParamOffsets[callParamKeyCount] = mSigOff
                         callParamCounts[callParamKeyCount] = mPCnt
                         callParamKeyCount = callParamKeyCount + 1
+                        // B3u: syscall declarations emit as `Syscall|<Class>.<Method>`; register
+                        // the Cocoa parameter types under that key for boxing / numeric coercion.
+                        callParamKeys[callParamKeyCount] = "Syscall|" + className + "." + binder.GetClassMethodName(ci, mi)
+                        callParamOffsets[callParamKeyCount] = mSigOff
+                        callParamCounts[callParamKeyCount] = mPCnt
+                        callParamKeyCount = callParamKeyCount + 1
                         if binder.GetClassMethodIsStatic(ci, mi)
                         {
                             let sTok = 0x06000000 + classStartRow[ci] + ClassMethodRowOffset(binder, ci, mi) + 1
@@ -922,6 +928,42 @@ namespace Cocoa.CodeGen
 
             // 继承字段别名：为派生类登记 `Derived.field -> Base.field token`，
             // 使 `d.a` 能解析到基类字段（照搬 Cs 成员继承）。扫描基类链，含多级。
+            // B3u: facade member/ctor parameter types (Cocoa spelling) for boxing at the call site.
+            ci = 0
+            while ci < classCount
+            {
+                if isRedirectFacade[ci]
+                {
+                    let ftgt = binder.GetClassFacadeTarget(ci)
+                    var fmi = 0
+                    while fmi < binder.GetClassMethodCount(ci)
+                    {
+                        let ffidx = binder.GetClassMethodIndex(ci, fmi)
+                        let fname = binder.GetClassMethodName(ci, fmi)
+                        let fstatic = binder.GetClassMethodIsStatic(ci, fmi)
+                        let fpc = binder.GetFunctionParamCount(ffidx)
+                        let fbase = fstatic ? 0 : 1
+                        callParamKeys[callParamKeyCount] = FacadeMemberKey(ftgt, fname, fpc - fbase)
+                        callParamOffsets[callParamKeyCount] = callParamTypeCount
+                        var fpcnt = 0
+                        var fpi = fbase
+                        while fpi < fpc
+                        {
+                            callParamTypes[callParamTypeCount] = binder.GetFunctionParamType(ffidx, fpi)
+                            callParamTypeCount = callParamTypeCount + 1
+                            fpcnt = fpcnt + 1
+                            fpi = fpi + 1
+                        }
+
+                        callParamCounts[callParamKeyCount] = fpcnt
+                        callParamKeyCount = callParamKeyCount + 1
+                        fmi = fmi + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
             var fieldKeysX = new string[totalFields * 4 + 8]
             var fieldTokensX = new i32[totalFields * 4 + 8]
             var fieldTypesX = new string[totalFields * 4 + 8]

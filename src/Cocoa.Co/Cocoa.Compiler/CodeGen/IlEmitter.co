@@ -3947,11 +3947,14 @@ private field _pendingCount: i32
                     }
 
                     var fa = 4
+                    var fpidx = 0
                     while fa < expr.ChildCount() - 1
                     {
                         if !expr.Child(fa).IsToken()
                         {
                             EmitExpression(expr.Child(fa))
+                            CoerceOnStack(ExprTypeOf(expr.Child(fa)), CallParamTypeAt(fkey, fpidx))
+                            fpidx = fpidx + 1
                         }
 
                         fa = fa + 1
@@ -4190,6 +4193,7 @@ private field _pendingCount: i32
                             if !expr.Child(sya).IsToken()
                             {
                                 EmitExpression(expr.Child(sya))
+                                CoerceOnStack(ExprTypeOf(expr.Child(sya)), CallParamTypeAt(sysKey, sysArgc))
                                 sysArgc = sysArgc + 1
                             }
 
@@ -4211,13 +4215,27 @@ private field _pendingCount: i32
                         if ftok >= 0
                         {
                             var fargCount = 0
+                            var fc0 = 4
+                            while fc0 < expr.ChildCount() - 1
+                            {
+                                if !expr.Child(fc0).IsToken()
+                                {
+                                    fargCount = fargCount + 1
+                                }
+
+                                fc0 = fc0 + 1
+                            }
+
+                            let fpkey = IlDriver.FacadeMemberKey(facadeTarget, expr.Child(2).Text(), fargCount)
+                            var fpidx = 0
                             var fa = 4
                             while fa < expr.ChildCount() - 1
                             {
                                 if !expr.Child(fa).IsToken()
                                 {
                                     EmitExpression(expr.Child(fa))
-                                    fargCount = fargCount + 1
+                                    CoerceOnStack(ExprTypeOf(expr.Child(fa)), CallParamTypeAt(fpkey, fpidx))
+                                    fpidx = fpidx + 1
                                 }
 
                                 fa = fa + 1
@@ -4392,6 +4410,7 @@ private field _pendingCount: i32
                         if !expr.Child(fcp).IsToken()
                         {
                             EmitExpression(expr.Child(fcp))
+                            CoerceOnStack(ExprTypeOf(expr.Child(fcp)), CallParamTypeAt(fckey, fca))
                             fca = fca + 1
                         }
 

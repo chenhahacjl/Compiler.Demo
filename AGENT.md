@@ -586,8 +586,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `Count`/`Contains`，List 实现）。
     - 剩余：协变 `GetEnumerator(): ListEnumerator<T>` 与 `IEnumerable<T>.GetEnumerator(): IEnumerator<T>`
       签名不一致，`IEnumerable`/`IList`/`Dictionary` 的 `InterfaceImpl` 仍跳过。
-  - 已知剩余（下一片）：静态 facade / syscall 实参的 `object` 装箱。
-  - 基线：B1 = B2 = **477184 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **静态 facade / syscall 实参的 `object` 装箱（B3u）**：
+    - 现象：facade 静态/实例调用、facade ctor、syscall 的实参发射从不做 `CoerceOnStack`，形参为 `object`
+      时基元/结构体直接压栈（`String.Format("{0}", 42)` 无法 box）。
+    - 修法：`IlDriver` 为 facade 类方法登记 Cocoa 形参类型（key = `FacadeMemberKey(target,name,arity)`），
+      并为所有类方法额外登记 `Syscall|<Class>.<Method>` 别名 key；`IlEmitter` 在 facade 实例/静态/
+      ctor 与 syscall 四条实参路径上按 `CallParamTypeAt` 做 `CoerceOnStack`（object → box）。
+    - 实跑：`SdkFullCorpus` 新增 `facade-object-arg`（测试内 `[Facade("System.String")]` 包
+      `String.Format(string, object)`，i32/bool 实参装箱后得到 "42"/"True"）。
+  - 已知剩余：协变 `GetEnumerator(): ListEnumerator<T>` 与
+    `IEnumerable<T>.GetEnumerator(): IEnumerator<T>` 签名不一致，`IEnumerable`/`IList`/`Dictionary`
+    的 `InterfaceImpl` 仍跳过（B3t 遗留）。
+  - 基线：B1 = B2 = **478208 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---
