@@ -616,8 +616,24 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 实跑：`SdkFullCorpus` 新增 `explicit-interface-impl`（`IShape.Area/Perimeter`）与
       `facade-interface-impl`（`Resource extends IDisposable` + `IDisposable.Dispose`）；
       `InterfaceDifferentialProbe` 增加 `iface-explicit-impl`/`iface-explicit-two` 与 Cs 语义对齐。
-  - 已知剩余：`IDictionary<K,V>` 仍为简化继承形状。
-  - 基线：B1 = B2 = **483840 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **集合接口 BCL 形状（B3x）**：
+    - `IDictionary<TKey,TValue>` 改为 `extends ICollection<KeyValuePair<..>>, IEnumerable<..>`，`Keys`/`Values`
+      改为数组，补 `Remove(KeyValuePair)`；新增 `IReadOnlyDictionary<TKey,TValue>`
+      （`extends IReadOnlyCollection<..>`）。
+    - `Dictionary<K,V>` 改为 `extends IDictionary<K,V>, IReadOnlyDictionary<K,V>`，补 `IsReadOnly`、
+      `Add(KeyValuePair)`、`Contains(KeyValuePair)`、`CopyTo`、`Remove(KeyValuePair)`；`Keys`/`Values`
+      保持数组快照。
+    - 编译器补齐接口继承成员：IlDriver 为派生接口登记父接口成员别名
+      （`Derived.member -> Base.member` token，含形参类型别名）；Binder 新增
+      `InterfaceMethodReturnType`（沿 extends 做 BFS），供 `MemberCall` 返回类型推断与
+      `ClassPropertyTypeOf` 的继承属性回退；`TypeOfClause` 的泛型基名改用 `TypeClauseLastName`
+      （原 `Child(1).Text()` 在无 lead 时取到 `<`，嵌套泛型被 mangle 成 `<i32__i32__`）。
+    - 实跑：`SdkFullCorpus` 新增 `dictionary-interface`（`IDictionary<i32,i32>` /
+      `IReadOnlyDictionary<i32,i32>` 形参、`Count`/索引器/`ContainsKey`/`IsReadOnly`/
+      `Contains(KVP)`/`Keys`/foreach）；`InterfaceDifferentialProbe` 新增
+      `iface-inherited-member`/`iface-inherited-property`。
+  - 已知剩余：非泛型 `IDictionary`/`IList`/`ICollection` 仍未定义（SDK 只覆盖泛型半边）。
+  - 基线：B1 = B2 = **485888 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---

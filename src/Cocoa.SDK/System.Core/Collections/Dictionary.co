@@ -5,7 +5,7 @@
 
 namespace System.Collections.Generic
 {
-    public class Dictionary<K, V> extends IEnumerable<KeyValuePair<K, V>>
+    public class Dictionary<K, V> extends IDictionary<K, V>, IReadOnlyDictionary<K, V>
     {
         private field _keys: K[]
         private field _values: V[]
@@ -290,6 +290,40 @@ namespace System.Collections.Generic
             _values = newValues
             _next = newNext
             _buckets = newBuckets
+        }
+
+        public property IsReadOnly: bool
+        {
+            get
+            {
+                return false
+            }
+        }
+
+        public function Add(item: KeyValuePair<K, V>): bool
+        {
+            this[item.Key] = item.Value
+            return true
+        }
+
+        public function Contains(item: KeyValuePair<K, V>): bool
+        {
+            return ContainsKey(item.Key)
+        }
+
+        public function CopyTo(array: KeyValuePair<K, V>[], arrayIndex: i32): void
+        {
+            var i = 0
+            while i < _count
+            {
+                array[arrayIndex + i] = new KeyValuePair<K, V>(_keys[i], _values[i])
+                i = i + 1
+            }
+        }
+
+        public function Remove(item: KeyValuePair<K, V>): bool
+        {
+            return Remove(item.Key)
         }
 
         /// <summary>返回键值对枚举器（快照数组），支撑 foreach。BCL Dictionary 枚举器同构。</summary>

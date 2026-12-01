@@ -109,14 +109,17 @@ namespace Cocoa.CodeAnalysis.Binder
                             var parameters = BindParameters(methodDeclaration.Parameters);
                             var returnType = BindTypeClause(methodDeclaration.Type) ?? TypeSymbol.Void;
 
-                            if (interfaceType.GetDeclaredMethod(methodDeclaration.Identifier.Text) == null)
+                            var method = new FunctionSymbol(methodDeclaration.Identifier.Text, parameters, returnType, methodDeclaration, containingClass: interfaceType, visibility: visibility)
                             {
-                                var method = new FunctionSymbol(methodDeclaration.Identifier.Text, parameters, returnType, methodDeclaration, containingClass: interfaceType, visibility: visibility)
-                                {
-                                    IsAbstract = true,
-                                    IsVirtual = true,
-                                    TypeParameters = _declaringMethodTypeParameters,
-                                };
+                                IsAbstract = true,
+                                IsVirtual = true,
+                                TypeParameters = _declaringMethodTypeParameters,
+                            };
+
+                            // 接口成员也按“名称 + 参数类型”判重（与类一致）；IDictionary 同时有
+                            // Remove(TKey) 与 Remove(KeyValuePair<..>)，仅按名称判重会误报已声明。
+                            if (!interfaceType.HasDeclaredMethodSignature(methodDeclaration.Identifier.Text, method))
+                            {
                                 DocumentationBackfill.BackfillDocumentation(method, methodDeclaration, _diagnostics);
                                 BindWhereClauses(methodDeclaration.WhereClauses, method.TypeParameters);
 

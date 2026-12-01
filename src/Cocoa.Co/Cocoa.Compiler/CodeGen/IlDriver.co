@@ -1142,6 +1142,110 @@ namespace Cocoa.CodeGen
                 ci = ci + 1
             }
 
+            // B3x: interface inheritance aliases: DerivedInterface.member -> BaseInterface.member token,
+            // so member access/call through a derived interface (e.g. IReadOnlyDictionary.Count) resolves.
+            var ici = 0
+            while ici < classCount
+            {
+                if binder.IsInterface(ici)
+                {
+                    let ifaceDerived = binder.GetClassName(ici)
+                    var iq = new i32[classCount + 1]
+                    var iqSeen = new bool[classCount]
+                    var iqHead = 0
+                    var iqTail = 0
+                    var iq0 = 0
+                    while iq0 < binder.GetInterfaceCount(ici)
+                    {
+                        let pn0 = binder.GetInterfaceName(ici, iq0)
+                        let pi0 = ClassIndexByName(binder, pn0, classCount)
+                        if pi0 >= 0
+                        {
+                            if !iqSeen[pi0]
+                            {
+                                iqSeen[pi0] = true
+                                iq[iqTail] = pi0
+                                iqTail = iqTail + 1
+                            }
+                        }
+                        iq0 = iq0 + 1
+                    }
+                    while iqHead < iqTail
+                    {
+                        let pi = iq[iqHead]
+                        iqHead = iqHead + 1
+                        var pmi = 0
+                        while pmi < binder.GetClassMethodCount(pi)
+                        {
+                            let pmn = binder.GetClassMethodName(pi, pmi)
+                            if pmn != ".ctor"
+                            {
+                                if cmx < methodKeysX.Length
+                                {
+                                    methodKeysX[cmx] = ifaceDerived + "." + pmn
+                                    methodTokensX[cmx] = 0x06000000 + classStartRow[pi] + ClassMethodRowOffset(binder, pi, pmi) + 1
+                                    methodReturnsX[cmx] = binder.GetFunctionReturnType(binder.GetClassMethodIndex(pi, pmi)) != "void"
+                                    typeKeysX[cmx] = ifaceDerived + "." + pmn
+                                    typeValsX[cmx] = ""
+                                    let baseCpKey = binder.GetClassName(pi) + "." + pmn
+                                    var bcp = 0
+                                    var bcpOff = -1
+                                    var bcpCnt = 0
+                                    while bcp < callParamKeyCount
+                                    {
+                                        if callParamKeys[bcp] == baseCpKey
+                                        {
+                                            bcpOff = callParamOffsets[bcp]
+                                            bcpCnt = callParamCounts[bcp]
+                                        }
+                                        bcp = bcp + 1
+                                    }
+                                    if bcpOff >= 0
+                                    {
+                                        if callParamKeyCount < callParamCap
+                                        {
+                                            callParamKeys[callParamKeyCount] = ifaceDerived + "." + pmn
+                                            callParamOffsets[callParamKeyCount] = callParamTypeCount
+                                            var bcpj = 0
+                                            while bcpj < bcpCnt
+                                            {
+                                                callParamTypes[callParamTypeCount] = callParamTypes[bcpOff + bcpj]
+                                                callParamTypeCount = callParamTypeCount + 1
+                                                bcpj = bcpj + 1
+                                            }
+                                            callParamCounts[callParamKeyCount] = bcpCnt
+                                            callParamKeyCount = callParamKeyCount + 1
+                                        }
+                                    }
+                                    cmx = cmx + 1
+                                }
+                            }
+                            pmi = pmi + 1
+                        }
+                        var iq2 = 0
+                        while iq2 < binder.GetInterfaceCount(pi)
+                        {
+                            let pn2 = binder.GetInterfaceName(pi, iq2)
+                            let pi2 = ClassIndexByName(binder, pn2, classCount)
+                            if pi2 >= 0
+                            {
+                                if !iqSeen[pi2]
+                                {
+                                    if iqTail < iq.Length
+                                    {
+                                        iqSeen[pi2] = true
+                                        iq[iqTail] = pi2
+                                        iqTail = iqTail + 1
+                                    }
+                                }
+                            }
+                            iq2 = iq2 + 1
+                        }
+                    }
+                }
+                ici = ici + 1
+            }
+
             var emitter = new IlEmitter()
             // B3：facade 表（简单名 → BCL 目标全名 / 是否值类型）供发射端识别 facade 调用。
             var facadeSimple = new string[classCount]

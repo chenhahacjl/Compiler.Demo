@@ -4466,7 +4466,7 @@ _localCount = 0
             // 而 return 的 new ImmutableArray<i32> 推断为 ImmutableArrayi32__ → 类型不匹配。
             if k == "GenericTypeClause"
             {
-                let baseName = node.ChildCount() > 1 ? node.Child(1).Text() : ""
+                let baseName = TypeClauseLastName(node)
                 var argSpec = ""
                 var gi = 0
                 while gi < node.ChildCount()
@@ -4781,7 +4781,8 @@ _localCount = 0
                         mi = mi + 1
                     }
 
-                    return ""
+                    let ifaceProp = InterfaceMethodReturnType(className, getterName)
+                    return ifaceProp
                 }
 
                 ci = ci + 1
@@ -4789,6 +4790,73 @@ _localCount = 0
 
             return ""
         }
+
+        /// <summary>B3x: return type of a method declared on an inherited interface (BFS over extends).</summary>
+        private function InterfaceMethodReturnType(className: string, methodName: string): string
+        {
+            let start = ClassIndexByName(className)
+            if start < 0
+            {
+                return ""
+            }
+
+            var queue = new i32[_classCount + 1]
+            var seen = new bool[_classCount]
+            var head = 0
+            var tail = 0
+            var qi = 0
+            while qi < _classInterfaceCounts[start]
+            {
+                let pi = ClassIndexByName(_classInterfaceNames[_classInterfaceOffsets[start] + qi])
+                if pi >= 0
+                {
+                    if !seen[pi]
+                    {
+                        seen[pi] = true
+                        queue[tail] = pi
+                        tail = tail + 1
+                    }
+                }
+                qi = qi + 1
+            }
+
+            while head < tail
+            {
+                let ci = queue[head]
+                head = head + 1
+                var mi = 0
+                while mi < _classMethodCounts[ci]
+                {
+                    let off = _classMethodOffsets[ci] + mi
+                    if _classMethodNames[off] == methodName
+                    {
+                        return _functions[_classMethodIndexes[off]].ReturnType
+                    }
+                    mi = mi + 1
+                }
+                var qi2 = 0
+                while qi2 < _classInterfaceCounts[ci]
+                {
+                    let pi2 = ClassIndexByName(_classInterfaceNames[_classInterfaceOffsets[ci] + qi2])
+                    if pi2 >= 0
+                    {
+                        if !seen[pi2]
+                        {
+                            seen[pi2] = true
+                            if tail < queue.Length
+                            {
+                                queue[tail] = pi2
+                                tail = tail + 1
+                            }
+                        }
+                    }
+                    qi2 = qi2 + 1
+                }
+            }
+
+            return ""
+        }
+
 
         /// <summary>
         /// 字段声明类查找（沿 BaseType 链）。Cs 的字段解析走基类链，派生类方法体内
@@ -5592,6 +5660,13 @@ _localCount = 0
                 }
 
                 // ���㺯����ȫ�����֣��� ������������
+                // B3x: inherited interface method return type (e.g. IDictionary.GetEnumerator).
+                let ifaceRet = InterfaceMethodReturnType(vt, m)
+                if ifaceRet.Length > 0
+                {
+                    return ifaceRet
+                }
+
                 var gfi2 = IndexOfString(_functionNames, _functionCount, m)
                 if gfi2 >= 0
                 {
