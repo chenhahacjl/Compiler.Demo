@@ -1554,6 +1554,11 @@ namespace Cocoa.CodeGen
                         {
                             mFlags[r] = 0x1886
                         }
+                        else if binder.GetClassMethodExplicitIface(ci, mi2).Length > 0
+                        {
+                            // B3w: explicit interface impl mirrors Cs (public|hidebysig|virtual, no newslot/final).
+                            mFlags[r] = 0x0C6
+                        }
                         else if binder.GetClassMethodIsOverride(ci, mi2)
                         {
                             // 继承 override：public|virtual（不 newslot，按名/签名复用基类 vtable 槽）。
@@ -1860,6 +1865,34 @@ namespace Cocoa.CodeGen
             if usesFuncValue { memberRefCount = memberRefCount + 2 }
             // lock：Monitor.Enter(object) + Monitor.Exit(object) 两个 MemberRef。
             if usesLock { memberRefCount = memberRefCount + 2 }
+            // B3w: one MemberRef per facade-interface explicit implementation (MethodImpl declaration).
+            var facadeExplicitCount = 0
+            var fxc = 0
+            while fxc < classCount
+            {
+                if !isRedirectFacade[fxc]
+                {
+                    var fxm = 0
+                    while fxm < binder.GetClassMethodCount(fxc)
+                    {
+                        let fex = binder.GetClassMethodExplicitIface(fxc, fxm)
+                        if fex.Length > 0
+                        {
+                            let fir = binder.FindTypeRow(fex)
+                            if fir >= 0 && isRedirectFacade[fir]
+                            {
+                                facadeExplicitCount = facadeExplicitCount + 1
+                            }
+                        }
+
+                        fxm = fxm + 1
+                    }
+                }
+
+                fxc = fxc + 1
+            }
+
+            memberRefCount = memberRefCount + facadeExplicitCount
             var memberRefParent = new i32[memberRefCount]
             var memberRefName = new string[memberRefCount]
             var memberRefSig = new string[memberRefCount]
@@ -1960,6 +1993,43 @@ namespace Cocoa.CodeGen
             }
 
             // #US 堆：种子 0 + 各字符串 Utf16Blob
+            // B3w: facade interface explicit impl MemberRefs (MethodDeclaration = MemberRef).
+            var facadeExplicitMemberRow = new i32[facadeExplicitCount]
+            var fxBase = memberRefCount - facadeExplicitCount
+            var fxPos = 0
+            ci = 0
+            while ci < classCount
+            {
+                if !isRedirectFacade[ci]
+                {
+                    var femi = 0
+                    while femi < binder.GetClassMethodCount(ci)
+                    {
+                        let fex2 = binder.GetClassMethodExplicitIface(ci, femi)
+                        if fex2.Length > 0
+                        {
+                            let fir2 = binder.FindTypeRow(fex2)
+                            if fir2 >= 0 && isRedirectFacade[fir2]
+                            {
+                                let fmember = ExplicitMemberName(binder.GetClassMethodName(ci, femi))
+                                let fmidx = binder.GetClassMethodIndex(ci, femi)
+                                let frow2 = fxBase + fxPos
+                                memberRefParent[frow2] = facadeTypeRow[fir2]
+                                memberRefParentTag[frow2] = 1
+                                memberRefName[frow2] = fmember
+                                memberRefSig[frow2] = MethodSig(binder, fmidx, false, 1)
+                                facadeExplicitMemberRow[fxPos] = frow2 + 1
+                                fxPos = fxPos + 1
+                            }
+                        }
+
+                        femi = femi + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
             var usHex = "00"
             var us = 0
             while us < usCount[0]
@@ -2074,6 +2144,85 @@ namespace Cocoa.CodeGen
                 pi = pi + 1
             }
 
+            // B3w: MethodImpl rows for explicit interface implementations (user TypeDef interfaces).
+            var methodImplTotal = 0
+            ci = 0
+            while ci < classCount
+            {
+                if !isRedirectFacade[ci]
+                {
+                    var mim = 0
+                    while mim < binder.GetClassMethodCount(ci)
+                    {
+                        let ex = binder.GetClassMethodExplicitIface(ci, mim)
+                        if ex.Length > 0
+                        {
+                            let iRow0 = binder.FindTypeRow(ex)
+                            if iRow0 >= 0
+                            {
+                                if ClassMethodIndexByName(binder, iRow0, ExplicitMemberName(binder.GetClassMethodName(ci, mim))) >= 0
+                                {
+                                    methodImplTotal = methodImplTotal + 1
+                                }
+                            }
+                        }
+
+                        mim = mim + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
+            var methodImplClass = new i32[methodImplTotal]
+            var methodImplBody = new i32[methodImplTotal]
+            var methodImplDecl = new i32[methodImplTotal]
+            var methodImplDeclRef = new bool[methodImplTotal]
+            var mip = 0
+            var facadeCursor = 0
+            ci = 0
+            while ci < classCount
+            {
+                if !isRedirectFacade[ci]
+                {
+                    var mim2 = 0
+                    while mim2 < binder.GetClassMethodCount(ci)
+                    {
+                        let ex2 = binder.GetClassMethodExplicitIface(ci, mim2)
+                        if ex2.Length > 0
+                        {
+                            let iRow = binder.FindTypeRow(ex2)
+                            if iRow >= 0
+                            {
+                                let imi = ClassMethodIndexByName(binder, iRow, ExplicitMemberName(binder.GetClassMethodName(ci, mim2)))
+                                if imi >= 0
+                                {
+                                    methodImplClass[mip] = typeDefRowOf[ci]
+                                    methodImplBody[mip] = classStartRow[ci] + ClassMethodRowOffset(binder, ci, mim2) + 1
+                                    if isRedirectFacade[iRow]
+                                    {
+                                        methodImplDecl[mip] = facadeExplicitMemberRow[facadeCursor]
+                                        methodImplDeclRef[mip] = true
+                                        facadeCursor = facadeCursor + 1
+                                    }
+                                    else
+                                    {
+                                        methodImplDecl[mip] = classStartRow[iRow] + ClassMethodRowOffset(binder, iRow, imi) + 1
+                                        methodImplDeclRef[mip] = false
+                                    }
+
+                                    mip = mip + 1
+                                }
+                            }
+                        }
+
+                        mim2 = mim2 + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
             var propNames = new string[propKeep]
             var propSigs = new string[propKeep]
             var propOwnerRows = new i32[propKeep]
@@ -2143,7 +2292,8 @@ namespace Cocoa.CodeGen
                 bTypeNames, bFieldLists, bMethodLists,
                 bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
-                propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows)
+                propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows,
+                methodImplClass, methodImplBody, methodImplDecl, methodImplDeclRef)
             builder.SetIfaceImplInterfaceRef(ifaceImplInterfaceRef)
             builder.SetUserTypeExtends(bExtends)
             let tables = builder.TablesHex()
@@ -3947,6 +4097,34 @@ namespace Cocoa.CodeGen
             }
 
             return false
+        }
+
+        /// <summary>B3w: member name after the last dot of `IFace.Member`.</summary>
+        private static function ExplicitMemberName(qualified: string): string
+        {
+            let dot = qualified.LastIndexOf(".")
+            if dot >= 0 && dot + 1 < qualified.Length
+            {
+                return qualified.substring(dot + 1, qualified.Length - dot - 1)
+            }
+
+            return qualified
+        }
+
+        private static function ClassMethodIndexByName(binder: Binder, classIndex: i32, name: string): i32
+        {
+            var mi = 0
+            while mi < binder.GetClassMethodCount(classIndex)
+            {
+                if binder.GetClassMethodName(classIndex, mi) == name
+                {
+                    return mi
+                }
+
+                mi = mi + 1
+            }
+
+            return -1
         }
 
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32

@@ -84,6 +84,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodIndexes: i32[]
         private field _classMethodNodes: Node[]
         private field _classMethodStatic: bool[]
+        // B3w: explicit interface implementation prefix ("IFace" from `IFace.Member`), "" otherwise.
+        private field _classMethodExplicitIface: string[]
         // B3g: import (P/Invoke) metadata: dll name + callconv (0x0100 Winapi / 0x0200 Cdecl / 0x0300 Stdcall).
         private field _classMethodDllName: string[]
         private field _classMethodImportFlags: i32[]
@@ -220,6 +222,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classMethodIndexes = new i32[8]
             b._classMethodNodes = new Node[8]
             b._classMethodStatic = new bool[8]
+            b._classMethodExplicitIface = new string[8]
             b._classMethodDllName = new string[8]
             b._classMethodImportFlags = new i32[8]
             b._pendingImportDll = ""
@@ -3739,6 +3742,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var mo = new bool[_classMethodOverride.Length * 2]
                 var md = new string[_classMethodDllName.Length * 2]
                 var mf = new i32[_classMethodImportFlags.Length * 2]
+                var me = new string[_classMethodExplicitIface.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -3750,6 +3754,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     mo[g2] = _classMethodOverride[g2]
                     md[g2] = _classMethodDllName[g2]
                     mf[g2] = _classMethodImportFlags[g2]
+                    me[g2] = _classMethodExplicitIface[g2]
                     g2 = g2 + 1
                 }
 
@@ -3761,11 +3766,20 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodOverride = mo
                 _classMethodDllName = md
                 _classMethodImportFlags = mf
+                _classMethodExplicitIface = me
             }
 
             _classMethodIndexes[midx] = methodIndex
             _classMethodNodes[midx] = node
             _classMethodNames[midx] = methodName
+            var exIface = ""
+            let exDot = methodName.LastIndexOf(".")
+            if exDot > 0
+            {
+                exIface = methodName.substring(0, exDot)
+            }
+
+            _classMethodExplicitIface[midx] = exIface
             _classMethodStatic[midx] = isStatic
             _classMethodVirtual[midx] = MethodIsVirtual(node)
             _classMethodOverride[midx] = MethodIsOverride(node)
@@ -3816,6 +3830,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var mo = new bool[_classMethodOverride.Length * 2]
                 var md = new string[_classMethodDllName.Length * 2]
                 var mf = new i32[_classMethodImportFlags.Length * 2]
+                var me = new string[_classMethodExplicitIface.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -3827,6 +3842,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     mo[g2] = _classMethodOverride[g2]
                     md[g2] = _classMethodDllName[g2]
                     mf[g2] = _classMethodImportFlags[g2]
+                    me[g2] = _classMethodExplicitIface[g2]
                     g2 = g2 + 1
                 }
 
@@ -3838,11 +3854,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodOverride = mo
                 _classMethodDllName = md
                 _classMethodImportFlags = mf
+                _classMethodExplicitIface = me
             }
 
             _classMethodIndexes[midx] = methodIndex
             _classMethodNodes[midx] = node
             _classMethodNames[midx] = ".ctor"
+            _classMethodExplicitIface[midx] = ""
             _classMethodStatic[midx] = false
             _classMethodVirtual[midx] = false
             _classMethodOverride[midx] = false
@@ -6864,6 +6882,18 @@ _localCount = 0
         public function GetClassMethodIsOverride(index: i32, methodIndex: i32): bool
         {
             return _classMethodOverride[_classMethodOffsets[index] + methodIndex]
+        }
+
+        /// <summary>B3w: explicit interface prefix of class method ("IFace" for `IFace.Member`), "" otherwise.</summary>
+        public function GetClassMethodExplicitIface(index: i32, methodIndex: i32): string
+        {
+            let i = _classMethodOffsets[index] + methodIndex
+            if i < 0 || i >= _classMethodTotal
+            {
+                return ""
+            }
+
+            return _classMethodExplicitIface[i]
         }
 
         public function GetClassMethodIsAbstract(index: i32, methodIndex: i32): bool

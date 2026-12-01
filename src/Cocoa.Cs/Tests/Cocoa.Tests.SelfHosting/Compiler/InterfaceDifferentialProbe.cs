@@ -30,6 +30,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             ("iface-local-dispatch", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let i: I = c return i.Get() }\n", false),
             ("iface-param", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 5 } }\nfunction UseI(x: I): i32 { return x.Get() }\nfunction Main(): i32 { let c = new C() return UseI(c) }\n", false),
             ("two-impls", "interface I { function Get(): i32 }\nclass A extends I { public function Get(): i32 { return 1 } }\nclass B extends I { public function Get(): i32 { return 2 } }\nfunction Main(): i32 { let a = new A() let b = new B() let ai: I = a let bi: I = b return ai.Get() * 10 + bi.Get() }\n", false),
+            ("iface-explicit-impl", "interface I { function Get(): i32 }\nclass C extends I { public function I.Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let i: I = c return i.Get() }\n", false),
+            ("iface-explicit-two", "interface I { function A(): i32 function B(): i32 }\nclass C extends I { public function I.A(): i32 { return 3 } public function I.B(): i32 { return 4 } }\nfunction Main(): i32 { let c = new C() let i: I = c return i.A() * 10 + i.B() }\n", false),
             ("iface-is-rejected", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let b = c is I return 0 }\n", true),
             ("iface-as-rejected", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let i = c as I return 0 }\n", true),
         };

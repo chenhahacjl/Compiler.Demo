@@ -661,6 +661,20 @@ namespace Cocoa.CodeAnalysis.Syntax
             return ParseStatement()
         }
 
+        /// <summary>B3w: merge `Iface.Member` into a single IdentifierToken (mirrors Cs ParseQualifiedNameSuffix).</summary>
+        private function ParseQualifiedNameSuffix(identifier: Node): Node
+        {
+            var id = identifier
+            while KindName() == "DotToken" && LookKindName() == "IdentifierToken"
+            {
+                Advance()
+                let next = Match("IdentifierToken")
+                id = Node.MakeToken("IdentifierToken", id.Text() + "." + next.Text())
+            }
+
+            return id
+        }
+
         private function ParseFunctionDeclaration(attrs: Node, mods: Node[], modCount: i32): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
@@ -677,7 +691,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             fn.Add(Match("FunctionKeyword"))
-            fn.Add(Match("IdentifierToken"))
+            fn.Add(ParseQualifiedNameSuffix(Match("IdentifierToken")))
             if KindName() == "LessToken"
             {
                 fn.Add(ParseTypeParameterList())

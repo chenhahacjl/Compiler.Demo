@@ -606,8 +606,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 实跑：`generic-interface-dispatch` 扩展为 `IEnumerable<i32>` 形参 foreach、`IList<i32>` 形参索引器、
       `ICollection<i32>` 形参 `Count`/`Contains`；`IEnumerable`/`IList`/`ICollection` 的 `InterfaceImpl`
       现在全部发射，List/HashSet/Dictionary 可正常加载与分派。
-  - 已知剩余：显式接口实现（`MethodImpl` 表）仍不支持；`IDictionary<K,V>` 仍为简化继承形状。
-  - 基线：B1 = B2 = **480768 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **显式接口实现（MethodImpl 表，B3w）**：
+    - Parser：`function IFace.Member(...)` 的标识符按 Cs `ParseQualifiedNameSuffix` 合并为单个 `IdentifierToken`（`IFace.Member`）。
+    - Binder：`BindClassMethod` 以最后一个 `.` 拆出接口前缀，`GetClassMethodExplicitIface` 暴露给后端；
+      方法名保持 `IFace.Member`，按 Cs 置为 `public|hidebysig|virtual`（0x0C6，无 newslot/final）。
+    - IlDriver/IlMetadataBuilder：为每个显式实现登记 MethodImpl 行（`Class` + `MethodBody` + `MethodDeclaration`）；
+      用户接口的声明用 MethodDef 行，facade 接口（如 `System.IDisposable`）用 MemberRef；
+      `#~` 增加 MethodImpl 表位（valid bit `0x02000000`）与行数（MethodSemantics 之后、ModuleRef 之前）。
+    - 实跑：`SdkFullCorpus` 新增 `explicit-interface-impl`（`IShape.Area/Perimeter`）与
+      `facade-interface-impl`（`Resource extends IDisposable` + `IDisposable.Dispose`）；
+      `InterfaceDifferentialProbe` 增加 `iface-explicit-impl`/`iface-explicit-two` 与 Cs 语义对齐。
+  - 已知剩余：`IDictionary<K,V>` 仍为简化继承形状。
+  - 基线：B1 = B2 = **483840 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
 
 ---

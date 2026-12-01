@@ -74,6 +74,11 @@ namespace Cocoa.CodeGen
         private field _propOwnerRows: i32[]
         private field _propGetterRows: i32[]
         private field _propSetterRows: i32[]
+        // B3w: MethodImpl rows (0x19): Class(TypeDef) + MethodBody(MethodDefOrRef) + MethodDeclaration(MethodDefOrRef).
+        private field _methodImplClass: i32[]
+        private field _methodImplBody: i32[]
+        private field _methodImplDecl: i32[]
+        private field _methodImplDeclRef: bool[]
         // MemberRef Parent coded tag（TypeRef=1 / TypeSpec=4）
         private field _memberRefParentTag: i32[]
 
@@ -102,7 +107,8 @@ namespace Cocoa.CodeGen
             userTypeIsInterface: bool[], userTypeIsAbstract: bool[], userTypeIsValueType: bool[],
             ifaceImplClass: i32[], ifaceImplInterface: i32[],
             typeSpecSig: string[],
-            propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[])
+            propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[],
+            methodImplClass: i32[], methodImplBody: i32[], methodImplDecl: i32[], methodImplDeclRef: bool[])
         {
             _moduleName = moduleName
             _assemblyName = assemblyName
@@ -162,6 +168,10 @@ namespace Cocoa.CodeGen
             _propOwnerRows = propOwnerRows
             _propGetterRows = propGetterRows
             _propSetterRows = propSetterRows
+            _methodImplClass = methodImplClass
+            _methodImplBody = methodImplBody
+            _methodImplDecl = methodImplDecl
+            _methodImplDeclRef = methodImplDeclRef
             _userTypeCount = userTypeName.Length
 
             _stringCount = 0
@@ -307,6 +317,8 @@ namespace Cocoa.CodeGen
             let memberRefParentBig = typeDefCount + typeRefCount + methodDefCount + fieldCount + _typeSpecSig.Length >= (1 << 13)
             let hasCustomAttributeBig = Max2(Max2(Max2(Max2(typeRefCount, typeDefCount), Max2(methodDefCount, paramCount)), Max2(memberRefCount, standAloneSigCount)), Max2(1, assemblyRefCount)) >= (1 << 11)
             let customAttributeTypeBig = Max2(methodDefCount, memberRefCount) >= (1 << 13)
+            let methodDefOrRefBig = Max2(methodDefCount, memberRefCount) >= (1 << 15)
+            let methodImplCount = _methodImplClass.Length
             let memberForwardedBig = Max2(methodDefCount, fieldCount) >= (1 << 15)
             let hasSemanticsBig = Max2(_propNames.Length, 1) >= (1 << 15)
             var heapSizes = 0
@@ -346,6 +358,7 @@ namespace Cocoa.CodeGen
             }
 
             if moduleRefCount > 0 { validLow = validLow | 0x04000000 } // ModuleRef 0x1A
+            if methodImplCount > 0 { validLow = validLow | 0x02000000 } // MethodImpl 0x19
             if importCount > 0 { validLow = validLow | 0x10000000 }    // ImplMap 0x1C
 
             var validHigh = 0x00000001
@@ -373,6 +386,7 @@ namespace Cocoa.CodeGen
                 t = t + HexCodec.HexU32(PropSemanticsCount()) // MethodSemantics 0x18
             }
 
+            if methodImplCount > 0 { t = t + HexCodec.HexU32(methodImplCount) }
             if moduleRefCount > 0 { t = t + HexCodec.HexU32(moduleRefCount) }
             if _typeSpecSig.Length > 0 { t = t + HexCodec.HexU32(_typeSpecSig.Length) }
             if importCount > 0 { t = t + HexCodec.HexU32(importCount) }
@@ -648,6 +662,24 @@ namespace Cocoa.CodeGen
                 t = t + RefHex(semRows[si], methodBig)
                 t = t + RefHex((semProps[si] << 1) | 1, hasSemanticsBig) // HasSemantics: Property tag=1
                 si = si + 1
+            }
+
+            // ---- MethodImpl (0x19): Class(TypeDef) + MethodBody(MethodDefOrRef) + MethodDeclaration(MethodDefOrRef) ----
+            i = 0
+            while i < methodImplCount
+            {
+                t = t + RefHex(_methodImplClass[i], typeDefBig)
+                t = t + RefHex(_methodImplBody[i] << 1, methodDefOrRefBig)
+                if i < _methodImplDeclRef.Length && _methodImplDeclRef[i]
+                {
+                    t = t + RefHex((_methodImplDecl[i] << 1) | 1, methodDefOrRefBig)
+                }
+                else
+                {
+                    t = t + RefHex(_methodImplDecl[i] << 1, methodDefOrRefBig)
+                }
+
+                i = i + 1
             }
 
             // ---- ModuleRef (0x1A): Name ----
