@@ -18,6 +18,10 @@ namespace Cocoa.Tests.SelfHosting
             ManagedBackend.Register();
             NativeBackend.Register();
             InterpreterBackend.Register();
+
+            // 重复编译缓存：每个探针都会用 Cs 前端重建一次 self-host 编译器（同一 runner 模板
+            // 在多个用例间完全相同），开启后同进程/跨进程只发射一次。
+            Cocoa.CodeAnalysis.EmitArtifactCache.Enable();
         }
     }
 }

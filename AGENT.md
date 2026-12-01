@@ -635,6 +635,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   - 已知剩余：非泛型 `IDictionary`/`IList`/`ICollection` 仍未定义（SDK 只覆盖泛型半边）。
   - 基线：B1 = B2 = **485888 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
+  - **测试基建：发射产物缓存（EmitArtifactCache）**：
+    - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
+      现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」
+      做内容键，命中即把缓存的 `DLL/PDB` 复制回输出路径并还原诊断（位置置空，测试只看消息/错误性）。
+    - 默认关闭，`Cocoa.Tests.SelfHosting` 模块初始化时 `Enable()`；缓存目录
+      `%TEMP%\cocoa-emit-cache-v1`（14 天自动清理）。带副作用的发射（版本资源 / IR 导出 /
+      脚本增量 / 无 `SourcePath` 的 coa）不缓存。
+    - 效果：28 个使用同一 `BuildDllHex(src)` driver 模板的探针类共用 1 次构建，
+      `CollectionProbe` 冷 49.5s → 热 4.5s；整轮冷门禁 54min → 46min（56 个不同 driver 各建一次
+      仍是冷启动主成本），不重建源码的重复运行基本只剩用例执行时间。重建 Cs/Co 编译器会使
+      键整体失效（重新冷启动）。`COCOA_EMIT_CACHE_DEBUG=1` 可打印 hit/miss/store 日志。
 
 ---
 

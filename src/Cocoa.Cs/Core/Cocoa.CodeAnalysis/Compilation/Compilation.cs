@@ -621,6 +621,20 @@ namespace Cocoa.CodeAnalysis
                 return diagnostics;
             }
 
+            // 重复编译缓存（默认关闭，测试工程开启）：同源同引用同目标的成功发射直接复用产物，
+            // 跳过绑定与发射。带副作用的发射（版本资源/IR 导出/脚本增量/coa）不缓存。
+            var cacheable = versionInfo == null
+                && resourceOptions == null
+                && irOutputDirectory == null
+                && Previous == null
+                && !IsScript;
+            var cacheKey = EmitArtifactCache.ComputeKey(this, moduleName, references, target, emitLibrary, cacheable);
+            var restored = cacheKey == null ? null : EmitArtifactCache.TryRestore(cacheKey, moduleName, outputPath);
+            if (restored != null)
+            {
+                return restored.Value;
+            }
+
             var program = GetProgram();
 
             // 与 Evaluate/EmitCoa 一致的门禁（重构阶段 1a/A3）：绑定/单态化产出的错误
@@ -655,7 +669,13 @@ namespace Cocoa.CodeAnalysis
             }
 
             // 成功路径也带上 GlobalScope 警告（using 未解析等），供 CLI 打印
-            return diagnostics.Concat(backendDiagnostics).ToImmutableArray();
+            var allDiagnostics = diagnostics.Concat(backendDiagnostics).ToImmutableArray();
+            if (cacheKey != null && !allDiagnostics.HasErrors())
+            {
+                EmitArtifactCache.Store(cacheKey, moduleName, outputPath, allDiagnostics);
+            }
+
+            return allDiagnostics;
         }
 
         /// <summary>
