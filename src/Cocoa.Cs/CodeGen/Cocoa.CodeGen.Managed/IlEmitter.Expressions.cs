@@ -374,6 +374,16 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
+            // object -> value type is an unboxing conversion (C# `(int)o`), not a numeric
+            // conversion: Convert.ToInt32 turns null into 0 and accepts strings, hiding
+            // type errors. Emit unbox.any with the boxed TypeRef token instead.
+            if ((node.Expression.Type == TypeSymbol.Object || node.Expression.Type == NamedTypeSymbol.SystemObject) &&
+                node.Type.IsValueType)
+            {
+                il.Emit(IlOpCodeTable.Get("Unbox_Any"), IsInstTypeToken(node.Type));
+                return;
+            }
+
             // decimal/half（非 IL 基元）：转换经 System.Convert（装箱 + To<X>），避免 op_Explicit 按返回类型重载歧义
             if (node.Expression.Type == TypeSymbol.Decimal || node.Type == TypeSymbol.Decimal ||
                 node.Expression.Type == TypeSymbol.Float16 || node.Type == TypeSymbol.Float16)

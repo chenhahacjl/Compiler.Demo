@@ -26,6 +26,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             ("ctrl-plain-main", "function Main(): i32 { return 4 }\n", false),
             ("ctrl-class-call", "class C { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() return c.Get() }\n", false),
+            ("unbox-i32", "function Main(): i32 { let o: object = 41 let x: i32 = (i32)o return x + 1 }\n", false),
+            ("unbox-bool", "function Main(): i32 { let o: object = true let b: bool = (bool)o if b { return 42 } return 1 }\n", false),
             ("iface-direct-call", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() return c.Get() }\n", false),
             ("iface-local-dispatch", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let i: I = c return i.Get() }\n", false),
             ("iface-param", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 5 } }\nfunction UseI(x: I): i32 { return x.Get() }\nfunction Main(): i32 { let c = new C() return UseI(c) }\n", false),

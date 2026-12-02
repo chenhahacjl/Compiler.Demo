@@ -632,7 +632,6 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `IReadOnlyDictionary<i32,i32>` 形参、`Count`/索引器/`ContainsKey`/`IsReadOnly`/
       `Contains(KVP)`/`Keys`/foreach）；`InterfaceDifferentialProbe` 新增
       `iface-inherited-member`/`iface-inherited-property`。
-  - 已知剩余：`object` → 值类型拆箱（`unbox.any`）仍缺失（见下）。
   - **非泛型集合（B3y）**：
     - `NonGenericCollections.co` 定义 `IEnumerable/IEnumerator/ICollection/IList/IDictionary`
       （BCL 形状）与 `DictionaryEntry`/`ArrayList`/`ArrayListEnumerator`/`Hashtable`/
@@ -651,7 +650,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       Remove/Count/foreach/GetEnumerator().Key/Keys/Values/CopyTo）与
       `non-generic-collection-interfaces`（IList/IDictionary/IEnumerator 接口形参、接口索引器/
       Add/RemoveAt/IndexOf/Contains）。
-  - 基线：B1 = B2 = **486400 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **拆箱转换（B3z，`object` → 值类型）**：
+    - 此前 `(i32)o` 走数值转换，直接对 object 引用发 `conv.i4`（把引用位当整数），
+      而 `(i64)o` 因源类型判定失败被当成引用转换 → 运行时 `InvalidCastException`。
+    - Co `IlEmitter.EmitExpression` 的 `CallExpression` 转换分支：先取操作数静态类型，
+      若为 `object` 且目标是值类型，改发 `unbox.any <值类型 token>`（`BoxValueTypeToken`，
+      `hasObjectSlot` 时 IlDriver 已预登记基元 TypeRef 行），否则维持原转换路径。
+    - Cs `IlEmitter.EmitConversionExpression` 同规则：`object`/`System.Object` → `IsValueType`
+      时发 `unbox.any`（用 `IsInstTypeToken`）；不再走 `Convert.ToInt32`（那会把 null 当 0、
+      接受 string，掩盖类型错误）。
+    - `ExprTypeOf` 补齐两处返回类型推断，否则转换看不到真实的 `object` 源类型：
+      接口/类索引器 `owner[i]` 取 `get_Item` 的返回类型；实例调用先按接收者类型查
+      `RecvType.Method`，再退回裸方法名（避免命中别的类的同名方法）。
+    - 实跑：`InterfaceDifferentialProbe` 新增 `unbox-i32`/`unbox-bool`（self-host 与 Cs 双轨），
+      `SdkFullCorpus` 新增 `object-unbox`（`(i32)il[0]`、`(i64)`、`(bool)` 往返）。
+  - 基线：B1 = B2 = **486912 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
