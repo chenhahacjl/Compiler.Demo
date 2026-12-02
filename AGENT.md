@@ -632,21 +632,26 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `IReadOnlyDictionary<i32,i32>` 形参、`Count`/索引器/`ContainsKey`/`IsReadOnly`/
       `Contains(KVP)`/`Keys`/foreach）；`InterfaceDifferentialProbe` 新增
       `iface-inherited-member`/`iface-inherited-property`。
-  - 已知剩余：非泛型 `IDictionary`/`IList`/`ICollection` 仍未定义（SDK 只覆盖泛型半边）。
-  - **非泛型集合类（B3y）**：
-    - 新增 `NonGenericCollections.co`：`DictionaryEntry`、`ArrayList`（含 `ArrayListEnumerator`）、
-      `Hashtable`（线性扫描，含 `HashtableEnumerator` 的 `Current/Key/Value/Entry`）。
-      `foreach` 走结构化 `GetEnumerator/MoveNext/Current`（不依赖接口）。
+  - 已知剩余：`object` → 值类型拆箱（`unbox.any`）仍缺失（见下）。
+  - **非泛型集合（B3y）**：
+    - `NonGenericCollections.co` 定义 `IEnumerable/IEnumerator/ICollection/IList/IDictionary`
+      （BCL 形状）与 `DictionaryEntry`/`ArrayList`/`ArrayListEnumerator`/`Hashtable`/
+      `HashtableEnumerator`；类用结构化 `GetEnumerator()` 支撑 foreach，另以显式
+      `IEnumerable.GetEnumerator()`（B3w MethodImpl）实现接口。
     - `IlDriver` 修 `object[]`：`ScanArrayElems` 原先把 `object` 归到 classElems 导致
       `Unresolved array element type: object`；现登记为 TypeRef 行 1（System.Object）的 newarr 元素 token。
+    - **同名类型架构修复**：此前泛型 `interface` 模板也会进入类型表（与泛型 class 不同），
+      非泛型 `IList` 等同名接口会被模板遮蔽（`GetEnumerator` 返回 `IEnumeratorT__`）；
+      且 `IlDriver.ShouldEmitInterfaceRow` 用 `ClassIsGeneric(简单名)` 压掉了具体非泛型接口的
+      InterfaceImpl 行（运行时 `TypeLoadException: does not implement or inherit`）。现 Binder
+      跳过所有带 `TypeParameterList` 的接口声明（与 class 一致），`ShouldEmitInterfaceRow`
+      只在解析不到 TypeDef 行时跳过；同名具体类型仍由 mangled 实例名区分（如 `IList__i32__`）。
     - 实跑：`SdkFullCorpus` 新增 `arraylist-non-generic`（Add/Count/Contains/IndexOf/索引器读写/
-      Insert/Remove/RemoveAt/foreach/CopyTo）与 `hashtable-non-generic`（Add/索引器/Contains/
-      Remove/Count/foreach/GetEnumerator().Key/Keys/Values/CopyTo）。
-    - **已知阻塞**：非泛型接口名 `IEnumerable/IEnumerator/ICollection/IList/IDictionary` 与
-      `System.Collections.Generic` 的泛型模板**简单名相同**；Co Binder/IlDriver 只按简单名标识类型
-      （类型表无命名空间，TypeDef 也按简单名发射），声明后会静默绑定到泛型模板（实测 `extends IList`
-      0 诊断但语义错误）。补齐接口需要先做「命名空间限定类型身份」，见已知限制文档。
-  - 基线：B1 = B2 = **485888 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+      Insert/Remove/RemoveAt/foreach/CopyTo）、`hashtable-non-generic`（Add/索引器/Contains/
+      Remove/Count/foreach/GetEnumerator().Key/Keys/Values/CopyTo）与
+      `non-generic-collection-interfaces`（IList/IDictionary/IEnumerator 接口形参、接口索引器/
+      Add/RemoveAt/IndexOf/Contains）。
+  - 基线：B1 = B2 = **486400 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；

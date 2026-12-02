@@ -2579,6 +2579,29 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
+            // Generic interface templates are synthesis sources only, exactly like generic
+            // classes: they must not enter the class table, otherwise a non-generic interface
+            // sharing the same simple name (System.Collections.IEnumerable vs
+            // System.Collections.Generic.IEnumerable<T>) is shadowed by the template and
+            // member return types resolve to open forms such as IEnumeratorT__.
+            var ifaceIsTemplate = false
+            var ifaceTp = 0
+            while ifaceTp < node.ChildCount()
+            {
+                let ifaceTpChild = node.Child(ifaceTp)
+                if ifaceTpChild != null ? ifaceTpChild.Kind() == "TypeParameterList" : false
+                {
+                    ifaceIsTemplate = true
+                }
+
+                ifaceTp = ifaceTp + 1
+            }
+
+            if ifaceIsTemplate == true
+            {
+                return
+            }
+
             let ci = _classCount
             EnsureClassCapacity(ci)
 

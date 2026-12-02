@@ -4091,14 +4091,20 @@ namespace Cocoa.CodeGen
         /// <summary>B3t: emit InterfaceImpl only when a synthesized interface is fully implemented.</summary>
         private static function ShouldEmitInterfaceRow(binder: Binder, classIndex: i32, ifaceName: string, ifaceRow: i32, isFacadeIface: bool, classCount: i32): bool
         {
-            if binder.ClassIsGeneric(ifaceName)
-            {
-                return false
-            }
-
-            if isFacadeIface || ifaceRow < 0
+            if isFacadeIface
             {
                 return true
+            }
+
+            // Unresolved names (e.g. an open generic clause that was never monomorphized)
+            // have no TypeDef row and must not produce a bogus InterfaceImpl entry.
+            // NB: a concrete non-generic interface may share its simple name with a generic
+            // template (System.Collections.IList vs System.Collections.Generic.IList<T>);
+            // ClassIsGeneric() looks at the AST node, so it must not suppress the concrete
+            // row when ifaceRow >= 0.
+            if ifaceRow < 0
+            {
+                return false
             }
 
             if binder.IsInterface(classIndex)

@@ -1,7 +1,7 @@
 // Cocoa 系统标准库 · System.Collections 模块
-// 泛型集合接口集（按 C# BCL 泛型半边对齐，第二阶段）
-// 注：仅定义泛型半边；非泛型 IList/ICollection/IDictionary 因 Current:object 与
-// 显式接口实现限制未定义。KeyValuePair 用 class（CO 无 struct）。
+// ���ͼ��Ͻӿڼ����� C# BCL ���Ͱ�߶��룩
+// �Ƿ��� IEnumerable/IEnumerator/ICollection/IList/IDictionary ��
+// NonGenericCollections.co��KeyValuePair �� class��CO �� struct����
 
 namespace System.Collections.Generic
 {

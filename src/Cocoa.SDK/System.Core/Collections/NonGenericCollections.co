@@ -1,14 +1,54 @@
-// Cocoa standard library - System.Collections non-generic collections.
-// NOTE (B3y): the BCL non-generic interfaces (IEnumerable/IEnumerator/ICollection/
-// IList/IDictionary) share simple names with the generic templates in
-// System.Collections.Generic. The Co binder identifies types by simple name only, so
-// declaring them would silently bind to the generic template. They are therefore not
-// defined yet; the concrete classes below expose the same members serially and rely on
-// structural GetEnumerator for foreach. Namespace-qualified type identity is the
-// prerequisite for adding the interfaces (see docs-dev plan).
+// Cocoa standard library - System.Collections non-generic collections (B3y).
+// Interfaces: IEnumerable/IEnumerator/ICollection/IList/IDictionary (BCL shapes).
+// Generic interface templates are no longer registered in the class table (Binder
+// skips TypeParameterList declarations, mirroring generic classes), so non-generic
+// interfaces can share simple names with System.Collections.Generic.* templates.
+// ArrayList/Hashtable keep structural GetEnumerator() for foreach and add explicit
+// IEnumerable.GetEnumerator() (B3w MethodImpl) for interface dispatch.
 
 namespace System.Collections
 {
+    /// <summary>Non-generic enumerator (BCL shape).</summary>
+    public interface IEnumerable
+    {
+        function GetEnumerator(): IEnumerator
+    }
+
+    public interface IEnumerator
+    {
+        function MoveNext(): bool
+        property Current: object { get; }
+        function Reset(): void
+    }
+
+    public interface ICollection extends IEnumerable
+    {
+        property Count: i32 { get; }
+        function CopyTo(array: object[], index: i32): void
+    }
+
+    public interface IList extends ICollection
+    {
+        property this[index: i32]: object { get; set; }
+        function Add(value: object): i32
+        function Clear(): void
+        function Contains(value: object): bool
+        function IndexOf(value: object): i32
+        function Insert(index: i32, value: object): void
+        function Remove(value: object): void
+        function RemoveAt(index: i32): void
+    }
+
+    public interface IDictionary extends ICollection
+    {
+        property this[key: object]: object { get; set; }
+        property Keys: object[] { get; }
+        property Values: object[] { get; }
+        function Add(key: object, value: object): void
+        function Clear(): void
+        function Contains(key: object): bool
+        function Remove(key: object): void
+    }
     /// <summary>Key/value pair produced by Hashtable enumeration (BCL DictionaryEntry).</summary>
     public class DictionaryEntry
     {
@@ -44,7 +84,7 @@ namespace System.Collections
     }
 
     /// <summary>Non-generic dynamic array (BCL ArrayList subset).</summary>
-    public class ArrayList
+    public class ArrayList extends IList
     {
         private field _items: object[]
         private field _count: i32
@@ -199,6 +239,11 @@ namespace System.Collections
             return new ArrayListEnumerator(_items, _count)
         }
 
+        public function IEnumerable.GetEnumerator(): IEnumerator
+        {
+            return new ArrayListEnumerator(_items, _count)
+        }
+
         private function SameObject(a: object, b: object): bool
         {
             if a == null
@@ -240,7 +285,7 @@ namespace System.Collections
     }
 
     /// <summary>Forward enumerator for ArrayList (object elements).</summary>
-    public class ArrayListEnumerator
+    public class ArrayListEnumerator extends IEnumerator
     {
         private field _items: object[]
         private field _count: i32
@@ -274,7 +319,7 @@ namespace System.Collections
     }
 
     /// <summary>Non-generic key/value map (BCL Hashtable subset, linear scan).</summary>
-    public class Hashtable
+    public class Hashtable extends IDictionary
     {
         private field _keys: object[]
         private field _values: object[]
@@ -422,6 +467,11 @@ namespace System.Collections
             return new HashtableEnumerator(_keys, _values, _count)
         }
 
+        public function IEnumerable.GetEnumerator(): IEnumerator
+        {
+            return new HashtableEnumerator(_keys, _values, _count)
+        }
+
         private function IndexOfKey(key: object): i32
         {
             var i = 0
@@ -482,7 +532,7 @@ namespace System.Collections
     }
 
     /// <summary>Forward enumerator for Hashtable (yields DictionaryEntry objects).</summary>
-    public class HashtableEnumerator
+    public class HashtableEnumerator extends IEnumerator
     {
         private field _keys: object[]
         private field _values: object[]
