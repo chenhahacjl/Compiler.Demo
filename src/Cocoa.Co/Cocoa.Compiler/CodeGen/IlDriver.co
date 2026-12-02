@@ -2921,6 +2921,27 @@ namespace Cocoa.CodeGen
                         primCount[0] = primCount[0] + 1
                     }
                 }
+                else if elemType == "object"
+                {
+                    // B3y: object[] needs System.Object (TypeRef row 1) as newarr element token.
+                    var foundObj = false
+                    var po = 0
+                    while po < primCount[0]
+                    {
+                        if primElems[po] == "object"
+                        {
+                            foundObj = true
+                        }
+
+                        po = po + 1
+                    }
+
+                    if !foundObj && primCount[0] < primElems.Length
+                    {
+                        primElems[primCount[0]] = "object"
+                        primCount[0] = primCount[0] + 1
+                    }
+                }
                 else if elemType.Length > 0
                 {
                     var found = false

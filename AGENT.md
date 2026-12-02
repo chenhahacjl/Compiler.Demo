@@ -633,6 +633,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `Contains(KVP)`/`Keys`/foreach）；`InterfaceDifferentialProbe` 新增
       `iface-inherited-member`/`iface-inherited-property`。
   - 已知剩余：非泛型 `IDictionary`/`IList`/`ICollection` 仍未定义（SDK 只覆盖泛型半边）。
+  - **非泛型集合类（B3y）**：
+    - 新增 `NonGenericCollections.co`：`DictionaryEntry`、`ArrayList`（含 `ArrayListEnumerator`）、
+      `Hashtable`（线性扫描，含 `HashtableEnumerator` 的 `Current/Key/Value/Entry`）。
+      `foreach` 走结构化 `GetEnumerator/MoveNext/Current`（不依赖接口）。
+    - `IlDriver` 修 `object[]`：`ScanArrayElems` 原先把 `object` 归到 classElems 导致
+      `Unresolved array element type: object`；现登记为 TypeRef 行 1（System.Object）的 newarr 元素 token。
+    - 实跑：`SdkFullCorpus` 新增 `arraylist-non-generic`（Add/Count/Contains/IndexOf/索引器读写/
+      Insert/Remove/RemoveAt/foreach/CopyTo）与 `hashtable-non-generic`（Add/索引器/Contains/
+      Remove/Count/foreach/GetEnumerator().Key/Keys/Values/CopyTo）。
+    - **已知阻塞**：非泛型接口名 `IEnumerable/IEnumerator/ICollection/IList/IDictionary` 与
+      `System.Collections.Generic` 的泛型模板**简单名相同**；Co Binder/IlDriver 只按简单名标识类型
+      （类型表无命名空间，TypeDef 也按简单名发射），声明后会静默绑定到泛型模板（实测 `extends IList`
+      0 诊断但语义错误）。补齐接口需要先做「命名空间限定类型身份」，见已知限制文档。
   - 基线：B1 = B2 = **485888 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：

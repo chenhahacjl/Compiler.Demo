@@ -1,0 +1,543 @@
+// Cocoa standard library - System.Collections non-generic collections.
+// NOTE (B3y): the BCL non-generic interfaces (IEnumerable/IEnumerator/ICollection/
+// IList/IDictionary) share simple names with the generic templates in
+// System.Collections.Generic. The Co binder identifies types by simple name only, so
+// declaring them would silently bind to the generic template. They are therefore not
+// defined yet; the concrete classes below expose the same members serially and rely on
+// structural GetEnumerator for foreach. Namespace-qualified type identity is the
+// prerequisite for adding the interfaces (see docs-dev plan).
+
+namespace System.Collections
+{
+    /// <summary>Key/value pair produced by Hashtable enumeration (BCL DictionaryEntry).</summary>
+    public class DictionaryEntry
+    {
+        private field _key: object
+        private field _value: object
+
+        public constructor(key: object, value: object)
+        {
+            _key = key
+            _value = value
+        }
+
+        public property Key: object
+        {
+            get
+            {
+                return _key
+            }
+        }
+
+        public property Value: object
+        {
+            get
+            {
+                return _value
+            }
+
+            set
+            {
+                _value = value
+            }
+        }
+    }
+
+    /// <summary>Non-generic dynamic array (BCL ArrayList subset).</summary>
+    public class ArrayList
+    {
+        private field _items: object[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _items = new object[4]
+            _count = 0
+        }
+
+        public constructor(capacity: i32)
+        {
+            if capacity < 1
+            {
+                capacity = 1
+            }
+
+            _items = new object[capacity]
+            _count = 0
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[index: i32]: object
+        {
+            get
+            {
+                return _items[index]
+            }
+
+            set
+            {
+                _items[index] = value
+            }
+        }
+
+        public function Add(value: object): i32
+        {
+            EnsureCapacity(_count + 1)
+            _items[_count] = value
+            _count = _count + 1
+            return _count - 1
+        }
+
+        public function Clear(): void
+        {
+            var i = 0
+            while i < _count
+            {
+                _items[i] = null
+                i = i + 1
+            }
+
+            _count = 0
+        }
+
+        public function Contains(value: object): bool
+        {
+            return IndexOf(value) >= 0
+        }
+
+        public function IndexOf(value: object): i32
+        {
+            var i = 0
+            while i < _count
+            {
+                if SameObject(_items[i], value)
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        public function Insert(index: i32, value: object): void
+        {
+            if index < 0
+            {
+                return
+            }
+
+            if index > _count
+            {
+                index = _count
+            }
+
+            EnsureCapacity(_count + 1)
+            var i = _count
+            while i > index
+            {
+                _items[i] = _items[i - 1]
+                i = i - 1
+            }
+
+            _items[index] = value
+            _count = _count + 1
+        }
+
+        public function Remove(value: object): void
+        {
+            let index = IndexOf(value)
+            if index >= 0
+            {
+                RemoveAt(index)
+            }
+        }
+
+        public function RemoveAt(index: i32): void
+        {
+            if index < 0
+            {
+                return
+            }
+
+            if index >= _count
+            {
+                return
+            }
+
+            var i = index
+            while i < _count - 1
+            {
+                _items[i] = _items[i + 1]
+                i = i + 1
+            }
+
+            _count = _count - 1
+            _items[_count] = null
+        }
+
+        public function CopyTo(array: object[], index: i32): void
+        {
+            var i = 0
+            while i < _count
+            {
+                array[index + i] = _items[i]
+                i = i + 1
+            }
+        }
+
+        public function GetEnumerator(): ArrayListEnumerator
+        {
+            return new ArrayListEnumerator(_items, _count)
+        }
+
+        private function SameObject(a: object, b: object): bool
+        {
+            if a == null
+            {
+                return b == null
+            }
+
+            if b == null
+            {
+                return false
+            }
+
+            return a.Equals(b)
+        }
+
+        private function EnsureCapacity(needed: i32): void
+        {
+            if needed <= _items.Length
+            {
+                return
+            }
+
+            var capacity = _items.Length * 2
+            if capacity < needed
+            {
+                capacity = needed
+            }
+
+            var grown = new object[capacity]
+            var i = 0
+            while i < _count
+            {
+                grown[i] = _items[i]
+                i = i + 1
+            }
+
+            _items = grown
+        }
+    }
+
+    /// <summary>Forward enumerator for ArrayList (object elements).</summary>
+    public class ArrayListEnumerator
+    {
+        private field _items: object[]
+        private field _count: i32
+        private field _index: i32
+
+        public constructor(items: object[], count: i32)
+        {
+            _items = items
+            _count = count
+            _index = -1
+        }
+
+        public function MoveNext(): bool
+        {
+            _index = _index + 1
+            return _index < _count
+        }
+
+        public property Current: object
+        {
+            get
+            {
+                return _items[_index]
+            }
+        }
+
+        public function Reset(): void
+        {
+            _index = -1
+        }
+    }
+
+    /// <summary>Non-generic key/value map (BCL Hashtable subset, linear scan).</summary>
+    public class Hashtable
+    {
+        private field _keys: object[]
+        private field _values: object[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _keys = new object[4]
+            _values = new object[4]
+            _count = 0
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[key: object]: object
+        {
+            get
+            {
+                let index = IndexOfKey(key)
+                if index >= 0
+                {
+                    return _values[index]
+                }
+
+                return null
+            }
+
+            set
+            {
+                let index = IndexOfKey(key)
+                if index >= 0
+                {
+                    _values[index] = value
+                    return
+                }
+
+                Add(key, value)
+            }
+        }
+
+        /// <summary>Key snapshot (insertion order).</summary>
+        public property Keys: object[]
+        {
+            get
+            {
+                var result = new object[_count]
+                var i = 0
+                while i < _count
+                {
+                    result[i] = _keys[i]
+                    i = i + 1
+                }
+
+                return result
+            }
+        }
+
+        /// <summary>Value snapshot (insertion order).</summary>
+        public property Values: object[]
+        {
+            get
+            {
+                var result = new object[_count]
+                var i = 0
+                while i < _count
+                {
+                    result[i] = _values[i]
+                    i = i + 1
+                }
+
+                return result
+            }
+        }
+
+        public function Add(key: object, value: object): void
+        {
+            if IndexOfKey(key) >= 0
+            {
+                return
+            }
+
+            EnsureCapacity(_count + 1)
+            _keys[_count] = key
+            _values[_count] = value
+            _count = _count + 1
+        }
+
+        public function Clear(): void
+        {
+            var i = 0
+            while i < _count
+            {
+                _keys[i] = null
+                _values[i] = null
+                i = i + 1
+            }
+
+            _count = 0
+        }
+
+        public function Contains(key: object): bool
+        {
+            return IndexOfKey(key) >= 0
+        }
+
+        public function Remove(key: object): void
+        {
+            let index = IndexOfKey(key)
+            if index < 0
+            {
+                return
+            }
+
+            var i = index
+            while i < _count - 1
+            {
+                _keys[i] = _keys[i + 1]
+                _values[i] = _values[i + 1]
+                i = i + 1
+            }
+
+            _count = _count - 1
+            _keys[_count] = null
+            _values[_count] = null
+        }
+
+        public function CopyTo(array: object[], index: i32): void
+        {
+            var i = 0
+            while i < _count
+            {
+                array[index + i] = new DictionaryEntry(_keys[i], _values[i])
+                i = i + 1
+            }
+        }
+
+        public function GetEnumerator(): HashtableEnumerator
+        {
+            return new HashtableEnumerator(_keys, _values, _count)
+        }
+
+        private function IndexOfKey(key: object): i32
+        {
+            var i = 0
+            while i < _count
+            {
+                if SameObject(_keys[i], key)
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        private function SameObject(a: object, b: object): bool
+        {
+            if a == null
+            {
+                return b == null
+            }
+
+            if b == null
+            {
+                return false
+            }
+
+            return a.Equals(b)
+        }
+
+        private function EnsureCapacity(needed: i32): void
+        {
+            if needed <= _keys.Length
+            {
+                return
+            }
+
+            var capacity = _keys.Length * 2
+            if capacity < needed
+            {
+                capacity = needed
+            }
+
+            var grownKeys = new object[capacity]
+            var grownValues = new object[capacity]
+            var i = 0
+            while i < _count
+            {
+                grownKeys[i] = _keys[i]
+                grownValues[i] = _values[i]
+                i = i + 1
+            }
+
+            _keys = grownKeys
+            _values = grownValues
+        }
+    }
+
+    /// <summary>Forward enumerator for Hashtable (yields DictionaryEntry objects).</summary>
+    public class HashtableEnumerator
+    {
+        private field _keys: object[]
+        private field _values: object[]
+        private field _count: i32
+        private field _index: i32
+
+        public constructor(keys: object[], values: object[], count: i32)
+        {
+            _keys = keys
+            _values = values
+            _count = count
+            _index = -1
+        }
+
+        public function MoveNext(): bool
+        {
+            _index = _index + 1
+            return _index < _count
+        }
+
+        public property Current: object
+        {
+            get
+            {
+                return new DictionaryEntry(_keys[_index], _values[_index])
+            }
+        }
+
+        public property Key: object
+        {
+            get
+            {
+                return _keys[_index]
+            }
+        }
+
+        public property Value: object
+        {
+            get
+            {
+                return _values[_index]
+            }
+        }
+
+        public property Entry: DictionaryEntry
+        {
+            get
+            {
+                return new DictionaryEntry(_keys[_index], _values[_index])
+            }
+        }
+
+        public function Reset(): void
+        {
+            _index = -1
+        }
+    }
+}
