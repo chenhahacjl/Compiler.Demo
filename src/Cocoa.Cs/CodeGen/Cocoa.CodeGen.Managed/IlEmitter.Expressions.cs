@@ -547,7 +547,10 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
-            if (node.Expression.Type is NamedTypeSymbol fromClass && node.Type is NamedTypeSymbol toClass)
+            // 值类型不参与引用转换：struct 的 BaseType 链经 System.ValueType 到 System.Object，
+            // 若先命中「派生类 → 基类」分支会把 P → object 误判为引用上转、跳过 box。
+            if (node.Expression.Type is NamedTypeSymbol fromClass && node.Type is NamedTypeSymbol toClass &&
+                !fromClass.IsValueType && !toClass.IsValueType)
             {
                 if (toClass.IsInterface &&
                     (fromClass == toClass || fromClass.IsBaseOf(toClass) || fromClass.GetAllInterfaces().Contains(toClass)))
@@ -685,13 +688,22 @@ namespace Cocoa.CodeGen.Managed
         /// <summary>值类型（bool/int/long/char/byte/double/短整型/浮点/枚举）→ 装箱为 System.Object 参数。</summary>
         private void EmitBoxIfValueType(IlAssembler il, TypeSymbol type)
         {
+            // 基元/枚举（corlib 类型）先走 BoxedTypeName 映射：它们自身也是
+            // NamedTypeSymbol/TypeKind.Struct，若先命中下面的用户 struct 分支，
+            // ToIlType 会返回内联基元 IlType（无 TypeRef token），PatchTokens 抛
+            // KeyNotFoundException（'Cocoa.IlMetadata.IlType' was not present）。
             var boxed = BoxedTypeName(type);
-            if (boxed == null)
+            if (boxed != null)
             {
+                il.Emit(IlOpCodeTable.Get("Box"), _framework.RequireType(boxed));
                 return;
             }
 
-            il.Emit(IlOpCodeTable.Get("Box"), _framework.RequireType(boxed));
+            // 用户 struct：box 需要该类型的 TypeDef/TypeRef token，直接走 ToIlType。
+            if (type is NamedTypeSymbol { TypeKind: TypeKind.Struct } structType)
+            {
+                il.Emit(IlOpCodeTable.Get("Box"), ToIlType(structType));
+            }
         }
 
         /// <summary>值类型装箱用 corlib 类型全名（isinst/box 需要 TypeRef；基元 ToIlType 返回内联元素类型不可作 token）。</summary>

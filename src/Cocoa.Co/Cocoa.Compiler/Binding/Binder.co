@@ -8737,9 +8737,21 @@ _localCount = 0
                 let operand = node.ChildCount() > 3 ? node.Child(3) : null
                 if operand != null
                 {
-                    if ct == "string" || ct == "i32" || ct == "i64" || ct == "f32" || ct == "f64" ||
-                       ct == "bool" || ct == "char" || ct == "i8" || ct == "i16" ||
-                       ct == "u8" || ct == "u16" || ct == "u32" || ct == "u64"
+                    // B3A: user struct/enum targets are value types too; `(T)o` must unbox.
+                    var castValueTarget = TypeRules.IsValueType(ct) || IsEnumType(ct)
+                    if !castValueTarget
+                    {
+                        let castClass = ClassIndexByName(ct)
+                        if castClass >= 0
+                        {
+                            if IsValueTypeClass(castClass)
+                            {
+                                castValueTarget = true
+                            }
+                        }
+                    }
+
+                    if ct == "string" || castValueTarget
                     {
                         let syn = Node.MakeCompound("CallExpression")
                         syn.Add(Node.MakeToken("IdentifierToken", ct))

@@ -1441,6 +1441,12 @@ private field _pendingCount: i32
                     return fn
                 }
 
+                // B3A: a user struct/enum cast `T(e)` has type T.
+                if IsBoxedValueType(fn)
+                {
+                    return fn
+                }
+
                 // B3p: same-class overload selection by argument types (return type must follow the chosen overload).
                 var ctArgTypes = new string[expr.ChildCount() + 4]
                 var ctArgCount = 0
@@ -3668,13 +3674,7 @@ private field _pendingCount: i32
                 var cnode = expr as BoundCallExpression
                 let callName = cnode != null ? cnode.FunctionName : BoundNodeFactory.Call(expr).FunctionName
                 // 类型名转换：char(x)/i32(x)/f64(x)… → 发射实参 + 对应 Conv（数值已在同槽位）
-                if expr.ChildCount() > 1 &&
-                    (callName == "char" || callName == "i8" ||
-                     callName == "i16" || callName == "i32" ||
-                     callName == "i64" || callName == "f32" ||
-                     callName == "f64" || callName == "u8" ||
-                     callName == "u16" || callName == "u32" ||
-                     callName == "u64" || callName == "bool")
+                if expr.ChildCount() > 1 && IsBoxedValueType(callName)
                 {
                     let cname = callName
                     // object -> value type must unbox (unbox.any T); Conv.* would
@@ -3736,6 +3736,14 @@ private field _pendingCount: i32
                     else if cname == "u64"
                     {
                         _assembler.EmitOperand("Conv_U8", 0, 0, -1)
+                    }
+                    else if IsUserEnumType(cname)
+                    {
+                        // Enum targets live as i32 on the stack; narrow non-i32 sources.
+                        if convSrcType != "i32" && convSrcType != ""
+                        {
+                            _assembler.EmitOperand("Conv_I4", 0, 0, -1)
+                        }
                     }
                 }
                 else if expr.ChildCount() > 0 && expr.Child(0).Text() == "string"

@@ -662,9 +662,22 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - `ExprTypeOf` 补齐两处返回类型推断，否则转换看不到真实的 `object` 源类型：
       接口/类索引器 `owner[i]` 取 `get_Item` 的返回类型；实例调用先按接收者类型查
       `RecvType.Method`，再退回裸方法名（避免命中别的类的同名方法）。
-    - 实跑：`InterfaceDifferentialProbe` 新增 `unbox-i32`/`unbox-bool`（self-host 与 Cs 双轨），
-      `SdkFullCorpus` 新增 `object-unbox`（`(i32)il[0]`、`(i64)`、`(bool)` 往返）。
-  - 基线：B1 = B2 = **486912 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+    - 实跑：`InterfaceDifferentialProbe` 新增 `unbox-i32`/`unbox-bool`/`unbox-struct`（self-host 与 Cs 双轨），
+      `SdkFullCorpus` 新增 `object-unbox`（`(i32)il[0]`、`(i64)`、`(bool)` 往返）、`struct-unbox`、`enum-unbox`。
+  - **用户 struct/enum 拆箱（B3A）**：
+    - Co `Binder.CastExpression` 原先只为基元类型合成 `T(e)`，`(MyStruct)o` / `(MyEnum)o` 直接透传操作数，
+      把 object 引用当成结构体值/枚举写入局部。现目标为值类型（`TypeRules.IsValueType`、`IsEnumType`、
+      类表 `IsValueTypeClass`）也合成 `CallExpression`。
+    - Co `IlEmitter` 转换分支的判定从硬编码基元列表改为 `IsBoxedValueType(callName)`；源为 `object` 时发
+      `unbox.any`（struct → TypeDef、enum → Int32）；enum 目标对非 i32 数值源补 `Conv_I4`。
+      `ExprTypeOf` 让 `T(e)` 返回 `T`。
+    - Cs 两处修正（Cs 自身错误）：
+      * `EmitBoxIfValueType` 现在支持用户 struct（先查 corlib 基元/枚举名，再走 `ToIlType` 取 TypeDef/TypeRef）。
+        此前 struct → object 完全不发 `box`（`BoxedTypeName` 只覆盖基元/枚举且 `RequireType` 解析不到用户类型）。
+      * `EmitConversionExpression` 的引用转换分支排除值类型：struct 的 BaseType 链经 `System.ValueType` 到
+        `System.Object`，原 `toClass.IsBaseOf(fromClass)` 把 `P → object` 误判为引用上转而提前 return。
+  - 已知剩余：接口源 → 值类型拆箱（`(i32)iface`）仍未覆盖（Cs/Co 都只判 `object` 源）。
+  - 基线：B1 = B2 = **486400 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
