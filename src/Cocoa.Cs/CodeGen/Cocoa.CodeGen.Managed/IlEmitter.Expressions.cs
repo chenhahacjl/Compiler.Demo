@@ -1078,6 +1078,12 @@ namespace Cocoa.CodeGen.Managed
                     il.Emit(IlOpCodeTable.Get("Ldflda"), _fieldToken(member.Field));
                     return;
 
+                case BoundElementAccessExpression element when element.Target.Type.ElementType != null:
+                    EmitExpression(il, element.Target);
+                    EmitExpression(il, element.Index);
+                    il.Emit(IlOpCodeTable.Get("Ldelema"), OperandForTypeToken(ToIlType(element.Type)));
+                    return;
+
                 default:
                     throw new System.Exception($"struct 字段访问的接收者必须可寻址：{target.Kind}");
             }

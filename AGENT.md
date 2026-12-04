@@ -705,10 +705,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `ArrayElemToken`/`OperandForTypeToken` 路径。
     - 实跑：Cs `StructValueTypeTests.Struct_Array_StoreAndLoad`、
       Co `StructValueTypeProbe.StructArray_StoreAndLoad`（`new Point[2]` + 整元素赋/取 → 14）。
-  - 已知剩余：经数组元素的字段访问/赋值（`a[0].x = ...` 需把 `ldelema` 作为 lvalue 取址器）、
-    rvalue struct 实例方法链式调用待覆盖。
-  - 基线：B1 = B2 = **487424 B**；全量 SelfHosting 套件 **284 项 = 275 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1101/1101、Integration 290/290、CodeAnalysis 2009/2009。
+  - **经数组元素的 struct 字段访问（B3D）**：
+    - `EmitValueTypeReceiverAddress`（Cs）/`EmitValueTypeAddress`（Co）新增元素访问分支：
+      `a[i]` 作为 struct 字段/方法的接收者时发 `ldelema`（带元素类型 token）取托管指针，
+      后续 `ldfld`/`stfld` 直接作用于数组槽位（此前 `a[0].x = ...` 报
+      「struct 字段访问的接收者必须可寻址」/「Unsupported struct receiver address」）。
+    - 实跑：Cs `StructValueTypeTests.Struct_Array_ElementFieldAccess`、
+      Co `StructValueTypeProbe.StructArray_ElementFieldAccess`（`a[0].x = 40` → 402）。
+  - 已知剩余：rvalue struct 实例方法链式调用（`a.Add(b).Duration()`）待覆盖。
+  - 基线：B1 = B2 = **487936 B**；全量 SelfHosting 套件 **285 项 = 276 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1102/1102、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

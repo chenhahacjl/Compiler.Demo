@@ -327,5 +327,30 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "}\n";
             Assert.Equal(14, RunCo(src, "StructArray"));
         }
+
+        [Fact]
+        public void StructArray_ElementFieldAccess()
+        {
+            var src =
+                "struct Point\n" +
+                "{\n" +
+                "    public field x: i32\n" +
+                "    public field y: i32\n" +
+                "    public constructor(x: i32, y: i32)\n" +
+                "    {\n" +
+                "        this.x = x\n" +
+                "        this.y = y\n" +
+                "    }\n" +
+                "}\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let a = new Point[2]\n" +
+                "    a[0] = new Point(1, 2)\n" +
+                "    a[0].x = 40\n" +
+                "    a[0].y = 2\n" +
+                "    return a[0].x * 10 + a[0].y\n" +
+                "}\n";
+            Assert.Equal(402, RunCo(src, "StructArrayField"));
+        }
     }
 }

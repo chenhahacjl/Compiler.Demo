@@ -211,5 +211,32 @@ function Main()
             var (_, stdout) = EmitAndRun(source, "StructArray");
             Assert.Equal("14\r\n", stdout);
         }
+
+        [Fact]
+        public void Struct_Array_ElementFieldAccess()
+        {
+            var source = @"
+struct Point
+{
+    public field x: i32
+    public field y: i32
+    public constructor(x: i32, y: i32)
+    {
+        this.x = x
+        this.y = y
+    }
+}
+
+function Main()
+{
+    var a = new Point[2]
+    a[0] = new Point(1, 2)
+    a[0].x = 40
+    a[0].y = 2
+    Console.WriteLine(a[0].x * 10 + a[0].y)
+}";
+            var (_, stdout) = EmitAndRun(source, "StructArrayField");
+            Assert.Equal("402\r\n", stdout);
+        }
     }
 }

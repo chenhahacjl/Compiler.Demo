@@ -5406,6 +5406,22 @@ private field _pendingCount: i32
                 }
             }
 
+            if k == "ElementAccessExpression"
+            {
+                let ownerE = ExprTypeOf(target.Child(0))
+                if ownerE.IndexOf("[]") == ownerE.Length - 2
+                {
+                    let tokE = ArrayElemToken(ArrayElemTypeOf(ownerE))
+                    if tokE >= 0
+                    {
+                        EmitExpression(target.Child(0))
+                        EmitExpression(target.Child(1))
+                        _assembler.EmitOperand("Ldelema", 8, tokE, -1)
+                        return true
+                    }
+                }
+            }
+
             _error = "Unsupported struct receiver address: " + k
             return false
         }
