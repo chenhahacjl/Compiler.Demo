@@ -5422,6 +5422,18 @@ private field _pendingCount: i32
                 }
             }
 
+            // rvalue struct receiver: drop into a temp local first, then take its address.
+            let rt = ExprTypeOf(target)
+            if IsValueTypeName(rt) && !IsUserEnumType(rt)
+            {
+                let rtSlot = AllocLocalTyped("$vtr" + string(_vtTmpSeq), rt)
+                _vtTmpSeq = _vtTmpSeq + 1
+                EmitExpression(target)
+                _assembler.EmitOperand("Stloc", 12, rtSlot, -1)
+                _assembler.EmitOperand("Ldloca", 12, rtSlot, -1)
+                return true
+            }
+
             _error = "Unsupported struct receiver address: " + k
             return false
         }

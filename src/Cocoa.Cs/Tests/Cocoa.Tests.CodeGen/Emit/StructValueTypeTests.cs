@@ -238,5 +238,39 @@ function Main()
             var (_, stdout) = EmitAndRun(source, "StructArrayField");
             Assert.Equal("402\r\n", stdout);
         }
+
+        [Fact]
+        public void Struct_Rvalue_Receiver_Chain()
+        {
+            var source = @"
+struct Point
+{
+    public field x: i32
+    public field y: i32
+    public constructor(x: i32, y: i32)
+    {
+        this.x = x
+        this.y = y
+    }
+    public function Add(o: Point): Point
+    {
+        return new Point(this.x + o.x, this.y + o.y)
+    }
+    public function Sum(): i32
+    {
+        return this.x + this.y
+    }
+}
+
+function Main()
+{
+    var a = new Point(1, 2)
+    var b = new Point(3, 4)
+    Console.WriteLine(a.Add(b).Sum())
+    Console.WriteLine(a.Add(b).x * 10 + a.Add(b).y)
+}";
+            var (_, stdout) = EmitAndRun(source, "StructRvalueChain");
+            Assert.Equal("10\r\n46\r\n", stdout);
+        }
     }
 }

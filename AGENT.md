@@ -712,9 +712,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       「struct 字段访问的接收者必须可寻址」/「Unsupported struct receiver address」）。
     - 实跑：Cs `StructValueTypeTests.Struct_Array_ElementFieldAccess`、
       Co `StructValueTypeProbe.StructArray_ElementFieldAccess`（`a[0].x = 40` → 402）。
-  - 已知剩余：rvalue struct 实例方法链式调用（`a.Add(b).Duration()`）待覆盖。
-  - 基线：B1 = B2 = **487936 B**；全量 SelfHosting 套件 **285 项 = 276 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1102/1102、Integration 290/290、CodeAnalysis 2009/2009。
+  - **rvalue struct 接收者（B3E）**：
+    - `EmitValueTypeReceiverAddress`（Cs）/`EmitValueTypeAddress`（Co）兜底分支新增临时量：
+      接收者不可寻址时（如 `a.Add(b).Sum()` 中的 `a.Add(b)`）先求值到合成 struct 局部，
+      再 `ldloca` 取址，随后照常 `call`/`ldfld`（此前直接报
+      「struct 字段访问的接收者必须可寻址」/「Unsupported struct receiver address」）。
+    - 实跑：Cs `StructValueTypeTests.Struct_Rvalue_Receiver_Chain`、
+      Co `StructValueTypeProbe.Struct_Rvalue_Receiver_Chain`（`a.Add(b).Sum()` → 10）。
+  - 已知剩余：Cs native 后端仍不支持 struct（Cs 侧 struct 测试为 IL-first）。
+  - 基线：B1 = B2 = **487936 B**；全量 SelfHosting 套件 **286 项 = 277 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1103/1103、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

@@ -352,5 +352,37 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "}\n";
             Assert.Equal(402, RunCo(src, "StructArrayField"));
         }
+
+        [Fact]
+        public void Struct_Rvalue_Receiver_Chain()
+        {
+            var src =
+                "struct Point\n" +
+                "{\n" +
+                "    public field x: i32\n" +
+                "    public field y: i32\n" +
+                "    public constructor(x: i32, y: i32)\n" +
+                "    {\n" +
+                "        this.x = x\n" +
+                "        this.y = y\n" +
+                "    }\n" +
+                "    public function Add(o: Point): Point\n" +
+                "    {\n" +
+                "        return new Point(this.x + o.x, this.y + o.y)\n" +
+                "    }\n" +
+                "    public function Sum(): i32\n" +
+                "    {\n" +
+                "        return this.x + this.y\n" +
+                "    }\n" +
+                "}\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let a = new Point(1, 2)\n" +
+                "    let b = new Point(3, 4)\n" +
+                "    let s = a.Add(b).Sum()\n" +
+                "    return s + a.Add(b).x * 10 + a.Add(b).y - 36\n" +
+                "}\n";
+            Assert.Equal(20, RunCo(src, "StructRvalueChain"));
+        }
     }
 }

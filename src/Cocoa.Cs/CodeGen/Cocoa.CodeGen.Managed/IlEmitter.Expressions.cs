@@ -1085,7 +1085,12 @@ namespace Cocoa.CodeGen.Managed
                     return;
 
                 default:
-                    throw new System.Exception($"struct 字段访问的接收者必须可寻址：{target.Kind}");
+                    // rvalue struct receiver (e.g. a.Add(b).Sum()): evaluate into a temp local, then take its address.
+                    var receiverTemp = AllocateTemporaryLocal(target);
+                    EmitExpression(il, target);
+                    il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)receiverTemp);
+                    il.Emit(IlOpCodeTable.Get("Ldloca"), (ushort)receiverTemp);
+                    return;
             }
         }
 
