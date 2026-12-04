@@ -73,6 +73,11 @@ namespace Cocoa.CodeGen.Native
                     Add(instructions, new LirInstruction(LirOpCode.Lea, address, LirOperand.Reg(array), LirOperand.None, NativeObjectModel.ArrayElementOffset, 0));
                     Add(instructions, new LirInstruction(LirOpCode.Add, address, LirOperand.Reg(address), LirOperand.Reg(offset)));
                     var value = EmitExpression(initializer);
+                    if (IsUserStructType(elementType))
+                    {
+                        value = EmitCloneStructValue(value, (NamedTypeSymbol)elementType);
+                    }
+
                     Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(address), LirOperand.Reg(value), 0, elementSize));
 
                     Add(instructions, new LirInstruction(LirOpCode.Add, writeIndex, LirOperand.Reg(writeIndex), LirOperand.Constant(1)));
@@ -80,7 +85,11 @@ namespace Cocoa.CodeGen.Native
             }
 
             // M4：引用类型数组元素零值默认（null）——bump 分配器不复位脏页，逐元素清零（值类型数组不在此列）
-            if (elementType is NamedTypeSymbol && !elementType.IsPrimitiveValueType && node.Initializers.Length == 0)
+            if (IsUserStructType(elementType) && node.Initializers.Length == 0)
+            {
+                EmitFillDefaultStructElements(instructions, array, length, (NamedTypeSymbol)elementType, elementSize);
+            }
+            else if (elementType is NamedTypeSymbol && !elementType.IsPrimitiveValueType && node.Initializers.Length == 0)
             {
                 EmitZeroFillElements(instructions, array, length, elementSize);
             }
@@ -237,6 +246,11 @@ namespace Cocoa.CodeGen.Native
             var index = EmitExpression(node.Target.Index);
             var address = EmitElementAddress(instructions, array, index, elementSize);
             var value = EmitExpression(node.Expression);
+            if (IsUserStructType(node.Expression.Type))
+            {
+                value = EmitCloneStructValue(value, (NamedTypeSymbol)node.Expression.Type);
+            }
+
             Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(address), LirOperand.Reg(value), 0, elementSize));
             return value;
         }
@@ -302,12 +316,22 @@ namespace Cocoa.CodeGen.Native
             {
                 var staticSlot = EmitStaticFieldAddress(field);
                 var staticValue = EmitExpression(node.Expression);
+                if (IsUserStructType(field.Type))
+                {
+                    staticValue = EmitCloneStructValue(staticValue, (NamedTypeSymbol)field.Type);
+                }
+
                 Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(staticSlot), LirOperand.Reg(staticValue), 0, NativeObjectModel.FieldSize(field.Type)));
                 return staticValue;
             }
 
             var target = EmitExpression(node.Target);
             var value = EmitExpression(node.Expression);
+            if (IsUserStructType(field.Type))
+            {
+                value = EmitCloneStructValue(value, (NamedTypeSymbol)field.Type);
+            }
+
             var (offsets, _) = GetLayout((NamedTypeSymbol)field.ContainingClass);
             Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(target), LirOperand.Reg(value), offsets[field], NativeObjectModel.FieldSize(field.Type)));
             return value;
@@ -367,6 +391,7 @@ namespace Cocoa.CodeGen.Native
         /// <summary>阶段 2b：struct 值语义——深拷贝（alloc + vtable + 逐字段拷贝），防赋值引用残留。</summary>
         private LirVirtualRegister EmitCloneStructValue(LirVirtualRegister source, NamedTypeSymbol structType)
         {
+            EnsureStructVTable(structType);
             var instructions = _builder.CurrentFunction.Instructions;
             var (offsets, instanceSize) = GetLayout(structType);
             var pointerSize = _isX64 ? 8 : 4;
@@ -389,6 +414,81 @@ namespace Cocoa.CodeGen.Native
             }
 
             return copy;
+        }
+
+        /// <summary>User struct (primitive/enum/ref excluded).</summary>
+        private static bool IsUserStructType(TypeSymbol type)
+            => type is NamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None };
+
+        /// <summary>`var p: Point` / default value: allocate a zeroed struct (no ctor).</summary>
+        private LirVirtualRegister EmitDefaultStructValue(NamedTypeSymbol structType)
+        {
+            var instructions = _builder.CurrentFunction.Instructions;
+            EnsureStructVTable(structType);
+            var (offsets, instanceSize) = GetLayout(structType);
+            var pointerSize = _isX64 ? 8 : 4;
+
+            var sizeRegister = EmitConst(instanceSize);
+            var obj = AllocateRegister(LirType.Addr);
+            Add(instructions, new LirInstruction(LirOpCode.SetArg, LirOperand.Constant(0), LirOperand.Reg(sizeRegister)));
+            Add(instructions, new LirInstruction(LirOpCode.Call, obj, LirOperand.Runtime("Alloc"), LirOperand.Constant(0)));
+
+            var vtable = AllocateRegister(LirType.Addr);
+            Add(instructions, new LirInstruction(LirOpCode.LeaData, vtable, LirOperand.Data(NativeObjectModel.VTableKey(structType))));
+            Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(obj), LirOperand.Reg(vtable), 0, pointerSize));
+
+            foreach (var field in NativeObjectModel.CollectInstanceFields(structType))
+            {
+                var fieldSize = NativeObjectModel.FieldSize(field.Type);
+                var zero = AllocateRegister(TypeOf(field.Type));
+                Add(instructions, new LirInstruction(LirOpCode.Const, zero, LirOperand.Constant(0)));
+                Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(obj), LirOperand.Reg(zero), offsets[field], fieldSize));
+            }
+
+            return obj;
+        }
+
+        /// <summary>Zero-fill each element with a fresh default struct object.</summary>
+        private void EmitFillDefaultStructElements(List<LirInstruction> instructions, LirVirtualRegister array, LirVirtualRegister length, NamedTypeSymbol structType, int elementSize)
+        {
+            var index = AllocateRegister(4);
+            Add(instructions, new LirInstruction(LirOpCode.Const, index, LirOperand.Constant(0)));
+            var loop = AllocLabel();
+            var done = AllocLabel();
+            Add(instructions, new LirInstruction(LirOpCode.Label, LirOperand.Label(loop)));
+            Add(instructions, new LirInstruction(LirOpCode.Cmp, LirOperand.Reg(index), LirOperand.Reg(length)));
+            Add(instructions, new LirInstruction(LirOpCode.Jcc, LirOperand.Constant((int)LirCond.AboveOrEqual), LirOperand.Label(done)));
+
+            var value = EmitDefaultStructValue(structType);
+            var offset = AllocateRegister(LirType.I64);
+            Add(instructions, new LirInstruction(LirOpCode.Mov, offset, LirOperand.Reg(index)));
+            EmitScaleOffset(instructions, offset, elementSize);
+            var address = AllocateRegister(LirType.Addr);
+            Add(instructions, new LirInstruction(LirOpCode.Lea, address, LirOperand.Reg(array), LirOperand.None, NativeObjectModel.ArrayElementOffset, 0));
+            Add(instructions, new LirInstruction(LirOpCode.Add, address, LirOperand.Reg(address), LirOperand.Reg(offset)));
+            Add(instructions, new LirInstruction(LirOpCode.Store, null, LirOperand.Reg(address), LirOperand.Reg(value), 0, elementSize));
+
+            Add(instructions, new LirInstruction(LirOpCode.Add, index, LirOperand.Reg(index), LirOperand.Constant(1)));
+            Add(instructions, new LirInstruction(LirOpCode.Jmp, LirOperand.Label(loop)));
+            Add(instructions, new LirInstruction(LirOpCode.Label, LirOperand.Label(done)));
+        }
+
+        /// <summary>Register vtable data for structs only referenced as values (no `new`).</summary>
+        private void EnsureStructVTable(NamedTypeSymbol structType)
+        {
+            _liveClasses.Add(structType);
+        }
+
+        /// <summary>True when the expression is a null literal (possibly wrapped in a conversion).</summary>
+        private static bool IsNullStructLiteral(BoundExpression expression)
+        {
+            var current = expression;
+            while (current is BoundConversionExpression conversion)
+            {
+                current = conversion.Expression;
+            }
+
+            return current is BoundLiteralExpression literal && literal.Value == null;
         }
 
         /// <summary>M4：`base(...)`/`this(...)` 构造链（ctor 体已由绑定前缀注入，this 即隐藏首参）。null = 链到 Object：no-op。</summary>

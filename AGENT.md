@@ -735,9 +735,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 顺带修 `EmitArtifactCache` 命中路径：此前只复制 DLL/PDB、跳过 emitter 写
       `runtimeconfig.json`，恢复出的 netcore exe 无法被 `dotnet` 启动
       （exit -2147450749）；现 `TryRestore` 接收 target/emitLibrary 并在命中时补写。
-  - 已知剩余：Cs native 后端仍不支持 struct（Cs 侧 struct 测试为 IL-first）。
+  - **native 后端用户 struct（B5）**：
+    - 表示沿用既有「带 vtable 头的堆对象」；本次补齐值语义与默认值：
+      ① `var p: Point`（无初始化器）分配零值 struct，而不是 clone 一个 null 指针；
+      ② 调用点对 struct 值形参深拷贝（按值传参隔离，callee 修改不影响 caller）；
+      ③ 实例/静态字段、数组元素赋值与数组字面量初始化都拷贝；
+      ④ `new Point[n]` 的每个元素分配默认零值 struct（不再是 null 指针）；
+      ⑤ 装箱 `object o = p` 拷值，拆箱 `(Point)o` 返回该 struct 对象；
+      ⑥ 仅作值使用（从未 `new`）的 struct 也登记 vtable 数据（修复 `$vt:Point` 缺失）。
+    - 测试：`StructNativeTests`（12 场景 × windows-x64/x86 = 24）：创建/方法/字段写、按值传参、
+      返回、默认零值、数组存取、元素字段写、数组默认元素、元素/字段赋值复制、rvalue 链式、
+      嵌套字段、装箱复制。
+  - 已知剩余：native 后端尚未覆盖 struct 的虚方法 override/rvalue 上变体方法（现有场景均通过）；
+    DateTime/TimeSpan 的 native 接线仍按各自条目单独评估。
   - 基线：B1 = B2 = **488960 B**；全量 SelfHosting 套件 **289 项 = 280 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1104/1104、Integration 290/290、CodeAnalysis 2009/2009。
+    CodeGen 1128/1128、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

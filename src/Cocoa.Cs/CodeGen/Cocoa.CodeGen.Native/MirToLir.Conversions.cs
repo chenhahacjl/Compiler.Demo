@@ -565,6 +565,16 @@ Add(instructions, new LirInstruction(LirOpCode.SetArg64, LirOperand.Constant(0),
             for (var i = 0; i < count; i++)
             {
                 var value = EmitExpression(arguments[i]);
+                // Struct parameters are by value: clone the argument so callee mutations stay local.
+                if (i < function.Parameters.Length)
+                {
+                    var parameter = function.Parameters[i];
+                    if (!parameter.IsByRef && IsUserStructType(parameter.Type))
+                    {
+                        value = EmitCloneStructValue(value, (NamedTypeSymbol)parameter.Type);
+                    }
+                }
+
                 Add(instructions, new LirInstruction(LirOpCode.StoreArg, LirOperand.Constant(ParamByteOffset(function, i, count)), LirOperand.Reg(value)));
             }
 
@@ -939,11 +949,23 @@ var wide = AllocateRegister(LirType.I64);
             // string/类/接口（引用型）→ object 引用直通（本身即对象引用）。
             if (to == NamedTypeSymbol.SystemObject)
             {
+                // User structs are already heap objects with their own vtable; boxing = value copy.
+                if (IsUserStructType(from))
+                {
+                    return EmitCloneStructValue(value, (NamedTypeSymbol)from);
+                }
+
                 return IsBoxableValueType(from) ? EmitBoxValue(value, from) : value;
             }
 
             if (from == NamedTypeSymbol.SystemObject)
             {
+                // Unboxing a user struct returns the struct object itself (value copy happens on store).
+                if (IsUserStructType(to))
+                {
+                    return value;
+                }
+
                 return IsBoxableValueType(to) ? EmitUnboxValue(value, to) : value;
             }
 

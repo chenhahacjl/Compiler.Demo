@@ -71,7 +71,9 @@ namespace Cocoa.CodeGen.Native
                         // 阶段 2b：struct 值语义——用户 struct（SpecialType.None 排除基元）存独立副本。
                         if (declaration.Variable.Type is NamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } && value is { } structValue)
                         {
-                            value = EmitCloneStructValue(structValue, (NamedTypeSymbol)declaration.Variable.Type);
+                            value = IsNullStructLiteral(declaration.Initializer)
+                                ? EmitDefaultStructValue((NamedTypeSymbol)declaration.Variable.Type)
+                                : EmitCloneStructValue(structValue, (NamedTypeSymbol)declaration.Variable.Type);
                         }
 
                         Add(instructions, new LirInstruction(LirOpCode.Mov, variable, LirOperand.Reg(value)));
@@ -430,7 +432,9 @@ namespace Cocoa.CodeGen.Native
                         // 阶段 2b：struct 值语义——用户 struct（SpecialType.None 排除基元）赋值存独立副本。
                         if (assignment.Variable.Type is NamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } && value is { } assignedStructValue)
                         {
-                            value = EmitCloneStructValue(assignedStructValue, (NamedTypeSymbol)assignment.Variable.Type);
+                            value = IsNullStructLiteral(assignment.Expression)
+                                ? EmitDefaultStructValue((NamedTypeSymbol)assignment.Variable.Type)
+                                : EmitCloneStructValue(assignedStructValue, (NamedTypeSymbol)assignment.Variable.Type);
                         }
 
                         Add(_builder.CurrentFunction.Instructions, new LirInstruction(LirOpCode.Mov, variable, LirOperand.Reg(value)));
