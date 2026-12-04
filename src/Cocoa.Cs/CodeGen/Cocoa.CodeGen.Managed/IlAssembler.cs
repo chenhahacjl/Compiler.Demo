@@ -229,6 +229,16 @@ namespace Cocoa.CodeGen.Managed
                         return -1; // Ldelema
                     }
 
+                    if (instruction.OpCode.Value == 0xA3)
+                    {
+                        return -1; // Ldelem
+                    }
+
+                    if (instruction.OpCode.Value == 0xA4)
+                    {
+                        return -3; // Stelem
+                    }
+
                     if (instruction.OpCode.Value == 0xD0)
                     {
                         return 1; // Ldtoken

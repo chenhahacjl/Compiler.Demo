@@ -911,6 +911,12 @@ namespace Cocoa.CodeGen.Managed
             return true;
         }
 
+        // User struct element arrays use ldelem/stelem with an InlineType operand; reference elements (delegate/class) keep *_Ref.
+        private static bool IsStructElement(TypeSymbol elementType)
+        {
+            return elementType is NamedTypeSymbol { TypeKind: TypeKind.Struct } && IsReferenceElement(elementType);
+        }
+
         private void EmitElementAccessExpression(IlAssembler il, BoundElementAccessExpression node)
         {
             EmitExpression(il, node.Target);
@@ -922,7 +928,11 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
-            if (IsReferenceElement(node.Type))
+            if (IsStructElement(node.Type))
+            {
+                il.Emit(IlOpCodeTable.Get("Ldelem"), OperandForTypeToken(ToIlType(node.Type)));
+            }
+            else if (IsReferenceElement(node.Type))
             {
                 // 6e-M22 C5+ 多播事件：函数值/delegate/类元素数组按引用加载
                 il.Emit(IlOpCodeTable.Get("Ldelem_Ref"));
@@ -995,9 +1005,13 @@ namespace Cocoa.CodeGen.Managed
             return index;
         }
 
-        private static void EmitElementStore(IlAssembler il, TypeSymbol elementType)
+        private void EmitElementStore(IlAssembler il, TypeSymbol elementType)
         {
-            if (IsReferenceElement(elementType))
+            if (IsStructElement(elementType))
+            {
+                il.Emit(IlOpCodeTable.Get("Stelem"), OperandForTypeToken(ToIlType(elementType)));
+            }
+            else if (IsReferenceElement(elementType))
             {
                 // 6e-M22 C5+ 多播事件：函数值/delegate/类元素数组按引用存储
                 il.Emit(IlOpCodeTable.Get("Stelem_Ref"));

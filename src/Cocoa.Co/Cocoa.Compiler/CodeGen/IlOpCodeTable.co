@@ -148,6 +148,8 @@ namespace Cocoa.CodeGen
             if name == "Stind_R4" { return 0x56 }
             if name == "Stind_R8" { return 0x57 }
             if name == "Ldelema" { return 0x8F }
+            if name == "Ldelem" { return 0xA3 }
+            if name == "Stelem" { return 0xA4 }
             if name == "Ldstr" { return 0x72 }
             if name == "Ldarg" { return 0xFE09 }
             if name == "Ldarga" { return 0xFE0A }
@@ -200,7 +202,7 @@ namespace Cocoa.CodeGen
             if name == "Ldstr" { return 6 }
             if name == "Call" || name == "Callvirt" || name == "Newobj" || name == "Ldftn" { return 7 }
             if name == "Box" || name == "Newarr" || name == "Castclass" || name == "Isinst" ||
-               name == "Unbox_Any" || name == "Initobj" || name == "Constrained" || name == "Ldelema" { return 8 }
+               name == "Unbox_Any" || name == "Initobj" || name == "Constrained" || name == "Ldelema" || name == "Ldelem" || name == "Stelem" { return 8 }
             if name == "Ldsfld" || name == "Ldfld" || name == "Stsfld" || name == "Stfld" ||
                name == "Ldsflda" || name == "Ldflda" { return 9 }
             if name == "Ldarg" || name == "Ldarga" || name == "Ldloc" || name == "Ldloca" || name == "Stloc" || name == "Starg" { return 12 }

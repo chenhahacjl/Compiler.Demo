@@ -183,5 +183,33 @@ function Main()
             var (_, stdout) = EmitAndRun(source, "StructDefault");
             Assert.Equal("0\r\n0\r\n", stdout);
         }
+
+        [Fact]
+        public void Struct_Array_StoreAndLoad()
+        {
+            var source = @"
+struct Point
+{
+    public field x: i32
+    public field y: i32
+    public constructor(x: i32, y: i32)
+    {
+        this.x = x
+        this.y = y
+    }
+}
+
+function Main()
+{
+    var a = new Point[2]
+    a[0] = new Point(1, 2)
+    a[1] = new Point(3, 4)
+    var p = a[0]
+    var q = a[1]
+    Console.WriteLine(p.x * 10 + q.y)
+}";
+            var (_, stdout) = EmitAndRun(source, "StructArray");
+            Assert.Equal("14\r\n", stdout);
+        }
     }
 }

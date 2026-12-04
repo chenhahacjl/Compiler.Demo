@@ -694,9 +694,21 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         （`System.IDisposable`），否则 `Method 'IDisposable.Dispose' not found in references`。
     - 实跑：`InterfaceDifferentialProbe` 新增 `unbox-iface`（`[Facade("System.IComparable")]` 接口经
       object 装箱后 `(i32)iface`，self-host 与 Cs 均 42）。
-  - 已知剩余：struct 数组元素（`ldelema`/`ldobj`、rvalue struct 实例方法链式调用）待覆盖。
-  - 基线：B1 = B2 = **486912 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
+  - **struct / enum 数组元素（B3C）**：
+    - Co `IlOpCodeTable` 新增 `Ldelem`（0xA3）/`Stelem`（0xA4，InlineType 操作数），
+      `IlAssembler.StackDelta` 记 -1 / -3；`IlEmitter` 新增 `IsStructElemType` /
+      `EmitElemLoadOp` / `EmitElemStoreOp`。用户 struct（含纯 Cocoa SDK struct 与 facade struct）
+      元素数组改用带类型 token 的 `ldelem`/`stelem`（此前 `ElemLoadStoreOpOf` 对 struct 返回
+      `ldelem.ref`，把值类型当对象引用）；enum 元素用 `ldelem.i4`/`stelem.i4`。
+    - Cs 新增 `IsStructElement` 分支，用 `OperandForTypeToken` 发 `Ldelem`/`Stelem`；
+      `EmitElementStore` 由 static 改为实例方法以取得类型 token。`newarr` 复用既有
+      `ArrayElemToken`/`OperandForTypeToken` 路径。
+    - 实跑：Cs `StructValueTypeTests.Struct_Array_StoreAndLoad`、
+      Co `StructValueTypeProbe.StructArray_StoreAndLoad`（`new Point[2]` + 整元素赋/取 → 14）。
+  - 已知剩余：经数组元素的字段访问/赋值（`a[0].x = ...` 需把 `ldelema` 作为 lvalue 取址器）、
+    rvalue struct 实例方法链式调用待覆盖。
+  - 基线：B1 = B2 = **487424 B**；全量 SelfHosting 套件 **284 项 = 275 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1101/1101、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」
