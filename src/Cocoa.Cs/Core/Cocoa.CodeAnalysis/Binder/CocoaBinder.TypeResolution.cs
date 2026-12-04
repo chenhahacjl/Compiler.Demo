@@ -615,9 +615,12 @@ namespace Cocoa.CodeAnalysis.Binder
 
         /// <summary>类声明是否带 `[Facade]` attribute（6e-M32）——取首个字符串实参为目标全名；bare `[Facade]` 目标为 null（= 类自身全名）。</summary>
         internal bool TryGetFacadeAttribute(ClassDeclarationSyntax syntax, out string? targetName)
+            => TryGetFacadeAttribute(syntax.Attributes, out targetName);
+
+        internal bool TryGetFacadeAttribute(System.Collections.Generic.IEnumerable<CoreSyntaxNodes.AttributeSyntax> attributes, out string? targetName)
         {
             targetName = null;
-            foreach (var attribute in syntax.Attributes)
+            foreach (var attribute in attributes)
             {
                 if (attribute.Name.Text == "Facade")
                 {

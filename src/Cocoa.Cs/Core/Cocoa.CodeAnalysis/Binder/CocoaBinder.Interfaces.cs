@@ -39,6 +39,12 @@ namespace Cocoa.CodeAnalysis.Binder
                 IsAbstract = true,
             };
             DocumentationBackfill.BackfillDocumentation(classType, syntax, _diagnostics);
+            // [Facade("X")] on an interface redirects type/member refs to the BCL interface X.
+            if (TryGetFacadeAttribute(syntax.Attributes, out var facadeTargetName))
+            {
+                classType.IsFacadeClass = true;
+                classType.FacadeBclTargetName = facadeTargetName;
+            }
 
             // 泛型类型参数声明（6e-M20）：`interface IEnumerable<T>`（where 子句在阶段 3 绑定）
             classType.TypeParameters = BindClassTypeParameters(syntax.TypeParameters, classType, name);

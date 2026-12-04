@@ -1573,8 +1573,8 @@ namespace Cocoa.CodeAnalysis.Binder
                         return new BoundErrorExpression(syntax);
                     }
 
-                    var facadeStaticContainerLike = classType.FacadeThisType != null ||
-                                       (classType.IsValueType == false && !classType.Fields.Any(f => !f.IsStatic));
+                    var facadeStaticContainerLike = !classType.IsInterface && (classType.FacadeThisType != null ||
+                                       (classType.IsValueType == false && !classType.Fields.Any(f => !f.IsStatic)));
                     if (classType.IsFacadeClass && facadeStaticContainerLike)
                     {
                         // 基元别名 facade：getter 已静态降级 + 显式 this 首参
@@ -1670,8 +1670,8 @@ namespace Cocoa.CodeAnalysis.Binder
 
             if (boundExpression.Type is NamedTypeSymbol classType && classType != TypeSymbol.String && !classType.IsPrimitiveValueType)
             {
-                var facadeStaticContainerLike = classType.FacadeThisType != null ||
-                                       (classType.IsValueType == false && !classType.Fields.Any(f => !f.IsStatic));
+                var facadeStaticContainerLike = !classType.IsInterface && (classType.FacadeThisType != null ||
+                                       (classType.IsValueType == false && !classType.Fields.Any(f => !f.IsStatic)));
                     if (classType.IsFacadeClass && facadeStaticContainerLike)
                 {
                     var facadeMemberCall = TryBindFacadeMemberCall(syntax, identifier, boundExpression, boundArguments.ToImmutable());

@@ -676,8 +676,26 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         此前 struct → object 完全不发 `box`（`BoxedTypeName` 只覆盖基元/枚举且 `RequireType` 解析不到用户类型）。
       * `EmitConversionExpression` 的引用转换分支排除值类型：struct 的 BaseType 链经 `System.ValueType` 到
         `System.Object`，原 `toClass.IsBaseOf(fromClass)` 把 `P → object` 误判为引用上转而提前 return。
-  - 已知剩余：接口源 → 值类型拆箱（`(i32)iface`）仍未覆盖（Cs/Co 都只判 `object` 源）。
-  - 基线：B1 = B2 = **486400 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
+  - **接口源拆箱（B3B）**：
+    - Co `Binder.CastExpression` 已把值类型目标统一改写为 `T(e)`，问题在发射器只认 `object` 源：
+      `(i32)iface` 走 `Conv_I4`，把对象引用位当整数重解释。`IlEmitter` 新增接口名表
+      （`SetInterfaceTypeNames`，IlDriver 从类表 `userTypeIsInterface` 收集），转换分支在源类型为
+      `object` **或接口**时发 `unbox.any`（基元 → 对应 box token、struct → TypeDef、enum → Int32）。
+    - Cs `Conversion.Classify` 新增接口 → 值类型为显式拆箱转换；`EmitConversionExpression`
+      的拆箱分支同样接受接口源。
+    - Cs 三处自身缺陷：
+      * object/接口 → 接口的显式转换（`(IComparable)o`）此前落到兜底
+        `throw Unexpected conversion from object to IBoxed`，现补 `castclass`（运行时类型检查）。
+      * `[Facade("X")]` 在接口声明上此前完全不生效：接口走独立的 `DeclareInterfaceSymbol`，
+        不经过 class 的 facade 标记路径。现声明时设置 `IsFacadeClass`/`FacadeBclTargetName`，
+        `ToIlType` 非 struct facade 改用 `FacadeBclFullName` 取 BCL 目标名。
+      * facade 接口的 `InterfaceImpl` 与显式实现 MethodImpl 的声明方此前仍用 `iface.FullName`
+        （如 `IDisposable`），指向不存在的 TypeDef；现统一改用 `FacadeBclFullName`
+        （`System.IDisposable`），否则 `Method 'IDisposable.Dispose' not found in references`。
+    - 实跑：`InterfaceDifferentialProbe` 新增 `unbox-iface`（`[Facade("System.IComparable")]` 接口经
+      object 装箱后 `(i32)iface`，self-host 与 Cs 均 42）。
+  - 已知剩余：struct 数组元素（`ldelema`/`ldobj`、rvalue struct 实例方法链式调用）待覆盖。
+  - 基线：B1 = B2 = **486912 B**；全量 SelfHosting 套件 **283 项 = 274 通过 / 0 失败 / 9 跳过**；
     CodeGen 1100/1100、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；

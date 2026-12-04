@@ -29,6 +29,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             ("unbox-i32", "function Main(): i32 { let o: object = 41 let x: i32 = (i32)o return x + 1 }\n", false),
             ("unbox-bool", "function Main(): i32 { let o: object = true let b: bool = (bool)o if b { return 42 } return 1 }\n", false),
             ("unbox-struct", "struct P { public field v: i32 public constructor(x: i32) { v = x } }\nfunction Main(): i32 { let o: object = new P(41) let p: P = (P)o return p.v + 1 }\n", false),
+            ("unbox-iface", "[Facade(\"System.IComparable\")]\ninterface IBoxed { function CompareTo(o: object): i32 }\nfunction Main(): i32 { let o: object = 41 let c: IBoxed = (IBoxed)o let x: i32 = (i32)c return x + 1 }\n", false),
             ("iface-direct-call", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() return c.Get() }\n", false),
             ("iface-local-dispatch", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 7 } }\nfunction Main(): i32 { let c = new C() let i: I = c return i.Get() }\n", false),
             ("iface-param", "interface I { function Get(): i32 }\nclass C extends I { public function Get(): i32 { return 5 } }\nfunction UseI(x: I): i32 { return x.Get() }\nfunction Main(): i32 { let c = new C() return UseI(c) }\n", false),

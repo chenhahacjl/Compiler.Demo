@@ -258,6 +258,11 @@ namespace Cocoa.CodeGen.Managed
                         continue;
                     }
 
+                    if (IsFacadeRedirect(iface))
+                    {
+                        // facade interface (e.g. IDisposable) has no TypeDef: point InterfaceImpl at the BCL TypeRef.
+                        typeDef.Interfaces.Add(new IlInterfaceImpl(null, _framework.RequireType(FacadeBclFullName(iface))));
+                    }
                     if (iface.IsExternal)
                     {
                         typeDef.Interfaces.Add(new IlInterfaceImpl(null, ResolveExternalTypeRef(iface)));
@@ -876,7 +881,8 @@ namespace Cocoa.CodeGen.Managed
                         var paramNames = ifaceMember.Parameters
                             .Select(p => ToIlType(p.Type).FullName)
                             .ToArray();
-                        var declarationRef = _framework.RequireMethod(iface.FullName, ifaceMember.Name, paramNames);
+                        var ifaceFullName = iface.IsFacadeClass ? FacadeBclFullName(iface) : iface.FullName;
+                        var declarationRef = _framework.RequireMethod(ifaceFullName, ifaceMember.Name, paramNames);
                         typeDef.MethodImpls.Add(new IlMethodImpl(bodyDef, null, declarationRef));
                     }
                 }
@@ -1530,8 +1536,8 @@ namespace Cocoa.CodeGen.Managed
                     var openNameDef = isStructFacade
                         ? FacadeBclFullName(classType)
                         : (classType.IsGenericDefinition
-                            ? classType.FullName + "`" + classType.TypeParameters.Length
-                            : classType.FullName);
+                            ? FacadeBclFullName(classType) + "`" + classType.TypeParameters.Length
+                            : FacadeBclFullName(classType));
                     return IlType.Class(_framework.RequireType(openNameDef), isValueType: isStructFacade);
                 }
 

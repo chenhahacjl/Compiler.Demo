@@ -330,6 +330,12 @@ namespace Cocoa.CodeAnalysis.Bound
                 return Conversion.Explicit;
             }
 
+            // Interface -> value type is an unboxing conversion (`(int)iface`).
+            if (from is NamedTypeSymbol { IsInterface: true } && to.IsValueType)
+            {
+                return Conversion.Explicit;
+            }
+
             if (from is NamedTypeSymbol { IsValueType: false } fromClass && to is NamedTypeSymbol { IsValueType: false } toClass)
             {
                 if (toClass.IsInterface)

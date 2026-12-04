@@ -374,10 +374,11 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
-            // object -> value type is an unboxing conversion (C# `(int)o`), not a numeric
-            // conversion: Convert.ToInt32 turns null into 0 and accepts strings, hiding
-            // type errors. Emit unbox.any with the boxed TypeRef token instead.
-            if ((node.Expression.Type == TypeSymbol.Object || node.Expression.Type == NamedTypeSymbol.SystemObject) &&
+            // object/interfaces -> value type is an unboxing conversion (C# `(int)o` / `(int)iface`),
+            // not a numeric conversion: Convert.ToInt32 turns null into 0 and accepts strings,
+            // hiding type errors. Emit unbox.any with the boxed TypeRef token instead.
+            if ((node.Expression.Type == TypeSymbol.Object || node.Expression.Type == NamedTypeSymbol.SystemObject ||
+                 node.Expression.Type is NamedTypeSymbol { IsInterface: true }) &&
                 node.Type.IsValueType)
             {
                 il.Emit(IlOpCodeTable.Get("Unbox_Any"), IsInstTypeToken(node.Type));
@@ -556,6 +557,14 @@ namespace Cocoa.CodeGen.Managed
                     (fromClass == toClass || fromClass.IsBaseOf(toClass) || fromClass.GetAllInterfaces().Contains(toClass)))
                 {
                     // 类/接口 → 其实现的接口（含继承链）：引用转换，栈上引用不变
+                    return;
+                }
+
+                if (toClass.IsInterface)
+                {
+                    // 源静态上不实现目标接口（object → 接口、基接口 → 派生接口）：
+                    // 显式接口转换需要运行时类型检查（castclass）。
+                    il.Emit(IlOpCodeTable.Get("Castclass"), ToIlType(toClass));
                     return;
                 }
 

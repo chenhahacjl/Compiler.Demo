@@ -1515,6 +1515,22 @@ namespace Cocoa.CodeGen
                 }
 
                 emitter.SetValueTypeNames(vtNames, vtN)
+
+                let itNames = new string[classCount]
+                var itN = 0
+                var itScan = 0
+                while itScan < classCount
+                {
+                    if userTypeIsInterface[itScan]
+                    {
+                        itNames[itN] = userTypeNames[itScan]
+                        itN = itN + 1
+                    }
+
+                    itScan = itScan + 1
+                }
+
+                emitter.SetInterfaceTypeNames(itNames, itN)
             }
 
             if bclCount[0] > 0
