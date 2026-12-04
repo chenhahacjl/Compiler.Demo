@@ -988,6 +988,51 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
             }
 
+            // Instantiated generic class as a static-member receiver: `ImmutableArray<i32>.Create(xs)`.
+            // Rewrite the receiver NameExpression to the synthesized mangled class (mirrors Cs, which
+            // requires the instantiated form instead of the open definition name).
+            if _prepareInTemplate == 0 && (node.Kind() == "MemberCallExpression" || node.Kind() == "MemberAccessExpression")
+            {
+                let grecv = node.Child(0)
+                if grecv != null && grecv.Kind() == "NameExpression" && grecv.ChildCount() > 1
+                {
+                    let gtal2 = grecv.Child(1)
+                    if gtal2 != null && gtal2.Kind() == "TypeArgumentList"
+                    {
+                        let gbase = grecv.Child(0).Text()
+                        var gargSpec = ""
+                        var gta2 = 0
+                        while gta2 < gtal2.ChildCount()
+                        {
+                            let gtn = gtal2.Child(gta2)
+                            if gtn != null && !gtn.IsToken()
+                            {
+                                let gtk = gtn.Kind()
+                                if gtk == "TypeClause" || gtk == "ArrayTypeClause" || gtk == "GenericTypeClause"
+                                {
+                                    if gargSpec.Length > 0 { gargSpec = gargSpec + "|" }
+                                    gargSpec = gargSpec + TypeOfClause(gtn)
+                                }
+                            }
+                            gta2 = gta2 + 1
+                        }
+                        let gpspec = gbase.Length > 0 ? TypeParamSpecOf(gbase) : ""
+                        if gbase.Length > 0 && gargSpec.Length > 0 && gpspec.Length > 0 && gargSpec != gpspec
+                        {
+                            let gtpl = FindGenericClassNode(_root, gbase)
+                            if gtpl != null
+                            {
+                                let gmangled = MakeMangled(gbase, gargSpec)
+                                SynthesizeGenericClassMulti(gtpl, gpspec, gargSpec, gmangled)
+                                let gnew = Node.MakeCompound("NameExpression")
+                                gnew.Add(Node.MakeToken("IdentifierToken", gmangled))
+                                node.SetChild(0, gnew)
+                            }
+                        }
+                    }
+                }
+            }
+
             var i = 0
             while i < node.ChildCount()
             {

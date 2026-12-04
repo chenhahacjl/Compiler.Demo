@@ -189,6 +189,18 @@ namespace Cocoa.CodeAnalysis.Binder
             return BindGenericTypeName(syntax.Identifier, syntax.TypeArguments);
         }
 
+        /// <summary>Instantiated generic type name used as a static-member receiver (BoundStaticTypeExpression).</summary>
+        private BoundExpression BindGenericNameExpression(GenericNameExpressionSyntax syntax)
+        {
+            var type = BindGenericTypeName(syntax.IdentifierToken, syntax.TypeArguments.Arguments);
+            if (type is NamedTypeSymbol named)
+            {
+                return new BoundStaticTypeExpression(syntax, named);
+            }
+
+            return new BoundErrorExpression(syntax);
+        }
+
         /// <summary>
         /// 泛型类型名绑定核心（6e-M20）：名字 + 实参列表 → 定义查找/非泛型拒绝/元数校验/约束校验/实例化去重。
         /// 类型子句与 `new Box&lt;int&gt;(…)` 两路共用。

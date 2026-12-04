@@ -269,6 +269,7 @@ ColonToken,               // :
         GlobalKeyword = 248,   // global（`global using X;` 全局 using 前缀，C# 10）
         FileKeyword = 249,     // file（文件范围类型修饰符，C# 11）
         CollectionExpression = 250, // 集合表达式：`[1, 2, 3]` / `[..a, 4]`（C# 12）
-        EqualsEqualsEqualsToken = 251, // === 引用相等（strict equality，近似 JS/TS 语义）
+        EqualsEqualsEqualsToken = 251,
+        GenericNameExpression = 252, // instantiated generic type name as static-member receiver: ImmutableArray<i32>.Create(...) // === 引用相等（strict equality，近似 JS/TS 语义）
     }
 }

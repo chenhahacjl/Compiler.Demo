@@ -2096,66 +2096,63 @@ namespace Cocoa.CodeAnalysis.Syntax
         }
 
         /// <summary>前瞻 `&lt;T&gt;(` 或 `&lt;T,U...` 形态（4-token 窗口）。</summary>
-        private function GenericCallAhead(): bool
+        /// <summary>`&lt;T&gt;(` / `&lt;T&gt;.` / `&lt;T,U...` form (4-token window).</summary>
+        private function GenericFormAhead(): bool
         {
             if KindName() != "LessToken" { return false }
             if LookKindName() != "IdentifierToken" { return false }
-            // 单参数：_look=Ident, _look2=> , _look3=(
             if Look2KindName() == "GreaterToken"
             {
-                return Look3KindName() == "OpenParenthesisToken"
+                return Look3KindName() == "OpenParenthesisToken" || Look3KindName() == "DotToken"
             }
 
-            // 多参数：_look=Ident, _look2=, , _look3=Ident（后续 > 由 TypeArgumentList 循环消费）
-            if Look2KindName() == "CommaToken"
-            {
-                return true
-            }
-
-            return false
+            // Multi type args: `<A, B>` (call or instantiated-type receiver).
+            return Look2KindName() == "CommaToken"
         }
 
         private function ParseIdentifierPostfix(): Node
         {
             let ident = Match("IdentifierToken")
             var result: Node
-            if GenericCallAhead()
+            if GenericFormAhead()
             {
-                // 显式泛型调用 `Id<i32>(42)`：CallExpression 首子名字 + TypeArgumentList + 实参。
-                let call = Node.MakeCompound("CallExpression")
-                call.Add(ident)
                 let tal = Node.MakeCompound("TypeArgumentList")
                 tal.Add(Match("LessToken"))
-                while KindName() == "IdentifierToken"
+                tal.Add(ParseTypeArgument())
+                while KindName() == "CommaToken"
                 {
-                    let arg = Node.MakeCompound("TypeClause")
-                    arg.Add(Match("IdentifierToken"))
-                    tal.Add(arg)
-                    if KindName() == "CommaToken"
-                    {
-                        Match("CommaToken")
-                    }
-                    else
-                    {
-                        break
-                    }
+                    tal.Add(Match("CommaToken"))
+                    tal.Add(ParseTypeArgument())
                 }
-
-                tal.Add(Match("GreaterToken"))
-                call.Add(tal)
-                call.Add(Match("OpenParenthesisToken"))
-                if KindName() != "CloseParenthesisToken"
+                tal.Add(MatchGreaterInType())
+                if KindName() == "OpenParenthesisToken"
                 {
-                    call.Add(ParseArgument())
-                    while KindName() == "CommaToken"
+                    // Explicit generic call `Id<i32>(42)` / `Pick<i32,string>(...)`.
+                    let call = Node.MakeCompound("CallExpression")
+                    call.Add(ident)
+                    call.Add(tal)
+                    call.Add(Match("OpenParenthesisToken"))
+                    if KindName() != "CloseParenthesisToken"
                     {
-                        call.Add(Match("CommaToken"))
                         call.Add(ParseArgument())
+                        while KindName() == "CommaToken"
+                        {
+                            call.Add(Match("CommaToken"))
+                            call.Add(ParseArgument())
+                        }
                     }
-                }
 
-                call.Add(Match("CloseParenthesisToken"))
-                result = call
+                    call.Add(Match("CloseParenthesisToken"))
+                    result = call
+                }
+                else
+                {
+                    // Instantiated generic type as a static-member receiver: `Type<i32>.Member`.
+                    let gname = Node.MakeCompound("NameExpression")
+                    gname.Add(ident)
+                    gname.Add(tal)
+                    result = gname
+                }
             }
             else if KindName() == "OpenParenthesisToken"
             {

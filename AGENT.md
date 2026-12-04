@@ -143,7 +143,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 | in-process `Assembly.LoadFile(B1.dll)` + `EntryPoint.Invoke` 报 `Could not load type 'System.Func\`2' from assembly 'Min'` | `IlDriver.co` 的 `convertTypeRow` 原在 exception/func/lock 的 TypeRef 增量**之后**计算，把 Convert.ToString 的 MemberRef 家长错算成 Func`2/Monitor 的行号 | 已修（本次）：在 Convert 增量后立即捕获 `convertTypeRow`。验证：`ToString parent` 从 TR#8(Func`2) 回到 TR#7(Convert)；单参函数值 `let f=Add; f(41)` Invoke 输出 42；differential 40/40 + fixpoint 13m52s 字节一致。B1 慢档自举本身成功（B1=406016 B, entry Main, 124 types），「cs→co 编译器1」已实证 |
 | 两参数函数值 `let f=Add2; f(20,22)` → `InvalidProgramException` | 独立既有 bug：`Func\`2<int,int>` Invoke(callvirt) 的 IL/signature 问题（两参），与 convertTypeRow 无关（修前修后 TypeSpec 都是 `151221020808`） | 未修；编译器自身源码不含函数值用法，不影响自举链。单参函数值正常 |
 | 泛型合成 mangling 不统一：`new Box<i32>` 成员访问报 `Unresolved field: ...__i32i32__` / `ImmutableArray__i32` 与 `ImmutableArrayi32__` 对不上 | `PrepareGenericClasses` 用 `name + "__" + targ`，而 `InferTypeOfExpression` 用 `MakeMangled(name,argSpec)=namearg__`；且 PrepareGenericClasses 改写类名后保留 TypeArgumentList，导致二次 mangle | 已修：`PrepareGenericClasses` 改用 `MakeMangled` 统一；`InferTypeOfExpression` 对已含 `__` 的 mangled 名直接返回防二次 mangle。验证：源码级 `new ImmutableArray<i32>(xs,2)`+`x.Length`（含 namespace/using）产出有效 DLL；differential 40/40 |
-| **外部 `.coa` 泛型类实例消费**（`new ImmutableArray<i32>` 定义来自 coa 而非源码）—— 仍未完成 | Co 编译器无 `.coa` 泛型定义读取/INSTANTIATED 符号机制；其泛型是纯源码 AST 模板克隆（`SynthesizeGenericClass`），无法处理真实 SDK 源里 `Add`/`Create` 递归 `new ImmutableArray<T>`（合成成 `ImmutableArrayT__` → `Type 'T' doesn't exist` 级联） | 未修（大子系统：需 coa 泛型定义读取 + 实例化符号 + bound-body 替换 + emitter mangled 三表登记，对齐 Cs `RegisterCoaGenericDefinitionsForSeed`+Monomorphizer）。上行的两个 mangling fix 是必要前置，已提交。最终走源码注入路线（BuildDllHexWithLibrary），符号级组件移 Cocoa.Generics |
+| **外部 `.coa` 泛型类实例消费**（`new ImmutableArray<i32>` 定义来自 coa 而非源码）—— 仍未完成 | Co 编译器无 `.coa` 泛型定义读取/INSTANTIATED 符号机制；其泛型是纯源码 AST 模板克隆（`SynthesizeGenericClass`），无法处理真实 SDK 源里 `Add`/`Create` 递归 `new ImmutableArray<T>`（合成成 `ImmutableArrayT__` → `Type 'T' doesn't exist` 级联） | 未修（大子系统：需 coa 泛型定义读取 + 实例化符号 + bound-body 替换 + emitter mangled 三表登记，对齐 Cs `RegisterCoaGenericDefinitionsForSeed`+Monomorphizer）。上行的两个 mangling fix 是必要前置，已提交。最终走源码注入路线（BuildDllHexWithLibrary），符号级组件移 Cocoa.Generics。B4A 已在该路线上补齐「实例化泛型类型作静态成员接收者」：`ImmutableArray<i32>.Create(...)` / `Pair<i32,string>.Make(...)`（Cs 新增 `GenericNameExpressionSyntax`，Co 同名等价节点） |
 | **自举产物 AccessViolation**（self-host B1 一运行 `BuildDllHex` 就 0xC0000005） | Co Binder/Emitter 不支持 static 字段：字段表无 IsStatic，一律 emit `ldarg.0(this);ldfld`；static 方法 arg0 是参数不是 this → 内存破坏。我加的 `_pendingLibrarySource` static 字段放大了它 | **已修（4ce1b257）**：Binder 字段 IsStatic + IlDriver FieldDef flags(0x0016) + IlEmitter ldsfld/stsfld + IlAssembler StackDelta(Ldsfld=+1,Stsfld=-1)。验证：static 字段程序独立运行 exit=7；A1d 全量重生成 B1 后 AV 消失 |
 | **自举产物 StackUnderflow（已修根因）**：A1d B1 独立运行报 11 个 `callvirt Node::Add` 处 StackUnderflow/InvalidProgram | **根因确定**：`IlDriver.co` L463 继承方法别名登记硬编码 `methodReturnsX[cmx]=true`，把 void 的 `Node.Add` 误标为"产生值"。`ProducesValue` 查 `ClassMethodReturns("BoundBlockStatement.Add")`（经继承别名）得 true → 语句层多 emit `pop` → 栈下溢。严格对照：旧 runner 产 `callvirt Add; pop`，修复后产 `callvirt Add; stloc`（无 pop）。`Node.Add fidx=1179 ret=void` 本身正确，错在继承别名表 | **已修**：L463 改为 `binder.GetFunctionReturnType(binder.GetClassMethodIndex(bi,bmi)) != "void"`（继承基类方法真实返回类型，对齐 Cs typed symbol）。回归测试 `InheritReturnsVerifyProbe` 断言继承 void Add 后无 pop。验证：完整重编 B1 的 StackUnderflow **11→0**（409600B）。**注意**：`IsShortCircuitOp` 禁用短路的尝试已撤销（引入 2 个新 StackOverflow），短路与 Cs 的 And/Or 不一致是独立遗留问题 |
 | **自举产物死循环（已修根因）**：B1 连空源都死循环，栈卡在 Parser.ParseExpression→KindName→TokenKindName | **根因确定（逐指令 IL diff 铁证）**：反射直接调 B1.Lexer 发现读符号/数字时 text 空+pos 卡住（标识符正常）。归一化逐指令对比 runner vs B1 的 ReadSymbol 全长 108 条 opcode——**仅 2 处差异，都是 ldloc 槽号**：`R=ldloc#0400 B=ldloc#0200`、`R=ldloc#0600 B=ldloc#0200`。根因：`LocalIndex(name)` 返回**第一个**匹配槽，而 `let text = ...` 在 ReadSymbol 三个分支各声明一次（同名），AllocLocal 每次追加新槽(2/4/6)，但所有 text 引用都读槽2(空) → text 空 → TokenKindName 判 BadToken → Parser 不消费 token → 死循环。Cs emitter 用 typed Symbol 身份天然区分，Co 用名字字符串查找撞槽 | **已修**：`LocalIndex` 从后往前查（返回最近声明的槽，对齐线性 emit 的"引用绑定最近声明"语义）。严格因果对照：修复前 `stloc slots 0,1,2 / ldloc 0,0,0`，`F(1)=a F(2)='' F(0)=''`；修复后 `ldloc 0,1,2`，`F(1)=a F(2)=b F(0)=c`。回归测试 `SameNameLocalProbe`。验证：完整重编 B1 后死循环消失（run timeout=False，16s 退出） |
@@ -719,9 +719,25 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       「struct 字段访问的接收者必须可寻址」/「Unsupported struct receiver address」）。
     - 实跑：Cs `StructValueTypeTests.Struct_Rvalue_Receiver_Chain`、
       Co `StructValueTypeProbe.Struct_Rvalue_Receiver_Chain`（`a.Add(b).Sum()` → 10）。
+  - **外部泛型库静态成员消费（B4A）**：
+    - Cs 新增语法节点 `GenericNameExpressionSyntax`：`ImmutableArray<i32>.Create(xs)`
+      中的 `ImmutableArray<i32>` 作静态成员接收者。Parser 在标识符 `<...>` 后紧跟 `.` 时
+      构造该节点；Binder 经 `BindGenericTypeName` 实例化后返回 `BoundStaticTypeExpression`；
+      Monomorphizer 的语法扫描把该节点纳入泛型实例种子（否则实例化类没有 TypeDef，
+      发射报 `Type 'System.Collections.Immutable.ImmutableArray`1' not found in references`）。
+    - Co Parser `ParseIdentifierPostfix` 识别 `Type<Args>.`（`NameExpression` + `TypeArgumentList`）；
+      `PrepareGenericClasses` 把接收者改写为合成/去重后的 mangled 类名，静态方法解析与发射
+      复用既有 `_classStaticKeys` 路径（不再接受 `Type.Method<Args>(...)` 这种与 Cs 不一致的写法）。
+    - 实跑：`LibraryGenericConsumptionProbe`（真实 SDK `ImmutableArray.co`：构造 + `Add`
+      体内递归 `new ImmutableArray<T>`、`ImmutableArray<i32>.Create(xs)`、索引器/Length；
+      自建多参数 `Pair<K,V>`：`Swap()` 跨实例化 + `Pair<i32, string>.Make(...)`）、
+      Cs `GenericLibraryConsumptionTests.ImmutableArray_StaticGenericCreate`。
+    - 顺带修 `EmitArtifactCache` 命中路径：此前只复制 DLL/PDB、跳过 emitter 写
+      `runtimeconfig.json`，恢复出的 netcore exe 无法被 `dotnet` 启动
+      （exit -2147450749）；现 `TryRestore` 接收 target/emitLibrary 并在命中时补写。
   - 已知剩余：Cs native 后端仍不支持 struct（Cs 侧 struct 测试为 IL-first）。
-  - 基线：B1 = B2 = **487936 B**；全量 SelfHosting 套件 **286 项 = 277 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1103/1103、Integration 290/290、CodeAnalysis 2009/2009。
+  - 基线：B1 = B2 = **488960 B**；全量 SelfHosting 套件 **289 项 = 280 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1104/1104、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

@@ -26,6 +26,7 @@ namespace Cocoa.CodeAnalysis.Syntax.Green
             return _green.Kind switch
             {
                 SyntaxKind.NameExpression => BuildNameExpression(syntaxTree, position),
+                SyntaxKind.GenericNameExpression => BuildGenericNameExpression(syntaxTree, position),
                 SyntaxKind.BinaryExpression => BuildBinaryExpression(syntaxTree, position),
                 SyntaxKind.UnaryExpression => BuildUnaryExpression(syntaxTree, position),
                 SyntaxKind.ParenthesizedExpression => BuildParenthesizedExpression(syntaxTree, position),
@@ -117,6 +118,14 @@ namespace Cocoa.CodeAnalysis.Syntax.Green
         {
             var identifier = (SyntaxToken)_green.GetSlot(0)!.CreateTypedRed(syntaxTree, position);
             return new NameExpressionSyntax(syntaxTree, identifier);
+        }
+
+        private SyntaxNode BuildGenericNameExpression(SyntaxTree syntaxTree, int position)
+        {
+            var identifier = (SyntaxToken)_green.GetSlot(0)!.CreateTypedRed(syntaxTree, position);
+            var argumentsPosition = position + _green.GetSlot(0)!.Width;
+            var typeArguments = (TypeArgumentListSyntax)_green.GetSlot(1)!.CreateTypedRed(syntaxTree, argumentsPosition);
+            return new GenericNameExpressionSyntax(syntaxTree, identifier, typeArguments);
         }
 
         private SyntaxNode BuildBinaryExpression(SyntaxTree syntaxTree, int position)

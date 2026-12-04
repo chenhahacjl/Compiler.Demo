@@ -954,6 +954,11 @@ namespace Cocoa.CodeAnalysis.Syntax
             if (Peek(1).Kind == SyntaxKind.LessToken)
             {
                 var afterAngles = ScanBalancedAngleSuffix(1);
+                if (afterAngles > 0 && Peek(afterAngles).Kind == SyntaxKind.DotToken)
+                {
+                    return ParseGenericNameExpression();
+                }
+
                 if (afterAngles > 0 && Peek(afterAngles).Kind == SyntaxKind.OpenParenthesisToken)
                 {
                     return ParseGenericCallExpression();
@@ -966,6 +971,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             return ParseNameExpression();
+        }
+
+        /// <summary>Instantiated generic type as a static-member receiver: `ImmutableArray&lt;i32&gt;.Create(...)`.</summary>
+        private ExpressionSyntax ParseGenericNameExpression()
+        {
+            var identifier = MatchToken(SyntaxKind.IdentifierToken);
+            var typeArguments = ParseTypeArgumentList();
+            return new GenericNameExpressionSyntax(_syntaxTree, identifier, typeArguments);
         }
 
         private ExpressionSyntax ParseGenericCallExpression()

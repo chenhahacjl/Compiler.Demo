@@ -38,6 +38,10 @@ namespace Cocoa.CodeAnalysis.Bound
                     {
                         yield return (creation.Identifier, creation.TypeArguments.Arguments.Cast<SyntaxNode>().ToImmutableArray());
                     }
+                    else if (node is GenericNameExpressionSyntax genericName)
+                    {
+                        yield return (genericName.IdentifierToken, genericName.TypeArguments.Arguments.Cast<SyntaxNode>().ToImmutableArray());
+                    }
                 }
             }
         }

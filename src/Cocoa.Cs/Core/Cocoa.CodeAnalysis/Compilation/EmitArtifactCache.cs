@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Cocoa.Text;
+using System.Collections.Generic;
+using Cocoa.CodeAnalysis.Serialization;
 using Cocoa.Targeting;
 
 namespace Cocoa.CodeAnalysis
@@ -102,7 +104,7 @@ namespace Cocoa.CodeAnalysis
         }
 
         /// <summary>若缓存命中，复制 DLL/PDB 到 <paramref name="outputPath"/> 并返回缓存的诊断；未命中返回 null。</summary>
-        internal static ImmutableArray<Diagnostic>? TryRestore(string key, string moduleName, string outputPath)
+        internal static ImmutableArray<Diagnostic>? TryRestore(string key, string moduleName, string outputPath, IlTarget target, bool emitLibrary)
         {
             var root = Volatile.Read(ref _root);
             if (root == null)
@@ -134,6 +136,24 @@ namespace Cocoa.CodeAnalysis
                 if (File.Exists(cachedPdb))
                 {
                     File.Copy(cachedPdb, pdb, overwrite: true);
+                }
+
+                // The emitter writes a runtimeconfig.json next to netcore exes; a cache hit skips the
+                // emitter, so regenerate it here or the restored exe cannot be launched by `dotnet`.
+                if (!emitLibrary && target.Runtime == IlRuntime.NetCore)
+                {
+                    var corePath = SystemLibrary.TryResolveCoaPath("System.Core");
+                    IReadOnlyList<string>? probingPaths = null;
+                    if (!string.IsNullOrEmpty(corePath))
+                    {
+                        var coreDir = Path.GetDirectoryName(corePath);
+                        if (!string.IsNullOrEmpty(coreDir))
+                        {
+                            probingPaths = new[] { coreDir };
+                        }
+                    }
+
+                    File.WriteAllText(Path.ChangeExtension(outputPath, ".runtimeconfig.json"), target.GetRuntimeConfigJson(probingPaths));
                 }
 
                 return ReadDiagnostics(Path.Combine(entry, moduleName + ".diag"));

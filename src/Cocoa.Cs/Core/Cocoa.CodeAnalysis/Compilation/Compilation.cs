@@ -629,7 +629,7 @@ namespace Cocoa.CodeAnalysis
                 && Previous == null
                 && !IsScript;
             var cacheKey = EmitArtifactCache.ComputeKey(this, moduleName, references, target, emitLibrary, cacheable);
-            var restored = cacheKey == null ? null : EmitArtifactCache.TryRestore(cacheKey, moduleName, outputPath);
+            var restored = cacheKey == null ? null : EmitArtifactCache.TryRestore(cacheKey, moduleName, outputPath, target, emitLibrary);
             if (restored != null)
             {
                 return restored.Value;

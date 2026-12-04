@@ -1415,6 +1415,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 case CoreSyntax.SyntaxKind.ParenthesizedExpression: return BindParenthesizedExpression((ParenthesizedExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.LiteralExpression: return BindLiteralExpression((LiteralExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.NameExpression: return BindNameExpression((NameExpressionSyntax)syntax);
+                case CoreSyntax.SyntaxKind.GenericNameExpression: return BindGenericNameExpression((GenericNameExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.AssignmentExpression: return BindAssignmentExpression((AssignmentExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.UnaryExpression: return BindUnaryExpression((UnaryExpressionSyntax)syntax);
                 case CoreSyntax.SyntaxKind.PostfixIncrementExpression: return BindPostfixIncrementExpression((PostfixIncrementExpressionSyntax)syntax);
