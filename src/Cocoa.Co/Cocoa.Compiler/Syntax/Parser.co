@@ -1905,8 +1905,8 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if KindName() == "OpenBracketToken"
             {
-                // 集合表达式 `[a, b, c]` → ArrayCreationExpression(i32, len, elems...)
-                // （元素类型取首个元素推断，暂固定 i32；spread `..` 暂不支持）。
+                // Collection expression: parser preserves CollectionExpression; the binder
+                // lowers it to an array creation and chooses the element type (target type first).
                 Match("OpenBracketToken")
                 var elems = new Node[64]
                 var ec = 0
@@ -1934,42 +1934,20 @@ namespace Cocoa.CodeAnalysis.Syntax
 
                 Match("CloseBracketToken")
 
-                // 元素类型从首元素 token 推断（string/bool/char，默认 i32）。
-                var elemTypeName = "i32"
-                if ec > 0 && elems[0] != null && elems[0].ChildCount() > 0
-                {
-                    let firstTok = elems[0].Child(0).Kind()
-                    if firstTok == "StringToken" || firstTok == "VerbatimStringToken" || firstTok == "RawStringToken"
-                    {
-                        elemTypeName = "string"
-                    }
-                    else if firstTok == "TrueKeyword" || firstTok == "FalseKeyword"
-                    {
-                        elemTypeName = "bool"
-                    }
-                    else if firstTok == "CharToken"
-                    {
-                        elemTypeName = "char"
-                    }
-                }
+                // (Parser no longer infers element types; the binder owns target typing.)
 
-                // 语法形状对齐 new T[n]{...}：(NewKeyword IdentifierToken [ <len> ] inits...)
-                let arr = Node.MakeCompound("ArrayCreationExpression")
-                arr.Add(Node.MakeToken("NewKeyword", "new"))
-                arr.Add(Node.MakeToken("IdentifierToken", elemTypeName))
-                arr.Add(Node.MakeToken("OpenBracketToken", "["))
-                let lenLit = Node.MakeCompound("LiteralExpression")
-                lenLit.Add(Node.MakeToken("NumberToken", string(ec)))
-                arr.Add(lenLit)
-                arr.Add(Node.MakeToken("CloseBracketToken", "]"))
+                // B6: keep collection-literal syntax; the binder lowers it to an
+                // ArrayCreationExpression so element type can follow the target type
+                // (`let xs: i64[] = [1, 2, 3]`), matching the Cs binder.
+                let coll = Node.MakeCompound("CollectionExpression")
                 var q = 0
                 while q < ec
                 {
-                    arr.Add(elems[q])
+                    coll.Add(elems[q])
                     q = q + 1
                 }
 
-                return arr
+                return coll
             }
 
             if KindName() == "IdentifierToken"

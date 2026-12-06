@@ -6,7 +6,7 @@ using Xunit.Abstractions;
 
 namespace Cocoa.Tests.SelfHosting.Compiler
 {
-    /// <summary>集合表达式探针：[a,b,c] 降级为数组创建。</summary>
+    /// <summary>集合表达式探针：[a,b,c] 由 Binder 降级为数组创建；元素类型优先跟随目标类型（B6），否则按首个元素推断。</summary>
     public class CollectionProbe
     {
         private readonly ITestOutputHelper _o;
@@ -44,6 +44,48 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    var b = [true, false]\n" +
                 "    var c = ['a', 'b']\n" +
                 "    if b.Length == 2 && b[0] && !b[1] && c[0] == 'a' { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
+        public void CollectionExpression_TargetTyped_I64Array_ReturnsElements()
+        {
+            var exit = BuildAndRun(
+                "function Main(): i32\n{\n" +
+                "    let xs: i64[] = [1, 2, 3]\n" +
+                "    if xs.Length == 3 && (i32)xs[0] == 1 && (i32)xs[2] == 3 { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
+        public void CollectionExpression_TargetTyped_EmptyAssignAndInferred()
+        {
+            var exit = BuildAndRun(
+                "function Main(): i32\n{\n" +
+                "    var xs: i64[] = [1]\n" +
+                "    xs = [4, 5]\n" +
+                "    let e: string[] = []\n" +
+                "    let auto = [10, 20, 30]\n" +
+                "    if xs.Length == 2 && (i32)xs[1] == 5 && e.Length == 0 && auto[2] == 30 { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
+        [Fact]
+        public void CollectionExpression_TargetTyped_ReturnFromFunction()
+        {
+            var exit = BuildAndRun(
+                "function Make(): i64[]\n{\n" +
+                "    return [7, 8]\n" +
+                "}\n" +
+                "function Main(): i32\n{\n" +
+                "    let ys = Make()\n" +
+                "    if ys.Length == 2 && (i32)ys[0] + (i32)ys[1] == 15 { return 42 }\n" +
                 "    return 0\n" +
                 "}\n");
             Assert.Equal(42, exit);

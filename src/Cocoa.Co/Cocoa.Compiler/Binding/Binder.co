@@ -4489,6 +4489,31 @@ _localCount = 0
         /// <summary>�ڶ��飺ȫ�ֱ�����ʼ������ʽ�����ͼ�飨��ֵ��ʱȫ��?������ȫ����������</summary>
         private function CheckGlobalVariable(node: Node): void
         {
+            // B6: target-typed collection initializer in a global array declaration.
+            var gDeclTy = ""
+            var gInit: Node = null
+            var gi = 0
+            while gi < node.ChildCount()
+            {
+                let gch = node.Child(gi)
+                let gck = gch != null ? gch.Kind() : ""
+                if gck == "TypeClause" || gck == "ArrayTypeClause" || gck == "GenericTypeClause"
+                {
+                    gDeclTy = TypeOfClause(gch)
+                }
+                else if gck == "EqualsToken" && gi + 1 < node.ChildCount()
+                {
+                    gInit = node.Child(gi + 1)
+                }
+
+                gi = gi + 1
+            }
+
+            if gInit != null && gInit.Kind() == "CollectionExpression" && gDeclTy.Length > 2 && gDeclTy.EndsWith("[]")
+            {
+                LowerCollection(gInit, gDeclTy.substring(0, gDeclTy.Length - 2))
+            }
+
             var i = 0
             while i < node.ChildCount()
             {
@@ -5213,6 +5238,24 @@ _localCount = 0
                 }
 
                 return oname
+            }
+
+            if k == "CollectionExpression"
+            {
+                // B6: not yet lowered (e.g. `var xs = [...]`) -> infer T[] from first element;
+                // an empty collection defaults to i32[] (matches the Cs binder).
+                var cElem = "i32"
+                if node.ChildCount() > 0
+                {
+                    let cFirst = node.Child(0)
+                    let cT = cFirst != null ? InferTypeOfExpression(cFirst) : ""
+                    if cT.Length > 0 && cT != "?"
+                    {
+                        cElem = cT
+                    }
+                }
+
+                return cElem + "[]"
             }
 
             if k == "ArrayCreationExpression"
@@ -7696,6 +7739,11 @@ _localCount = 0
         /// <summary>�﷨ �� ��������Ƭ�ڵ㼯����֧�����ͷ��� null����������ڵ㼯ͬ����չ����</summary>
         private function BuildBound(node: Node): Node
         {
+            if node.Kind() == "CollectionExpression"
+            {
+                LowerCollection(node, "")
+            }
+
             let k = node.Kind()
             if k == "BlockStatement"
             {
@@ -8993,6 +9041,86 @@ _localCount = 0
         }
 
         /// <summary>���?����ʽ�ݹ��飺δ��������δ���庯�������� arity��δ֪���͡��ֲ��ظ�������</summary>
+        /// <summary>
+        /// B6: lower a parser-preserved CollectionExpression into an ArrayCreationExpression.
+        /// Element type is the target element type when the target context is known
+        /// (`let xs: i64[] = [...]`, `return [...]`, `xs = [...]`, field init), otherwise
+        /// inferred from the first element; an empty collection defaults to i32.
+        /// Mutates the node in place so the parent keeps its reference.
+        /// </summary>
+        private function LowerCollection(node: Node, targetElem: string): void
+        {
+            if node == null
+            {
+                return
+            }
+
+            if node.Kind() != "CollectionExpression"
+            {
+                return
+            }
+
+            let count = node.ChildCount()
+            let elems = new Node[count + 1]
+            var i = 0
+            while i < count
+            {
+                elems[i] = node.Child(i)
+                i = i + 1
+            }
+
+            var elemType = targetElem
+            if elemType.Length == 0
+            {
+                if count > 0
+                {
+                    let first = elems[0]
+                    if first != null
+                    {
+                        if first.Kind() == "CollectionExpression"
+                        {
+                            LowerCollection(first, "")
+                        }
+
+                        elemType = InferTypeOfExpression(first)
+                    }
+                }
+
+                if elemType.Length == 0 || elemType == "?"
+                {
+                    elemType = "i32"
+                }
+            }
+
+            // Nested collection: element type is still an array type -> strip one layer.
+            var innerElem = ""
+            if elemType.Length > 2 && elemType.EndsWith("[]")
+            {
+                innerElem = elemType.substring(0, elemType.Length - 2)
+            }
+
+            node.InitCompound("ArrayCreationExpression")
+            node.Add(Node.MakeToken("NewKeyword", "new"))
+            node.Add(Node.MakeToken("IdentifierToken", elemType))
+            node.Add(Node.MakeToken("OpenBracketToken", "["))
+            let lenLit = Node.MakeCompound("LiteralExpression")
+            lenLit.Add(Node.MakeToken("NumberToken", string(count)))
+            node.Add(lenLit)
+            node.Add(Node.MakeToken("CloseBracketToken", "]"))
+            i = 0
+            while i < count
+            {
+                let el = elems[i]
+                if el != null && el.Kind() == "CollectionExpression"
+                {
+                    LowerCollection(el, innerElem)
+                }
+
+                node.Add(el)
+                i = i + 1
+            }
+        }
+
         private function CheckNode(node: Node): void
         {
             if !(node != null)
@@ -9000,12 +9128,38 @@ _localCount = 0
                 return
             }
 let k = node.Kind()
+            if k == "CollectionExpression"
+            {
+                // B6: context-specific lowering (decl/assignment/return/field-init) already ran
+                // when a target type was known; otherwise infer from the first element here.
+                LowerCollection(node, "")
+            }
             // ����ϵͳ�� 2��return ����ʽ�ɸ�ֵ�Լ��?
             // ����"����ֵ���Ϳ��ƶ� + ��������������֪ + ��ȷ���ɸ�ֵ"������
             if k == "ReturnStatement"
             {
                 if _currentFunction != null
                 {
+                    // B6: target-typed collection in `return [...]` (array return type).
+                    var rl = 0
+                    while rl < node.ChildCount()
+                    {
+                        let rch = node.Child(rl)
+                        if rch != null ? !rch.IsToken() : false
+                        {
+                            if rch.Kind() == "CollectionExpression"
+                            {
+                                let rt = _currentFunction.ReturnType
+                                if rt.Length > 2 && rt.EndsWith("[]")
+                                {
+                                    LowerCollection(rch, rt.substring(0, rt.Length - 2))
+                                }
+                            }
+                        }
+
+                        rl = rl + 1
+                    }
+
                     // ����ʽ�ǵ�һ���� token �ӽڵ㣨Child(0) ͨ���� return �ؼ��� token����
                     var ri2 = 0
                     while ri2 < node.ChildCount()
@@ -9450,6 +9604,12 @@ let k = node.Kind()
 
                     if initNode != null ? !initNode.IsToken() : false
                     {
+                        // B6: typed array initializer -> bind elements against the target element type.
+                        if initNode.Kind() == "CollectionExpression" && declType.Length > 2 && declType.EndsWith("[]")
+                        {
+                            LowerCollection(initNode, declType.substring(0, declType.Length - 2))
+                        }
+
                         let initType = InferTypeOfExpression(initNode)
                         if initType.Length > 0 && initType != "?"
                         {
@@ -9543,6 +9703,21 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                     {
                         AddLocal(varName)
                         _currentFunction.AddLocal(varName, varType)
+                    }
+                }
+            }
+
+            if k == "AssignmentExpression"
+            {
+                // B6: target-typed collection in `xs = [...]` / `a[i] = [...]`.
+                let asgLhs = node.Child(0)
+                let asgRhs = node.ChildCount() > 2 ? node.Child(2) : null
+                if asgLhs != null && asgRhs != null && asgRhs.Kind() == "CollectionExpression"
+                {
+                    let lhsTy = InferTypeOfExpression(asgLhs)
+                    if lhsTy.Length > 2 && lhsTy.EndsWith("[]")
+                    {
+                        LowerCollection(asgRhs, lhsTy.substring(0, lhsTy.Length - 2))
                     }
                 }
             }

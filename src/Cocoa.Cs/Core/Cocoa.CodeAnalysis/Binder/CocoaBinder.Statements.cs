@@ -366,7 +366,12 @@ namespace Cocoa.CodeAnalysis.Binder
             var isReadOnly = syntax.Keyword?.Kind == CoreSyntax.SyntaxKind.LetKeyword ||
                              syntax.Keyword?.Kind == CoreSyntax.SyntaxKind.ConstKeyword;
             var type = BindTypeClause(syntax.TypeClause);
-            var initializer = syntax.Initializer == null ? null : BindExpression(syntax.Initializer);
+            // 集合表达式目标类型推断（`let xs: i64[] = [1, 2, 3]` / `let xs: string[] = []`）。
+            var initializer = syntax.Initializer == null
+                ? null
+                : type is ArrayTypeSymbol && syntax.Initializer is CollectionExpressionSyntax
+                    ? BindExpression(syntax.Initializer, type)
+                    : BindExpression(syntax.Initializer);
             var variableType = type ?? initializer?.Type ?? TypeSymbol.Error;
 
             // 6e-M19 M5-a：var 无法从 null 推断类型（对齐 C# CS8374）——防 Null 单例泄漏成变量类型
@@ -1205,7 +1210,12 @@ namespace Cocoa.CodeAnalysis.Binder
 
         private BoundStatement BindReturnStatement(ReturnStatementSyntax syntax)
         {
-            var expression = syntax.Expression == null ? null : BindExpression(syntax.Expression);
+            // 集合表达式目标类型推断：`return [1, 2, 3]`（函数返回 i64[] 等）。
+            var expression = syntax.Expression == null
+                ? null
+                : _function != null && _function.ReturnType is ArrayTypeSymbol && syntax.Expression is CollectionExpressionSyntax
+                    ? BindExpression(syntax.Expression, _function.ReturnType)
+                    : BindExpression(syntax.Expression);
 
             if (_function == null)
             {
@@ -1393,6 +1403,13 @@ namespace Cocoa.CodeAnalysis.Binder
 
         private BoundExpression BindExpression(ExpressionSyntax syntax, TypeSymbol targetType)
         {
+            // 集合表达式目标类型推断：`i64[] xs = [1, 2, 3]` 按目标元素类型绑定，
+            // 而不是先按首个元素（i32）推断再尝试数组转换（不可隐式转换 → 报错）。
+            if (syntax is CollectionExpressionSyntax collection && targetType is ArrayTypeSymbol arrayTarget)
+            {
+                return BindCollectionExpression(collection, arrayTarget.ElementType);
+            }
+
             return BindConversion(syntax, targetType);
         }
 

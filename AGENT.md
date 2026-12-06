@@ -748,8 +748,14 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       嵌套字段、装箱复制。
   - 已知剩余：native 后端尚未覆盖 struct 的虚方法 override/rvalue 上变体方法（现有场景均通过）；
     DateTime/TimeSpan 的 native 接线仍按各自条目单独评估。
-  - 基线：B1 = B2 = **488960 B**；全量 SelfHosting 套件 **289 项 = 280 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1128/1128、Integration 290/290、CodeAnalysis 2009/2009。
+  - **集合表达式目标类型推断（B6）**：
+    - 问题：`[...]` 两侧此前都从首个元素推断（空集合默认 `i32[]`），`let xs: i64[] = [1, 2, 3]` 会先推断成 `i32[]` 再做数组转换 → 不可隐式转换报错。
+    - Cs：`BindCollectionExpression(syntax, targetElement)` 目标元素优先；变量声明 / 赋值 / `return` / 字段初始化（`BindFieldInitializer`）/ `BindExpression(syntax, targetType)` 传入目标元素，逐元素 `BindConversion`。
+    - Co：Parser 保留 `CollectionExpression`（不再立即脱糖），`Binder.LowerCollection` 在 `CheckNode` 的变量声明（含构造体内 `this.f = [...]` 与全局变量）、赋值、`return` 上下文按目标元素类型原地降级为 `ArrayCreationExpression`；其余上下文从首元素推断（空集合 `i32[]`），`InferTypeOfExpression` / `BuildBound` 同步兜底。数组字面量元素改发 `EmitExpressionAs(元素, 元素类型)`（`i64[]` 补 `conv.i8`、`object[]` 补 `box`）。
+    - 测试：Cs `CollectionExpressionTargetTypeTests`（Evaluator / IL / native x64/x86，模板含字段初始化），Co `CollectionProbe` 新增 3 项（`i64[]` 声明 / 空集合+赋值+推断 / 函数返回目标类型）。
+    - 已知限制：元素间不做公共类型协商；作为调用实参时仍按首元素推断（未做参数目标类型，需先定重载再绑实参）；`..` spread 的类型推断未补齐。Co 的字段声明初始化（`field x: T = ...`）本身尚未生效（标量字段同样如此，属既有独立缺口，与集合表达式无关），故 Co 侧字段初始化场景未纳入本切片。
+  - 基线：B1 = B2 = **490496 B**；全量 SelfHosting 套件 **292 项 = 283 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1132/1132、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

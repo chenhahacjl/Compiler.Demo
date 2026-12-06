@@ -456,7 +456,19 @@ namespace Cocoa.CodeAnalysis.Binder
         private BoundExpression BindAssignmentExpression(AssignmentExpressionSyntax syntax)
         {
             var boundTarget = BindExpression(syntax.Target);
-            var boundExpression = BindExpression(syntax.Expression);
+            // 集合表达式目标类型推断：`xs = [1, 2, 3]`（简单变量 / 数组元素赋值）。
+            // 复合赋值（+= 等）不适用——右侧不是目标类型。
+            TypeSymbol? simpleTargetType = syntax.AssignmentToken.Kind == CoreSyntax.SyntaxKind.EqualsToken
+                ? boundTarget switch
+                {
+                    BoundVariableExpression assignVarTarget => assignVarTarget.Variable.Type,
+                    BoundElementAccessExpression assignElemTarget when assignElemTarget.Target.Type != TypeSymbol.String => assignElemTarget.Type,
+                    _ => (TypeSymbol?)null,
+                }
+                : null;
+            var boundExpression = simpleTargetType is ArrayTypeSymbol arrayTarget && syntax.Expression is CollectionExpressionSyntax collection
+                ? BindCollectionExpression(collection, arrayTarget.ElementType)
+                : BindExpression(syntax.Expression);
 
             // 属性写：obj.Name = v → set_Name(v)
             if (boundTarget is BoundMemberCallExpression propertyGetCall &&
@@ -1058,25 +1070,35 @@ namespace Cocoa.CodeAnalysis.Binder
         /// 元素类型从首个非 spread 元素推导（空集合降级 i32[]）；`..x` spread 把 x（同元素数组）展开。
         /// </summary>
         private BoundExpression BindCollectionExpression(CollectionExpressionSyntax syntax)
+            => BindCollectionExpression(syntax, targetElement: null);
+
+        /// <summary>
+        /// 目标类型已知（`T[] x = [...]` / `return [...]`）时按目标元素类型绑定；
+        /// 否则沿用首个元素推断（空集合默认 i32[]）。
+        /// </summary>
+        private BoundExpression BindCollectionExpression(CollectionExpressionSyntax syntax, TypeSymbol? targetElement)
         {
-            // 元素类型推导：首个字面元素类型（spread 元素按其数组元素类型）
-            TypeSymbol? inferredElement = null;
-            foreach (var elementSyntax in syntax.Elements)
+            // 元素类型推导：目标类型优先；否则取首个字面元素类型（spread 元素按其数组元素类型）
+            TypeSymbol? inferredElement = targetElement;
+            if (inferredElement == null)
             {
-                if (elementSyntax is RangeExpressionSyntax spreadSyntax && spreadSyntax.Right != null)
+                foreach (var elementSyntax in syntax.Elements)
                 {
-                    var spreadType = BindExpression(spreadSyntax.Right);
-                    if (spreadType.Type is ArrayTypeSymbol at)
+                    if (elementSyntax is RangeExpressionSyntax spreadSyntax && spreadSyntax.Right != null)
                     {
-                        inferredElement ??= at.ElementType;
+                        var spreadType = BindExpression(spreadSyntax.Right);
+                        if (spreadType.Type is ArrayTypeSymbol at)
+                        {
+                            inferredElement ??= at.ElementType;
+                        }
                     }
-                }
-                else
-                {
-                    var elementType = BindExpression(elementSyntax).Type;
-                    if (elementType != TypeSymbol.Error)
+                    else
                     {
-                        inferredElement ??= elementType;
+                        var elementType = BindExpression(elementSyntax).Type;
+                        if (elementType != TypeSymbol.Error)
+                        {
+                            inferredElement ??= elementType;
+                        }
                     }
                 }
             }

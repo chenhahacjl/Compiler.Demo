@@ -1524,7 +1524,10 @@ namespace Cocoa.CodeAnalysis.Binder
         /// <summary>合成字段初始化赋值：`this.field = init`（实例）/ `Class.field = init`（静态）。</summary>
         private static BoundStatement BindFieldInitializer(CocoaBinder binder, FieldSymbol field, ExpressionSyntax initializerSyntax)
         {
-            var boundInit = binder.BindExpression(initializerSyntax);
+            // 集合表达式目标类型推断（B6）：字段初始化 `field xs: i64[] = [1, 2, 3]` 按字段元素类型绑定。
+            var boundInit = field.Type is ArrayTypeSymbol && initializerSyntax is CollectionExpressionSyntax
+                ? binder.BindExpression(initializerSyntax, field.Type)
+                : binder.BindExpression(initializerSyntax);
             var converted = binder.BindConversion(initializerSyntax.Location, boundInit, field.Type);
 
             BoundExpression target = field.IsStatic
