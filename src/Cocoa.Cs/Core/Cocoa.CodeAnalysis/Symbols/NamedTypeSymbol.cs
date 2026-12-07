@@ -101,6 +101,17 @@ namespace Cocoa.CodeAnalysis.Symbols
         /// <summary>完整类型名（含命名空间）。</summary>
         public string FullName => Namespace.Length == 0 ? Name : Namespace + "." + Name;
 
+        /// <summary>外层类型（B9 嵌套类型）；顶层类型为 null。
+        /// 注意：<see cref="Namespace"/> 对源码嵌套类型仍携带外层类型限定名（保持既有全名查找），
+        /// IL 发射用 <see cref="MetadataNamespace"/> 取真实命名空间。</summary>
+        public NamedTypeSymbol? ContainingType { get; internal set; }
+
+        /// <summary>是否为嵌套类型（声明在另一个类型体内）。</summary>
+        public bool IsNested => ContainingType != null;
+
+        /// <summary>IL 元数据 TypeDef 的命名空间：嵌套类型使用最外层类型的真实命名空间。</summary>
+        public string MetadataNamespace => ContainingType == null ? Namespace : ContainingType.MetadataNamespace;
+
         public Visibility Visibility { get; }
 
         public SyntaxNode? Declaration { get; }

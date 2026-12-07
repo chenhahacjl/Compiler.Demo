@@ -1617,7 +1617,7 @@ namespace Cocoa.CodeGen.Managed
                 EmitExpression(il, node.Expression);
                 il.Emit(IlOpCodeTable.Get("Dup"));
                 il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)temporaryLocal);
-                il.Emit(IlOpCodeTable.Get("Stsfld"), _fieldDefs[node.Field]);
+                il.Emit(IlOpCodeTable.Get("Stsfld"), _fieldToken(node.Field));
                 il.Emit(IlOpCodeTable.Get("Ldloc"), (ushort)temporaryLocal);
                 return;
             }
@@ -1813,14 +1813,24 @@ namespace Cocoa.CodeGen.Managed
             var owner = field.ContainingClass;
             if (owner != null && _coaAssemblies.TryGetValue(owner, out var asm))
             {
-                var cacheKey = (asm, owner.Namespace + "." + owner.Name, field.Name);
+                var cacheKey = (asm, owner.FullName, field.Name);
                 if (!_coaFieldRefs.TryGetValue(cacheKey, out var reference))
                 {
-                    reference = _metadata.DefineFieldRef(CoaTypeRef(asm, owner.Namespace, owner.Name), field.Name, ToIlType(field.Type));
+                    reference = _metadata.DefineFieldRef(CoaClassRef(owner, asm), field.Name, ToIlType(field.Type));
                     _coaFieldRefs[cacheKey] = reference;
                 }
 
                 return reference;
+            }
+
+            // B9：引用程序集（-r dll）的外部字段（含嵌套类型 Outer.Inner.V）→ FieldRef。
+            if (owner != null && owner.IsExternal)
+            {
+                var externalFieldRef = _framework.FindField(owner.FullName, field.Name);
+                if (externalFieldRef != null)
+                {
+                    return externalFieldRef;
+                }
             }
 
             if (owner != null && owner.IsFacadeClass)

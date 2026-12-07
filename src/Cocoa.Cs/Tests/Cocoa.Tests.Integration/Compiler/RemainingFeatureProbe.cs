@@ -139,7 +139,7 @@ namespace Cocoa.Tests.Integration.Compiler
             var result = RunMain(
                 "class Outer {" + Nl +
                 "    public field Tag: i32" + Nl +
-                "    class Inner {" + Nl +
+                "    public class Inner {" + Nl +
                 "        public field V: i32" + Nl +
                 "    }" + Nl +
                 "    public function Make(v: i32): Outer.Inner {" + Nl +
@@ -161,8 +161,8 @@ namespace Cocoa.Tests.Integration.Compiler
             // 两层嵌套：A.B.C 的限定名要能一层层拼出来
             var result = RunMain(
                 "class A {" + Nl +
-                "    class B {" + Nl +
-                "        class C {" + Nl +
+                "    public class B {" + Nl +
+                "        public class C {" + Nl +
                 "            public field V: i32" + Nl +
                 "        }" + Nl +
                 "    }" + Nl +
@@ -187,7 +187,7 @@ namespace Cocoa.Tests.Integration.Compiler
             var result = RunMain(
                 "namespace Ns {" + Nl +
                 "    class Outer {" + Nl +
-                "        class Inner {" + Nl +
+                "        public class Inner {" + Nl +
                 "            public field V: i32" + Nl +
                 "        }" + Nl +
                 "        public function Make(): Ns.Outer.Inner {" + Nl +

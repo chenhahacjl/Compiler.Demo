@@ -129,6 +129,25 @@ namespace Cocoa.CodeGen.Managed
             return reference;
         }
 
+        /// <summary>B9：嵌套类型 TypeRef（ResolutionScope 指向外层 TypeRef，tag=3）。</summary>
+        public IlTypeRef DefineNestedTypeRef(IlTypeRef enclosingType, string name)
+        {
+            var reference = new IlTypeRef(enclosingType, name);
+            if (!_typeRefIndex.ContainsKey(reference))
+            {
+                // 外层 TypeRef 必须先入表：ResolutionScope 以行号编码。
+                if (!_typeRefIndex.ContainsKey(enclosingType))
+                {
+                    RegisterTypeRef(enclosingType);
+                }
+
+                _typeRefIndex.Add(reference, _typeRefs.Count + 1);
+                _typeRefs.Add(reference);
+            }
+
+            return reference;
+        }
+
         public IlMethodRef DefineMethodRef(IlTypeRef declaringType, string name, IlType returnType, IReadOnlyList<IlType> parameterTypes, bool isStatic = true)
         {
             var reference = new IlMethodRef(declaringType, name, returnType, parameterTypes, isStatic);
@@ -158,6 +177,11 @@ namespace Cocoa.CodeGen.Managed
         /// 否则 EncodeType 的 CodedIndexTypeDefOrRef 会因键缺失抛 KeyNotFoundException（仅被别处引用过的 BCL 类型才会自动登记）。</summary>
         public void RegisterTypeRef(IlTypeRef reference)
         {
+            if (reference.TypeScope != null)
+            {
+                RegisterTypeRef(reference.TypeScope);
+            }
+
             if (!_typeRefIndex.ContainsKey(reference))
             {
                 _typeRefIndex.Add(reference, _typeRefs.Count + 1);
@@ -552,6 +576,18 @@ namespace Cocoa.CodeGen.Managed
             };
         }
 
+        /// <summary>B9：嵌套 TypeDef 可见性位（NestedPublic=0x2/NestedPrivate=0x3/NestedFamily=0x4/NestedAssembly=0x5）。</summary>
+        private static uint NestedVisibilityToFlags(IlVisibility visibility)
+        {
+            return visibility switch
+            {
+                IlVisibility.Public => 0x00000002u,
+                IlVisibility.Protected => 0x00000004u,
+                IlVisibility.Internal => 0x00000005u,
+                _ => 0x00000003u,
+            };
+        }
+
         private void EncodeType(Stream stream, IlType type)
         {
             switch (type.Kind)
@@ -746,6 +782,7 @@ namespace Cocoa.CodeGen.Managed
             var customAttributeCount = _customAttributes.Count;
             var standAloneSigCount = _standAloneSigs.Count;
             var manifestResourceCount = _manifestResources.Count;
+            var nestedClassCount = _typeDefs.Count(t => t.EnclosingTypeDef != null);
 
             var moduleRefs = methodDefs.Where(m => m.DllName != null).Select(m => m.DllName!).Distinct().ToList();
             var moduleRefCount = moduleRefs.Count;
@@ -812,6 +849,7 @@ namespace Cocoa.CodeGen.Managed
             SetValid(0x20); // Assembly（始终 1 行）
             if (assemblyRefCount > 0) SetValid(0x23); // AssemblyRef
             if (manifestResourceCount > 0) SetValid(0x28); // ManifestResource
+            if (nestedClassCount > 0) SetValid(0x29); // NestedClass（B9）
             writer.Write(valid);
 
             // Sorted bitmask（ECMA-335 II.24.2.6）：标记「要求排序」的表。取值与 ilasm/csc 一致
@@ -841,6 +879,7 @@ namespace Cocoa.CodeGen.Managed
             WriteRowCount(1);               // Assembly
             WriteRowCount(assemblyRefCount);
             WriteRowCount(manifestResourceCount); // ManifestResource
+            WriteRowCount(nestedClassCount); // NestedClass（0x29）
 
             void WriteRef(int value, bool isBig) { if (isBig) writer.Write((uint)value); else writer.Write((ushort)value); }
             void WriteStringRef(string value, bool isBig) => WriteRef(GetOrAddString(value), isBig);
@@ -866,7 +905,16 @@ namespace Cocoa.CodeGen.Managed
             foreach (var typeRef in _typeRefs)
             {
                 // ResolutionScope（2 位 tag：Module=0, ModuleRef=1, AssemblyRef=2, TypeRef=3）
-                var scope = typeRef.Scope == null ? 0 : (CodedIndexAssemblyRef(typeRef.Scope) << 2) | 2;
+                int scope;
+                if (typeRef.TypeScope != null)
+                {
+                    // B9 嵌套类型：外层 TypeRef（tag=3）。外层必先入表（DefineNestedTypeRef 保证）。
+                    scope = (_typeRefIndex[typeRef.TypeScope] << 2) | 3;
+                }
+                else
+                {
+                    scope = typeRef.Scope == null ? 0 : (CodedIndexAssemblyRef(typeRef.Scope) << 2) | 2;
+                }
                 WriteCoded(scope, resolutionScopeIsBig);
                 WriteStringRef(typeRef.Name, stringIsBig);
                 WriteStringRef(typeRef.Namespace, stringIsBig);
@@ -880,7 +928,10 @@ namespace Cocoa.CodeGen.Managed
             var methodList = 1;
             foreach (var typeDef in _typeDefs)
             {
-                var flags = typeDef.IsPublic ? 0x00000001u : 0x00000000u; // Public
+                // B9：嵌套 TypeDef 用 Nested* 可见性位；顶层用 Public/NotPublic。
+                var flags = typeDef.EnclosingTypeDef != null
+                    ? NestedVisibilityToFlags(typeDef.Visibility)
+                    : (typeDef.IsPublic ? 0x00000001u : 0x00000000u); // Public
                 if (typeDef.IsInterface)
                 {
                     flags |= 0x00000020u; // Interface
@@ -1257,6 +1308,22 @@ namespace Cocoa.CodeGen.Managed
                 writer.Write((uint)0x1); // Flags: ManifestResourceAttributes.Public
                 WriteRef(nameIndex, stringIsBig); // Name
                 WriteRef(0, manifestImplIsBig); // Implementation = 0（资源位于本模块资源目录；2 位 coded）
+            }
+
+            // ---- NestedClass（B9；行：NestedClass(TypeDef 行) + EnclosingClass(TypeDef 行)）----
+            // ECMA-335 表序：0x29 位于 ManifestResource(0x28) 之后。
+            if (nestedClassCount > 0)
+            {
+                foreach (var typeDef in _typeDefs)
+                {
+                    if (typeDef.EnclosingTypeDef == null)
+                    {
+                        continue;
+                    }
+
+                    WriteRef(TypeDefRowOf(typeDef), typeDefIsBig);
+                    WriteRef(TypeDefRowOf(typeDef.EnclosingTypeDef), typeDefIsBig);
+                }
             }
 
             // 表流尾对齐

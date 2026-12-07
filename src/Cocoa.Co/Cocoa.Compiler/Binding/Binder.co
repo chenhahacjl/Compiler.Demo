@@ -1723,6 +1723,7 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareTuples(_root)
             PrepareLambdas(_root, new string[0], 0)
             WalkClassNames(_root)
+            NormalizeQualifiedTypeNames(_root)
 
             var fiState = new i32[1]
             fiState[0] = 0
@@ -1788,8 +1789,6 @@ namespace Cocoa.CodeAnalysis.Binding
 
                     _knownClassCount = _knownClassCount + 1
                 }
-
-                return
             }
 
             var c = 0
@@ -1806,6 +1805,74 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�����Ա������phase 1=���� / 2=��飩��namespace �������꣬����������</summary>
+        /// <summary>B9: normalize dotted type names after the class registry is complete.
+        /// Known user types (including nested `Outer.Inner`) keep the full name; unknown
+        /// dotted names (BCL namespaces such as System.Text.StringBuilder) fall back to the
+        /// last segment, preserving the pre-B9 bare-name lookup behavior.</summary>
+        private function NormalizeTypeNameText(name: string): string
+        {
+            if name.IndexOf(".") < 0
+            {
+                return name
+            }
+
+            if IsKnownClass(name) || IsKnownInterface(name)
+            {
+                return name
+            }
+
+            let last = name.LastIndexOf(".")
+            return name.substring(last + 1, name.Length - (last + 1))
+        }
+
+        private function NormalizeTypeNameChild(node: Node, index: i32): void
+        {
+            if index >= node.ChildCount()
+            {
+                return
+            }
+
+            let child = node.Child(index)
+            if child != null && child.Kind() == "IdentifierToken"
+            {
+                let normalized = NormalizeTypeNameText(child.Text())
+                if normalized != child.Text()
+                {
+                    node.SetChild(index, Node.MakeToken("IdentifierToken", normalized))
+                }
+            }
+        }
+
+        private function NormalizeQualifiedTypeNames(node: Node): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            let k = node.Kind()
+            if k == "ObjectCreationExpression" || k == "ArrayCreationExpression"
+            {
+                NormalizeTypeNameChild(node, 1)
+            }
+            else if k == "TypeClause" || k == "GenericTypeClause"
+            {
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    NormalizeTypeNameChild(node, i)
+                    i = i + 1
+                }
+            }
+
+            var c = 0
+            while c < node.ChildCount()
+            {
+                NormalizeQualifiedTypeNames(node.Child(c))
+                c = c + 1
+            }
+        }
+
         private function WalkTopMembers(phase: i32, fiState: i32[]): void
         {
             var i = 0
@@ -2662,7 +2729,9 @@ namespace Cocoa.CodeAnalysis.Binding
             EnsureClassCapacity(ci)
 
             _classNames[ci] = ifaceName
-            _classVisibility[ci] = VisibilityOf(node, "internal")
+            // B9: nested interfaces default to private, top-level interfaces to internal.
+            let ifaceDefaultVisibility = ifaceName.IndexOf(".") >= 0 ? "private" : "internal"
+            _classVisibility[ci] = VisibilityOf(node, ifaceDefaultVisibility)
             // 接口无基类：必须显式置空串（数组默认 null，下游 IlDriver 会取 .Length）。
             _classBaseNames[ci] = ""
             _classIsInterface[ci] = true
@@ -2714,6 +2783,26 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
 
                 pi = pi + 1
+            }
+
+            // B9: nested types inside interfaces (C# allows nested classes/interfaces).
+            var nestedIndex2 = 0
+            while nestedIndex2 < node.ChildCount()
+            {
+                let nestedChild2 = node.Child(nestedIndex2)
+                if nestedChild2 != null && !nestedChild2.IsToken()
+                {
+                    if nestedChild2.Kind() == "ClassDeclaration"
+                    {
+                        BindClassDeclaration(nestedChild2)
+                    }
+                    else if nestedChild2.Kind() == "InterfaceDeclaration"
+                    {
+                        BindInterfaceDeclaration(nestedChild2)
+                    }
+                }
+
+                nestedIndex2 = nestedIndex2 + 1
             }
 
             _currentClass = ""
@@ -3380,7 +3469,9 @@ namespace Cocoa.CodeAnalysis.Binding
             EnsureClassCapacity(classIndex)
 
             _classNames[classIndex] = className
-            _classVisibility[classIndex] = VisibilityOf(node, "internal")
+            // B9: nested types default to private (C#), top-level types to internal.
+            let classDefaultVisibility = className.IndexOf(".") >= 0 ? "private" : "internal"
+            _classVisibility[classIndex] = VisibilityOf(node, classDefaultVisibility)
             _classIsInterface[classIndex] = false
             // B1：[Facade("System.X")] → IsFacadeClass/FacadeBclTargetName（对齐 Cs 6e-M32 attribute 通道）。
             // B1 只建立单一数据源（不改发射行为）；B3 再让 IL 后端按此标志重定向到 BCL。
@@ -3712,6 +3803,27 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
 
                 i = i + 1
+            }
+
+            // B9: bind nested type declarations after the outer class is fully registered
+            // (methods/fields/ctors are already indexed by classIndex).
+            var nestedIndex = 0
+            while nestedIndex < node.ChildCount()
+            {
+                let nestedChild = node.Child(nestedIndex)
+                if nestedChild != null && !nestedChild.IsToken()
+                {
+                    if nestedChild.Kind() == "ClassDeclaration"
+                    {
+                        BindClassDeclaration(nestedChild)
+                    }
+                    else if nestedChild.Kind() == "InterfaceDeclaration"
+                    {
+                        BindInterfaceDeclaration(nestedChild)
+                    }
+                }
+
+                nestedIndex = nestedIndex + 1
             }
 
             _currentClass = ""
@@ -4981,6 +5093,45 @@ _localCount = 0
             if _currentClass == owner
             {
                 return true
+            }
+
+            // B9: nested types and their enclosing types can access each other's private
+            // members (walk both containment chains).
+            if vis != "protected"
+            {
+                var up = _currentClass
+                while up.Length > 0
+                {
+                    if up == owner
+                    {
+                        return true
+                    }
+
+                    let upDot = up.LastIndexOf(".")
+                    if upDot < 0
+                    {
+                        break
+                    }
+
+                    up = up.substring(0, upDot)
+                }
+
+                var down = owner
+                while down.Length > 0
+                {
+                    if down == _currentClass
+                    {
+                        return true
+                    }
+
+                    let downDot = down.LastIndexOf(".")
+                    if downDot < 0
+                    {
+                        break
+                    }
+
+                    down = down.substring(0, downDot)
+                }
             }
 
             if vis == "protected"

@@ -19,6 +19,11 @@ namespace Cocoa.IlMetadata
 
         public string Name { get; }
         public string Namespace { get; }
+
+        /// <summary>B9：含外层类型的点分全名（嵌套类型为 Outer.Inner；顶层同 MetadataBuilder 命名）。</summary>
+        public string FullName => EnclosingTypeDef != null
+            ? EnclosingTypeDef.FullName + "." + Name
+            : (Namespace.Length == 0 ? Name : Namespace + "." + Name);
         private IlTypeRef? _baseTypeRef;
         public IlTypeRef? BaseTypeRef => _baseTypeRef;
 
@@ -34,6 +39,13 @@ namespace Cocoa.IlMetadata
         }
 
         public bool IsPublic { get; }
+
+        /// <summary>B9：嵌套 TypeDef 的声明可见性（NestedPublic/Private/Family/Assembly）。顶层类型走 <see cref="IsPublic"/>。</summary>
+        public IlVisibility Visibility { get; set; } = IlVisibility.Public;
+
+        /// <summary>B9：外层 TypeDef（顶层类型为 null）。序列化时写 NestedClass 表。</summary>
+        public IlTypeDef? EnclosingTypeDef { get; set; }
+
         public bool IsAbstract { get; set; }
         public bool IsSealed { get; set; }
         public bool IsInterface { get; set; }

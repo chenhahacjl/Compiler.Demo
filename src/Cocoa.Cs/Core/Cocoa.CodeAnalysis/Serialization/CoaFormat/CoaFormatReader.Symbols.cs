@@ -348,6 +348,9 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             _context.Classes.Add(classType);
             _context.GenericDefinitions.Add(classType);
             _context.AddNamedType(fullName, classType);
+            // B9：源码嵌套类型在 .coa 中按点分全名携带（Outer.Inner）；若外层类型已读入则恢复
+            // ContainingType（IL 发射按 NestedClass/嵌套 TypeRef 处理；Namespace 仍为扁平全名以兼容查找）。
+            LinkContainingType(classType, fullName);
             if (baseTypeRef != null)
             {
                 _context.PendingBaseTypes.Add((classType, baseTypeRef));
@@ -949,6 +952,24 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
 
             _context.VariablesByKey[key] = variable;
             _tokens.End();
+        }
+
+        /// <summary>B9：若全名前缀命中的已读类型是本文件声明的类，则恢复嵌套关系。</summary>
+        private void LinkContainingType(NamedTypeSymbol classType, string fullName)
+        {
+            var dot = fullName.LastIndexOf('.');
+            if (dot <= 0)
+            {
+                return;
+            }
+
+            var prefix = fullName.Substring(0, dot);
+            if (_context.TypesByName.TryGetValue(prefix, out var outer) &&
+                outer is NamedTypeSymbol outerType &&
+                outerType.ContainingLibrary == _context.ModuleName)
+            {
+                classType.ContainingType = outerType;
+            }
         }
     }
 }

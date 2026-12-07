@@ -125,6 +125,37 @@ namespace Cocoa.CodeAnalysis.Binder
                     return systemType;
                 }
 
+                // B9：`using Lib` + `Outer.Inner`——点分名同样按 using 前缀解析
+                // （此前点分名直接按裸全名查外部程序集，跨程序集嵌套类型无法命中）。
+                foreach (var ns in _usingNamespaces)
+                {
+                    var scopedFullName = ns.Length == 0 ? name : ns + "." + name;
+
+                    var scopedClass = FindDeclaredClassByFullName(scopedFullName);
+                    if (scopedClass != null)
+                    {
+                        return scopedClass;
+                    }
+
+                    var scopedEnum = FindDeclaredEnumByFullName(scopedFullName);
+                    if (scopedEnum != null)
+                    {
+                        return scopedEnum;
+                    }
+
+                    var scopedSystemType = ResolveBuiltInSystemType(scopedFullName);
+                    if (scopedSystemType != null)
+                    {
+                        return scopedSystemType;
+                    }
+
+                    var scopedExternal = ExternalTypeResolver.TryResolve(scopedFullName, _references);
+                    if (scopedExternal != null)
+                    {
+                        return scopedExternal;
+                    }
+                }
+
                 return ExternalTypeResolver.TryResolve(name, _references);
             }
 

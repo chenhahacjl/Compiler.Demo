@@ -734,6 +734,9 @@ namespace Cocoa.CodeGen
             var bIsAbstract = new bool[emittedClassCount]
             var bIsValueType = new bool[emittedClassCount]
             var bIsPublic = new bool[emittedClassCount]
+            // B9: nested TypeDef relation + declared visibility string.
+            var bNestedOuter = new i32[emittedClassCount]
+            var bVisibility = new string[emittedClassCount]
             var bDefTokens = new i32[emittedClassCount]
             var bo = 0
 
@@ -770,6 +773,20 @@ namespace Cocoa.CodeGen
                     bIsAbstract[bo] = binder.IsAbstract(ci)
                     bIsValueType[bo] = binder.IsValueTypeClass(ci)
                     bIsPublic[bo] = binder.GetClassVisibility(ci) == "public"
+                    bVisibility[bo] = binder.GetClassVisibility(ci)
+                    var nestedOuterRow = 0
+                    let classNameDot = className.LastIndexOf(".")
+                    if classNameDot > 0
+                    {
+                        let outerName = className.substring(0, classNameDot)
+                        let outerIndex = ClassIndexByName(binder, outerName, classCount)
+                        if outerIndex >= 0
+                        {
+                            nestedOuterRow = typeDefRowOf[outerIndex]
+                        }
+                    }
+
+                    bNestedOuter[bo] = nestedOuterRow
                     bDefTokens[bo] = 0x02000000 | typeDefRowOf[ci]
                     bo = bo + 1
                 }
@@ -2451,7 +2468,8 @@ namespace Cocoa.CodeGen
                 bIsPublic, bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows,
-                methodImplClass, methodImplBody, methodImplDecl, methodImplDeclRef)
+                methodImplClass, methodImplBody, methodImplDecl, methodImplDeclRef,
+                bNestedOuter, bVisibility)
             builder.SetIfaceImplInterfaceRef(ifaceImplInterfaceRef)
             builder.SetUserTypeExtends(bExtends)
             let tables = builder.TablesHex()

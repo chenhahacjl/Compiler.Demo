@@ -170,12 +170,12 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if IsKeywordText("class") || IsKeywordText("struct")
             {
-                return ParseClassDeclaration(attrs, mods, modCount)
+                return ParseClassDeclaration(attrs, mods, modCount, "")
             }
 
             if IsKeywordText("interface")
             {
-                return ParseInterfaceDeclaration(attrs, mods, modCount)
+                return ParseInterfaceDeclaration(attrs, mods, modCount, "")
             }
 
             if IsKeywordText("enum")
@@ -275,7 +275,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             return node
         }
 
-        private function ParseClassDeclaration(attrs: Node, mods: Node[], modCount: i32): Node
+        private function ParseClassDeclaration(attrs: Node, mods: Node[], modCount: i32, ownerPrefix: string): Node
         {
             let cls = Node.MakeCompound("ClassDeclaration")
             if attrs.ChildCount() > 0
@@ -299,7 +299,14 @@ namespace Cocoa.CodeAnalysis.Syntax
                 cls.Add(Match("StructKeyword"))
             }
 
-            cls.Add(Match("IdentifierToken"))
+            var classNameTok = Match("IdentifierToken")
+            if ownerPrefix.Length > 0
+            {
+                classNameTok = Node.MakeToken("IdentifierToken", ownerPrefix + "." + classNameTok.Text())
+            }
+
+            cls.Add(classNameTok)
+            let selfName = classNameTok.Text()
             if KindName() == "LessToken"
             {
                 cls.Add(ParseTypeParameterList())
@@ -320,14 +327,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             cls.Add(Match("OpenBraceToken"))
             while KindName() != "CloseBraceToken" && _cur.Kind() != "EOF"
             {
-                cls.Add(ParseClassMember())
+                cls.Add(ParseClassMember(selfName))
             }
 
             cls.Add(Match("CloseBraceToken"))
             return cls
         }
 
-        private function ParseInterfaceDeclaration(attrs: Node, mods: Node[], modCount: i32): Node
+        private function ParseInterfaceDeclaration(attrs: Node, mods: Node[], modCount: i32, ownerPrefix: string): Node
         {
             let iface = Node.MakeCompound("InterfaceDeclaration")
             // 与 ParseClassDeclaration 对齐：attribute 挂在声明节点首位（B1 facade interface 依赖此形状；
@@ -345,7 +352,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             }
 
             iface.Add(Match("InterfaceKeyword"))
-            iface.Add(Match("IdentifierToken"))
+            var ifaceNameTok = Match("IdentifierToken")
+            if ownerPrefix.Length > 0
+            {
+                ifaceNameTok = Node.MakeToken("IdentifierToken", ownerPrefix + "." + ifaceNameTok.Text())
+            }
+
+            iface.Add(ifaceNameTok)
+            let selfName = ifaceNameTok.Text()
             if KindName() == "LessToken"
             {
                 iface.Add(ParseTypeParameterList())
@@ -366,7 +380,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             iface.Add(Match("OpenBraceToken"))
             while KindName() != "CloseBraceToken" && _cur.Kind() != "EOF"
             {
-                iface.Add(ParseClassMember())
+                iface.Add(ParseClassMember(selfName))
             }
 
             iface.Add(Match("CloseBraceToken"))
@@ -387,11 +401,11 @@ namespace Cocoa.CodeAnalysis.Syntax
             return node
         }
 
-        private function ParseClassMember(): Node
+        private function ParseClassMember(ownerPrefix: string): Node
         {
             if IsKeywordText("import")
             {
-                return ParseImportBlock()
+                return ParseImportBlock(ownerPrefix)
             }
 
             let attrs = ParseOptionalAttributeList()
@@ -402,6 +416,19 @@ namespace Cocoa.CodeAnalysis.Syntax
             {
                 mods[modCount] = Match(KindName())
                 modCount = modCount + 1
+            }
+
+            // B9: nested type declarations reuse the top-level declaration parsers; the
+            // owner prefix is baked into the identifier so the binder registry key is
+            // already the fully qualified `Outer.Inner` name.
+            if IsKeywordText("class") || IsKeywordText("struct")
+            {
+                return ParseClassDeclaration(attrs, mods, modCount, ownerPrefix)
+            }
+
+            if IsKeywordText("interface")
+            {
+                return ParseInterfaceDeclaration(attrs, mods, modCount, ownerPrefix)
             }
 
             if IsKeywordText("function")
@@ -459,7 +486,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         }
 
         /// <summary>类内 import 块：`import kernel32.dll { static stdcall function ... }`（DLL 名 token 含点号）。</summary>
-        private function ParseImportBlock(): Node
+        private function ParseImportBlock(ownerPrefix: string): Node
         {
             let node = Node.MakeCompound("ImportBlock")
             node.Add(Match("ImportKeyword"))
@@ -473,7 +500,7 @@ namespace Cocoa.CodeAnalysis.Syntax
             node.Add(Match("OpenBraceToken"))
             while KindName() != "CloseBraceToken" && _cur.Kind() != "EOF"
             {
-                node.Add(ParseClassMember())
+                node.Add(ParseClassMember(ownerPrefix))
             }
 
             node.Add(Match("CloseBraceToken"))
@@ -849,7 +876,7 @@ namespace Cocoa.CodeAnalysis.Syntax
         /// <summary>解析类型引用：标识符 + 可选泛型实参（多参数/嵌套）+ 可选 `[]` 后缀。</summary>
         private function ParseTypeReference(lead: Node): Node
         {
-            let name = Match("IdentifierToken")
+            let name = ParseQualifiedNameSuffix(Match("IdentifierToken"))
             var typeNode: Node = null
             if KindName() == "LessToken"
             {
@@ -1983,29 +2010,10 @@ namespace Cocoa.CodeAnalysis.Syntax
         private function ParseNewExpression(): Node
         {
             let newTok = Match("NewKeyword")
-            var name = Match("IdentifierToken")
-            // 限定类型名：new System.Text.StringBuilder() / new Foo.Bar<T>()。
-            // 此前只 Match 首个标识符(如 System)，随后的 .Text.StringBuilder 使后面 Match("(")
-            // 在 DotToken 上强制 Advance，连锁错位最终吞掉声明的 `var`/`return` token。
-            // 逐段消费 `.Identifier` 修复 token 流；类型名只保留【最后一段】——Co 的类/符号
-            // 注册表按裸类名（ClassNameOf 取首个 IdentifierToken），全限定名会让下游
-            // 构造器/成员/局部类型解析对不上（如 let runner = new Cocoa...TestRunner()
-            // 的类型变成全名 → runner.HasFailures 找不到类方法 → Unresolved bcl member）。
-            // 对齐 Cs：限定名解析为同一个 TypeSymbol。
-            var bareTypeName = ""
-            var mergedQualified = false
-            while KindName() == "DotToken" && _look.Kind() == "Identifier"
-            {
-                bareTypeName = _look.Text()
-                Advance()
-                Advance()
-                mergedQualified = true
-            }
-
-            if mergedQualified
-            {
-                name = Node.MakeToken("IdentifierToken", bareTypeName)
-            }
+            // B9: keep the full dotted name. User nested types (`Outer.Inner`) must stay
+            // qualified; the binder normalizes unknown dotted names (BCL namespaces) back
+            // to their last segment after the class registry is complete.
+            let name = ParseQualifiedNameSuffix(Match("IdentifierToken"))
 
             if KindName() == "OpenBracketToken"
             {

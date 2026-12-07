@@ -332,7 +332,7 @@ namespace Cocoa.CodeAnalysis.Binder
             }
         }
 
-        /// <summary>成员可见性判定（private 仅含类；protected 含类及派生类；internal 同程序集恒可访问）。</summary>
+        /// <summary>成员可见性判定（private 仅含类及嵌套类型；protected 含类及派生类；internal 同程序集恒可访问）。</summary>
         private bool IsAccessibleMember(Visibility visibility, NamedTypeSymbol containingClass)
         {
             switch (visibility)
@@ -344,8 +344,26 @@ namespace Cocoa.CodeAnalysis.Binder
                     return _currentClass != null && (containingClass == _currentClass || containingClass.IsBaseOf(_currentClass));
                 case Visibility.Private:
                 default:
-                    return _currentClass != null && containingClass == _currentClass;
+                    // B9：C# 中嵌套类型与包围类型可互访 private 成员。
+                    return _currentClass != null &&
+                        (containingClass == _currentClass ||
+                         IsNestedWithin(_currentClass, containingClass) ||
+                         IsNestedWithin(containingClass, _currentClass));
             }
+        }
+
+        /// <summary>B9：<paramref name="type"/> 是否为 <paramref name="ancestor"/> 的嵌套类型（沿 ContainingType 上溯）。</summary>
+        private static bool IsNestedWithin(NamedTypeSymbol type, NamedTypeSymbol ancestor)
+        {
+            for (var current = type.ContainingType; current != null; current = current.ContainingType)
+            {
+                if (current == ancestor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

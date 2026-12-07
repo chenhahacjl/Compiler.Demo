@@ -765,8 +765,14 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - Co：新增 `_classVisibility` / `_classFieldVisibility` / `_classMethodVisibility` / `_propVisibility` 模型与 `VisibilityOf` / `MethodVisibilityOfNode`；默认对齐 C#（类/接口 internal，字段/方法/属性/显式构造器 private，接口成员与 syscall/extern public，隐式构造器 public、abstract 类 protected）；接口属性、泛型实例 indexer、协变接口桥接等合成访问器保留显式可见性；字段式 `+=`/`-=` 合成 public add/remove 访问器，外部不再直接读写私有后备字段；跨类访问私有字段/方法/属性/构造器报编译错误；TypeDef/Field/Method 的 IL 可见性位按声明发射；`Type.StaticProperty` 读写路径修复。
     - 元数据：属性签名补 paramCount；PropertyMap 每类型只发一行；MethodSemantics 按属性分组（getter 先于 setter），使反射可读多属性/多访问器；Coa 函数类型数组引用解析修复。
     - 测试：Cs `VisibilityDefaultsTests`（4）覆盖默认值/反射标志/静态属性/抽象构造器；Co `VisibilityProbe`（6）覆盖私有字段/方法/属性/构造器编译错误、默认 IL 标志、protected + 静态属性运行。
-  - 基线：B1 = B2 = **499200 B**；全量 SelfHosting 套件 **299 项 = 290 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1140/1140、Integration 290/290、CodeAnalysis 2009/2009。
+  - **嵌套类型完整对齐（B9）**：
+    - 问题：Cs 嵌套类型此前用「外层类型名塞进 Namespace」的扁平化模型，没有 NestedClass 表；反射 `DeclaringType` / `IsNestedPrivate` / `GetNestedType` 不可用；Co Parser 不支持类体内类型声明，跨程序集 / `.coa` 嵌套类型无法引用。
+    - Cs：`NamedTypeSymbol` 新增 `ContainingType` / `IsNested` / `MetadataNamespace`；Binder 以语法父子链回填外层类型，嵌套与包围类型可互访 private 成员；IlEmitter 嵌套 TypeDef 用简单名 + 空命名空间 + Nested* 可见性位，序列化新增 NestedClass(0x29) 表；IlMetadata 的 TypeRef 支持 TypeRef ResolutionScope（tag=3），MetadataReader / AssemblyReader 按 NestedClass 链解析跨程序集点分全名；`.coa` 读侧按全名前缀恢复 ContainingType，CoaClassRef 发射嵌套 TypeRef；`using` 前缀参与点分名解析。
+    - Co：Parser 允许类/接口体内声明 class/struct/interface，嵌套声明标识符直接限定为 `Outer.Inner`；类型引用 / `new` 保留点分名，绑定前 `NormalizeQualifiedTypeNames` 把未知点分名（BCL 命名空间）回落末段；`WalkClassNames` 递归登记嵌套类型；`BindClassDeclaration` / `BindInterfaceDeclaration` 递归绑定嵌套类型，嵌套默认 private；IL 元数据（IlMetadataBuilder）输出简单名 + Nested* 位 + NestedClass 表；私有成员访问沿两侧包含链放行。
+    - 测试：Cs `NestedTypeTests`（4：反射嵌套标志 / Namespace、嵌套私有互访、外部私有成员报错、跨程序集引用运行）；Integration `CoaNestedLibraryTests`；Co `NestedTypeProbe`（5：限定名运行、反射、嵌套私有互访、嵌套接口实现/派发、外部私有成员报错）。
+    - 已知限制：泛型外层类型的嵌套类型（外层类型参数）未纳入；Cs 接口体内嵌套类型未收集；嵌套**类型本身**的编译期可见性检查（如外部 `new Outer.PrivateInner()`）仍主要靠 CLR 运行期拒绝，成员级检查已对齐。
+  - 基线：B1 = B2 = **501760 B**；全量 SelfHosting 套件 **304 项 = 295 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1144/1144、Integration 291/291、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

@@ -67,7 +67,7 @@ namespace Cocoa.IlMetadata
             IlTypeKind.U8 => "System.UInt64",
             IlTypeKind.R4 => "System.Single",
             IlTypeKind.Class => TypeDef != null
-                ? (TypeDef.Namespace.Length == 0 ? TypeDef.Name : TypeDef.Namespace + "." + TypeDef.Name)
+                ? TypeDef.FullName
                 : Reference!.FullName,
             IlTypeKind.SzArray => ElementType!.FullName + "[]",
             IlTypeKind.ByRef => ElementType!.FullName + "&",

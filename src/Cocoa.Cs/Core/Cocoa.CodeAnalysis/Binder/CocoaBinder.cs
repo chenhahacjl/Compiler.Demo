@@ -283,6 +283,27 @@ namespace Cocoa.CodeAnalysis.Binder
                 classGroups.Add((binder.DeclareClassGroup(parts), parts));
             }
 
+            // B9：登记嵌套类型的外层符号（语法父子关系是权威来源）。
+            // FullName/Namespace 仍沿用「外层限定名进 Namespace」的既有模型，供全名查找/Coa 兼容；
+            // ContainingType 供 IL TypeDef/NestedClass 与嵌套私有访问判定使用。
+            var classBySyntax = new Dictionary<ClassDeclarationSyntax, NamedTypeSymbol>();
+            foreach (var (type, parts) in classGroups)
+            {
+                foreach (var (syntax, _) in parts)
+                {
+                    classBySyntax[syntax] = type;
+                }
+            }
+
+            foreach (var (type, parts) in classGroups)
+            {
+                var outerSyntax = FindContainingClassSyntax(parts[0].Syntax);
+                if (outerSyntax != null && classBySyntax.TryGetValue(outerSyntax, out var outerType))
+                {
+                    type.ContainingType = outerType;
+                }
+            }
+
             // 阶段 2.5：声明接口（先于类，类可实现后声明的接口）
             var interfaceSymbols = new List<(InterfaceDeclarationSyntax Syntax, string Namespace, NamedTypeSymbol Symbol)>();
             foreach (var (syntax, ns) in allInterfaces)

@@ -200,21 +200,36 @@ namespace Cocoa.CodeGen.Managed
             }
 
             var emitted = new HashSet<NamedTypeSymbol>();
+            var emittedClassSet = new HashSet<NamedTypeSymbol>(classes);
 
             // 1a：先注册全部 TypeDef 壳（6e-M20：泛型实例化类的字段可前向引用兄弟实例化类，
             // 依赖序无法仅按基类链排序——壳先行入表，Extends/字段随后填充）
             foreach (var classType in classes)
             {
-                var typeDef = new IlTypeDef(classType.Name, classType.Namespace, null, isPublic: _publishPublicSurface || classType.Visibility == Cocoa.CodeAnalysis.Symbols.Visibility.Public || IsClosureEnvironmentClass(classType), baseTypeDef: null)
+                // B9：嵌套类型 TypeDef 用简单名 + **空命名空间**（ECMA-335：嵌套类型的 Namespace 恒为 ""，
+                // 真实命名空间由外层 TypeDef 决定）；外层未发射时退回旧的扁平命名空间，避免悬空 NestedClass。
+                var isEmittedNested = classType.ContainingType != null && emittedClassSet.Contains(classType.ContainingType);
+                var typeDef = new IlTypeDef(classType.Name, isEmittedNested ? "" : classType.MetadataNamespace, null, isPublic: _publishPublicSurface || classType.Visibility == Cocoa.CodeAnalysis.Symbols.Visibility.Public || IsClosureEnvironmentClass(classType), baseTypeDef: null)
                 {
                     IsAbstract = classType.IsAbstract,
                     IsSealed = classType.IsSealed,
                     IsInterface = classType.IsInterface,
                     IsValueType = classType.IsValueType,
+                    Visibility = ToIlVisibility(classType.Visibility),
                 };
                 _classTypeDefs.Add(classType, typeDef);
                 _metadata.AddTypeDef(typeDef);
                 emitted.Add(classType);
+            }
+
+            // B9：嵌套 TypeDef → EnclosingTypeDef（NestedClass 表来源）。壳已全部注册，可任意顺序解析。
+            foreach (var classType in classes)
+            {
+                if (classType.ContainingType != null &&
+                    _classTypeDefs.TryGetValue(classType.ContainingType, out var enclosingTypeDef))
+                {
+                    _classTypeDefs[classType].EnclosingTypeDef = enclosingTypeDef;
+                }
             }
 
             // 注册内建 Delegate/MulticastDelegate TypeRef（供 delegate 子类 Extends 引用）
@@ -1674,8 +1689,24 @@ namespace Cocoa.CodeGen.Managed
             return CoaTypeRef(assemblyName, "", "<CocoaTopLevel>");
         }
 
+        private readonly Dictionary<(string Assembly, string FullName), IlTypeRef> _coaNestedTypeRefs = new Dictionary<(string, string), IlTypeRef>();
+
         private IlTypeRef CoaClassRef(NamedTypeSymbol classType, string assemblyName)
         {
+            // B9：嵌套类型 → 外层 TypeRef 作为 ResolutionScope（TypeRef scope，tag=3）。
+            if (classType.ContainingType != null)
+            {
+                var key = (assemblyName, classType.FullName);
+                if (!_coaNestedTypeRefs.TryGetValue(key, out var nestedRef))
+                {
+                    var enclosing = CoaClassRef(classType.ContainingType, assemblyName);
+                    nestedRef = _metadata.DefineNestedTypeRef(enclosing, classType.Name);
+                    _coaNestedTypeRefs[key] = nestedRef;
+                }
+
+                return nestedRef;
+            }
+
             // 与库侧 TypeDef 命名同构：Namespace/Name 原样拆分
             return CoaTypeRef(assemblyName, classType.Namespace, classType.Name);
         }

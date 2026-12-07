@@ -59,6 +59,9 @@ namespace Cocoa.CodeGen
         private field _userTypeIsAbstract: bool[]
         // struct 值类型（对齐 Cs NamedTypeSymbol.IsValueType）：TypeDef flags 加 SequentialLayout/Sealed。
         private field _userTypeIsValueType: bool[]
+        // B9: nested TypeDef relation (outer TypeDef row, 0 = top-level) + declared visibility.
+        private field _userTypeNestedOuter: i32[]
+        private field _userTypeVisibility: string[]
         // 继承：每个用户类的 Extends coded index（TypeDefOrRef），默认 5 = System.Object。
         private field _userTypeExtendsCoded: i32[]
         private field _userTypeExtendsSet: bool
@@ -109,7 +112,8 @@ namespace Cocoa.CodeGen
             ifaceImplClass: i32[], ifaceImplInterface: i32[],
             typeSpecSig: string[],
             propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[],
-            methodImplClass: i32[], methodImplBody: i32[], methodImplDecl: i32[], methodImplDeclRef: bool[])
+            methodImplClass: i32[], methodImplBody: i32[], methodImplDecl: i32[], methodImplDeclRef: bool[],
+            userTypeNestedOuter: i32[], userTypeVisibility: string[])
         {
             _moduleName = moduleName
             _assemblyName = assemblyName
@@ -174,6 +178,8 @@ namespace Cocoa.CodeGen
             _methodImplBody = methodImplBody
             _methodImplDecl = methodImplDecl
             _methodImplDeclRef = methodImplDeclRef
+            _userTypeNestedOuter = userTypeNestedOuter
+            _userTypeVisibility = userTypeVisibility
             _userTypeCount = userTypeName.Length
 
             _stringCount = 0
@@ -365,6 +371,19 @@ namespace Cocoa.CodeGen
 
             var validHigh = 0x00000001
             if assemblyRefCount > 0 { validHigh = validHigh | 0x00000008 }
+            var nestedClassCount = 0
+            var nci = 0
+            while nci < _userTypeCount
+            {
+                if nci < _userTypeNestedOuter.Length && _userTypeNestedOuter[nci] > 0
+                {
+                    nestedClassCount = nestedClassCount + 1
+                }
+
+                nci = nci + 1
+            }
+
+            if nestedClassCount > 0 { validHigh = validHigh | 0x00000200 }
             t = t + HexCodec.HexU32(validLow)
             t = t + HexCodec.HexU32(validHigh)
             t = t + HexCodec.HexU32(0x3325FA00)   // sorted low（对齐 ilasm 常量）
@@ -394,6 +413,7 @@ namespace Cocoa.CodeGen
             if importCount > 0 { t = t + HexCodec.HexU32(importCount) }
             t = t + HexCodec.HexU32(1)            // Assembly
             if assemblyRefCount > 0 { t = t + HexCodec.HexU32(assemblyRefCount) }
+            if nestedClassCount > 0 { t = t + HexCodec.HexU32(nestedClassCount) }
 
             // ---- Module（1 行）----
             t = t + HexCodec.HexU16(0)
@@ -437,11 +457,23 @@ namespace Cocoa.CodeGen
             while i < _userTypeCount
             {
                 // 接口：flags = Public(1) | Interface(0x20) | Abstract(0x80) = 0xA1，extends=0
-                let pubBit = _userTypeIsPublic[i] ? 0x00000001 : 0x00000000
+                // B9: nested TypeDef uses simple name + empty namespace; visibility bits are Nested*.
+                let simpleName = SimpleTypeName(_userTypeName[i])
+                let nestedOuterRow = i < _userTypeNestedOuter.Length ? _userTypeNestedOuter[i] : 0
+                let visibilityText = i < _userTypeVisibility.Length ? _userTypeVisibility[i] : "internal"
+                var pubBit = _userTypeIsPublic[i] ? 0x00000001 : 0x00000000
+                if nestedOuterRow > 0
+                {
+                    if visibilityText == "public" { pubBit = 0x00000002 }
+                    else if visibilityText == "protected" { pubBit = 0x00000004 }
+                    else if visibilityText == "internal" { pubBit = 0x00000005 }
+                    else { pubBit = 0x00000003 }
+                }
+
                 if _userTypeIsInterface[i]
                 {
                     t = t + HexCodec.HexU32(pubBit | 0x000000A0)
-                    t = t + RefHex(GetOrAddString(_userTypeName[i]), stringIsBig)
+                    t = t + RefHex(GetOrAddString(simpleName), stringIsBig)
                     t = t + RefHex(GetOrAddString(""), stringIsBig)
                     t = t + RefHex(0, typeDefOrRefBig)
                     t = t + RefHex(_userTypeFieldList[i], fieldBig)
@@ -460,7 +492,7 @@ namespace Cocoa.CodeGen
                         }
                     }
                     t = t + HexCodec.HexU32(clsFlags)
-                    t = t + RefHex(GetOrAddString(_userTypeName[i]), stringIsBig)
+                    t = t + RefHex(GetOrAddString(simpleName), stringIsBig)
                     t = t + RefHex(GetOrAddString(""), stringIsBig)
                     // 继承：有基类则用其 TypeDef coded index（row<<2），否则 System.Object coded=5。
                     var extendsCoded = 5
@@ -761,6 +793,22 @@ namespace Cocoa.CodeGen
                 i = i + 1
             }
 
+            // B9: NestedClass (0x29) rows: NestedClass(TypeDef row) + EnclosingClass(TypeDef row).
+            if nestedClassCount > 0
+            {
+                i = 0
+                while i < _userTypeCount
+                {
+                    if i < _userTypeNestedOuter.Length && _userTypeNestedOuter[i] > 0
+                    {
+                        t = t + RefHex(3 + i, typeDefBig)
+                        t = t + RefHex(_userTypeNestedOuter[i], typeDefBig)
+                    }
+
+                    i = i + 1
+                }
+            }
+
             // 表流尾对齐
             t = t + HexCodec.HexByte(0)
             while (t.Length / 2) % 4 != 0
@@ -769,6 +817,18 @@ namespace Cocoa.CodeGen
             }
 
             return t
+        }
+
+        /// <summary>B9: last dotted segment of a nested class name.</summary>
+        private static function SimpleTypeName(name: string): string
+        {
+            let dot = name.LastIndexOf(".")
+            if dot < 0
+            {
+                return name
+            }
+
+            return name.substring(dot + 1, name.Length - (dot + 1))
         }
 
         public function StringsHex(): string

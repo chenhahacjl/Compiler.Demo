@@ -30,14 +30,18 @@ using Cocoa.IlMetadata; using System; using System.Collections.Generic; using Sy
         {
             foreach (var assembly in _assemblies)
             {
-                var scope = assembly.FindTypeDef(fullName);
-                if (scope != null)
+                var located = assembly.FindTypeDefChain(fullName);
+                if (located != null)
                 {
+                    var scope = located.Value.Scope;
                     var assemblyRef = builder.DefineAssemblyRef(scope.AssemblyName, scope.Version, scope.PublicKeyOrToken, scope.Culture, scope.Flags);
-                    var dot = fullName.LastIndexOf('.');
-                    var ns = dot < 0 ? "" : fullName.Substring(0, dot);
-                    var name = dot < 0 ? fullName : fullName.Substring(dot + 1);
-                    return builder.DefineTypeRef(assemblyRef, ns, name);
+                    var reference = builder.DefineTypeRef(assemblyRef, located.Value.Namespace, located.Value.Name);
+                    foreach (var nestedName in located.Value.NestedNames)
+                    {
+                        reference = builder.DefineNestedTypeRef(reference, nestedName);
+                    }
+
+                    return reference;
                 }
             }
 

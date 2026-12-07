@@ -262,6 +262,9 @@ namespace Cocoa.IlMetadata
         private bool _typeDefOrRefIsBig;
         private bool _resolutionScopeIsBig;
 
+        // B9：TypeDef 全名（含 NestedClass 链）缓存，供按点分全名解析嵌套类型。
+        private string[]? _typeDefFullNames;
+
         private int RowCount(int table) => _rowCounts[table];
 
         private int RowSize(int table, bool stringIsBig, bool blobIsBig, bool typeDefOrRefIsBig, bool resolutionScopeIsBig)
@@ -417,45 +420,131 @@ namespace Cocoa.IlMetadata
             return (((b0 & 0x3F) << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3], 4);
         }
 
-        /// <summary>按 FullName 查找 TypeDef，返回其所属程序集信息（null 未找到）。</summary>
-        internal AssemblyScope? FindTypeDef(string fullName)
+        /// <summary>B9：TypeDef 可见性是否可被外部程序集引用（顶层 Public / 嵌套 NestedPublic）。</summary>
+        private bool IsTypeDefExported(int index)
+        {
+            var row = _tableOffsets[0x02] + index * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
+            var visibility = BitConverter.ToUInt32(_tableData!, row) & 0x7;
+            var nested = _typeDefEnclosing != null && _typeDefEnclosing[index] >= 0;
+            return nested ? visibility == 0x2 : visibility == 0x1;
+        }
+
+        private int[]? _typeDefEnclosing;
+
+        /// <summary>B9：构建 TypeDef 全名（嵌套类型按 NestedClass 链拼成 Outer.Inner）。</summary>
+        private void EnsureTypeDefNames()
+        {
+            if (_typeDefFullNames != null || _tableData == null)
+            {
+                return;
+            }
+
+            var typeDefCount = RowCount(0x02);
+            var simple = new string[typeDefCount];
+            var namespaces = new string[typeDefCount];
+            var typeDefRowSize = RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
+
+            for (var i = 0; i < typeDefCount; i++)
+            {
+                var row = _tableOffsets[0x02] + i * typeDefRowSize;
+                simple[i] = ReadString(ReadRef(_tableData, row + 4, _stringIsBig));
+                namespaces[i] = ReadString(ReadRef(_tableData, row + 4 + (_stringIsBig ? 4 : 2), _stringIsBig));
+            }
+
+            var enclosing = new int[typeDefCount];
+            for (var i = 0; i < typeDefCount; i++)
+            {
+                enclosing[i] = -1;
+            }
+
+            var nestedCount = RowCount(0x29);
+            if (nestedCount > 0)
+            {
+                var nestedRowSize = RowSize(0x29, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
+                for (var i = 0; i < nestedCount; i++)
+                {
+                    var row = _tableOffsets[0x29] + i * nestedRowSize;
+                    var nestedRow = ReadRef(_tableData, row, _typeDefCountIsBig()) - 1;
+                    var enclosingRow = ReadRef(_tableData, row + (_typeDefCountIsBig() ? 4 : 2), _typeDefCountIsBig()) - 1;
+                    if (nestedRow >= 0 && nestedRow < typeDefCount)
+                    {
+                        enclosing[nestedRow] = enclosingRow;
+                    }
+                }
+            }
+
+            _typeDefEnclosing = enclosing;
+            var fullNames = new string[typeDefCount];
+            var inProgress = new bool[typeDefCount];
+            string Compute(int index)
+            {
+                if (fullNames[index] != null)
+                {
+                    return fullNames[index];
+                }
+
+                if (inProgress[index])
+                {
+                    return simple[index];
+                }
+
+                inProgress[index] = true;
+                var prefix = enclosing[index] >= 0 && enclosing[index] < typeDefCount
+                    ? Compute(enclosing[index])
+                    : (namespaces[index] ?? "");
+                fullNames[index] = prefix.Length == 0 ? simple[index] : prefix + "." + simple[index];
+                inProgress[index] = false;
+                return fullNames[index];
+            }
+
+            for (var i = 0; i < typeDefCount; i++)
+            {
+                Compute(i);
+            }
+
+            _typeDefFullNames = fullNames;
+        }
+
+        private bool _typeDefCountIsBig() => RowCount(0x02) > 0xFFFF;
+
+        /// <summary>B9：按全名查找 TypeDef 并返回嵌套链（顶层命名空间/名 + 内层简单名序列）。</summary>
+        internal (AssemblyScope Scope, string Namespace, string Name, string[] NestedNames)? FindTypeDefChain(string fullName)
         {
             if (_tableData == null)
             {
                 return null;
             }
 
+            EnsureTypeDefNames();
             var typeDefCount = RowCount(0x02);
-            var methodDefCount = RowCount(0x06);
             for (var i = 0; i < typeDefCount; i++)
             {
-                var row = _tableOffsets[0x02] + i * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
-                var nameIndex = ReadRef(_tableData, row + 4, _stringIsBig);
-                var nsIndex = ReadRef(_tableData, row + 4 + (_stringIsBig ? 4 : 2), _stringIsBig);
-                if (i == 0)
+                if (_typeDefFullNames![i] != fullName || !IsTypeDefExported(i))
                 {
-                    
+                    continue;
                 }
-                var name = ReadString(nameIndex);
-                var ns = ReadString(nsIndex);
-                if (i < 3 || i == 1)
-                {
-                    
-                }
-                var typeFullName = ns.Length == 0 ? name : ns + "." + name;
-                if (typeFullName == fullName)
-                {
-                    // 仅导出 public 类型（internal/嵌套等对外不可见）
-                    if ((BitConverter.ToUInt32(_tableData, row) & 0x7) != 0x1)
-                    {
-                        return null;
-                    }
 
-                    return new AssemblyScope(AssemblyName, Version, PublicKeyOrToken, Culture, Flags);
+                var chain = new List<string>();
+                var current = i;
+                while (_typeDefEnclosing![current] >= 0)
+                {
+                    chain.Insert(0, _typeDefFullNames[current].Substring(_typeDefFullNames[_typeDefEnclosing[current]].Length + 1));
+                    current = _typeDefEnclosing[current];
                 }
+
+                var rootRow = _tableOffsets[0x02] + current * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
+                var rootName = ReadString(ReadRef(_tableData, rootRow + 4, _stringIsBig));
+                var rootNamespace = ReadString(ReadRef(_tableData, rootRow + 4 + (_stringIsBig ? 4 : 2), _stringIsBig));
+                return (new AssemblyScope(AssemblyName, Version, PublicKeyOrToken, Culture, Flags), rootNamespace, rootName, chain.ToArray());
             }
 
             return null;
+        }
+
+        /// <summary>按 FullName 查找 TypeDef，返回其所属程序集信息（null 未找到）。</summary>
+        internal AssemblyScope? FindTypeDef(string fullName)
+        {
+            return FindTypeDefChain(fullName)?.Scope;
         }
 
         /// <summary>是否含命名空间（类型命名空间 == ns 或在其下；6e-M15 using 解析警告用）。</summary>
@@ -490,15 +579,14 @@ namespace Cocoa.IlMetadata
                 return null;
             }
 
+            EnsureTypeDefNames();
             var typeDefCount = RowCount(0x02);
             var methodDefCount = RowCount(0x06);
             for (var i = 0; i < typeDefCount; i++)
             {
                 var typeDefRow = _tableOffsets[0x02] + i * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
-                var name = ReadString(ReadRef(_tableData, typeDefRow + 4, _stringIsBig));
-                var ns = ReadString(ReadRef(_tableData, typeDefRow + 4 + (_stringIsBig ? 4 : 2), _stringIsBig));
                 var methodList = ReadRef(_tableData, typeDefRow + 4 + 2 * (_stringIsBig ? 4 : 2) + (_typeDefOrRefIsBig ? 4 : 2) + 2, false) - 1;
-                if (ns.Length == 0 ? name != typeFullName : ns + "." + name != typeFullName)
+                if (_typeDefFullNames![i] != typeFullName || !IsTypeDefExported(i))
                 {
                     continue;
                 }
@@ -508,11 +596,6 @@ namespace Cocoa.IlMetadata
                 {
                     var nextRow = _tableOffsets[0x02] + (i + 1) * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
                     endMethod = ReadRef(_tableData, nextRow + 4 + 2 * (_stringIsBig ? 4 : 2) + (_typeDefOrRefIsBig ? 4 : 2) + 2, false) - 1;
-                }
-
-                if (ns.Length == 0 ? name == typeFullName : ns + "." + name == typeFullName)
-                {
-                    
                 }
 
                 for (var m = methodList; m < endMethod && m < methodDefCount; m++)
@@ -576,6 +659,7 @@ namespace Cocoa.IlMetadata
                 return null;
             }
 
+            EnsureTypeDefNames();
             var typeDefCount = RowCount(0x02);
             var methodDefCount = RowCount(0x06);
             var fieldCount = RowCount(0x04);
@@ -588,14 +672,13 @@ namespace Cocoa.IlMetadata
                 var typeFlags = BitConverter.ToUInt32(_tableData, typeDefRow);
                 var name = ReadString(ReadRef(_tableData, typeDefRow + 4, _stringIsBig));
                 var ns = ReadString(ReadRef(_tableData, typeDefRow + 4 + (_stringIsBig ? 4 : 2), _stringIsBig));
-                var typeFullName = ns.Length == 0 ? name : ns + "." + name;
-                if (typeFullName != fullName)
+                if (_typeDefFullNames![i] != fullName)
                 {
                     continue;
                 }
 
-                // 仅导出 public 类型（internal/嵌套等对外不可见）
-                if ((typeFlags & 0x7) != 0x1)
+                // 仅导出 public 类型（顶层 public / 嵌套 NestedPublic）
+                if (!IsTypeDefExported(i))
                 {
                     return null;
                 }
@@ -691,6 +774,7 @@ namespace Cocoa.IlMetadata
                 return null;
             }
 
+            EnsureTypeDefNames();
             var typeDefCount = RowCount(0x02);
             var fieldDefCount = RowCount(0x04);
             var fieldListIsBig = fieldDefCount > 0xFFFF;
@@ -700,8 +784,7 @@ namespace Cocoa.IlMetadata
                 var typeDefRow = _tableOffsets[0x02] + i * RowSize(0x02, _stringIsBig, _blobIsBig, _typeDefOrRefIsBig, _resolutionScopeIsBig);
                 var name = ReadString(ReadRef(_tableData, typeDefRow + 4, _stringIsBig));
                 var ns = ReadString(ReadRef(_tableData, typeDefRow + 4 + (_stringIsBig ? 4 : 2), _stringIsBig));
-                var currentFullName = ns.Length == 0 ? name : ns + "." + name;
-                if (currentFullName != typeFullName)
+                if (_typeDefFullNames![i] != typeFullName || !IsTypeDefExported(i))
                 {
                     continue;
                 }

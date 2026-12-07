@@ -666,9 +666,9 @@ namespace Cocoa.CodeAnalysis.Binder
         /// `Outer.Inner`（命名空间内的嵌套类则是 `Ns.Outer.Inner`），与解析侧
         /// 把 `Outer.Inner` 合成单个标识符的做法对齐，类型查找无需额外分支。
         ///
-        /// 已知偏差：内层类型的 `Namespace` 因此会带上外层类型名
-        /// （`Inner.Namespace == "Outer"` 而非 `""`）。类型全名与查找是正确的，
-        /// 只有反射里读 `Namespace` 的场景会看到差异——先记为已知偏差。
+        /// B9：真实嵌套关系由 <see cref="NamedTypeSymbol.ContainingType"/> 承载，IL 发射按
+        /// NestedClass 表 + 简单名 + 真实命名空间输出（<see cref="NamedTypeSymbol.MetadataNamespace"/>）。
+        /// `Namespace` 仍带外层限定名只是为了保持既有全名查找/Coa 兼容。
         private void CollectNestedClasses(ClassDeclarationSyntax owner, string ownerQualifiedName, List<(ClassDeclarationSyntax Syntax, string Namespace)> allClasses)
         {
             foreach (var member in owner.Members)
@@ -679,6 +679,20 @@ namespace Cocoa.CodeAnalysis.Binder
                     CollectNestedClasses(nested, ownerQualifiedName + "." + nested.Identifier.Text, allClasses);
                 }
             }
+        }
+
+        /// <summary>B9：沿语法父子链找最近的类型声明祖先（类/struct）。</summary>
+        private static ClassDeclarationSyntax? FindContainingClassSyntax(SyntaxNode syntax)
+        {
+            for (var parent = syntax.Parent; parent != null; parent = parent.Parent)
+            {
+                if (parent is ClassDeclarationSyntax classDeclaration)
+                {
+                    return classDeclaration;
+                }
+            }
+
+            return null;
         }
 
         private void CollectInterfaces(NamespaceDeclarationSyntax syntax, string parentNamespace, List<(InterfaceDeclarationSyntax Syntax, string Namespace)> allInterfaces)
