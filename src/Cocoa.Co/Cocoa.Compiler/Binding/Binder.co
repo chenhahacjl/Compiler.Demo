@@ -53,6 +53,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _propNames: string[]
         private field _propTypes: string[]
         private field _propOwners: string[]
+        private field _propVisibility: string[]
         private field _propGetterRows: i32[]
         private field _propSetterRows: i32[]
         private field _propCount: i32
@@ -63,6 +64,7 @@ namespace Cocoa.CodeAnalysis.Binding
         // IsFacade=true 时，IL 后端应把该类的类型/成员重定向到 bclTarget（后续 B3）；B1 只建立单一数据源。
         private field _classIsFacade: bool[]
         private field _classFacadeTargets: string[]
+        private field _classVisibility: string[]
         private field _classMethodVirtual: bool[]   // virtual �������� abstract/override��
         private field _classMethodOverride: bool[]  // override ���������û��� vtable �ۣ�
         private field _knownClassNames: string[]
@@ -70,6 +72,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _knownInterfaceNames: string[]
         private field _classFieldNames: string[]
         private field _classFieldTypes: string[]
+        private field _classFieldVisibility: string[]
         // 字段 static 标志（对齐 Cs FieldSymbol.IsStatic）：static 字段 emit ldsfld/stsfld，
         // 实例字段 emit this.ldfld/stfld。缺此标志会把 static 字段当 this 字段 → AV。
         private field _classFieldIsStatic: bool[]
@@ -86,6 +89,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodStatic: bool[]
         // B3w: explicit interface implementation prefix ("IFace" from `IFace.Member`), "" otherwise.
         private field _classMethodExplicitIface: string[]
+        private field _classMethodVisibility: string[]
         // B3g: import (P/Invoke) metadata: dll name + callconv (0x0100 Winapi / 0x0200 Cdecl / 0x0300 Stdcall).
         private field _classMethodDllName: string[]
         private field _classMethodImportFlags: i32[]
@@ -197,6 +201,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._propNames = new string[8]
             b._propTypes = new string[8]
             b._propOwners = new string[8]
+            b._propVisibility = new string[8]
             b._propGetterRows = new i32[8]
             b._propSetterRows = new i32[8]
             b._propCount = 0
@@ -204,6 +209,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classBaseNames = new string[8]
             b._classIsFacade = new bool[8]
             b._classFacadeTargets = new string[8]
+            b._classVisibility = new string[8]
             b._classMethodVirtual = new bool[8]
             b._classMethodOverride = new bool[8]
             b._knownClassNames = new string[16]
@@ -211,6 +217,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._knownInterfaceNames = new string[16]
             b._classFieldNames = new string[8]
             b._classFieldTypes = new string[8]
+            b._classFieldVisibility = new string[8]
             b._classFieldIsStatic = new bool[8]
             b._classFieldOffsets = new i32[8]
             b._classFieldCounts = new i32[8]
@@ -223,6 +230,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._classMethodNodes = new Node[8]
             b._classMethodStatic = new bool[8]
             b._classMethodExplicitIface = new string[8]
+            b._classMethodVisibility = new string[8]
             b._classMethodDllName = new string[8]
             b._classMethodImportFlags = new i32[8]
             b._pendingImportDll = ""
@@ -1492,6 +1500,8 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             let ctor = Node.MakeCompound("ConstructorDeclaration")
+            // Generated closure environments are constructed from user code in the same assembly.
+            ctor.Add(Node.MakeToken("PublicKeyword", "public"))
             ctor.Add(Node.MakeToken("ConstructorKeyword", "constructor"))
             ctor.Add(Node.MakeToken("OpenParenthesisToken", "("))
             i = 0
@@ -2420,6 +2430,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
                     if !isTemplate
                     {
+                        _currentClass = ""
                         let fi = fiState[0]
                         let topIndex = _topLevelIndexes[fi]
                         CheckFunctionBody(node, _functions[topIndex], topIndex)
@@ -2651,6 +2662,7 @@ namespace Cocoa.CodeAnalysis.Binding
             EnsureClassCapacity(ci)
 
             _classNames[ci] = ifaceName
+            _classVisibility[ci] = VisibilityOf(node, "internal")
             // 接口无基类：必须显式置空串（数组默认 null，下游 IlDriver 会取 .Length）。
             _classBaseNames[ci] = ""
             _classIsInterface[ci] = true
@@ -2716,6 +2728,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             var bn = new string[_classNames.Length * 2]
+            var bvis = new string[_classVisibility.Length * 2]
             var bbase = new string[_classNames.Length * 2]
             var bfacade = new bool[_classIsFacade.Length * 2]
             var bfacadeTarget = new string[_classFacadeTargets.Length * 2]
@@ -2732,6 +2745,7 @@ namespace Cocoa.CodeAnalysis.Binding
             while g < classIndex
             {
                 bn[g] = _classNames[g]
+                bvis[g] = _classVisibility[g]
                 bbase[g] = _classBaseNames[g]
                 bfacade[g] = _classIsFacade[g]
                 bfacadeTarget[g] = _classFacadeTargets[g]
@@ -2748,6 +2762,7 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             _classNames = bn
+            _classVisibility = bvis
             _classBaseNames = bbase
             _classIsFacade = bfacade
             _classFacadeTargets = bfacadeTarget
@@ -2869,6 +2884,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var pg = new string[_propNames.Length * 2]
                 var pt = new string[_propTypes.Length * 2]
                 var po = new string[_propOwners.Length * 2]
+                var pv = new string[_propVisibility.Length * 2]
                 var pgr = new i32[_propGetterRows.Length * 2]
                 var psr = new i32[_propSetterRows.Length * 2]
                 var z = 0
@@ -2877,6 +2893,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     pg[z] = _propNames[z]
                     pt[z] = _propTypes[z]
                     po[z] = _propOwners[z]
+                    pv[z] = _propVisibility[z]
                     pgr[z] = _propGetterRows[z]
                     psr[z] = _propSetterRows[z]
                     z = z + 1
@@ -2885,6 +2902,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 _propNames = pg
                 _propTypes = pt
                 _propOwners = po
+                _propVisibility = pv
                 _propGetterRows = pgr
                 _propSetterRows = psr
             }
@@ -2892,6 +2910,7 @@ namespace Cocoa.CodeAnalysis.Binding
             _propNames[_propCount] = propName
             _propTypes[_propCount] = propType
             _propOwners[_propCount] = owner
+            _propVisibility[_propCount] = "public"
             _propGetterRows[_propCount] = getterRow
             _propSetterRows[_propCount] = setterRow
             _propCount = _propCount + 1
@@ -3203,6 +3222,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private function AppendCovariantBridge(cls: Node, methodName: string, retType: string): void
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            // Implicit interface implementations must be public (C# semantics).
+            fn.Add(Node.MakeToken("PublicKeyword", "public"))
             fn.Add(Node.MakeToken("IdentifierToken", methodName))
             fn.Add(MakeTypeClauseNode(retType))
             let body = Node.MakeCompound("BlockStatement")
@@ -3359,6 +3380,7 @@ namespace Cocoa.CodeAnalysis.Binding
             EnsureClassCapacity(classIndex)
 
             _classNames[classIndex] = className
+            _classVisibility[classIndex] = VisibilityOf(node, "internal")
             _classIsInterface[classIndex] = false
             // B1：[Facade("System.X")] → IsFacadeClass/FacadeBclTargetName（对齐 Cs 6e-M32 attribute 通道）。
             // B1 只建立单一数据源（不改发射行为）；B3 再让 IL 后端按此标志重定向到 BCL。
@@ -3476,18 +3498,21 @@ namespace Cocoa.CodeAnalysis.Binding
                             var fg = new string[_classFieldNames.Length * 2]
                             var ft = new string[_classFieldTypes.Length * 2]
                             var fs = new bool[_classFieldIsStatic.Length * 2]
+                            var fv = new string[_classFieldVisibility.Length * 2]
                             var q = 0
                             while q < fidx
                             {
                                 fg[q] = _classFieldNames[q]
                                 ft[q] = _classFieldTypes[q]
                                 fs[q] = _classFieldIsStatic[q]
+                                fv[q] = _classFieldVisibility[q]
                                 q = q + 1
                             }
 
                             _classFieldNames = fg
                             _classFieldTypes = ft
                             _classFieldIsStatic = fs
+                            _classFieldVisibility = fv
                         }
 
                         // 检测 static 修饰符（ClassFieldDeclaration 的子节点里有 StaticKeyword）
@@ -3505,6 +3530,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         _classFieldNames[fidx] = fieldName
                         _classFieldTypes[fidx] = fieldType
                         _classFieldIsStatic[fidx] = fldStatic
+                        _classFieldVisibility[fidx] = VisibilityOf(child, "private")
                         _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
                         let initExpr = FieldInitExprOf(child)
                         if initExpr != null
@@ -3533,15 +3559,18 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     let propName = FieldNameOf(child)
                     let propType = FieldTypeOf(child)
+                    let propVis = VisibilityOf(child, "private")
                     // �հ� Cs��property �� virtual/override/abstract ���η������ϳɷ�����������
                     var propVirtual = false
                     var propOverride = false
+                    var propStatic = false
                     var mi0 = 0
                     while mi0 < child.ChildCount()
                     {
                         let mk = child.Child(mi0).Kind()
                         if mk == "VirtualKeyword" || mk == "AbstractKeyword" { propVirtual = true }
                         if mk == "OverrideKeyword" { propOverride = true propVirtual = true }
+                        if mk == "StaticKeyword" { propStatic = true }
                         mi0 = mi0 + 1
                     }
 
@@ -3580,23 +3609,27 @@ namespace Cocoa.CodeAnalysis.Binding
                                 var fg = new string[_classFieldNames.Length * 2]
                                 var ft = new string[_classFieldTypes.Length * 2]
                                 var fs = new bool[_classFieldIsStatic.Length * 2]
+                                var fv = new string[_classFieldVisibility.Length * 2]
                                 var q = 0
                                 while q < fidx
                                 {
                                     fg[q] = _classFieldNames[q]
                                     ft[q] = _classFieldTypes[q]
                                     fs[q] = _classFieldIsStatic[q]
+                                    fv[q] = _classFieldVisibility[q]
                                     q = q + 1
                                 }
 
                                 _classFieldNames = fg
                                 _classFieldTypes = ft
                                 _classFieldIsStatic = fs
+                                _classFieldVisibility = fv
                             }
 
                             _classFieldNames[fidx] = backing
                             _classFieldTypes[fidx] = propType
-                            _classFieldIsStatic[fidx] = false
+                            _classFieldIsStatic[fidx] = propStatic
+                            _classFieldVisibility[fidx] = "private"
                             _classFieldCounts[classIndex] = _classFieldCounts[classIndex] + 1
                         }
 
@@ -3606,11 +3639,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             if getBody != null
                             {
-                                BindClassMethod(MakeComputedGetterNode("get_" + propName, propType, getBody, propVirtual, propOverride), classIndex)
+                                BindClassMethod(MakeComputedGetterNode("get_" + propName, propType, getBody, propVirtual, propOverride, propVis, propStatic), classIndex)
                             }
                             else
                             {
-                                BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType, propVirtual, propOverride), classIndex)
+                                BindClassMethod(MakeAccessorNode("get_" + propName, propType, false, backing, propType, propVirtual, propOverride, propVis, propStatic), classIndex)
                             }
 
                             getterRow = _classMethodCounts[classIndex]
@@ -3620,11 +3653,11 @@ namespace Cocoa.CodeAnalysis.Binding
                         {
                             if setBody != null
                             {
-                                BindClassMethod(MakeComputedSetterNode("set_" + propName, propType, setBody, propVirtual, propOverride), classIndex)
+                                BindClassMethod(MakeComputedSetterNode("set_" + propName, propType, setBody, propVirtual, propOverride, propVis, propStatic), classIndex)
                             }
                             else
                             {
-                                BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType, propVirtual, propOverride), classIndex)
+                                BindClassMethod(MakeAccessorNode("set_" + propName, "void", true, backing, propType, propVirtual, propOverride, propVis, propStatic), classIndex)
                             }
 
                             setterRow = _classMethodCounts[classIndex]
@@ -3635,6 +3668,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             var pg = new string[_propNames.Length * 2]
                             var pt = new string[_propTypes.Length * 2]
                             var po = new string[_propOwners.Length * 2]
+                            var pv = new string[_propVisibility.Length * 2]
                             var pgr = new i32[_propGetterRows.Length * 2]
                             var psr = new i32[_propSetterRows.Length * 2]
                             var z = 0
@@ -3643,6 +3677,7 @@ namespace Cocoa.CodeAnalysis.Binding
                                 pg[z] = _propNames[z]
                                 pt[z] = _propTypes[z]
                                 po[z] = _propOwners[z]
+                                pv[z] = _propVisibility[z]
                                 pgr[z] = _propGetterRows[z]
                                 psr[z] = _propSetterRows[z]
                                 z = z + 1
@@ -3651,6 +3686,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             _propNames = pg
                             _propTypes = pt
                             _propOwners = po
+                            _propVisibility = pv
                             _propGetterRows = pgr
                             _propSetterRows = psr
                         }
@@ -3668,6 +3704,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         _propNames[_propCount] = propName
                         _propTypes[_propCount] = propType
                         _propOwners[_propCount] = className
+                        _propVisibility[_propCount] = propVis
                         _propGetterRows[_propCount] = getterRow
                         _propSetterRows[_propCount] = setterRow
                         _propCount = _propCount + 1
@@ -3721,9 +3758,12 @@ namespace Cocoa.CodeAnalysis.Binding
                 ai = ai + 1
             }
 
+            // Indexer accessors are synthesized: carry the indexer's declared visibility (C# default private).
+            let indexerVis = VisibilityOf(node, "private")
             if hasGet && getBody != null
             {
                 let gfn = Node.MakeCompound("FunctionDeclaration")
+                gfn.Add(VisibilityToken(indexerVis))
                 gfn.Add(Node.MakeToken("IdentifierToken", "get_Item"))
                 gfn.Add(MakeTypeClauseNode(propType))
                 AddIndexerParameters(gfn, node, false, propType)
@@ -3734,6 +3774,7 @@ namespace Cocoa.CodeAnalysis.Binding
             if hasSet && setBody != null
             {
                 let sfn = Node.MakeCompound("FunctionDeclaration")
+                sfn.Add(VisibilityToken(indexerVis))
                 sfn.Add(Node.MakeToken("IdentifierToken", "set_Item"))
                 sfn.Add(MakeTypeClauseNode("void"))
                 AddIndexerParameters(sfn, node, true, propType)
@@ -3811,6 +3852,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var md = new string[_classMethodDllName.Length * 2]
                 var mf = new i32[_classMethodImportFlags.Length * 2]
                 var me = new string[_classMethodExplicitIface.Length * 2]
+                var mvis = new string[_classMethodVisibility.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -3823,6 +3865,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     md[g2] = _classMethodDllName[g2]
                     mf[g2] = _classMethodImportFlags[g2]
                     me[g2] = _classMethodExplicitIface[g2]
+                    mvis[g2] = _classMethodVisibility[g2]
                     g2 = g2 + 1
                 }
 
@@ -3835,11 +3878,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodDllName = md
                 _classMethodImportFlags = mf
                 _classMethodExplicitIface = me
+                _classMethodVisibility = mvis
             }
 
             _classMethodIndexes[midx] = methodIndex
             _classMethodNodes[midx] = node
             _classMethodNames[midx] = methodName
+            _classMethodVisibility[midx] = MethodVisibilityOfNode(node, classIndex)
             var exIface = ""
             let exDot = methodName.LastIndexOf(".")
             if exDot > 0
@@ -3899,6 +3944,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var md = new string[_classMethodDllName.Length * 2]
                 var mf = new i32[_classMethodImportFlags.Length * 2]
                 var me = new string[_classMethodExplicitIface.Length * 2]
+                var mvis = new string[_classMethodVisibility.Length * 2]
                 var g2 = 0
                 while g2 < midx
                 {
@@ -3911,6 +3957,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     md[g2] = _classMethodDllName[g2]
                     mf[g2] = _classMethodImportFlags[g2]
                     me[g2] = _classMethodExplicitIface[g2]
+                    mvis[g2] = _classMethodVisibility[g2]
                     g2 = g2 + 1
                 }
 
@@ -3923,11 +3970,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 _classMethodDllName = md
                 _classMethodImportFlags = mf
                 _classMethodExplicitIface = me
+                _classMethodVisibility = mvis
             }
 
             _classMethodIndexes[midx] = methodIndex
             _classMethodNodes[midx] = node
             _classMethodNames[midx] = ".ctor"
+            _classMethodVisibility[midx] = VisibilityOf(node, "private")
             _classMethodExplicitIface[midx] = ""
             _classMethodStatic[midx] = false
             _classMethodVirtual[midx] = false
@@ -4849,6 +4898,214 @@ _localCount = 0
         /// InferTypeOfExpression �� MemberAccessExpression ��֧�� `other.field` ������
         /// �಻���ڻ��ֶ�δ����һ�ɷ��� ""�������÷����ף���</summary>
         /// <summary>������ getter �ķ������ͣ�class �� get_&lt;prop&gt; �������������Է��������ƶϡ�</summary>
+        private function FieldVisibilityOf(owner: string, name: string): string
+        {
+            let ci = ClassIndexByName(owner)
+            if ci < 0
+            {
+                return ""
+            }
+
+            var fi = 0
+            while fi < _classFieldCounts[ci]
+            {
+                let idx = _classFieldOffsets[ci] + fi
+                if _classFieldNames[idx] == name
+                {
+                    return _classFieldVisibility[idx]
+                }
+
+                fi = fi + 1
+            }
+
+            return ""
+        }
+
+        private function PropertyVisibilityOf(owner: string, name: string): string
+        {
+            var i = 0
+            while i < _propCount
+            {
+                if _propOwners[i] == owner && _propNames[i] == name
+                {
+                    return _propVisibility[i]
+                }
+
+                i = i + 1
+            }
+
+            return ""
+        }
+
+        private function CtorVisibilityOf(owner: string): string
+        {
+            let ci = ClassIndexByName(owner)
+            if ci < 0
+            {
+                return ""
+            }
+
+            var mi = 0
+            while mi < _classMethodCounts[ci]
+            {
+                let idx = _classMethodOffsets[ci] + mi
+                if _classMethodNames[idx] == ".ctor"
+                {
+                    return _classMethodVisibility[idx]
+                }
+
+                mi = mi + 1
+            }
+
+            // C# default ctor of an abstract class is protected, not public.
+            if IsAbstract(ci)
+            {
+                return "protected"
+            }
+
+            return "public"
+        }
+
+        private function IsMemberAccessible(vis: string, owner: string): bool
+        {
+            if vis == "" || vis == "public" || vis == "internal"
+            {
+                return true
+            }
+
+            if _currentClass.Length == 0
+            {
+                return false
+            }
+
+            if _currentClass == owner
+            {
+                return true
+            }
+
+            if vis == "protected"
+            {
+                var c = _currentClass
+                var guard = 0
+                while guard < 64
+                {
+                    let ci = ClassIndexByName(c)
+                    if ci < 0
+                    {
+                        return false
+                    }
+
+                    let b = _classBaseNames[ci]
+                    if b == ""
+                    {
+                        return false
+                    }
+
+                    if b == owner
+                    {
+                        return true
+                    }
+
+                    c = b
+                    guard = guard + 1
+                }
+            }
+
+            return false
+        }
+
+        private function CheckMemberAccess(vis: string, owner: string, name: string): void
+        {
+            if !IsMemberAccessible(vis, owner)
+            {
+                ReportError("Cannot access " + vis + " member '" + name + "' from this context.")
+            }
+        }
+
+        private function CheckFieldOrPropertyAccess(owner: string, name: string): void
+        {
+            if owner.Length == 0
+            {
+                return
+            }
+
+            let fvis = FieldVisibilityOf(owner, name)
+            if fvis.Length > 0
+            {
+                CheckMemberAccess(fvis, owner, name)
+                return
+            }
+
+            let pvis = PropertyVisibilityOf(owner, name)
+            if pvis.Length > 0
+            {
+                CheckMemberAccess(pvis, owner, name)
+            }
+        }
+
+        private function CheckMethodAccess(owner: string, name: string): void
+        {
+            let ci = ClassIndexByName(owner)
+            if ci < 0
+            {
+                return
+            }
+
+            var found = false
+            var firstVis = ""
+            var mi = 0
+            while mi < _classMethodCounts[ci]
+            {
+                let idx = _classMethodOffsets[ci] + mi
+                if _classMethodNames[idx] == name
+                {
+                    let vis = _classMethodVisibility[idx]
+                    if !found
+                    {
+                        firstVis = vis
+                        found = true
+                    }
+
+                    if IsMemberAccessible(vis, owner)
+                    {
+                        return
+                    }
+                }
+
+                mi = mi + 1
+            }
+
+            if found
+            {
+                CheckMemberAccess(firstVis, owner, name)
+            }
+        }
+
+        private function MemberOwnerTypeOf(expr: Node): string
+        {
+            if expr == null
+            {
+                return ""
+            }
+
+            if expr.Kind() == "NameExpression"
+            {
+                let n = expr.ChildCount() > 0 ? expr.Child(0).Text() : expr.Text()
+                let vt = LocalTypeOrParamOf(n)
+                if vt.Length > 0
+                {
+                    return vt
+                }
+
+                if ClassIndexByName(n) >= 0
+                {
+                    return n
+                }
+            }
+
+            return InferTypeOfExpression(expr)
+        }
+
         private function ClassPropertyTypeOf(className: string, propName: string): string
         {
             if className == "" || propName == ""
@@ -5465,7 +5722,7 @@ _localCount = 0
                         }
                         else
                         {
-                            let ownerType = InferTypeOfExpression(tgt0)
+                            let ownerType = MemberOwnerTypeOf(tgt0)
                             if ownerType.Length > 0 && ownerType != "?"
                             {
                                 let tOther = ClassFieldTypeOf(ownerType, fname)
@@ -5947,32 +6204,52 @@ _localCount = 0
         }
 
         /// <summary>�����Զ����Ե� getter body��return this.&lt;backing&gt;��</summary>
-        private function MakeGetterBody(backing: string): Node
+        private function MakeGetterBody(backing: string, isStatic: bool): Node
         {
             let block = BoundNodeFactory.BlockStmt(null)
             let ret = Node.MakeCompound("ReturnStatement")
-            let ma = Node.MakeCompound("MemberAccessExpression")
-            let th = Node.MakeCompound("ThisExpression")
-            ma.Add(th)
-            ma.Add(Node.MakeToken("DotToken", "."))
-            ma.Add(Node.MakeToken("IdentifierToken", backing))
-            ret.Add(ma)
+            if isStatic
+            {
+                let id = Node.MakeCompound("NameExpression")
+                id.Add(Node.MakeToken("IdentifierToken", backing))
+                ret.Add(id)
+            }
+            else
+            {
+                let ma = Node.MakeCompound("MemberAccessExpression")
+                let th = Node.MakeCompound("ThisExpression")
+                ma.Add(th)
+                ma.Add(Node.MakeToken("DotToken", "."))
+                ma.Add(Node.MakeToken("IdentifierToken", backing))
+                ret.Add(ma)
+            }
+
             block.Add(ret)
             return block
         }
 
         /// <summary>�����Զ����Ե� setter body��this.&lt;backing&gt; = value��</summary>
-        private function MakeSetterBody(backing: string): Node
+        private function MakeSetterBody(backing: string, isStatic: bool): Node
         {
             let block = BoundNodeFactory.BlockStmt(null)
             let es = Node.MakeCompound("ExpressionStatement")
             let asn = Node.MakeCompound("AssignmentExpression")
-            let ma = Node.MakeCompound("MemberAccessExpression")
-            let th = Node.MakeCompound("ThisExpression")
-            ma.Add(th)
-            ma.Add(Node.MakeToken("DotToken", "."))
-            ma.Add(Node.MakeToken("IdentifierToken", backing))
-            asn.Add(ma)
+            if isStatic
+            {
+                let id = Node.MakeCompound("NameExpression")
+                id.Add(Node.MakeToken("IdentifierToken", backing))
+                asn.Add(id)
+            }
+            else
+            {
+                let ma = Node.MakeCompound("MemberAccessExpression")
+                let th = Node.MakeCompound("ThisExpression")
+                ma.Add(th)
+                ma.Add(Node.MakeToken("DotToken", "."))
+                ma.Add(Node.MakeToken("IdentifierToken", backing))
+                asn.Add(ma)
+            }
+
             asn.Add(Node.MakeToken("EqualsToken", "="))
             let val = Node.MakeCompound("NameExpression")
             val.Add(Node.MakeToken("IdentifierToken", "value"))
@@ -5999,9 +6276,11 @@ _localCount = 0
         }
 
         /// <summary>�������� getter���Զ��� body��BlockStatement + return����</summary>
-        private function MakeComputedGetterNode(name: string, returnType: string, body: Node, isVirtual: bool, isOverride: bool): Node
+        private function MakeComputedGetterNode(name: string, returnType: string, body: Node, isVirtual: bool, isOverride: bool, visibility: string, isStatic: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(VisibilityToken(visibility))
+            if isStatic { fn.Add(Node.MakeToken("StaticKeyword", "static")) }
             if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
             if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
@@ -6011,9 +6290,11 @@ _localCount = 0
         }
 
         /// <summary>�������� setter��value �β� + �Զ��� body��</summary>
-        private function MakeComputedSetterNode(name: string, paramType: string, body: Node, isVirtual: bool, isOverride: bool): Node
+        private function MakeComputedSetterNode(name: string, paramType: string, body: Node, isVirtual: bool, isOverride: bool, visibility: string, isStatic: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(VisibilityToken(visibility))
+            if isStatic { fn.Add(Node.MakeToken("StaticKeyword", "static")) }
             if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
             if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
@@ -6027,9 +6308,11 @@ _localCount = 0
         }
 
         /// <summary>����ϳɷ����������ڵ㣨��?BindClassMethod �Ǽǣ���</summary>
-        private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string, isVirtual: bool, isOverride: bool): Node
+        private function MakeAccessorNode(name: string, returnType: string, isSetter: bool, backing: string, paramType: string, isVirtual: bool, isOverride: bool, visibility: string, isStatic: bool): Node
         {
             let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(VisibilityToken(visibility))
+            if isStatic { fn.Add(Node.MakeToken("StaticKeyword", "static")) }
             if isVirtual { fn.Add(Node.MakeToken("VirtualKeyword", "virtual")) }
             if isOverride { fn.Add(Node.MakeToken("OverrideKeyword", "override")) }
             fn.Add(Node.MakeToken("IdentifierToken", name))
@@ -6042,7 +6325,7 @@ _localCount = 0
                 fn.Add(param)
             }
 
-            fn.Add(isSetter ? MakeSetterBody(backing) : MakeGetterBody(backing))
+            fn.Add(isSetter ? MakeSetterBody(backing, isStatic) : MakeGetterBody(backing, isStatic))
             return fn
         }
 
@@ -6791,6 +7074,10 @@ _localCount = 0
         public function GetPropertyOwner(i: i32): string { return _propOwners[i] }
         public function GetPropertyGetterRow(i: i32): i32 { return _propGetterRows[i] }
         public function GetPropertySetterRow(i: i32): i32 { return _propSetterRows[i] }
+        public function GetPropertyVisibility(i: i32): string { return _propVisibility[i] }
+        public function GetClassVisibility(index: i32): string { return _classVisibility[index] }
+        public function GetClassFieldVisibility(index: i32): string { return _classFieldVisibility[index] }
+        public function GetClassMethodVisibility(ci: i32, mi: i32): string { return _classMethodVisibility[_classMethodOffsets[ci] + mi] }
 
         public function HasFunctionValue(): bool
         {
@@ -6890,6 +7177,82 @@ _localCount = 0
         }
 
         /// <summary>����������������-1 ��ʾδ֪����</summary>
+        private function VisibilityOf(node: Node, def: string): string
+        {
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let k = node.Child(i).Kind()
+                if k == "PublicKeyword" { return "public" }
+                if k == "PrivateKeyword" { return "private" }
+                if k == "InternalKeyword" { return "internal" }
+                if k == "ProtectedKeyword" { return "protected" }
+                if IsModifierOrAttrKind(k)
+                {
+                    i = i + 1
+                }
+                else
+                {
+                    return def
+                }
+            }
+
+            return def
+        }
+
+        private function IsModifierOrAttrKind(k: string): bool
+        {
+            return k == "AttributeList" || k == "PublicKeyword" || k == "PrivateKeyword" ||
+                k == "InternalKeyword" || k == "ProtectedKeyword" || k == "StaticKeyword" ||
+                k == "ReadonlyKeyword" || k == "SealedKeyword" || k == "VirtualKeyword" ||
+                k == "OverrideKeyword" || k == "AbstractKeyword" || k == "PartialKeyword" ||
+                k == "CdeclKeyword" || k == "StdcallKeyword" || k == "SyscallKeyword"
+        }
+
+        private function VisibilityToken(vis: string): Node
+        {
+            if vis == "public" { return Node.MakeToken("PublicKeyword", "public") }
+            if vis == "internal" { return Node.MakeToken("InternalKeyword", "internal") }
+            if vis == "protected" { return Node.MakeToken("ProtectedKeyword", "protected") }
+            return Node.MakeToken("PrivateKeyword", "private")
+        }
+
+        // Default visibility: interface members public; syscall/extern public; otherwise private (C# default).
+        private function MethodVisibilityOfNode(node: Node, classIndex: i32): string
+        {
+            var def = "private"
+            if _classIsInterface[classIndex]
+            {
+                def = "public"
+            }
+
+            if _pendingImportDll.Length > 0
+            {
+                def = "public"
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let k = node.Child(i).Kind()
+                if k == "SyscallKeyword" || k == "CdeclKeyword" || k == "StdcallKeyword"
+                {
+                    def = "public"
+                }
+
+                if !IsModifierOrAttrKind(k)
+                {
+                    i = node.ChildCount()
+                }
+                else
+                {
+                    i = i + 1
+                }
+            }
+
+            return VisibilityOf(node, def)
+        }
+
         private function ClassIndexByName(name: string): i32
         {
             var i = 0
@@ -7967,6 +8330,7 @@ _localCount = 0
                 if node.Child(0).Kind() == "MemberAccessExpression"
                 {
                     let ma = node.Child(0)
+                    CheckFieldOrPropertyAccess(MemberOwnerTypeOf(ma.Child(0)), ma.Child(2).Text())
                     let m = new BoundMemberAssignmentExpression(BoundNodeFactory.Build(ma.Child(0)), ma.Child(2).Text(), BoundNodeFactory.Build(node.Child(2)), "")
                     m.InitCompound("MemberAssignmentExpression")
                     let tgt = BuildBound(ma.Child(0))
@@ -8321,6 +8685,13 @@ _localCount = 0
             if k == "ObjectCreationExpression"
             {
                 // �հ� Cs BoundObjectCreationExpression��
+                let ctorOwner = node.Child(1).Text()
+                let ctorVis = CtorVisibilityOf(ctorOwner)
+                if ctorVis.Length > 0
+                {
+                    CheckMemberAccess(ctorVis, ctorOwner, ctorOwner)
+                }
+
                 let o = new BoundObjectCreationExpression(node.Child(1).Text())
                 o.InitCompound("ObjectCreationExpression")
                 o.Add(Node.MakeToken("type", node.Child(1).Text()))
@@ -8523,6 +8894,9 @@ _localCount = 0
 
                 if node.ChildCount() > 2
                 {
+                    // C# visibility: private/protected members are only accessible from the owner
+                    // (or a derived type for protected).
+                    CheckFieldOrPropertyAccess(MemberOwnerTypeOf(node.Child(0)), node.Child(2).Text())
                     // B3f: ordinary member access -> BoundMemberAccessExpression with a bound target.
                     // Previously returned null; `new char[data.Length]` then fell back to length 0.
                     let target2 = BuildBound(node.Child(0)) as BoundExpression
@@ -8562,7 +8936,8 @@ _localCount = 0
                     // ʵ�������� 4..ChildCount()-2��0..3 = receiver/dot/member/'('��ĩ�� = ')'����
                     var mfnIdx = -1
                     var mname = node.ChildCount() > 2 ? node.Child(2).Text() : ""
-                    let owner = InferTypeOfExpression(node.Child(0))
+                    let owner = MemberOwnerTypeOf(node.Child(0))
+                    CheckMethodAccess(owner, mname)
                     mfnIdx = FindClassMethodFnIndex(owner, mname)
                     if mfnIdx < 0 && node.Child(0).Kind() == "ThisExpression" && _currentClass.Length > 0
                     {
@@ -9711,6 +10086,13 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
 
             if k == "AssignmentExpression"
             {
+                // C# visibility: member writes are checked while locals are in scope.
+                let asgVisLhs = node.Child(0)
+                if asgVisLhs != null && asgVisLhs.Kind() == "MemberAccessExpression" && asgVisLhs.ChildCount() > 2
+                {
+                    CheckFieldOrPropertyAccess(MemberOwnerTypeOf(asgVisLhs.Child(0)), asgVisLhs.Child(2).Text())
+                }
+
                 // B6: target-typed collection in `xs = [...]` / `a[i] = [...]`.
                 let asgLhs = node.Child(0)
                 let asgRhs = node.ChildCount() > 2 ? node.Child(2) : null
@@ -9773,16 +10155,32 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return
             }
 
+            if k == "ObjectCreationExpression"
+            {
+                let ctorOwner = node.Child(1).Text()
+                let ctorVis = CtorVisibilityOf(ctorOwner)
+                if ctorVis.Length > 0
+                {
+                    CheckMemberAccess(ctorVis, ctorOwner, ctorOwner)
+                }
+            }
+
             if k == "MemberCallExpression" || k == "MemberAccessExpression"
             {
+                if k == "MemberAccessExpression" && node.ChildCount() > 2
+                {
+                    CheckFieldOrPropertyAccess(MemberOwnerTypeOf(node.Child(0)), node.Child(2).Text())
+                }
+
                 // out/ref var r ������������Ա���ã��������������β����������ֲ���
                 // ʹ localSig ���;������������ʵ�ε�?AllocLocal ͬ����䣩��?
                 var mbfnIdx = -1
                 var mbparamBase = 1
                 if k == "MemberCallExpression" && node.ChildCount() > 2
                 {
-                    let owner = InferTypeOfExpression(node.Child(0))
+                    let owner = MemberOwnerTypeOf(node.Child(0))
                     let mname = node.Child(2).Text()
+                    CheckMethodAccess(owner, mname)
                     mbfnIdx = FindClassMethodFnIndex(owner, mname)
                     if mbfnIdx < 0 && node.Child(0).Kind() == "ThisExpression" && _currentClass.Length > 0
                     {

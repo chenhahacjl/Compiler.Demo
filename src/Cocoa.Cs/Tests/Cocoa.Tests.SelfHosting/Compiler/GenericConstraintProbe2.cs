@@ -14,7 +14,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             var hex = SelfHostedEndToEndTests.RunSelfDriver(
                 "interface IReader { function Read(): i32 }\n" +
-                "class Doc extends IReader { function Read(): i32 { return 42 } }\n" +
+                "class Doc extends IReader { public function Read(): i32 { return 42 } }\n" +
                 "function ReadIt<T>(v: T): i32 where T: IReader { return v.Read() }\n" +
                 "function Main(): i32\n{\n    let d = new Doc()\n    return ReadIt<Doc>(d)\n}\n");
             _o.WriteLine("hex=" + hex.Substring(0, Math.Min(40, hex.Length)));

@@ -752,7 +752,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 nextValue = nextValue + 1;
             }
 
-            var enumType = new NamedTypeSymbol(syntax.Identifier.Text, @namespace, Visibility.Public, declaration: null)
+            var enumType = new NamedTypeSymbol(syntax.Identifier.Text, @namespace, GetVisibility(syntax.Modifiers, Visibility.Internal), declaration: null)
             {
                 TypeKind = TypeKind.Enum,
                 IsSealed = true,

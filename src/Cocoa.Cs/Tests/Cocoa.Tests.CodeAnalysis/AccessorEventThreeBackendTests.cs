@@ -31,7 +31,7 @@ public class Button
     private field _count: i32
     private field _removed: i32
 
-    event Clicked: Act
+    public event Clicked: Act
     {
         add
         {

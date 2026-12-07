@@ -252,10 +252,16 @@ namespace Cocoa.CodeGen
             return "06" + EncodeTypeHex(typeDesc)
         }
 
-        /// <summary>M5-a5 批 2：属性签名（II.23.2.5 PropertySig）：0x08|0x20 + 类型。</summary>
+        /// <summary>M5-a5 批 2：实例属性签名（II.23.2.5 PropertySig）：0x08|0x20 + 参数计数 0 + 类型。</summary>
         public static function EncodePropertySignatureHex(typeDesc: string): string
         {
-            return "28" + EncodeTypeHex(typeDesc)
+            return "2800" + EncodeTypeHex(typeDesc)
+        }
+
+        /// <summary>静态属性签名：0x08（PROPERTY，无 HAS_THIS）+ 参数计数 0 + 类型。</summary>
+        public static function EncodeStaticPropertySignatureHex(typeDesc: string): string
+        {
+            return "0800" + EncodeTypeHex(typeDesc)
         }
 
         private static function CodedHex(s: string): string

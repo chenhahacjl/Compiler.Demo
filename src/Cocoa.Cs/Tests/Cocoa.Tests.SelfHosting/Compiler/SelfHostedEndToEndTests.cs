@@ -113,9 +113,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Theory]
-        [InlineData("class Box { field v: i32 function read(): i32 { return 10 } } " +
+        [InlineData("class Box { field v: i32 public function read(): i32 { return 10 } } " +
                     "function Main(): i32 { var b = new Box() return b.read() }", 10)]
-        [InlineData("class Box { field v: i32 function read(): i32 { return this.v } } " +
+        [InlineData("class Box { field v: i32 public function read(): i32 { return this.v } } " +
                     "function Main(): i32 { var b = new Box() return b.read() }", 0)]
         public void SelfHosted_ClassInstance_New_And_MethodCall_Runs(string source, int expected)
         {
@@ -200,9 +200,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         }
 
         [Theory]
-        [InlineData("class Box { field v: i32 function store(v: i32): void { this.v = v } function load(): i32 { return this.v } } " +
+        [InlineData("class Box { field v: i32 public function store(v: i32): void { this.v = v } public function load(): i32 { return this.v } } " +
                     "function Main(): i32 { var b = new Box() b.store(42) return b.load() }", 42)]
-        [InlineData("class Box { field v: i32 function store(v: i32): void { this.v = v } function load(): i32 { return this.v } } " +
+        [InlineData("class Box { field v: i32 public function store(v: i32): void { this.v = v } public function load(): i32 { return this.v } } " +
                     "function Main(): i32 { var b = new Box() b.store(7) b.store(b.load() + 1) return b.load() }", 8)]
         public void SelfHosted_ClassInstance_FieldWrite_VoidMethod_Runs(string source, int expected)
         {
@@ -247,7 +247,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         [InlineData("function Main(): i32 { var s = \"banana\" var i = s.IndexOf(\"na\") if i == 2 { return 1 } return 0 }", 1)]
         [InlineData("function Main(): i32 { var s = string(42) if s == \"42\" { return 1 } return 0 }", 1)]
         [InlineData("function Main(): i32 { var x = 6 var s = string(x) if s == \"6\" { return 1 } return 0 }", 1)]
-        [InlineData("class P { static function M(): i32 { return 42 } } function Main(): i32 { return P.M() }", 42)]
+        [InlineData("class P { public static function M(): i32 { return 42 } } function Main(): i32 { return P.M() }", 42)]
         [InlineData("function Main(): i32\n{\n    var s = string(7)\n    if s == \"7\" { return 1 }\n    return 0\n}", 1)]
         public void SelfHosted_StringMemberSubstringIndexOf_Runs(string source, int expected)
         {

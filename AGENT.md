@@ -759,8 +759,14 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - Cs：数组元素路径把 `NativeInt32/NativeUInt32` 映射到 `System.IntPtr/System.UIntPtr` TypeRef（`PrimitiveArrayElementTypeName`、`IsReferenceElement` 走 primitive `newarr` 分支；元素读/写显式发 `Ldelem`/`Stelem` + TypeRef）；native `ElementSize` 对原生整型返回指针宽（x64 8 / x86 4）。
     - Co：`TypeRules.ClassifyConversion` 按 Cs `Conversion.cs` 补 nint/nuint 转换矩阵（i32→nint、nint→i64 隐式；nint↔nuint、原生↔定宽、窄化显式）；`Binder` 的基元名判定与表达式类型推断纳入 nint/nuint；`IlEmitter` 的栈上整形发 `conv.i`/`conv.u`（及原生→i32/i64/u32/u64/r4/r8），cast 同步；数组元素读/写发带 `ArrayElemToken` 的 `Ldelem`/`Stelem`；`IlDriver.ScanArrayElems` 登记 IntPtr/UIntPtr 元素 TypeRef。
     - 测试：Cs `NativeIntArrayTests`（Evaluator / IL / native x64/x86 = 4：`new nint[n]`、元素读写、`nuint[]`/`nint[]` 集合表达式、空数组），Co `NativeIntArrayProbe`（同场景 + `nint` 标量 `i32→nint→i64`）。
-  - 基线：B1 = B2 = **492544 B**；全量 SelfHosting 套件 **293 项 = 284 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1136/1136、Integration 290/290、CodeAnalysis 2009/2009。
+  - **默认可见性对齐 C#（B8）**：
+    - 问题：Co 此前所有类型/成员一律按 public 发射，没有可见性模型与访问检查；Cs 也有少量偏差（顶层 enum/delegate、嵌套类型、事件/自动属性后备字段）。
+    - Cs：顶层 enum/delegate 默认 internal；嵌套 class/interface 默认 private；事件与后备字段、自动属性后备字段默认 private；事件访问器继承事件可见性；显式构造器 private、隐式构造器 public（abstract 类为 protected）。
+    - Co：新增 `_classVisibility` / `_classFieldVisibility` / `_classMethodVisibility` / `_propVisibility` 模型与 `VisibilityOf` / `MethodVisibilityOfNode`；默认对齐 C#（类/接口 internal，字段/方法/属性/显式构造器 private，接口成员与 syscall/extern public，隐式构造器 public、abstract 类 protected）；接口属性、泛型实例 indexer、协变接口桥接等合成访问器保留显式可见性；字段式 `+=`/`-=` 合成 public add/remove 访问器，外部不再直接读写私有后备字段；跨类访问私有字段/方法/属性/构造器报编译错误；TypeDef/Field/Method 的 IL 可见性位按声明发射；`Type.StaticProperty` 读写路径修复。
+    - 元数据：属性签名补 paramCount；PropertyMap 每类型只发一行；MethodSemantics 按属性分组（getter 先于 setter），使反射可读多属性/多访问器；Coa 函数类型数组引用解析修复。
+    - 测试：Cs `VisibilityDefaultsTests`（4）覆盖默认值/反射标志/静态属性/抽象构造器；Co `VisibilityProbe`（6）覆盖私有字段/方法/属性/构造器编译错误、默认 IL 标志、protected + 静态属性运行。
+  - 基线：B1 = B2 = **499200 B**；全量 SelfHosting 套件 **299 项 = 290 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1140/1140、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

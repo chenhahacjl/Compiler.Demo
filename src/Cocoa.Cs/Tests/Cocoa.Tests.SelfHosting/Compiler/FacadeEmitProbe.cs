@@ -74,7 +74,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             "    [Facade(\"System.Console\")]\n" +
             "    class Console\n" +
             "    {\n" +
-            "        static function WriteLine(text: string): void\n" +
+            "        public static function WriteLine(text: string): void\n" +
             "        {\n" +
             "            ConsoleSyscall.WriteLine(text)\n" +
             "        }\n" +
@@ -103,12 +103,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    [Facade(\"System.String\")]\n" +
                 "    class String\n" +
                 "    {\n" +
-                "        static function IsNullOrEmpty(s: string): bool { return false }\n" +
+                "        public static function IsNullOrEmpty(s: string): bool { return false }\n" +
                 "    }\n" +
                 "}\n" +
                 "class Checker\n" +
                 "{\n" +
-                "    static function Empty(s: string): bool\n" +
+                "    public static function Empty(s: string): bool\n" +
                 "    {\n" +
                 "        return String.IsNullOrEmpty(s)\n" +
                 "    }\n" +
@@ -143,7 +143,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "}\n" +
                 "class Res extends IDisposable\n" +
                 "{\n" +
-                "    function Dispose(): void { }\n" +
+                "    public function Dispose(): void { }\n" +
                 "}\n" +
                 // facade 类型作为字段：字段签名必须指向 BCL TypeRef（若仍指本地 TypeDef 行会被 CLR 拒绝）。
                 "class Holder\n" +
@@ -170,7 +170,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    [Facade(\"System.Math\")]\n" +
                 "    class Math\n" +
                 "    {\n" +
-                "        static function Abs(x: i32): i32 { return x }\n" +
+                "        public static function Abs(x: i32): i32 { return x }\n" +
                 "    }\n" +
                 "}\n" +
                 "function Main(): i32\n" +
@@ -194,15 +194,15 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    [Facade(\"System.IO.DirectoryInfo\")]\n" +
                 "    class DirectoryInfo\n" +
                 "    {\n" +
-                "        constructor(path: string) { }\n" +
-                "        property Exists: bool { get { return false } }\n" +
+                "        public constructor(path: string) { }\n" +
+                "        public property Exists: bool { get { return false } }\n" +
                 "    }\n" +
                 "    [Facade(\"System.IO.FileInfo\")]\n" +
                 "    class FileInfo\n" +
                 "    {\n" +
-                "        constructor(path: string) { }\n" +
-                "        property Exists: bool { get { return false } }\n" +
-                "        property Length: i64 { get { return 0 } }\n" +
+                "        public constructor(path: string) { }\n" +
+                "        public property Exists: bool { get { return false } }\n" +
+                "        public property Length: i64 { get { return 0 } }\n" +
                 "        public function Refresh(): void { }\n" +
                 "    }\n" +
                 "}\n";

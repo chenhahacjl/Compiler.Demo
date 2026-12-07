@@ -733,6 +733,7 @@ namespace Cocoa.CodeGen
             var bIsInterface = new bool[emittedClassCount]
             var bIsAbstract = new bool[emittedClassCount]
             var bIsValueType = new bool[emittedClassCount]
+            var bIsPublic = new bool[emittedClassCount]
             var bDefTokens = new i32[emittedClassCount]
             var bo = 0
 
@@ -768,6 +769,7 @@ namespace Cocoa.CodeGen
                     bIsInterface[bo] = binder.IsInterface(ci)
                     bIsAbstract[bo] = binder.IsAbstract(ci)
                     bIsValueType[bo] = binder.IsValueTypeClass(ci)
+                    bIsPublic[bo] = binder.GetClassVisibility(ci) == "public"
                     bDefTokens[bo] = 0x02000000 | typeDefRowOf[ci]
                     bo = bo + 1
                 }
@@ -785,8 +787,9 @@ namespace Cocoa.CodeGen
                     let fr = fieldStart[ci] + fi
                     fieldNames[fr] = binder.GetClassFieldName(ci, fi)
                     fieldSigs[fr] = MetadataEncode.EncodeFieldSignatureHex(LocalTypeForSig(binder, binder.GetClassFieldType(ci, fi)))
-                    // static field: FieldAttributes.Static(0x0010) | Public(0x0006) = 0x0016
-                    fieldFlags[fr] = binder.GetClassFieldIsStatic(ci, fi) ? 0x0016 : 0x0006
+                    // visibility bits follow the declaration (C# default: private).
+                    var fbits = VisibilityBits(binder.GetClassFieldVisibility(fr))
+                    fieldFlags[fr] = binder.GetClassFieldIsStatic(ci, fi) ? (fbits | 0x0010) : fbits
                     fieldKeys[fr] = className + "." + fieldNames[fr]
                     fieldTokens[fr] = 0x04000001 + fr
                     fieldTypes[fr] = binder.GetClassFieldType(ci, fi)
@@ -1605,7 +1608,8 @@ namespace Cocoa.CodeGen
                 {
                     // 无源码 ctor：生成隐式无参 .ctor（ldarg.0 → base..ctor → ret）
                     mNames[ctorRow] = ".ctor"
-                    mFlags[ctorRow] = 0x1886
+                    // C# default ctor: protected in abstract classes, public otherwise.
+                    mFlags[ctorRow] = binder.IsAbstract(ci) ? 0x1884 : 0x1886
                     mParamCounts[ctorRow] = 0
                     mSigs[ctorRow] = MetadataEncode.EncodeMethodSignatureHex("void", new string[0], 0, false)
                     let ctorAsm = new IlAssembler()
@@ -1618,7 +1622,19 @@ namespace Cocoa.CodeGen
                     else
                     {
                         ctorAsm.EmitOperand("Ldarg", 12, 0, -1)
-                        let ccall = ctorAsm.EmitOperand("Call", 7, objectCtorToken, -1)
+                        // Implicit ctors must chain to the direct base ctor (C# semantics).
+                        var baseCtorTok = objectCtorToken
+                        let baseName = binder.GetBaseClassName(ci)
+                        if baseName.Length > 0
+                        {
+                            let baseIndex = ClassIndexByName(binder, baseName, classCount)
+                            if baseIndex >= 0 && baseIndex != ci && !isRedirectFacade[baseIndex]
+                            {
+                                baseCtorTok = classCtorTokens[baseIndex]
+                            }
+                        }
+
+                        let ccall = ctorAsm.EmitOperand("Call", 7, baseCtorTok, -1)
                         ctorAsm.SetCallDelta(ccall, 0 - 1)
                         ctorAsm.EmitOperand("Ret", 0, 0, -1)
                     }
@@ -1654,11 +1670,11 @@ namespace Cocoa.CodeGen
                     mNames[r] = mname
                     if isStat
                     {
-                        mFlags[r] = 0x96
+                        mFlags[r] = 0x90 | VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                         let impDll = binder.GetClassMethodDllName(ci, mi2)
                         if impDll.Length > 0
                         {
-                            mFlags[r] = 0x2096
+                            mFlags[r] = 0x2090 | VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                             mImplFlags[r] = 0x0080
                             mDllNames[r] = impDll
                             mImportFlags[r] = binder.GetClassMethodImportFlags(ci, mi2)
@@ -1670,34 +1686,35 @@ namespace Cocoa.CodeGen
                     {
                         let isAccessor = mname.StartsWith("get_") || mname.StartsWith("set_")
                         let specialBit = isAccessor ? 0x0800 : 0
+                        let visBits = VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                         if mname == ".ctor"
                         {
-                            mFlags[r] = 0x1886
+                            mFlags[r] = 0x1880 | visBits
                         }
                         else if binder.GetClassMethodExplicitIface(ci, mi2).Length > 0
                         {
                             // B3w: explicit interface impl mirrors Cs (public|hidebysig|virtual, no newslot/final).
-                            mFlags[r] = 0x0C6
+                            mFlags[r] = 0x0C0 | visBits
                         }
                         else if binder.GetClassMethodIsOverride(ci, mi2)
                         {
                             // 继承 override：public|virtual（不 newslot，按名/签名复用基类 vtable 槽）。
-                            mFlags[r] = 0x046 | specialBit
+                            mFlags[r] = 0x040 | specialBit | visBits
                         }
                         else if binder.GetClassMethodIsVirtual(ci, mi2)
                         {
                             // 继承 virtual：public|virtual|newslot（分配新 vtable 槽）。
-                            mFlags[r] = 0x146 | specialBit
+                            mFlags[r] = 0x140 | specialBit | visBits
                         }
                         else if binder.GetInterfaceCount(ci) > 0
                         {
                             // 实现接口的类方法：virtual newslot（CLR 接口槽实现要求）
-                            mFlags[r] = 0x1C6 | specialBit
+                            mFlags[r] = 0x1C0 | specialBit | visBits
                         }
                         else
                         {
                             // 普通方法 0x86；属性访问器额外 +SpecialName(0x0800)。
-                            mFlags[r] = 0x86 | specialBit
+                            mFlags[r] = 0x80 | specialBit | visBits
                         }
 
                         mParamCounts[r] = binder.GetFunctionParamCount(fidx) - 1
@@ -1719,7 +1736,7 @@ namespace Cocoa.CodeGen
                             ifaceSpecial = 0x0800
                         }
 
-                        mFlags[r] = 0x546 | ifaceSpecial
+                        mFlags[r] = 0x540 | ifaceSpecial | VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                         mBodies[r] = ""
                         mMaxStacks[r] = 0
                         mRvas[r] = 0
@@ -1729,7 +1746,7 @@ namespace Cocoa.CodeGen
                     else if binder.GetClassMethodIsAbstract(ci, mi2)
                     {
                         // 抽象类方法：abstract virtual newslot，无方法体/RVA（照搬接口方法处理）。
-                        mFlags[r] = 0x546
+                        mFlags[r] = 0x540 | VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                         mBodies[r] = ""
                         mMaxStacks[r] = 0
                         mRvas[r] = 0
@@ -2252,10 +2269,31 @@ namespace Cocoa.CodeGen
                 {
                     propNameBuf[propKeep] = binder.GetPropertyName(pi)
                     let ptype = LocalTypeForSig(binder, binder.GetPropertyType(pi))
-                    propSigBuf[propKeep] = MetadataEncode.EncodePropertySignatureHex(ptype)
-                    propOwnerBuf[propKeep] = typeDefRowOf[ownerIdx]
                     let gr = binder.GetPropertyGetterRow(pi)
                     let sr = binder.GetPropertySetterRow(pi)
+                    var pstatic = false
+                    if gr > 0
+                    {
+                        pstatic = binder.GetClassMethodIsStatic(ownerIdx, gr - 1)
+                    }
+                    else
+                    {
+                        if sr > 0
+                        {
+                            pstatic = binder.GetClassMethodIsStatic(ownerIdx, sr - 1)
+                        }
+                    }
+
+                    if pstatic
+                    {
+                        propSigBuf[propKeep] = MetadataEncode.EncodeStaticPropertySignatureHex(ptype)
+                    }
+                    else
+                    {
+                        propSigBuf[propKeep] = MetadataEncode.EncodePropertySignatureHex(ptype)
+                    }
+
+                    propOwnerBuf[propKeep] = typeDefRowOf[ownerIdx]
                     propGetterBuf[propKeep] = gr > 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, gr - 1) + 1) : 0
                     propSetterBuf[propKeep] = sr > 0 ? (classStartRow[ownerIdx] + ClassMethodRowOffset(binder, ownerIdx, sr - 1) + 1) : 0
                     propKeep = propKeep + 1
@@ -2410,7 +2448,7 @@ namespace Cocoa.CodeGen
                 mSigBlobs,
                 fieldNames, fieldSigs, fieldFlags,
                 bTypeNames, bFieldLists, bMethodLists,
-                bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
+                bIsPublic, bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
                 usesFuncValue ? new string[] { funcSpecHex } : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows,
                 methodImplClass, methodImplBody, methodImplDecl, methodImplDeclRef)
@@ -4272,6 +4310,14 @@ namespace Cocoa.CodeGen
             }
 
             return -1
+        }
+
+        private static function VisibilityBits(vis: string): i32
+        {
+            if vis == "public" { return 0x0006 }
+            if vis == "internal" { return 0x0003 }
+            if vis == "protected" { return 0x0004 }
+            return 0x0001
         }
 
         private static function ClassMethodRowOffset(binder: Binder, classIndex: i32, methodIndex: i32): i32

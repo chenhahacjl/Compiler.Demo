@@ -27,7 +27,10 @@ namespace Cocoa.CodeAnalysis.Binder
         {
             var primary = parts[0];
             var name = primary.Syntax.Identifier.Text;
-            var visibility = GetVisibility(primary.Syntax.Modifiers, Visibility.Internal);
+            // C# 默认可见性：顶层类型 internal，嵌套类型 private。
+            var isNested = primary.Syntax.Parent is ClassDeclarationSyntax;
+            var defaultVisibility = isNested ? Visibility.Private : Visibility.Internal;
+            var visibility = GetVisibility(primary.Syntax.Modifiers, defaultVisibility);
 
             // `facade` 修饰符（6e-M20）：类须命中 FacadeTargets 才被认领为基元成员面载体；
             // struct 的 facade 为 6e-M26 Phase3 形态（映射 CO struct 到 BCL 值类型），不要求命中 FacadeTargets。
@@ -52,7 +55,7 @@ namespace Cocoa.CodeAnalysis.Binder
                         _diagnostics.ReportSymbolAlreadyDeclared(part.Syntax.Identifier.Location, name);
                     }
 
-                    var partVisibility = GetVisibility(part.Syntax.Modifiers, Visibility.Internal);
+                    var partVisibility = GetVisibility(part.Syntax.Modifiers, defaultVisibility);
                     if (partVisibility != visibility)
                     {
                         _diagnostics.ReportError(part.Syntax.Identifier.Location, $"部分类 '{name}' 的多个部分可见性不一致。");
@@ -62,7 +65,7 @@ namespace Cocoa.CodeAnalysis.Binder
 
             foreach (var (syntax, ns) in parts)
             {
-                if (GetVisibility(syntax.Modifiers, Visibility.Internal) is Visibility.Private or Visibility.Protected)
+                if (!isNested && GetVisibility(syntax.Modifiers, defaultVisibility) is Visibility.Private or Visibility.Protected)
                 {
                     _diagnostics.ReportError(syntax.Identifier.Location, $"类 '{name}' 的可见性只能为 public 或 internal。");
                 }
@@ -602,7 +605,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 return;
             }
 
-            var visibility = GetVisibility(syntax.Modifiers, Visibility.Public);
+            var visibility = GetVisibility(syntax.Modifiers, Visibility.Private);
             var eventSymbol = new EventSymbol(eventName, resolvedHandler, visibility, classType);
             DocumentationBackfill.BackfillDocumentation(eventSymbol, syntax, _diagnostics);
             classType.AddEvent(eventSymbol);
@@ -611,24 +614,64 @@ namespace Cocoa.CodeAnalysis.Binder
             // 具名 delegate 处理器 → 委托类实例字段（add/remove：Combine/Remove）；fnty 处理器 → 函数值数组（既有脱糖）
             if (handlerType is NamedTypeSymbol { TypeKind: TypeKind.Delegate } delegateHandler)
             {
-                classType.AddField(new FieldSymbol("_" + eventName, delegateHandler, visibility, classType));
+                classType.AddField(new FieldSymbol("_" + eventName, delegateHandler, Visibility.Private, classType));
             }
             else
             {
-                classType.AddField(new FieldSymbol("_" + eventName, TypeSymbol.ArrayOf(resolvedHandler), visibility, classType));
+                classType.AddField(new FieldSymbol("_" + eventName, TypeSymbol.ArrayOf(resolvedHandler), Visibility.Private, classType));
             }
 
             // 访问器式事件：`event E: T { add {…} remove {…} }` —— 自定义 add/remove 方法对。
             // 订阅 `+=`/`-=` 分派到 add_Name/remove_Name（TryBindEventSubscription 拦截）；其体可写后备字段 `_<name>`（触发仍走它）。
             if (syntax.HasCustomAccessors)
             {
-                BuildEventAccessor(syntax, classType, classFunctions, eventName, handlerType, syntax.AddBody, isAdd: true);
-                BuildEventAccessor(syntax, classType, classFunctions, eventName, handlerType, syntax.RemoveBody, isAdd: false);
+                BuildEventAccessor(syntax, classType, classFunctions, eventName, handlerType, syntax.AddBody, isAdd: true, visibility);
+                BuildEventAccessor(syntax, classType, classFunctions, eventName, handlerType, syntax.RemoveBody, isAdd: false, visibility);
+            }
+            else
+            {
+                // Field-like event: synthesize public add_/remove_ accessors so external subscribers
+                // never touch the private backing field (C# semantics). Bodies are bound as `E += value`.
+                BuildSynthesizedEventAccessor(syntax, classType, classFunctions, eventName, handlerType, isAdd: true, visibility);
+                BuildSynthesizedEventAccessor(syntax, classType, classFunctions, eventName, handlerType, isAdd: false, visibility);
             }
         }
 
+        /// <summary>合成字段式事件的 add_/remove_ 访问器：体为 `E += value` / `E -= value`，
+        /// 绑定期由 TryBindEventSubscription 走后备字段存储路径（访问器自引用时跳过访问器分派）。</summary>
+        private void BuildSynthesizedEventAccessor(EventDeclarationSyntax syntax, NamedTypeSymbol classType, List<FunctionSymbol> classFunctions, string eventName, TypeSymbol handlerType, bool isAdd, Visibility visibility)
+        {
+            var tree = syntax.SyntaxTree;
+            var position = syntax.Identifier.Span.Start;
+            var empty = ImmutableArray<SyntaxTrivia>.Empty;
+            var valueToken = new SyntaxToken(tree, CoreSyntax.SyntaxKind.IdentifierToken, position, "value", "value", empty, empty);
+            var valueExpression = new NameExpressionSyntax(tree, valueToken);
+            var targetExpression = new NameExpressionSyntax(tree, syntax.Identifier);
+            var operatorToken = new SyntaxToken(tree,
+                isAdd ? CoreSyntax.SyntaxKind.PlusEqualsToken : CoreSyntax.SyntaxKind.MinusEqualsToken,
+                position, isAdd ? "+=" : "-=", null, empty, empty);
+            var assignment = new AssignmentExpressionSyntax(tree, targetExpression, operatorToken, valueExpression);
+            var statement = new ExpressionStatementSyntax(tree, assignment);
+            var openBrace = new SyntaxToken(tree, CoreSyntax.SyntaxKind.OpenBraceToken, position, "{", null, empty, empty);
+            var closeBrace = new SyntaxToken(tree, CoreSyntax.SyntaxKind.CloseBraceToken, position, "}", null, empty, empty);
+            var body = new BlockStatementSyntax(tree, openBrace, ImmutableArray.Create<StatementSyntax>(statement), closeBrace);
+
+            var accessorName = (isAdd ? "add_" : "remove_") + eventName;
+            var valueParameter = new ParameterSymbol("value", handlerType, 0);
+            var keywordToken = new SyntaxToken(tree, CoreSyntax.SyntaxKind.IdentifierToken, position,
+                isAdd ? "add" : "remove", isAdd ? "add" : "remove", empty, empty);
+            var accessorSyntax = new PropertyAccessorSyntax(tree, ImmutableArray<SyntaxToken>.Empty, keywordToken, body, semicolonToken: null);
+            var accessorMethod = new FunctionSymbol(accessorName, ImmutableArray.Create(valueParameter), TypeSymbol.Void,
+                syntax: accessorSyntax, containingClass: classType, visibility: visibility)
+            {
+                IsPropertyAccessor = true,
+            };
+            classType.AddMethod(accessorMethod);
+            classFunctions.Add(accessorMethod);
+        }
+
         /// <summary>合成事件访问器方法（add_Name / remove_Name）：value 隐式参数（类型 = 声明处理器类型，delegate 事件即 delegate 类）+ 用户体（经 PropertyAccessorSyntax 承载体，复用方法体绑定路径）。</summary>
-        private void BuildEventAccessor(EventDeclarationSyntax syntax, NamedTypeSymbol classType, List<FunctionSymbol> classFunctions, string eventName, TypeSymbol handlerType, BlockStatementSyntax? body, bool isAdd)
+        private void BuildEventAccessor(EventDeclarationSyntax syntax, NamedTypeSymbol classType, List<FunctionSymbol> classFunctions, string eventName, TypeSymbol handlerType, BlockStatementSyntax? body, bool isAdd, Visibility visibility)
         {
             if (body == null)
             {
@@ -640,7 +683,7 @@ namespace Cocoa.CodeAnalysis.Binder
             var keywordToken = new SyntaxToken(syntax.SyntaxTree, CoreSyntax.SyntaxKind.IdentifierToken, syntax.Span.Start, isAdd ? "add" : "remove", isAdd ? "add" : "remove", ImmutableArray<SyntaxTrivia>.Empty, ImmutableArray<SyntaxTrivia>.Empty);
             var accessorSyntax = new PropertyAccessorSyntax(syntax.SyntaxTree, ImmutableArray<SyntaxToken>.Empty, keywordToken, body, semicolonToken: null);
             var accessorMethod = new FunctionSymbol(accessorName, ImmutableArray.Create(valueParameter), TypeSymbol.Void,
-                syntax: accessorSyntax, containingClass: classType, visibility: Visibility.Public)
+                syntax: accessorSyntax, containingClass: classType, visibility: visibility)
             {
                 IsPropertyAccessor = true,
             };
@@ -707,7 +750,9 @@ namespace Cocoa.CodeAnalysis.Binder
             // 访问器式事件（自定义 add/remove）：`+=`/`-=` 分派到 add_Name/remove_Name 方法（C# 语义）。
             // 处理器绑定与字段式同一路径（裸函数名已是函数值、按签名归一）。
             var accessorAdd = ownerClass.GetMethod("add_" + eventName);
-            if (accessorAdd != null)
+            var bindingOwnAccessor = _function != null && _function.ContainingClass == ownerClass &&
+                (_function.Name == "add_" + eventName || _function.Name == "remove_" + eventName);
+            if (accessorAdd != null && !bindingOwnAccessor)
             {
                 return BuildAccessorEventSubscription(syntax, operatorKind, receiver, ownerClass, eventSymbol, accessorAdd);
             }
@@ -1197,7 +1242,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 return;
             }
 
-            var visibility = GetVisibility(syntax.Modifiers, Visibility.Public);
+            var visibility = GetVisibility(syntax.Modifiers, Visibility.Private);
             var delegateName = syntax.Identifier.Text;
 
             // 合成 sealed class extends MulticastDelegate
@@ -1252,7 +1297,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 return;
             }
 
-            var visibility = GetVisibility(syntax.Modifiers, Visibility.Public);
+            var visibility = GetVisibility(syntax.Modifiers, Visibility.Internal);
             var delegateName = syntax.Identifier.Text;
 
             var delegateClass = new NamedTypeSymbol(delegateName, ns, visibility, declaration: null)
@@ -1448,7 +1493,7 @@ namespace Cocoa.CodeAnalysis.Binder
         private void DeclareImplicitConstructor(NamedTypeSymbol classType, List<FunctionSymbol> classFunctions, ClassDeclarationSyntax syntax)
         {
             if (classType.GetDeclaredMethods(classType.Name).IsEmpty)
-            {                var ctor = new FunctionSymbol(classType.Name, ImmutableArray<ParameterSymbol>.Empty, TypeSymbol.Void, null, syntax: syntax, containingClass: classType, visibility: Visibility.Public) { IsConstructor = true };
+            {                var ctor = new FunctionSymbol(classType.Name, ImmutableArray<ParameterSymbol>.Empty, TypeSymbol.Void, null, syntax: syntax, containingClass: classType, visibility: classType.IsAbstract ? Visibility.Protected : Visibility.Public) { IsConstructor = true };
                 classType.AddMethod(ctor);
                 classFunctions.Add(ctor);
             }

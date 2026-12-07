@@ -463,11 +463,12 @@ namespace Cocoa.CodeGen.Managed
             return stream.ToArray();
         }
 
-        /// <summary>属性签名：0x08 PROPERTY + 0x20 HAS_THIS + 类型。</summary>
-        public byte[] EncodePropertySignature(IlType type)
+        /// <summary>属性签名：PROPERTY [HAS_THIS] + 参数计数 0 + 类型（II.23.2.5 PropertySig）。</summary>
+        public byte[] EncodePropertySignature(IlType type, bool isStatic = false)
         {
             using var stream = new MemoryStream();
-            stream.WriteByte(0x08 | 0x20); // PROPERTY | HAS_THIS
+            stream.WriteByte((byte)(0x08 | (isStatic ? 0 : 0x20))); // PROPERTY [| HAS_THIS]
+            stream.WriteByte(0x00); // paramCount（标量属性无索引参数）
             EncodeType(stream, type);
             return stream.ToArray();
         }
@@ -1077,7 +1078,8 @@ namespace Cocoa.CodeGen.Managed
                 {
                     writer.Write((ushort)0x0000); // PropertyAttributes: None
                     WriteStringRef(property.Name, stringIsBig);
-                    WriteRef(GetOrAddBlob(EncodePropertySignature(property.Type)), blobIsBig);
+                    WriteRef(GetOrAddBlob(EncodePropertySignature(property.Type,
+                        property.Getter?.IsStatic == true || property.Setter?.IsStatic == true)), blobIsBig);
                 }
             }
 
@@ -1108,8 +1110,12 @@ namespace Cocoa.CodeGen.Managed
                     }
                 }
 
-                // ECMA-335 II.22.24：MethodSemantics 表按 Method 列排序
-                semantics.Sort((a, b) => a.MethodRow.CompareTo(b.MethodRow));
+                // S.R.M 按 Association（Property 行）分组二分查找；对齐 csc：先按属性行，getter 先于 setter。
+                semantics.Sort((a, b) =>
+                {
+                    var byProperty = a.PropertyRow.CompareTo(b.PropertyRow);
+                    return byProperty != 0 ? byProperty : b.Semantics.CompareTo(a.Semantics); // Getter(2) before Setter(1)
+                });
 
                 foreach (var entry in semantics)
                 {

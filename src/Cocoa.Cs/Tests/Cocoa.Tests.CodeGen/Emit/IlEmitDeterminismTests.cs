@@ -15,6 +15,9 @@ namespace Cocoa.Tests.CodeGen.Emit
     /// </summary>
     public class IlEmitDeterminismTests
     {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern uint SetErrorMode(uint uMode);
+
         private static readonly string[] References =
         {
             typeof(object).Assembly.Location,
@@ -168,6 +171,9 @@ function Main()
         /// <summary>鲁棒运行子进程：异步读 stdout/stderr（免管道填满死锁），超时强杀（免 WER 崩溃对话框悬挂）。</summary>
         private static (int ExitCode, string Output) RunUncaughtProcess(string exePath)
         {
+            // SEM_NOGPFAULTERRORBOX: do not let WER block a crashing child in headless test runs.
+            SetErrorMode(0x0002);
+
             var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"\"{exePath}\"")
             {
                 RedirectStandardInput = true,

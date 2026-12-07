@@ -50,7 +50,11 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
 
         private static readonly string[] FieldCases = { "i32", "string", "class:1:1", "genericinst:1|i32|bool" };
 
-        private static readonly string[] PropertyCases = { "string", "i32" };
+        private static readonly (string Type, bool IsStatic)[] PropertyCases =
+        {
+            ("string", false),
+            ("i32", true),
+        };
 
         [Fact]
         public void SelfHosted_MetadataSignature_Matches_CShaApi()
@@ -73,9 +77,9 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             {
                 expected.Add(Hex(mb.EncodeFieldSignature(ToIlType(type, objRef, debugRef))));
             }
-            foreach (var type in PropertyCases)
+            foreach (var (type, isStatic) in PropertyCases)
             {
-                expected.Add(Hex(mb.EncodePropertySignature(ToIlType(type, objRef, debugRef))));
+                expected.Add(Hex(mb.EncodePropertySignature(ToIlType(type, objRef, debugRef), isStatic)));
             }
 
             var (output, compileErrors) = RunSelfDriver();
@@ -244,8 +248,11 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
 
             for (var p = 0; p < PropertyCases.Length; p++)
             {
-                sb.Append("    System.Console.WriteLine(Cocoa.CodeGen.MetadataEncode.EncodePropertySignatureHex(\"")
-                    .Append(PropertyCases[p]).Append("\"))\n");
+                var (type, isStatic) = PropertyCases[p];
+                sb.Append(isStatic
+                        ? "    System.Console.WriteLine(Cocoa.CodeGen.MetadataEncode.EncodeStaticPropertySignatureHex(\""
+                        : "    System.Console.WriteLine(Cocoa.CodeGen.MetadataEncode.EncodePropertySignatureHex(\"")
+                    .Append(type).Append("\"))\n");
             }
 
             sb.Append("    return 0\n}\n");

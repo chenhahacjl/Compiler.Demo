@@ -22,6 +22,13 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             };
             foreach (var (label, dll) in assemblies)
             {
+                if (!File.Exists(dll))
+                {
+                    // Stale debug artifact from an older run; only the freshly rebuilt B1 is authoritative.
+                    _o.WriteLine($"[{label}] missing {dll} (skipped)");
+                    continue;
+                }
+
                 var asm = TestAssemblyLoader.Load(dll);
                 Type[] all; try { all = asm.GetTypes(); } catch (ReflectionTypeLoadException ex) { all = ex.Types.Where(t => t != null).ToArray()!; }
                 var lt = all.First(t => t.Name == "Lexer");

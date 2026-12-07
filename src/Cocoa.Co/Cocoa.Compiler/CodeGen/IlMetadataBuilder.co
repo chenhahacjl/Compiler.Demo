@@ -54,6 +54,7 @@ namespace Cocoa.CodeGen
         private field _userTypeName: string[]
         private field _userTypeFieldList: i32[]
         private field _userTypeMethodList: i32[]
+        private field _userTypeIsPublic: bool[]
         private field _userTypeIsInterface: bool[]
         private field _userTypeIsAbstract: bool[]
         // struct 值类型（对齐 Cs NamedTypeSymbol.IsValueType）：TypeDef flags 加 SequentialLayout/Sealed。
@@ -104,7 +105,7 @@ namespace Cocoa.CodeGen
             mvidHex: string, usHex: string, localSigBlobs: string[],
             fieldName: string[], fieldSig: string[], fieldFlags: i32[],
             userTypeName: string[], userTypeFieldList: i32[], userTypeMethodList: i32[],
-            userTypeIsInterface: bool[], userTypeIsAbstract: bool[], userTypeIsValueType: bool[],
+            userTypeIsPublic: bool[], userTypeIsInterface: bool[], userTypeIsAbstract: bool[], userTypeIsValueType: bool[],
             ifaceImplClass: i32[], ifaceImplInterface: i32[],
             typeSpecSig: string[],
             propNames: string[], propSigs: string[], propOwnerRows: i32[], propGetterRows: i32[], propSetterRows: i32[],
@@ -154,6 +155,7 @@ namespace Cocoa.CodeGen
             _userTypeName = userTypeName
             _userTypeFieldList = userTypeFieldList
             _userTypeMethodList = userTypeMethodList
+            _userTypeIsPublic = userTypeIsPublic
             _userTypeIsInterface = userTypeIsInterface
             _userTypeIsAbstract = userTypeIsAbstract
             _userTypeIsValueType = userTypeIsValueType
@@ -381,7 +383,7 @@ namespace Cocoa.CodeGen
             if standAloneSigCount > 0 { t = t + HexCodec.HexU32(standAloneSigCount) }
             if _propNames.Length > 0
             {
-                t = t + HexCodec.HexU32(_propNames.Length)  // PropertyMap 0x15（每个含属性的TypeDef一行）
+                t = t + HexCodec.HexU32(PropMapCount())  // PropertyMap 0x15（每个含属性的TypeDef一行）
                 t = t + HexCodec.HexU32(_propNames.Length)  // Property 0x17
                 t = t + HexCodec.HexU32(PropSemanticsCount()) // MethodSemantics 0x18
             }
@@ -435,9 +437,10 @@ namespace Cocoa.CodeGen
             while i < _userTypeCount
             {
                 // 接口：flags = Public(1) | Interface(0x20) | Abstract(0x80) = 0xA1，extends=0
+                let pubBit = _userTypeIsPublic[i] ? 0x00000001 : 0x00000000
                 if _userTypeIsInterface[i]
                 {
-                    t = t + HexCodec.HexU32(0x000000A1)
+                    t = t + HexCodec.HexU32(pubBit | 0x000000A0)
                     t = t + RefHex(GetOrAddString(_userTypeName[i]), stringIsBig)
                     t = t + RefHex(GetOrAddString(""), stringIsBig)
                     t = t + RefHex(0, typeDefOrRefBig)
@@ -448,7 +451,7 @@ namespace Cocoa.CodeGen
                 {
                     // abstract class：Public(1) | Abstract(0x80) = 0x81（照搬 Cs TypeAttributes.Abstract）。
                     // struct 值类型：另加 Sealed(0x100) | SequentialLayout(0x08)（对齐 Cs MetadataBuilder）。
-                    var clsFlags = _userTypeIsAbstract[i] ? 0x00000081 : 0x00000001
+                    var clsFlags = pubBit | (_userTypeIsAbstract[i] ? 0x00000080 : 0x00000000)
                     if i < _userTypeIsValueType.Length
                     {
                         if _userTypeIsValueType[i]
@@ -587,11 +590,17 @@ namespace Cocoa.CodeGen
 
             // ---- PropertyMap（0x15）：Parent(TypeDef 行) + PropertyList(Property 行) ----
             // 简化：每属性一行（每类一属性场景），PropertyList = 该属性 1-based 行号。
+            var prevPropOwner = -1
             i = 0
             while i < _propNames.Length
             {
-                t = t + RefHex(_propOwnerRows[i], typeDefBig)
-                t = t + RefHex(i + 1, propertyBig)
+                if _propOwnerRows[i] != prevPropOwner
+                {
+                    t = t + RefHex(_propOwnerRows[i], typeDefBig)
+                    t = t + RefHex(i + 1, propertyBig)
+                    prevPropOwner = _propOwnerRows[i]
+                }
+
                 i = i + 1
             }
 
@@ -642,7 +651,9 @@ namespace Cocoa.CodeGen
                 var sj = si + 1
                 while sj < semCount
                 {
-                    if semRows[sj] < semRows[si]
+                    // S.R.M groups MethodSemantics by Association (Property row); csc emits
+                    // getter before setter within each property.
+                    if semProps[sj] < semProps[si] || (semProps[sj] == semProps[si] && semKinds[sj] > semKinds[si])
                     {
                         let tk = semKinds[si]; semKinds[si] = semKinds[sj]; semKinds[sj] = tk
                         let tr = semRows[si]; semRows[si] = semRows[sj]; semRows[sj] = tr
@@ -865,6 +876,25 @@ namespace Cocoa.CodeGen
             _stringCount = _stringCount + 1
             _stringBytes = _stringBytes + s.Length + 1
             return off
+        }
+
+        private function PropMapCount(): i32
+        {
+            var n = 0
+            var prev = -1
+            var i = 0
+            while i < _propNames.Length
+            {
+                if _propOwnerRows[i] != prev
+                {
+                    n = n + 1
+                    prev = _propOwnerRows[i]
+                }
+
+                i = i + 1
+            }
+
+            return n
         }
 
         private function PropSemanticsCount(): i32

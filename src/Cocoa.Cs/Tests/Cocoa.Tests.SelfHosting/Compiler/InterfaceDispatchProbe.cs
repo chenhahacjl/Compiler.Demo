@@ -44,7 +44,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
 
             var srcPath = Path.Combine(runner, "iface.co");
             var srcText = "interface IReader { function Read(): i32 }\n" +
-                          "class Doc extends IReader { function Read(): i32 { return 42 } }\n" +
+                          "class Doc extends IReader { public function Read(): i32 { return 42 } }\n" +
                           "function Main(): i32 { let d = new Doc() return d.Read() }\n";
             File.WriteAllText(srcPath, srcText);
 

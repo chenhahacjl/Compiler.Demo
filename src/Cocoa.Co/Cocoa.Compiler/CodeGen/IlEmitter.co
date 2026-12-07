@@ -1468,7 +1468,35 @@ private field _pendingCount: i32
                     gfv = gfv + 1
                 }
 
+                if UserTypeDefToken(vn) >= 0
+                {
+                    return vn
+                }
+
                 return GlobalTypeOf(vn)
+            }
+
+            if k == "NameExpression"
+            {
+                let vn = expr.ChildCount() > 0 ? expr.Child(0).Text() : expr.Text()
+                let vt = VarTypeOf(vn)
+                if vt.Length > 0
+                {
+                    return vt
+                }
+
+                let nft = CurFieldTypeOf(vn)
+                if nft.Length > 0
+                {
+                    return nft
+                }
+
+                if UserTypeDefToken(vn) >= 0
+                {
+                    return vn
+                }
+
+                return ""
             }
 
             if k == "ObjectCreationExpression"
@@ -1499,7 +1527,19 @@ private field _pendingCount: i32
                             }
                         }
 
-                        return GlobalFieldTypeOf(ownerType + "." + expr.Child(2).Text())
+                        let gft = GlobalFieldTypeOf(ownerType + "." + expr.Child(2).Text())
+                        if gft.Length > 0
+                        {
+                            return gft
+                        }
+
+                        let srt = ClassStaticMethodType(ownerType + ".get_" + expr.Child(2).Text())
+                        if srt.Length > 0
+                        {
+                            return srt
+                        }
+
+                        return ""
                     }
                 }
             }
@@ -4805,6 +4845,14 @@ private field _pendingCount: i32
                     }
 
                     let name = macc.Identifier
+                    let staticGetter = ClassStaticToken(owner + ".get_" + name)
+                    if staticGetter >= 0
+                    {
+                        let sgi = _assembler.EmitOperand("Call", 7, staticGetter, -1)
+                        _assembler.SetCallDelta(sgi, 1)
+                        return
+                    }
+
                     let token = FieldToken(owner + "." + name)
                     if token < 0
                     {
@@ -4949,6 +4997,15 @@ private field _pendingCount: i32
                 // 字段写 this.v = e / b.v = e → <目标> <值> stfld <token>
                 let owner5 = ExprTypeOf(expr.Child(0))
                 let fname = expr.Child(1).Text()
+                let staticSetter = ClassStaticToken(owner5 + ".set_" + fname)
+                if staticSetter >= 0
+                {
+                    EmitExpression(expr.Child(2))
+                    let ssi = _assembler.EmitOperand("Call", 7, staticSetter, -1)
+                    _assembler.SetCallDelta(ssi, 0 - 1)
+                    return
+                }
+
                 // B3e: facade property write -> BCL set_<Name>(value) via pre-registered key.
                 let facadeOwner5 = FacadeTargetOf(owner5)
                 if facadeOwner5.Length > 0

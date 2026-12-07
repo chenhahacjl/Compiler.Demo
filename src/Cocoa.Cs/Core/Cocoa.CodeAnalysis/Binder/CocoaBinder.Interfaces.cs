@@ -26,9 +26,11 @@ namespace Cocoa.CodeAnalysis.Binder
         private NamedTypeSymbol DeclareInterfaceSymbol(InterfaceDeclarationSyntax syntax, string @namespace)
         {
             var name = syntax.Identifier.Text;
-            var visibility = GetVisibility(syntax.Modifiers, Visibility.Internal);
+            // C# 默认可见性：顶层接口 internal，嵌套接口 private。
+            var isNested = syntax.Parent is ClassDeclarationSyntax;
+            var visibility = GetVisibility(syntax.Modifiers, isNested ? Visibility.Private : Visibility.Internal);
 
-            if (visibility is Visibility.Private or Visibility.Protected)
+            if (!isNested && visibility is Visibility.Private or Visibility.Protected)
             {
                 _diagnostics.ReportError(syntax.Identifier.Location, $"接口 '{name}' 的可见性只能为 public 或 internal。");
             }
@@ -499,7 +501,7 @@ namespace Cocoa.CodeAnalysis.Binder
             // 自动属性：合成后备字段 _Name（索引器禁用自动属性）
             if (isAuto && !isIndexer)
             {
-                var backingField = new FieldSymbol("_" + syntax.Identifier.Text, propertyType!, visibility, classType, isReadonly: false, isStatic: isStatic);
+                var backingField = new FieldSymbol("_" + syntax.Identifier.Text, propertyType!, Visibility.Private, classType, isReadonly: false, isStatic: isStatic);
                 classType.AddField(backingField);
             }
 

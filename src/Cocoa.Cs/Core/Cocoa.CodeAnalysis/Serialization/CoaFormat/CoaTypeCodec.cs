@@ -136,12 +136,6 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
 
         public TypeSymbol ResolveTypeRef(string reference)
         {
-            // 6e-M22/M0-1b：函数类型 `fnty{...}`（递归解析，{} 内参数/返回可能再含 fnty）
-            if (reference.StartsWith("fnty{", StringComparison.Ordinal))
-            {
-                return ParseFunctionTypeRef(reference);
-            }
-
             var baseName = reference;
             var dims = 0;
             while (baseName.EndsWith("[]", StringComparison.Ordinal))
@@ -150,7 +144,18 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 dims++;
             }
 
-            var core = ResolveNamedType(baseName);
+            // 6e-M22/M0-1b：函数类型 `fnty{...}`（递归解析，{} 内参数/返回可能再含 fnty）。
+            // Arrays of function types encode as `fnty{...}[]`; strip array suffixes first.
+            TypeSymbol core;
+            if (baseName.StartsWith("fnty{", StringComparison.Ordinal))
+            {
+                core = ParseFunctionTypeRef(baseName);
+            }
+            else
+            {
+                core = ResolveNamedType(baseName);
+            }
+
             for (var i = 0; i < dims; i++)
             {
                 core = TypeSymbol.ArrayOf(core);
