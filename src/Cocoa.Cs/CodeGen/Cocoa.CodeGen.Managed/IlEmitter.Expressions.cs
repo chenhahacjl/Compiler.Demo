@@ -886,6 +886,8 @@ namespace Cocoa.CodeGen.Managed
                 _ when elementType == TypeSymbol.Float => "System.Single", // 6e-M25：f32[] 支持
                 _ when elementType == TypeSymbol.Double => "System.Double",
                 _ when elementType == TypeSymbol.Boolean => "System.Boolean",
+                _ when elementType == TypeSymbol.NativeInt32 => "System.IntPtr",
+                _ when elementType == TypeSymbol.NativeUInt32 => "System.UIntPtr",
                 _ when elementType is NamedTypeSymbol { TypeKind: TypeKind.Enum } => "System.Int32",
                 _ => throw new System.NotSupportedException($"Array of '{elementType}' is not yet supported by the IL emitter."),
             };
@@ -898,7 +900,8 @@ namespace Cocoa.CodeGen.Managed
                 elementType == TypeSymbol.Int16 || elementType == TypeSymbol.UInt16 ||
                 elementType == TypeSymbol.Int32 || elementType == TypeSymbol.UInt32 ||
                 elementType == TypeSymbol.Int64 || elementType == TypeSymbol.UInt64 ||
-                elementType == TypeSymbol.Char || elementType == TypeSymbol.Float || elementType == TypeSymbol.Double)
+                elementType == TypeSymbol.Char || elementType == TypeSymbol.Float || elementType == TypeSymbol.Double ||
+                elementType == TypeSymbol.NativeInt32 || elementType == TypeSymbol.NativeUInt32)
             {
                 return false;
             }
@@ -925,6 +928,20 @@ namespace Cocoa.CodeGen.Managed
             if (node.Target.Type == TypeSymbol.String)
             {
                 il.Emit(IlOpCodeTable.Get("Callvirt"), _framework.StringChars);
+                return;
+            }
+
+            // nint/nuint 元素：newarr 用 System.IntPtr/UIntPtr TypeRef，存取同样走 ldelem/stelem <typeTok>。
+            // 不能用 ToIlType(nint)（ELEMENT_TYPE_I）作类型 token——CLR 判 BadImageFormatException。
+            if (node.Type == TypeSymbol.NativeInt32)
+            {
+                il.Emit(IlOpCodeTable.Get("Ldelem"), _framework.RequireType("System.IntPtr"));
+                return;
+            }
+
+            if (node.Type == TypeSymbol.NativeUInt32)
+            {
+                il.Emit(IlOpCodeTable.Get("Ldelem"), _framework.RequireType("System.UIntPtr"));
                 return;
             }
 
@@ -1007,6 +1024,19 @@ namespace Cocoa.CodeGen.Managed
 
         private void EmitElementStore(IlAssembler il, TypeSymbol elementType)
         {
+            // nint/nuint 元素：stelem <System.IntPtr/UIntPtr TypeRef>（同 ElementAccess 注释）。
+            if (elementType == TypeSymbol.NativeInt32)
+            {
+                il.Emit(IlOpCodeTable.Get("Stelem"), _framework.RequireType("System.IntPtr"));
+                return;
+            }
+
+            if (elementType == TypeSymbol.NativeUInt32)
+            {
+                il.Emit(IlOpCodeTable.Get("Stelem"), _framework.RequireType("System.UIntPtr"));
+                return;
+            }
+
             if (IsStructElement(elementType))
             {
                 il.Emit(IlOpCodeTable.Get("Stelem"), OperandForTypeToken(ToIlType(elementType)));

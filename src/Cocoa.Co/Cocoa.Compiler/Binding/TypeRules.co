@@ -115,6 +115,28 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             // 数值间：低 rank → 高 rank 隐式；高 → 低显式
+            // native int (nint/nuint): mirror Cs Conversion.cs matrix.
+            if srcTy == "nint"
+            {
+                if dstTy == "i64" { return 1 }
+                if dstTy == "i32" || dstTy == "nuint" || dstTy == "u32" || dstTy == "u64" { return 2 }
+            }
+            if dstTy == "nint"
+            {
+                if srcTy == "i32" { return 1 }
+                if srcTy == "i64" || srcTy == "nuint" || srcTy == "u32" { return 2 }
+            }
+            if srcTy == "nuint"
+            {
+                if dstTy == "u64" { return 1 }
+                if dstTy == "u32" || dstTy == "nint" || dstTy == "i32" || dstTy == "i64" { return 2 }
+            }
+            if dstTy == "nuint"
+            {
+                if srcTy == "u32" { return 1 }
+                if srcTy == "i32" || srcTy == "u64" || srcTy == "nint" { return 2 }
+            }
+
             let srcRank = NumericRank(srcTy)
             let dstRank = NumericRank(dstTy)
             if srcRank > 0 && dstRank > 0

@@ -2913,11 +2913,11 @@ namespace Cocoa.CodeGen
                 }
                 else if elemType == "i8" || elemType == "u8" || elemType == "i16" || elemType == "u16" ||
                     elemType == "i32" || elemType == "u32" || elemType == "i64" || elemType == "u64" ||
-                    elemType == "f32" || elemType == "f64"
+                    elemType == "f32" || elemType == "f64" || elemType == "nint" || elemType == "nuint"
                 {
                     // 追加 TypeRef 的原始元素类型（newarr 需要元素类型 token；i32/string/bool/char 走上面的标志位）。
-                    // nint/nuint 与 object[] 暂不支持（nint 需要 ldelem.i/stelem.i 且转换路径未验证；
-                    // object[] 无测试覆盖），保持明确报错而不是发非法 IL。
+                    // nint/nuint are registered like the other primitive element types (IntPtr/UIntPtr TypeRef).
+                    // object[] uses the Object TypeRef row via the branch below.
                     // 行号在布局末尾追加，不挤占既有硬编码家长行号（Console=3/String=4/.../Char=7）。
                     var foundP = false
                     var pe = 0

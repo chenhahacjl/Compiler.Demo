@@ -5521,7 +5521,8 @@ _localCount = 0
                 // f32/f64/i8/i16/u8/u16/u32/u64 ͬ������������Ŀ�����͡�
                 if fn == "string" || fn == "i32" || fn == "i64" || fn == "f32" || fn == "f64" ||
                    fn == "bool" || fn == "char" || fn == "i8" || fn == "i16" ||
-                   fn == "u8" || fn == "u16" || fn == "u32" || fn == "u64"
+                   fn == "u8" || fn == "u16" || fn == "u32" || fn == "u64" ||
+                   fn == "nint" || fn == "nuint"
                 {
                     return fn
                 }
@@ -9037,6 +9038,7 @@ _localCount = 0
             if t == "u8" || t == "u16" || t == "u32" || t == "u64" { return true }
             if t == "r4" || t == "r8" { return true }
             if t == "f32" || t == "f64" { return true }
+            if t == "nint" || t == "nuint" { return true }
             return false
         }
 

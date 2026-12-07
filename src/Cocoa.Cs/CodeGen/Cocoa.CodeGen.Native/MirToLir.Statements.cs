@@ -691,8 +691,14 @@ namespace Cocoa.CodeGen.Native
             return register;
         }
 
-        private static int ElementSize(TypeSymbol type)
+        private int ElementSize(TypeSymbol type)
         {
+            // nint/nuint（原生整型）：元素宽 = 平台指针宽（x64 8 / x86 4）。
+            if (type == TypeSymbol.NativeInt32 || type == TypeSymbol.NativeUInt32)
+            {
+                return _isX64 ? 8 : 4;
+            }
+
             if (type == TypeSymbol.Boolean || type == TypeSymbol.UInt8 || type == TypeSymbol.Int8)
             {
                 return 1;

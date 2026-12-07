@@ -754,8 +754,13 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - Co：Parser 保留 `CollectionExpression`（不再立即脱糖），`Binder.LowerCollection` 在 `CheckNode` 的变量声明（含构造体内 `this.f = [...]` 与全局变量）、赋值、`return` 上下文按目标元素类型原地降级为 `ArrayCreationExpression`；其余上下文从首元素推断（空集合 `i32[]`），`InferTypeOfExpression` / `BuildBound` 同步兜底。数组字面量元素改发 `EmitExpressionAs(元素, 元素类型)`（`i64[]` 补 `conv.i8`、`object[]` 补 `box`）。
     - 测试：Cs `CollectionExpressionTargetTypeTests`（Evaluator / IL / native x64/x86，模板含字段初始化），Co `CollectionProbe` 新增 3 项（`i64[]` 声明 / 空集合+赋值+推断 / 函数返回目标类型）。
     - 已知限制：元素间不做公共类型协商；作为调用实参时仍按首元素推断（未做参数目标类型，需先定重载再绑实参）；`..` spread 的类型推断未补齐。Co 的字段声明初始化（`field x: T = ...`）本身尚未生效（标量字段同样如此，属既有独立缺口，与集合表达式无关），故 Co 侧字段初始化场景未纳入本切片。
-  - 基线：B1 = B2 = **490496 B**；全量 SelfHosting 套件 **292 项 = 283 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1132/1132、Integration 290/290、CodeAnalysis 2009/2009。
+  - **nint/nuint 原生整型（B7）**：
+    - 问题：`nint[]`/`nuint[]` 的 `newarr`/`ldelem`/`stelem` 此前用 `ELEMENT_TYPE_I/U` 的 TypeSpec token，CLR 加载即 `BadImageFormatException`；Co 侧标量原生整型也基本未实现（`var a: nint = 5` 报 `Cannot assign 'i32' to 'nint'`，无 `conv.i/u`）。
+    - Cs：数组元素路径把 `NativeInt32/NativeUInt32` 映射到 `System.IntPtr/System.UIntPtr` TypeRef（`PrimitiveArrayElementTypeName`、`IsReferenceElement` 走 primitive `newarr` 分支；元素读/写显式发 `Ldelem`/`Stelem` + TypeRef）；native `ElementSize` 对原生整型返回指针宽（x64 8 / x86 4）。
+    - Co：`TypeRules.ClassifyConversion` 按 Cs `Conversion.cs` 补 nint/nuint 转换矩阵（i32→nint、nint→i64 隐式；nint↔nuint、原生↔定宽、窄化显式）；`Binder` 的基元名判定与表达式类型推断纳入 nint/nuint；`IlEmitter` 的栈上整形发 `conv.i`/`conv.u`（及原生→i32/i64/u32/u64/r4/r8），cast 同步；数组元素读/写发带 `ArrayElemToken` 的 `Ldelem`/`Stelem`；`IlDriver.ScanArrayElems` 登记 IntPtr/UIntPtr 元素 TypeRef。
+    - 测试：Cs `NativeIntArrayTests`（Evaluator / IL / native x64/x86 = 4：`new nint[n]`、元素读写、`nuint[]`/`nint[]` 集合表达式、空数组），Co `NativeIntArrayProbe`（同场景 + `nint` 标量 `i32→nint→i64`）。
+  - 基线：B1 = B2 = **492544 B**；全量 SelfHosting 套件 **293 项 = 284 通过 / 0 失败 / 9 跳过**；
+    CodeGen 1136/1136、Integration 290/290、CodeAnalysis 2009/2009。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」
