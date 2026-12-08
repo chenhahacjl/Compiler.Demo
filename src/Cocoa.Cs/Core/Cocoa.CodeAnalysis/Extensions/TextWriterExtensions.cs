@@ -135,7 +135,8 @@ namespace Cocoa.CodeAnalysis.Extensions
                 var endCharacter = diagnostic.Location.EndCharacter + 1;
 
                 var span = diagnostic.Location.Span;
-                var lineIndex = text.GetLineIndex(span.Start);
+                var spanStart = Math.Clamp(span.Start, 0, text.Length);
+                var lineIndex = text.GetLineIndex(spanStart);
                 var line = text.Lines[lineIndex];
 
                 writer.WriteLine();
@@ -148,11 +149,17 @@ namespace Cocoa.CodeAnalysis.Extensions
                 writer.WriteLine(diagnostic);
                 writer.ResetColor();
 
-                var prefixSpan = TextSpan.FromBounds(line.Start, span.Start);
-                var suffixSpan = TextSpan.FromBounds(span.End, line.End);
+                // 诊断 span 可能跨行（如整声明节点/文档注释块）：高亮只取首行片段，
+                // 否则 suffix 起点越过行尾会得到负长度并抛 ArgumentOutOfRangeException。
+                var spanEnd = Math.Clamp(span.End, spanStart, text.Length);
+                var highlightEnd = Math.Min(spanEnd, line.End);
+
+                var prefixSpan = TextSpan.FromBounds(line.Start, spanStart);
+                var highlightSpan = TextSpan.FromBounds(spanStart, highlightEnd);
+                var suffixSpan = TextSpan.FromBounds(highlightEnd, line.End);
 
                 var prefix = text.ToString(prefixSpan);
-                var error = text.ToString(span);
+                var error = text.ToString(highlightSpan);
                 var suffix = text.ToString(suffixSpan);
 
                 writer.Write($"    {prefix}");

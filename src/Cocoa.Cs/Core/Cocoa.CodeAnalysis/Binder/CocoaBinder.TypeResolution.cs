@@ -73,7 +73,7 @@ namespace Cocoa.CodeAnalysis.Binder
                 return LookupType(aliasTarget);
             }
 
-            var lookup = _scope.TryLookupSymbol(name);
+            var lookup = _scope.TryLookupSymbolPreferringNonGenericType(name);
             if (lookup is TypeSymbol declaredType)
             {
                 // file 文件范围类型（C# 11）：跨文件不可见 → 视为未定义

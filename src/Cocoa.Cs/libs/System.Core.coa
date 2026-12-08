@@ -160,7 +160,7 @@
       (fld Item7 !System.ValueTuple.T7 public false false) methods:0 events:0 props:0
     )
     (cls System.FileHandle public iface:false ifaces:0 struct:false abs:false bclTarget:- base:System.Handle methods:0 fields:0 events:0 props:0)
-    (cls System.IDisposable public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:1 Dispose:@void fields:0 events:0 props:0)
+    (cls System.IDisposable public iface:true ifaces:0 struct:false abs:true bclTarget:System.IDisposable base:- methods:1 Dispose:@void fields:0 events:0 props:0)
     (cls System.Handle public iface:false ifaces:1 System.IDisposable struct:false abs:false bclTarget:- base:- methods:0 fields:1
       (fld Raw @nint public false false) events:0 props:0
     )
@@ -235,8 +235,37 @@
       (fld _exitCode @i32 private false false) events:0 props:1
       (prop ExitCode @i32 true false public false)
     )
-    (gcls System.Collections.Generic.IEnumerable public iface:true ifaces:0 struct:false tparams:1
-      (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:0
+    (gcls System.Collections.Generic.IDictionary public iface:true ifaces:0 struct:false tparams:2
+      (tpar TKey 0 - v:- c:0)
+      (tpar TValue 1 - v:- c:0) fields:0 methods:0 events:0 props:3
+      (prop Item !System.Collections.Generic.IDictionary.TValue true true public false)
+      (prop Keys !System.Collections.Generic.IDictionary.TKey[] true false public false)
+      (prop Values !System.Collections.Generic.IDictionary.TValue[] true false public false)
+    )
+    (gcls System.Collections.Generic.IReadOnlyDictionary public iface:true ifaces:0 struct:false tparams:2
+      (tpar TKey 0 - v:- c:0)
+      (tpar TValue 1 - v:- c:0) fields:0 methods:0 events:0 props:3
+      (prop Item !System.Collections.Generic.IReadOnlyDictionary.TValue true false public false)
+      (prop Keys !System.Collections.Generic.IReadOnlyDictionary.TKey[] true false public false)
+      (prop Values !System.Collections.Generic.IReadOnlyDictionary.TValue[] true false public false)
+    )
+    (gcls System.Collections.Generic.Dictionary public iface:false ifaces:2 System.Collections.Generic.IDictionary`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V System.Collections.Generic.IReadOnlyDictionary`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V struct:false tparams:2
+      (tpar K 0 - v:- c:0)
+      (tpar V 1 - v:- c:0) fields:5
+      (fld _keys !System.Collections.Generic.Dictionary.K[] private false false)
+      (fld _values !System.Collections.Generic.Dictionary.V[] private false false)
+      (fld _next @i32[] private false false)
+      (fld _buckets @i32[] private false false)
+      (fld _count @i32 private false false) methods:0 events:0 props:5
+      (prop Count @i32 true false public false)
+      (prop Keys !System.Collections.Generic.Dictionary.K[] true false public false)
+      (prop Values !System.Collections.Generic.Dictionary.V[] true false public false)
+      (prop Item !System.Collections.Generic.Dictionary.V true true public false)
+      (prop IsReadOnly @bool true false public false)
+    )
+    (gcls System.Collections.Generic.IEnumerator public iface:true ifaces:0 struct:false tparams:1
+      (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:1
+      (prop Current !System.Collections.Generic.IEnumerator.T true false public false)
     )
     (gcls System.Collections.Generic.KeyValuePair public iface:false ifaces:0 struct:false tparams:2
       (tpar TKey 0 - v:- c:0)
@@ -245,23 +274,6 @@
       (fld _value !System.Collections.Generic.KeyValuePair.TValue private false false) methods:0 events:0 props:2
       (prop Key !System.Collections.Generic.KeyValuePair.TKey true false public false)
       (prop Value !System.Collections.Generic.KeyValuePair.TValue true false public false)
-    )
-    (gcls System.Collections.Generic.Dictionary public iface:false ifaces:1 System.Collections.Generic.IEnumerable`1#System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V struct:false tparams:2
-      (tpar K 0 - v:- c:0)
-      (tpar V 1 - v:- c:0) fields:5
-      (fld _keys !System.Collections.Generic.Dictionary.K[] private false false)
-      (fld _values !System.Collections.Generic.Dictionary.V[] private false false)
-      (fld _next @i32[] private false false)
-      (fld _buckets @i32[] private false false)
-      (fld _count @i32 private false false) methods:0 events:0 props:4
-      (prop Count @i32 true false public false)
-      (prop Keys !System.Collections.Generic.Dictionary.K[] true false public false)
-      (prop Values !System.Collections.Generic.Dictionary.V[] true false public false)
-      (prop Item !System.Collections.Generic.Dictionary.V true true public false)
-    )
-    (gcls System.Collections.Generic.IEnumerator public iface:true ifaces:0 struct:false tparams:1
-      (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:1
-      (prop Current !System.Collections.Generic.IEnumerator.T true false public false)
     )
     (gcls System.Collections.Generic.DictionaryEnumerator public iface:false ifaces:1 System.Collections.Generic.IEnumerator`1#System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.DictionaryEnumerator.K$!System.Collections.Generic.DictionaryEnumerator.V struct:false tparams:2
       (tpar K 0 - v:- c:0)
@@ -276,6 +288,9 @@
       (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:2
       (prop Count @i32 true false public false)
       (prop IsReadOnly @bool true false public false)
+    )
+    (gcls System.Collections.Generic.IEnumerable public iface:true ifaces:0 struct:false tparams:1
+      (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:0
     )
     (gcls System.Collections.Generic.HashSet public iface:false ifaces:2 System.Collections.Generic.ICollection`1#!System.Collections.Generic.HashSet.T System.Collections.Generic.IEnumerable`1#!System.Collections.Generic.HashSet.T struct:false tparams:1
       (tpar T 0 - v:- c:0) fields:2
@@ -318,6 +333,54 @@
       (fld _count @i32 private false false)
       (fld _index @i32 private false false) methods:0 events:0 props:1
       (prop Current !System.Collections.Generic.ListEnumerator.T true false public false)
+    )
+    (cls System.Collections.DictionaryEntry public iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:0 fields:2
+      (fld _key @object private false false)
+      (fld _value @object private false false) events:0 props:2
+      (prop Key @object true false public false)
+      (prop Value @object true true public false)
+    )
+    (cls System.Collections.IList public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:9 get_Item[-@i32]:@object set_Item[-@i32,-@object]:@void Add[-@object]:@i32 Clear:@void Contains[-@object]:@bool IndexOf[-@object]:@i32 Insert[-@i32,-@object]:@void Remove[-@object]:@void RemoveAt[-@i32]:@void fields:0 events:0 props:1
+      (prop Item @object true true public false)
+    )
+    (cls System.Collections.ArrayList public iface:false ifaces:1 System.Collections.IList struct:false abs:false bclTarget:- base:- methods:0 fields:2
+      (fld _items @object[] private false false)
+      (fld _count @i32 private false false) events:0 props:2
+      (prop Count @i32 true false public false)
+      (prop Item @object true true public false)
+    )
+    (cls System.Collections.IEnumerator public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:3 MoveNext:@bool get_Current:@object Reset:@void fields:0 events:0 props:1
+      (prop Current @object true false public false)
+    )
+    (cls System.Collections.ArrayListEnumerator public iface:false ifaces:1 System.Collections.IEnumerator struct:false abs:false bclTarget:- base:- methods:0 fields:3
+      (fld _items @object[] private false false)
+      (fld _count @i32 private false false)
+      (fld _index @i32 private false false) events:0 props:1
+      (prop Current @object true false public false)
+    )
+    (cls System.Collections.IDictionary public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:8 get_Item[-@object]:@object set_Item[-@object,-@object]:@void get_Keys:@object[] get_Values:@object[] Add[-@object,-@object]:@void Clear:@void Contains[-@object]:@bool Remove[-@object]:@void fields:0 events:0 props:3
+      (prop Item @object true true public false)
+      (prop Keys @object[] true false public false)
+      (prop Values @object[] true false public false)
+    )
+    (cls System.Collections.Hashtable public iface:false ifaces:1 System.Collections.IDictionary struct:false abs:false bclTarget:- base:- methods:0 fields:3
+      (fld _keys @object[] private false false)
+      (fld _values @object[] private false false)
+      (fld _count @i32 private false false) events:0 props:4
+      (prop Count @i32 true false public false)
+      (prop Item @object true true public false)
+      (prop Keys @object[] true false public false)
+      (prop Values @object[] true false public false)
+    )
+    (cls System.Collections.HashtableEnumerator public iface:false ifaces:1 System.Collections.IEnumerator struct:false abs:false bclTarget:- base:- methods:0 fields:4
+      (fld _keys @object[] private false false)
+      (fld _values @object[] private false false)
+      (fld _count @i32 private false false)
+      (fld _index @i32 private false false) events:0 props:4
+      (prop Current @object true false public false)
+      (prop Key @object true false public false)
+      (prop Value @object true false public false)
+      (prop Entry System.Collections.DictionaryEntry true false public false)
     )
     (gcls System.Collections.Generic.Queue public iface:false ifaces:1 System.Collections.Generic.IReadOnlyCollection`1#!System.Collections.Generic.Queue.T struct:false tparams:1
       (tpar T 0 - v:- c:0) fields:4
@@ -367,17 +430,12 @@
       (prop ContentionCount @i64 true false public true)
     )
     (cls System.Threading.Monitor public iface:false ifaces:0 struct:false abs:false bclTarget:System.Threading.Monitor base:- methods:9 Enter[-@object] Exit[-@object] IsEntered[-@object] TryEnter[-@object] TryEnter[-@object,-@i32] Wait[-@object] Wait[-@object,-@i32] Pulse[-@object] PulseAll[-@object] fields:0 events:0 props:0)
+    (cls System.Collections.IEnumerable public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:1 GetEnumerator:System.Collections.IEnumerator fields:0 events:0 props:0)
+    (cls System.Collections.ICollection public iface:true ifaces:0 struct:false abs:true bclTarget:- base:- methods:2 get_Count:@i32 CopyTo[-@object[],-@i32]:@void fields:0 events:0 props:1
+      (prop Count @i32 true false public false)
+    )
     (gcls System.Collections.Generic.ISet public iface:true ifaces:0 struct:false tparams:1
       (tpar T 0 - v:- c:0) fields:0 methods:0 events:0 props:0
-    )
-    (gcls System.Collections.Generic.IDictionary public iface:true ifaces:0 struct:false tparams:2
-      (tpar TKey 0 - v:- c:0)
-      (tpar TValue 1 - v:- c:0) fields:0 methods:0 events:0 props:5
-      (prop Item !System.Collections.Generic.IDictionary.TValue true true public false)
-      (prop Keys System.Collections.Generic.ICollection`1#!System.Collections.Generic.IDictionary.TKey true false public false)
-      (prop Values System.Collections.Generic.ICollection`1#!System.Collections.Generic.IDictionary.TValue true false public false)
-      (prop Count @i32 true false public false)
-      (prop IsReadOnly @bool true false public false)
     )
     (fn System.Core!System.IDisposable.Dispose[] name:Dispose tps:0 ret:@void ns:- owner:System.IDisposable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
     (fn System.Core!System.IO.Stream.get_CanRead[] name:get_CanRead tps:0 ret:@bool ns:- owner:System.IO.Stream extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
@@ -481,10 +539,8 @@
       (par System.Core!System.Collections.Generic.IDictionary.set_Item[-!System.Collections.Generic.IDictionary.TKey,-!System.Collections.Generic.IDictionary.TValue]/key key !System.Collections.Generic.IDictionary.TKey 0 - -)
       (par System.Core!System.Collections.Generic.IDictionary.set_Item[-!System.Collections.Generic.IDictionary.TKey,-!System.Collections.Generic.IDictionary.TValue]/value value !System.Collections.Generic.IDictionary.TValue 1 - -)
     )
-    (fn System.Core!System.Collections.Generic.IDictionary.get_Keys[] name:get_Keys tps:0 ret:System.Collections.Generic.ICollection`1#!System.Collections.Generic.IDictionary.TKey ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
-    (fn System.Core!System.Collections.Generic.IDictionary.get_Values[] name:get_Values tps:0 ret:System.Collections.Generic.ICollection`1#!System.Collections.Generic.IDictionary.TValue ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
-    (fn System.Core!System.Collections.Generic.IDictionary.get_Count[] name:get_Count tps:0 ret:@i32 ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
-    (fn System.Core!System.Collections.Generic.IDictionary.get_IsReadOnly[] name:get_IsReadOnly tps:0 ret:@bool ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Generic.IDictionary.get_Keys[] name:get_Keys tps:0 ret:!System.Collections.Generic.IDictionary.TKey[] ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Generic.IDictionary.get_Values[] name:get_Values tps:0 ret:!System.Collections.Generic.IDictionary.TValue[] ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.IDictionary.Add[-!System.Collections.Generic.IDictionary.TKey,-!System.Collections.Generic.IDictionary.TValue] name:Add tps:0 ret:@void ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
       (par System.Core!System.Collections.Generic.IDictionary.Add[-!System.Collections.Generic.IDictionary.TKey,-!System.Collections.Generic.IDictionary.TValue]/key key !System.Collections.Generic.IDictionary.TKey 0 - -)
       (par System.Core!System.Collections.Generic.IDictionary.Add[-!System.Collections.Generic.IDictionary.TKey,-!System.Collections.Generic.IDictionary.TValue]/value value !System.Collections.Generic.IDictionary.TValue 1 - -)
@@ -503,9 +559,80 @@
     (fn System.Core!System.Collections.Generic.IDictionary.Remove[-!System.Collections.Generic.IDictionary.TKey] name:Remove tps:0 ret:@bool ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
       (par System.Core!System.Collections.Generic.IDictionary.Remove[-!System.Collections.Generic.IDictionary.TKey]/key key !System.Collections.Generic.IDictionary.TKey 0 - -)
     )
+    (fn System.Core!System.Collections.Generic.IDictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.IDictionary.TKey$!System.Collections.Generic.IDictionary.TValue] name:Remove tps:0 ret:@bool ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.IDictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.IDictionary.TKey$!System.Collections.Generic.IDictionary.TValue]/item item System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.IDictionary.TKey$!System.Collections.Generic.IDictionary.TValue 0 - -)
+    )
     (fn System.Core!System.Collections.Generic.IDictionary.TryGetValue[-!System.Collections.Generic.IDictionary.TKey,out:!System.Collections.Generic.IDictionary.TValue] name:TryGetValue tps:0 ret:@bool ns:- owner:System.Collections.Generic.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
       (par System.Core!System.Collections.Generic.IDictionary.TryGetValue[-!System.Collections.Generic.IDictionary.TKey,out:!System.Collections.Generic.IDictionary.TValue]/key key !System.Collections.Generic.IDictionary.TKey 0 - -)
       (par System.Core!System.Collections.Generic.IDictionary.TryGetValue[-!System.Collections.Generic.IDictionary.TKey,out:!System.Collections.Generic.IDictionary.TValue]/value value !System.Collections.Generic.IDictionary.TValue 1 out: -)
+    )
+    (fn System.Core!System.Collections.Generic.IReadOnlyDictionary.get_Item[-!System.Collections.Generic.IReadOnlyDictionary.TKey] name:get_Item tps:0 ret:!System.Collections.Generic.IReadOnlyDictionary.TValue ns:- owner:System.Collections.Generic.IReadOnlyDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.IReadOnlyDictionary.get_Item[-!System.Collections.Generic.IReadOnlyDictionary.TKey]/key key !System.Collections.Generic.IReadOnlyDictionary.TKey 0 - -)
+    )
+    (fn System.Core!System.Collections.Generic.IReadOnlyDictionary.get_Keys[] name:get_Keys tps:0 ret:!System.Collections.Generic.IReadOnlyDictionary.TKey[] ns:- owner:System.Collections.Generic.IReadOnlyDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Generic.IReadOnlyDictionary.get_Values[] name:get_Values tps:0 ret:!System.Collections.Generic.IReadOnlyDictionary.TValue[] ns:- owner:System.Collections.Generic.IReadOnlyDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Generic.IReadOnlyDictionary.ContainsKey[-!System.Collections.Generic.IReadOnlyDictionary.TKey] name:ContainsKey tps:0 ret:@bool ns:- owner:System.Collections.Generic.IReadOnlyDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.IReadOnlyDictionary.ContainsKey[-!System.Collections.Generic.IReadOnlyDictionary.TKey]/key key !System.Collections.Generic.IReadOnlyDictionary.TKey 0 - -)
+    )
+    (fn System.Core!System.Collections.Generic.IReadOnlyDictionary.TryGetValue[-!System.Collections.Generic.IReadOnlyDictionary.TKey,out:!System.Collections.Generic.IReadOnlyDictionary.TValue] name:TryGetValue tps:0 ret:@bool ns:- owner:System.Collections.Generic.IReadOnlyDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.Generic.IReadOnlyDictionary.TryGetValue[-!System.Collections.Generic.IReadOnlyDictionary.TKey,out:!System.Collections.Generic.IReadOnlyDictionary.TValue]/key key !System.Collections.Generic.IReadOnlyDictionary.TKey 0 - -)
+      (par System.Core!System.Collections.Generic.IReadOnlyDictionary.TryGetValue[-!System.Collections.Generic.IReadOnlyDictionary.TKey,out:!System.Collections.Generic.IReadOnlyDictionary.TValue]/value value !System.Collections.Generic.IReadOnlyDictionary.TValue 1 out: -)
+    )
+    (fn System.Core!System.Collections.IEnumerable.GetEnumerator[] name:GetEnumerator tps:0 ret:System.Collections.IEnumerator ns:- owner:System.Collections.IEnumerable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.IEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IEnumerator.get_Current[] name:get_Current tps:0 ret:@object ns:- owner:System.Collections.IEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IEnumerator.Reset[] name:Reset tps:0 ret:@void ns:- owner:System.Collections.IEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ICollection.get_Count[] name:get_Count tps:0 ret:@i32 ns:- owner:System.Collections.ICollection extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ICollection.CopyTo[-@object[],-@i32] name:CopyTo tps:0 ret:@void ns:- owner:System.Collections.ICollection extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.ICollection.CopyTo[-@object[],-@i32]/array array @object[] 0 - -)
+      (par System.Core!System.Collections.ICollection.CopyTo[-@object[],-@i32]/index index @i32 1 - -)
+    )
+    (fn System.Core!System.Collections.IList.get_Item[-@i32] name:get_Item tps:0 ret:@object ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.set_Item[-@i32,-@object]/index index @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.IList.set_Item[-@i32,-@object] name:set_Item tps:0 ret:@void ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.IList.set_Item[-@i32,-@object]/index index @i32 0 - -)
+      (par System.Core!System.Collections.IList.set_Item[-@i32,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.IList.Add[-@object] name:Add tps:0 ret:@i32 ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.Add[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IList.Clear[] name:Clear tps:0 ret:@void ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IList.Contains[-@object] name:Contains tps:0 ret:@bool ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.Contains[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IList.IndexOf[-@object] name:IndexOf tps:0 ret:@i32 ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.IndexOf[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IList.Insert[-@i32,-@object] name:Insert tps:0 ret:@void ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.IList.Insert[-@i32,-@object]/index index @i32 0 - -)
+      (par System.Core!System.Collections.IList.Insert[-@i32,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.IList.Remove[-@object] name:Remove tps:0 ret:@void ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.Remove[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IList.RemoveAt[-@i32] name:RemoveAt tps:0 ret:@void ns:- owner:System.Collections.IList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IList.RemoveAt[-@i32]/index index @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.IDictionary.get_Item[-@object] name:get_Item tps:0 ret:@object ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IDictionary.set_Item[-@object,-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IDictionary.set_Item[-@object,-@object] name:set_Item tps:0 ret:@void ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.IDictionary.set_Item[-@object,-@object]/key key @object 0 - -)
+      (par System.Core!System.Collections.IDictionary.set_Item[-@object,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.IDictionary.get_Keys[] name:get_Keys tps:0 ret:@object[] ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IDictionary.get_Values[] name:get_Values tps:0 ret:@object[] ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IDictionary.Add[-@object,-@object] name:Add tps:0 ret:@void ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:2
+      (par System.Core!System.Collections.IDictionary.Add[-@object,-@object]/key key @object 0 - -)
+      (par System.Core!System.Collections.IDictionary.Add[-@object,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.IDictionary.Clear[] name:Clear tps:0 ret:@void ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.IDictionary.Contains[-@object] name:Contains tps:0 ret:@bool ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IDictionary.Contains[-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.IDictionary.Remove[-@object] name:Remove tps:0 ret:@void ns:- owner:System.Collections.IDictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:true ovr:false seal:false params:1
+      (par System.Core!System.Collections.IDictionary.Remove[-@object]/key key @object 0 - -)
     )
     (fn System.Core!System.Array.Sum[-@i32[]] name:Sum tps:0 ret:@i32 ns:- owner:System.Array extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.Array.Sum[-@i32[]]/a a @i32[] 0 - -)
@@ -1736,6 +1863,20 @@
     (fn System.Core!System.Collections.Generic.Dictionary.Rehash[-@i32] name:Rehash tps:0 ret:@void ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.Collections.Generic.Dictionary.Rehash[-@i32]/newLen newLen @i32 0 - -)
     )
+    (fn System.Core!System.Collections.Generic.Dictionary.get_IsReadOnly[] name:get_IsReadOnly tps:0 ret:@bool ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Generic.Dictionary.Add[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V] name:Add tps:0 ret:@bool ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.Dictionary.Add[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item item System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V 0 - -)
+    )
+    (fn System.Core!System.Collections.Generic.Dictionary.Contains[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V] name:Contains tps:0 ret:@bool ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.Dictionary.Contains[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item item System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V 0 - -)
+    )
+    (fn System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32] name:CopyTo tps:0 ret:@void ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/array array System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[] 0 - -)
+      (par System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/arrayIndex arrayIndex @i32 1 - -)
+    )
+    (fn System.Core!System.Collections.Generic.Dictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V] name:Remove tps:0 ret:@bool ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Generic.Dictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item item System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V 0 - -)
+    )
     (fn System.Core!System.Collections.Generic.Dictionary.GetEnumerator[] name:GetEnumerator tps:0 ret:System.Collections.Generic.DictionaryEnumerator`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V ns:- owner:System.Collections.Generic.Dictionary extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.DictionaryEnumerator.DictionaryEnumerator[-!System.Collections.Generic.DictionaryEnumerator.K[],-!System.Collections.Generic.DictionaryEnumerator.V[],-@i32] name:DictionaryEnumerator tps:0 ret:@void ns:- owner:System.Collections.Generic.DictionaryEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:3
       (par System.Core!System.Collections.Generic.DictionaryEnumerator.DictionaryEnumerator[-!System.Collections.Generic.DictionaryEnumerator.K[],-!System.Collections.Generic.DictionaryEnumerator.V[],-@i32]/keys keys !System.Collections.Generic.DictionaryEnumerator.K[] 0 - -)
@@ -1832,6 +1973,116 @@
     )
     (fn System.Core!System.Collections.Generic.ListEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.Generic.ListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.ListEnumerator.get_Current[] name:get_Current tps:0 ret:!System.Collections.Generic.ListEnumerator.T ns:- owner:System.Collections.Generic.ListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object] name:DictionaryEntry tps:0 ret:@void ns:- owner:System.Collections.DictionaryEntry extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object]/key key @object 0 - -)
+      (par System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.DictionaryEntry.get_Key[] name:get_Key tps:0 ret:@object ns:- owner:System.Collections.DictionaryEntry extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.DictionaryEntry.get_Value[] name:get_Value tps:0 ret:@object ns:- owner:System.Collections.DictionaryEntry extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.DictionaryEntry.set_Value[-@object] name:set_Value tps:0 ret:@void ns:- owner:System.Collections.DictionaryEntry extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.DictionaryEntry.set_Value[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.ArrayList[] name:ArrayList tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayList.ArrayList[-@i32] name:ArrayList tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.ArrayList[-@i32]/capacity capacity @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.get_Count[] name:get_Count tps:0 ret:@i32 ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayList.get_Item[-@i32] name:get_Item tps:0 ret:@object ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.get_Item[-@i32]/index index @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object] name:set_Item tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object]/index index @i32 0 - -)
+      (par System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.Add[-@object] name:Add tps:0 ret:@i32 ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.Add[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.Clear[] name:Clear tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayList.Contains[-@object] name:Contains tps:0 ret:@bool ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.Contains[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.IndexOf[-@object] name:IndexOf tps:0 ret:@i32 ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.IndexOf[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.Insert[-@i32,-@object] name:Insert tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index index @i32 0 - -)
+      (par System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.Remove[-@object] name:Remove tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.Remove[-@object]/value value @object 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.RemoveAt[-@i32] name:RemoveAt tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/index index @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32] name:CopyTo tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/array array @object[] 0 - -)
+      (par System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/index index @i32 1 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.GetEnumerator[] name:GetEnumerator tps:0 ret:System.Collections.ArrayListEnumerator ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayList.IEnumerable.GetEnumerator[] name:IEnumerable.GetEnumerator tps:0 ret:System.Collections.IEnumerator ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayList.SameObject[-@object,-@object] name:SameObject tps:0 ret:@bool ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/a a @object 0 - -)
+      (par System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/b b @object 1 - -)
+    )
+    (fn System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32] name:EnsureCapacity tps:0 ret:@void ns:- owner:System.Collections.ArrayList extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/needed needed @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32] name:ArrayListEnumerator tps:0 ret:@void ns:- owner:System.Collections.ArrayListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32]/items items @object[] 0 - -)
+      (par System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32]/count count @i32 1 - -)
+    )
+    (fn System.Core!System.Collections.ArrayListEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.ArrayListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayListEnumerator.get_Current[] name:get_Current tps:0 ret:@object ns:- owner:System.Collections.ArrayListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.ArrayListEnumerator.Reset[] name:Reset tps:0 ret:@void ns:- owner:System.Collections.ArrayListEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.Hashtable[] name:Hashtable tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.get_Count[] name:get_Count tps:0 ret:@i32 ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.get_Item[-@object] name:get_Item tps:0 ret:@object ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Hashtable.get_Item[-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.set_Item[-@object,-@object] name:set_Item tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/key key @object 0 - -)
+      (par System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.get_Keys[] name:get_Keys tps:0 ret:@object[] ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.get_Values[] name:get_Values tps:0 ret:@object[] ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.Add[-@object,-@object] name:Add tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.Hashtable.Add[-@object,-@object]/key key @object 0 - -)
+      (par System.Core!System.Collections.Hashtable.Add[-@object,-@object]/value value @object 1 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.Clear[] name:Clear tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.Contains[-@object] name:Contains tps:0 ret:@bool ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Hashtable.Contains[-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.Remove[-@object] name:Remove tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Hashtable.Remove[-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32] name:CopyTo tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/array array @object[] 0 - -)
+      (par System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/index index @i32 1 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.GetEnumerator[] name:GetEnumerator tps:0 ret:System.Collections.HashtableEnumerator ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.IEnumerable.GetEnumerator[] name:IEnumerable.GetEnumerator tps:0 ret:System.Collections.IEnumerator ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.Hashtable.IndexOfKey[-@object] name:IndexOfKey tps:0 ret:@i32 ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/key key @object 0 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.SameObject[-@object,-@object] name:SameObject tps:0 ret:@bool ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
+      (par System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/a a @object 0 - -)
+      (par System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/b b @object 1 - -)
+    )
+    (fn System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32] name:EnsureCapacity tps:0 ret:@void ns:- owner:System.Collections.Hashtable extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/needed needed @i32 0 - -)
+    )
+    (fn System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32] name:HashtableEnumerator tps:0 ret:@void ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:3
+      (par System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/keys keys @object[] 0 - -)
+      (par System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/values values @object[] 1 - -)
+      (par System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/count count @i32 2 - -)
+    )
+    (fn System.Core!System.Collections.HashtableEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.HashtableEnumerator.get_Current[] name:get_Current tps:0 ret:@object ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.HashtableEnumerator.get_Key[] name:get_Key tps:0 ret:@object ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.HashtableEnumerator.get_Value[] name:get_Value tps:0 ret:@object ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.HashtableEnumerator.get_Entry[] name:get_Entry tps:0 ret:System.Collections.DictionaryEntry ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Collections.HashtableEnumerator.Reset[] name:Reset tps:0 ret:@void ns:- owner:System.Collections.HashtableEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.Queue.Queue[] name:Queue tps:0 ret:@void ns:- owner:System.Collections.Generic.Queue extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.Queue.get_Count[] name:get_Count tps:0 ret:@i32 ns:- owner:System.Collections.Generic.Queue extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.Queue.Enqueue[-!System.Collections.Generic.Queue.T] name:Enqueue tps:0 ret:@void ns:- owner:System.Collections.Generic.Queue extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
@@ -2335,6 +2586,33 @@
     (loc System.Core!System.IO.StringWriter.NewLine[]/b false @u8[])
     (loc System.Core!System.IO.StringWriter.WriteChar[-@char]/chars false @char[])
     (loc System.Core!System.Diagnostics.Process.Start[-System.Diagnostics.ProcessStartInfo]/p false System.Diagnostics.Process)
+    (loc System.Core!System.Collections.ArrayList.Clear[]/i false @i32)
+    (loc System.Core!System.Collections.ArrayList.IndexOf[-@object]/i false @i32)
+    (loc System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i false @i32)
+    (loc System.Core!System.Collections.ArrayList.Remove[-@object]/index true @i32)
+    (loc System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i false @i32)
+    (loc System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i false @i32)
+    (fn System.Core!object.Equals[-@object] name:Equals tps:0 ret:@bool ns:- owner:object extern:false dll:- cc:winapi builtin:ObjectEquals entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:false ovr:false seal:false params:1
+      (par System.Core!object.Equals[-@object]/other other @object 0 - -)
+    )
+    (loc System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/capacity false @i32)
+    (loc System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/grown false @object[])
+    (loc System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.get_Item[-@object]/index true @i32)
+    (loc System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/index true @i32)
+    (loc System.Core!System.Collections.Hashtable.get_Keys[]/result false @object[])
+    (loc System.Core!System.Collections.Hashtable.get_Keys[]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.get_Values[]/result false @object[])
+    (loc System.Core!System.Collections.Hashtable.get_Values[]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.Clear[]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.Remove[-@object]/index true @i32)
+    (loc System.Core!System.Collections.Hashtable.Remove[-@object]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i false @i32)
+    (loc System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity false @i32)
+    (loc System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownKeys false @object[])
+    (loc System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownValues false @object[])
+    (loc System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i false @i32)
     (loc System.Core!System.Syscall.StringSyscall.StringFromBytes[-@u8[]]/chars false @char[])
     (loc System.Core!System.Syscall.StringSyscall.StringFromBytes[-@u8[]]/o false @i32)
     (loc System.Core!System.Syscall.StringSyscall.StringFromBytes[-@u8[]]/i false @i32)
@@ -2367,6 +2645,7 @@
     (loc System.Core!System.Text.StringBuilder.EnsureCapacity[-@i32]/i false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.BucketOf[-!System.Collections.Generic.Dictionary.K]/b false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.Clear[]/i false @i32)
+    (loc System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.Dictionary[]/i false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.FindEntry[-!System.Collections.Generic.Dictionary.K]/b false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.FindEntry[-!System.Collections.Generic.Dictionary.K]/i false @i32)
@@ -2386,9 +2665,6 @@
     (loc System.Core!System.Collections.Generic.Dictionary.Remove[-!System.Collections.Generic.Dictionary.K]/j false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.Remove[-!System.Collections.Generic.Dictionary.K]/bi false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.Remove[-!System.Collections.Generic.Dictionary.K]/ni false @i32)
-    (fn System.Core!object.Equals[-@object] name:Equals tps:0 ret:@bool ns:- owner:object extern:false dll:- cc:winapi builtin:ObjectEquals entry:- charset:- attrs:- static:false ctor:false acc:false virt:true abs:false ovr:false seal:false params:1
-      (par System.Core!object.Equals[-@object]/other other @object 0 - -)
-    )
     (loc System.Core!System.Collections.Generic.Dictionary.TryGetValue[-!System.Collections.Generic.Dictionary.K,out:!System.Collections.Generic.Dictionary.V]/idx false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.get_Item[-!System.Collections.Generic.Dictionary.K]/idx false @i32)
     (loc System.Core!System.Collections.Generic.Dictionary.get_Keys[]/result false !System.Collections.Generic.Dictionary.K[])
@@ -15970,6 +16246,1734 @@
     (body System.Core!System.Diagnostics.Process.Process[]
       (block 0)
     )
+    (body System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object]
+      (block 2
+        (exprstmt
+          (memberassign
+            (this System.Collections.DictionaryEntry) name:_key @object false
+            (var System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object]/key)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.DictionaryEntry) name:_value @object false
+            (var System.Core!System.Collections.DictionaryEntry.DictionaryEntry[-@object,-@object]/value)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.DictionaryEntry.get_Key[]
+      (block 1
+        (return
+          (memberacc @object _key owner:System.Collections.DictionaryEntry
+            (this System.Collections.DictionaryEntry)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.DictionaryEntry.get_Value[]
+      (block 1
+        (return
+          (memberacc @object _value owner:System.Collections.DictionaryEntry
+            (this System.Collections.DictionaryEntry)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.DictionaryEntry.set_Value[-@object]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.Collections.DictionaryEntry) name:_value @object false
+            (var System.Core!System.Collections.DictionaryEntry.set_Value[-@object]/value)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.ArrayList[]
+      (block 2
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_items @object[] false
+            (arrnew @object[]
+              (lit @i32 i:4) 0
+            )
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.ArrayList[-@i32]
+      (block 3
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.ArrayList[-@i32]/capacity)
+            (lit @i32 i:1)
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.ArrayList[-@i32]/capacity
+                (lit @i32 i:1)
+              )
+            )
+          ) -
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_items @object[] false
+            (arrnew @object[]
+              (var System.Core!System.Collections.ArrayList.ArrayList[-@i32]/capacity) 0
+            )
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.get_Count[]
+      (block 1
+        (return
+          (memberacc @i32 _count owner:System.Collections.ArrayList
+            (this System.Collections.ArrayList)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.get_Item[-@i32]
+      (block 1
+        (return
+          (elem @object
+            (memberacc @object[] _items owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+            (var System.Core!System.Collections.ArrayList.get_Item[-@i32]/index)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object]
+      (block 1
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (var System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object]/index)
+            )
+            (var System.Core!System.Collections.ArrayList.set_Item[-@i32,-@object]/value)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.Add[-@object]
+      (block 4
+        (exprstmt
+          (membercall @void EnsureCapacity System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32] 1
+            (this System.Collections.ArrayList)
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+            )
+            (var System.Core!System.Collections.ArrayList.Add[-@object]/value)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (return
+          (binary
+            (bop - @i32 @i32)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+            (lit @i32 i:1)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.Clear[]
+      (block 3
+        (vardecl System.Core!System.Collections.ArrayList.Clear[]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.Clear[]/i)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.Clear[]/i)
+                )
+                (conv @object
+                  (lit @null n:)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.Clear[]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.Clear[]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.Contains[-@object]
+      (block 1
+        (return
+          (binary
+            (bop >= @i32 @i32)
+            (membercall @i32 IndexOf System.Core!System.Collections.ArrayList.IndexOf[-@object] 1
+              (this System.Collections.ArrayList)
+              (var System.Core!System.Collections.ArrayList.Contains[-@object]/value)
+            )
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.IndexOf[-@object]
+      (block 3
+        (vardecl System.Core!System.Collections.ArrayList.IndexOf[-@object]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.IndexOf[-@object]/i)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 2
+            (if
+              (membercall @bool SameObject System.Core!System.Collections.ArrayList.SameObject[-@object,-@object] 2
+                (this System.Collections.ArrayList)
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.IndexOf[-@object]/i)
+                )
+                (var System.Core!System.Collections.ArrayList.IndexOf[-@object]/value)
+              )
+              (block 1
+                (return
+                  (var System.Core!System.Collections.ArrayList.IndexOf[-@object]/i)
+                )
+              ) -
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.IndexOf[-@object]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.IndexOf[-@object]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (return
+          (unary
+            (uop - @i32)
+            (lit @i32 i:1)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]
+      (block 7
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index)
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (if
+          (binary
+            (bop > @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index
+                (memberacc @i32 _count owner:System.Collections.ArrayList
+                  (this System.Collections.ArrayList)
+                )
+              )
+            )
+          ) -
+        )
+        (exprstmt
+          (membercall @void EnsureCapacity System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32] 1
+            (this System.Collections.ArrayList)
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (vardecl System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i
+          (memberacc @i32 _count owner:System.Collections.ArrayList
+            (this System.Collections.ArrayList)
+          )
+        )
+        (while
+          (binary
+            (bop > @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i)
+            (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index)
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (binary
+                    (bop - @i32 @i32)
+                    (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i)
+                    (lit @i32 i:1)
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i
+                (binary
+                  (bop - @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/index)
+            )
+            (var System.Core!System.Collections.ArrayList.Insert[-@i32,-@object]/value)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.Remove[-@object]
+      (block 2
+        (vardecl System.Core!System.Collections.ArrayList.Remove[-@object]/index
+          (membercall @i32 IndexOf System.Core!System.Collections.ArrayList.IndexOf[-@object] 1
+            (this System.Collections.ArrayList)
+            (var System.Core!System.Collections.ArrayList.Remove[-@object]/value)
+          )
+        )
+        (if
+          (binary
+            (bop >= @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.Remove[-@object]/index)
+            (lit @i32 i:0)
+          )
+          (block 1
+            (exprstmt
+              (membercall @void RemoveAt System.Core!System.Collections.ArrayList.RemoveAt[-@i32] 1
+                (this System.Collections.ArrayList)
+                (var System.Core!System.Collections.ArrayList.Remove[-@object]/index)
+              )
+            )
+          ) -
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.RemoveAt[-@i32]
+      (block 6
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/index)
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (if
+          (binary
+            (bop >= @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/index)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (vardecl System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i
+          (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/index)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i)
+            (binary
+              (bop - @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i)
+                    (lit @i32 i:1)
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.RemoveAt[-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_count @i32 false
+            (binary
+              (bop - @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+            )
+            (conv @object
+              (lit @null n:)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]
+      (block 2
+        (vardecl System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/array)
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/index)
+                    (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i)
+                  )
+                )
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.CopyTo[-@object[],-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.GetEnumerator[]
+      (block 1
+        (return
+          (objnew System.Collections.ArrayListEnumerator 2
+            (memberacc @object[] _items owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.IEnumerable.GetEnumerator[]
+      (block 1
+        (return
+          (conv System.Collections.IEnumerator
+            (objnew System.Collections.ArrayListEnumerator 2
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+              (memberacc @i32 _count owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]
+      (block 3
+        (if
+          (binary
+            (bop == @object @null)
+            (var System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/a)
+            (lit @null n:)
+          )
+          (block 1
+            (return
+              (binary
+                (bop == @object @null)
+                (var System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/b)
+                (lit @null n:)
+              )
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop == @object @null)
+            (var System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/b)
+            (lit @null n:)
+          )
+          (block 1
+            (return
+              (lit @bool b:false)
+            )
+          ) -
+        )
+        (return
+          (membercall @bool Equals System.Core!object.Equals[-@object] 1
+            (var System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/a)
+            (var System.Core!System.Collections.ArrayList.SameObject[-@object,-@object]/b)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]
+      (block 7
+        (if
+          (binary
+            (bop <= @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/needed)
+            (memberacc @i32 Length
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+            )
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (vardecl System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/capacity
+          (binary
+            (bop * @i32 @i32)
+            (memberacc @i32 Length
+              (memberacc @object[] _items owner:System.Collections.ArrayList
+                (this System.Collections.ArrayList)
+              )
+            )
+            (lit @i32 i:2)
+          )
+        )
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/capacity)
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/needed)
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/capacity
+                (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/needed)
+              )
+            )
+          ) -
+        )
+        (vardecl System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/grown
+          (arrnew @object[]
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/capacity) 0
+          )
+        )
+        (vardecl System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i)
+            (memberacc @i32 _count owner:System.Collections.ArrayList
+              (this System.Collections.ArrayList)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/grown)
+                  (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _items owner:System.Collections.ArrayList
+                    (this System.Collections.ArrayList)
+                  )
+                  (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayList) name:_items @object[] false
+            (var System.Core!System.Collections.ArrayList.EnsureCapacity[-@i32]/grown)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32]
+      (block 3
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayListEnumerator) name:_items @object[] false
+            (var System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32]/items)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayListEnumerator) name:_count @i32 false
+            (var System.Core!System.Collections.ArrayListEnumerator.ArrayListEnumerator[-@object[],-@i32]/count)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayListEnumerator) name:_index @i32 false
+            (unary
+              (uop - @i32)
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayListEnumerator.MoveNext[]
+      (block 2
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayListEnumerator) name:_index @i32 false
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _index owner:System.Collections.ArrayListEnumerator
+                (this System.Collections.ArrayListEnumerator)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (return
+          (binary
+            (bop < @i32 @i32)
+            (memberacc @i32 _index owner:System.Collections.ArrayListEnumerator
+              (this System.Collections.ArrayListEnumerator)
+            )
+            (memberacc @i32 _count owner:System.Collections.ArrayListEnumerator
+              (this System.Collections.ArrayListEnumerator)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayListEnumerator.get_Current[]
+      (block 1
+        (return
+          (elem @object
+            (memberacc @object[] _items owner:System.Collections.ArrayListEnumerator
+              (this System.Collections.ArrayListEnumerator)
+            )
+            (memberacc @i32 _index owner:System.Collections.ArrayListEnumerator
+              (this System.Collections.ArrayListEnumerator)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.ArrayListEnumerator.Reset[]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.Collections.ArrayListEnumerator) name:_index @i32 false
+            (unary
+              (uop - @i32)
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.Hashtable[]
+      (block 3
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_keys @object[] false
+            (arrnew @object[]
+              (lit @i32 i:4) 0
+            )
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_values @object[] false
+            (arrnew @object[]
+              (lit @i32 i:4) 0
+            )
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_count @i32 false
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.get_Count[]
+      (block 1
+        (return
+          (memberacc @i32 _count owner:System.Collections.Hashtable
+            (this System.Collections.Hashtable)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.get_Item[-@object]
+      (block 3
+        (vardecl System.Core!System.Collections.Hashtable.get_Item[-@object]/index
+          (membercall @i32 IndexOfKey System.Core!System.Collections.Hashtable.IndexOfKey[-@object] 1
+            (this System.Collections.Hashtable)
+            (var System.Core!System.Collections.Hashtable.get_Item[-@object]/key)
+          )
+        )
+        (if
+          (binary
+            (bop >= @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.get_Item[-@object]/index)
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return
+              (elem @object
+                (memberacc @object[] _values owner:System.Collections.Hashtable
+                  (this System.Collections.Hashtable)
+                )
+                (var System.Core!System.Collections.Hashtable.get_Item[-@object]/index)
+              )
+            )
+          ) -
+        )
+        (return
+          (conv @object
+            (lit @null n:)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]
+      (block 3
+        (vardecl System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/index
+          (membercall @i32 IndexOfKey System.Core!System.Collections.Hashtable.IndexOfKey[-@object] 1
+            (this System.Collections.Hashtable)
+            (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/key)
+          )
+        )
+        (if
+          (binary
+            (bop >= @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/index)
+            (lit @i32 i:0)
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/index)
+                )
+                (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/value)
+              )
+            )
+            (return -)
+          ) -
+        )
+        (exprstmt
+          (membercall @void Add System.Core!System.Collections.Hashtable.Add[-@object,-@object] 2
+            (this System.Collections.Hashtable)
+            (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/key)
+            (var System.Core!System.Collections.Hashtable.set_Item[-@object,-@object]/value)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.get_Keys[]
+      (block 4
+        (vardecl System.Core!System.Collections.Hashtable.get_Keys[]/result
+          (arrnew @object[]
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            ) 0
+          )
+        )
+        (vardecl System.Core!System.Collections.Hashtable.get_Keys[]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.get_Keys[]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.Hashtable.get_Keys[]/result)
+                  (var System.Core!System.Collections.Hashtable.get_Keys[]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.get_Keys[]/i)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.get_Keys[]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.get_Keys[]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (return
+          (var System.Core!System.Collections.Hashtable.get_Keys[]/result)
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.get_Values[]
+      (block 4
+        (vardecl System.Core!System.Collections.Hashtable.get_Values[]/result
+          (arrnew @object[]
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            ) 0
+          )
+        )
+        (vardecl System.Core!System.Collections.Hashtable.get_Values[]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.get_Values[]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.Hashtable.get_Values[]/result)
+                  (var System.Core!System.Collections.Hashtable.get_Values[]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.get_Values[]/i)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.get_Values[]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.get_Values[]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (return
+          (var System.Core!System.Collections.Hashtable.get_Values[]/result)
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.Add[-@object,-@object]
+      (block 5
+        (if
+          (binary
+            (bop >= @i32 @i32)
+            (membercall @i32 IndexOfKey System.Core!System.Collections.Hashtable.IndexOfKey[-@object] 1
+              (this System.Collections.Hashtable)
+              (var System.Core!System.Collections.Hashtable.Add[-@object,-@object]/key)
+            )
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (exprstmt
+          (membercall @void EnsureCapacity System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32] 1
+            (this System.Collections.Hashtable)
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _keys owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+            (var System.Core!System.Collections.Hashtable.Add[-@object,-@object]/key)
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _values owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+            (var System.Core!System.Collections.Hashtable.Add[-@object,-@object]/value)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_count @i32 false
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.Clear[]
+      (block 3
+        (vardecl System.Core!System.Collections.Hashtable.Clear[]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.Clear[]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 3
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.Clear[]/i)
+                )
+                (conv @object
+                  (lit @null n:)
+                )
+              )
+            )
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.Clear[]/i)
+                )
+                (conv @object
+                  (lit @null n:)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.Clear[]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.Clear[]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_count @i32 false
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.Contains[-@object]
+      (block 1
+        (return
+          (binary
+            (bop >= @i32 @i32)
+            (membercall @i32 IndexOfKey System.Core!System.Collections.Hashtable.IndexOfKey[-@object] 1
+              (this System.Collections.Hashtable)
+              (var System.Core!System.Collections.Hashtable.Contains[-@object]/key)
+            )
+            (lit @i32 i:0)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.Remove[-@object]
+      (block 7
+        (vardecl System.Core!System.Collections.Hashtable.Remove[-@object]/index
+          (membercall @i32 IndexOfKey System.Core!System.Collections.Hashtable.IndexOfKey[-@object] 1
+            (this System.Collections.Hashtable)
+            (var System.Core!System.Collections.Hashtable.Remove[-@object]/key)
+          )
+        )
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.Remove[-@object]/index)
+            (lit @i32 i:0)
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (vardecl System.Core!System.Collections.Hashtable.Remove[-@object]/i
+          (var System.Core!System.Collections.Hashtable.Remove[-@object]/index)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+            (binary
+              (bop - @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (lit @i32 i:1)
+            )
+          )
+          (block 3
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+                    (lit @i32 i:1)
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+                    (lit @i32 i:1)
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.Remove[-@object]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.Remove[-@object]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_count @i32 false
+            (binary
+              (bop - @i32 @i32)
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _keys owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+            (conv @object
+              (lit @null n:)
+            )
+          )
+        )
+        (exprstmt
+          (elemassign @object
+            (elem @object
+              (memberacc @object[] _values owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+            (conv @object
+              (lit @null n:)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]
+      (block 2
+        (vardecl System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/array)
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/index)
+                    (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i)
+                  )
+                )
+                (conv @object
+                  (objnew System.Collections.DictionaryEntry 2
+                    (elem @object
+                      (memberacc @object[] _keys owner:System.Collections.Hashtable
+                        (this System.Collections.Hashtable)
+                      )
+                      (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i)
+                    )
+                    (elem @object
+                      (memberacc @object[] _values owner:System.Collections.Hashtable
+                        (this System.Collections.Hashtable)
+                      )
+                      (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i)
+                    )
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.CopyTo[-@object[],-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.GetEnumerator[]
+      (block 1
+        (return
+          (objnew System.Collections.HashtableEnumerator 3
+            (memberacc @object[] _keys owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+            (memberacc @object[] _values owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.IEnumerable.GetEnumerator[]
+      (block 1
+        (return
+          (conv System.Collections.IEnumerator
+            (objnew System.Collections.HashtableEnumerator 3
+              (memberacc @object[] _keys owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @object[] _values owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+              (memberacc @i32 _count owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.IndexOfKey[-@object]
+      (block 3
+        (vardecl System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 2
+            (if
+              (membercall @bool SameObject System.Core!System.Collections.Hashtable.SameObject[-@object,-@object] 2
+                (this System.Collections.Hashtable)
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i)
+                )
+                (var System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/key)
+              )
+              (block 1
+                (return
+                  (var System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i)
+                )
+              ) -
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.IndexOfKey[-@object]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (return
+          (unary
+            (uop - @i32)
+            (lit @i32 i:1)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]
+      (block 3
+        (if
+          (binary
+            (bop == @object @null)
+            (var System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/a)
+            (lit @null n:)
+          )
+          (block 1
+            (return
+              (binary
+                (bop == @object @null)
+                (var System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/b)
+                (lit @null n:)
+              )
+            )
+          ) -
+        )
+        (if
+          (binary
+            (bop == @object @null)
+            (var System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/b)
+            (lit @null n:)
+          )
+          (block 1
+            (return
+              (lit @bool b:false)
+            )
+          ) -
+        )
+        (return
+          (membercall @bool Equals System.Core!object.Equals[-@object] 1
+            (var System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/a)
+            (var System.Core!System.Collections.Hashtable.SameObject[-@object,-@object]/b)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]
+      (block 9
+        (if
+          (binary
+            (bop <= @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/needed)
+            (memberacc @i32 Length
+              (memberacc @object[] _keys owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+          )
+          (block 1
+            (return -)
+          ) -
+        )
+        (vardecl System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity
+          (binary
+            (bop * @i32 @i32)
+            (memberacc @i32 Length
+              (memberacc @object[] _keys owner:System.Collections.Hashtable
+                (this System.Collections.Hashtable)
+              )
+            )
+            (lit @i32 i:2)
+          )
+        )
+        (if
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity)
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/needed)
+          )
+          (block 1
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity
+                (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/needed)
+              )
+            )
+          ) -
+        )
+        (vardecl System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownKeys
+          (arrnew @object[]
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity) 0
+          )
+        )
+        (vardecl System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownValues
+          (arrnew @object[]
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/capacity) 0
+          )
+        )
+        (vardecl System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+            (memberacc @i32 _count owner:System.Collections.Hashtable
+              (this System.Collections.Hashtable)
+            )
+          )
+          (block 3
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownKeys)
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _keys owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+                )
+              )
+            )
+            (exprstmt
+              (elemassign @object
+                (elem @object
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownValues)
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+                )
+                (elem @object
+                  (memberacc @object[] _values owner:System.Collections.Hashtable
+                    (this System.Collections.Hashtable)
+                  )
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_keys @object[] false
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownKeys)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.Hashtable) name:_values @object[] false
+            (var System.Core!System.Collections.Hashtable.EnsureCapacity[-@i32]/grownValues)
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]
+      (block 4
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_keys @object[] false
+            (var System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/keys)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_values @object[] false
+            (var System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/values)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_count @i32 false
+            (var System.Core!System.Collections.HashtableEnumerator.HashtableEnumerator[-@object[],-@object[],-@i32]/count)
+          )
+        )
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_index @i32 false
+            (unary
+              (uop - @i32)
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.MoveNext[]
+      (block 2
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_index @i32 false
+            (binary
+              (bop + @i32 @i32)
+              (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+                (this System.Collections.HashtableEnumerator)
+              )
+              (lit @i32 i:1)
+            )
+          )
+        )
+        (return
+          (binary
+            (bop < @i32 @i32)
+            (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+            (memberacc @i32 _count owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.get_Current[]
+      (block 1
+        (return
+          (conv @object
+            (objnew System.Collections.DictionaryEntry 2
+              (elem @object
+                (memberacc @object[] _keys owner:System.Collections.HashtableEnumerator
+                  (this System.Collections.HashtableEnumerator)
+                )
+                (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+                  (this System.Collections.HashtableEnumerator)
+                )
+              )
+              (elem @object
+                (memberacc @object[] _values owner:System.Collections.HashtableEnumerator
+                  (this System.Collections.HashtableEnumerator)
+                )
+                (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+                  (this System.Collections.HashtableEnumerator)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.get_Key[]
+      (block 1
+        (return
+          (elem @object
+            (memberacc @object[] _keys owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+            (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.get_Value[]
+      (block 1
+        (return
+          (elem @object
+            (memberacc @object[] _values owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+            (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+              (this System.Collections.HashtableEnumerator)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.get_Entry[]
+      (block 1
+        (return
+          (objnew System.Collections.DictionaryEntry 2
+            (elem @object
+              (memberacc @object[] _keys owner:System.Collections.HashtableEnumerator
+                (this System.Collections.HashtableEnumerator)
+              )
+              (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+                (this System.Collections.HashtableEnumerator)
+              )
+            )
+            (elem @object
+              (memberacc @object[] _values owner:System.Collections.HashtableEnumerator
+                (this System.Collections.HashtableEnumerator)
+              )
+              (memberacc @i32 _index owner:System.Collections.HashtableEnumerator
+                (this System.Collections.HashtableEnumerator)
+              )
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.HashtableEnumerator.Reset[]
+      (block 1
+        (exprstmt
+          (memberassign
+            (this System.Collections.HashtableEnumerator) name:_index @i32 false
+            (unary
+              (uop - @i32)
+              (lit @i32 i:1)
+            )
+          )
+        )
+      )
+    )
     (body System.Core!System.Syscall.StringSyscall.StringFromBytes[-@u8[]]
       (block 8
         (vardecl System.Core!System.Syscall.StringSyscall.StringFromBytes[-@u8[]]/chars
@@ -17453,6 +19457,24 @@
         )
       )
     )
+    (body System.Core!System.Collections.Generic.Dictionary.Add[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]
+      (block 2
+        (exprstmt
+          (membercall @void set_Item System.Core!System.Collections.Generic.Dictionary.set_Item[-!System.Collections.Generic.Dictionary.K,-!System.Collections.Generic.Dictionary.V] 2
+            (this System.Collections.Generic.Dictionary)
+            (membercall !System.Collections.Generic.Dictionary.K get_Key System.Core!System.Collections.Generic.System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V.get_Key[] 0
+              (var System.Core!System.Collections.Generic.Dictionary.Add[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item)
+            )
+            (membercall !System.Collections.Generic.Dictionary.V get_Value System.Core!System.Collections.Generic.System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V.get_Value[] 0
+              (var System.Core!System.Collections.Generic.Dictionary.Add[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item)
+            )
+          )
+        )
+        (return
+          (lit @bool b:true)
+        )
+      )
+    )
     (body System.Core!System.Collections.Generic.Dictionary.BucketOf[-!System.Collections.Generic.Dictionary.K]
       (block 3
         (vardecl System.Core!System.Collections.Generic.Dictionary.BucketOf[-!System.Collections.Generic.Dictionary.K]/b
@@ -17556,6 +19578,71 @@
             )
             (lit @i32 i:0)
           )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Generic.Dictionary.Contains[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]
+      (block 1
+        (return
+          (membercall @bool ContainsKey System.Core!System.Collections.Generic.Dictionary.ContainsKey[-!System.Collections.Generic.Dictionary.K] 1
+            (this System.Collections.Generic.Dictionary)
+            (membercall !System.Collections.Generic.Dictionary.K get_Key System.Core!System.Collections.Generic.System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V.get_Key[] 0
+              (var System.Core!System.Collections.Generic.Dictionary.Contains[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]
+      (block 2
+        (vardecl System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i
+          (lit @i32 i:0)
+        )
+        (while
+          (binary
+            (bop < @i32 @i32)
+            (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i)
+            (memberacc @i32 _count owner:System.Collections.Generic.Dictionary
+              (this System.Collections.Generic.Dictionary)
+            )
+          )
+          (block 2
+            (exprstmt
+              (elemassign System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V
+                (elem System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V
+                  (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/array)
+                  (binary
+                    (bop + @i32 @i32)
+                    (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/arrayIndex)
+                    (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i)
+                  )
+                )
+                (objnew System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V 2
+                  (elem !System.Collections.Generic.Dictionary.K
+                    (memberacc !System.Collections.Generic.Dictionary.K[] _keys owner:System.Collections.Generic.Dictionary
+                      (this System.Collections.Generic.Dictionary)
+                    )
+                    (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i)
+                  )
+                  (elem !System.Collections.Generic.Dictionary.V
+                    (memberacc !System.Collections.Generic.Dictionary.V[] _values owner:System.Collections.Generic.Dictionary
+                      (this System.Collections.Generic.Dictionary)
+                    )
+                    (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i)
+                  )
+                )
+              )
+            )
+            (exprstmt
+              (assign System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i
+                (binary
+                  (bop + @i32 @i32)
+                  (var System.Core!System.Collections.Generic.Dictionary.CopyTo[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V[],-@i32]/i)
+                  (lit @i32 i:1)
+                )
+              )
+            )
+          ) break1 continue1
         )
       )
     )
@@ -18235,6 +20322,18 @@
         )
       )
     )
+    (body System.Core!System.Collections.Generic.Dictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]
+      (block 1
+        (return
+          (membercall @bool Remove System.Core!System.Collections.Generic.Dictionary.Remove[-!System.Collections.Generic.Dictionary.K] 1
+            (this System.Collections.Generic.Dictionary)
+            (membercall !System.Collections.Generic.Dictionary.K get_Key System.Core!System.Collections.Generic.System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V.get_Key[] 0
+              (var System.Core!System.Collections.Generic.Dictionary.Remove[-System.Collections.Generic.KeyValuePair`2#!System.Collections.Generic.Dictionary.K$!System.Collections.Generic.Dictionary.V]/item)
+            )
+          )
+        )
+      )
+    )
     (body System.Core!System.Collections.Generic.Dictionary.SameKey[-!System.Collections.Generic.Dictionary.K,-!System.Collections.Generic.Dictionary.K]
       (block 1
         (return
@@ -18310,6 +20409,13 @@
           (memberacc @i32 _count owner:System.Collections.Generic.Dictionary
             (this System.Collections.Generic.Dictionary)
           )
+        )
+      )
+    )
+    (body System.Core!System.Collections.Generic.Dictionary.get_IsReadOnly[]
+      (block 1
+        (return
+          (lit @bool b:false)
         )
       )
     )
@@ -20630,6 +22736,7 @@
     (requires any)
     (import kernel32.dll)
     (ns System)
+    (ns System.Collections)
     (ns System.Collections.Generic)
     (ns System.Diagnostics)
     (ns System.IO)
@@ -20692,10 +22799,10 @@
     (doc M:System.Console.WriteLine\(System.UInt64\) <summary>Writes\san\sunsigned\s64-bit\sinteger\sfollowed\sby\sa\snewline\sto\sthe\sstandard\soutput.</summary>\n<param\sname="text">The\sunsigned\s64-bit\sinteger\sto\swrite.</param>)
     (doc M:System.Console.WriteLine\(decimal\) <summary>Writes\sa\s128-bit\shigh-precision\sdecimal\sfollowed\sby\sa\snewline\sto\sthe\sstandard\soutput.</summary>\n<param\sname="text">The\sdecimal\sto\swrite.</param>)
     (doc M:System.Console.WriteLine\(f16\) <summary>Writes\sa\s16-bit\shalf-precision\sfloat\sfollowed\sby\sa\snewline\sto\sthe\sstandard\soutput.</summary>\n<param\sname="text">The\sf16\sto\swrite.</param>)
-    (doc M:System.Convert.FromBase64String\(System.String\) <summary>Base64\s字符。。字节数组；非法字。长度\s。空数组。/summary>)
-    (doc M:System.Convert.FromHexString\(System.String\) <summary>十六进制字符串（大写/小写均可）→\s字节数组；奇数长度或非法字符\s。空数组。/summary>)
-    (doc M:System.Convert.ToBase64String\(System.Byte[]\) <summary>字节数组\s。Base64\s字符串（'='\s填充）。/summary>)
-    (doc M:System.Convert.ToHexString\(System.Byte[]\) <summary>字节数组\s。大写十六进制字符串（"0F2A..."）。/summary>)
+    (doc M:System.Convert.FromBase64String\(System.String\) <summary>Base64\s字符。。字节数组；非法字。长度\s。空数组。</summary>)
+    (doc M:System.Convert.FromHexString\(System.String\) <summary>十六进制字符串（大写/小写均可）→\s字节数组；奇数长度或非法字符\s。空数组。</summary>)
+    (doc M:System.Convert.ToBase64String\(System.Byte[]\) <summary>字节数组\s。Base64\s字符串（'='\s填充）。</summary>)
+    (doc M:System.Convert.ToHexString\(System.Byte[]\) <summary>字节数组\s。大写十六进制字符串（"0F2A..."）。</summary>)
     (doc M:System.DateTime.UtcNow <summary>\n当前\sUTC\s时间（等价\sBCL\s`DateTime.UtcNow`）。Cocoa\s暂不支持静态属性，\n故以静态函数形式提供：`DateTime.UtcNow\(\)`；时钟由\s`ClockSyscall.UtcNowTicks\(\)`\s提供。\n</summary>)
     (doc M:System.Int32.CompareTo\(System.Int32,System.Int32\) <summary>Compares\sthis\sinteger\sto\sanother\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>A\svalue\sindicating\sthe\srelative\sorder\s\(-1,\s0,\sor\s1\).</returns>)
     (doc M:System.Int32.Equals\(System.Int32,System.Int32\) <summary>Determines\swhether\sthis\sinteger\sequals\sthe\sspecified\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>true\sif\svalue\sequals\sthis\sinteger;\sotherwise,\sfalse.</returns>)
@@ -20755,15 +22862,23 @@
     (doc P:System.Collections.Generic.List.Capacity <summary>当前容量（含未使用槽位）。</summary>)
     (doc P:System.Collections.Generic.List.IsReadOnly <summary>BCL\sICollection&lt;T&gt;.IsReadOnly——List\s始终可变，返回\sfalse。</summary>)
     (doc P:System.Collections.Generic.ListEnumerator.Current <summary>当前元素（只读）。</summary>)
+    (doc P:System.Collections.Hashtable.Keys <summary>Key\ssnapshot\s\(insertion\sorder\).</summary>)
+    (doc P:System.Collections.Hashtable.Values <summary>Value\ssnapshot\s\(insertion\sorder\).</summary>)
     (doc P:System.DateTime.Date <summary>当天\s00:00:00。</summary>)
     (doc P:System.DateTime.DayOfWeek <summary>星期：Sunday=0\s…\sSaturday=6（0001-01-01\s是星期一）。</summary>)
     (doc P:System.ObsoleteAttribute.IsError <summary>true\s时使用该成员是**错误**而非警告。</summary>)
+    (doc T:System.Collections.ArrayList <summary>Non-generic\sdynamic\sarray\s\(BCL\sArrayList\ssubset\).</summary>)
+    (doc T:System.Collections.ArrayListEnumerator <summary>Forward\senumerator\sfor\sArrayList\s\(object\selements\).</summary>)
+    (doc T:System.Collections.DictionaryEntry <summary>Key/value\spair\sproduced\sby\sHashtable\senumeration\s\(BCL\sDictionaryEntry\).</summary>)
     (doc T:System.Collections.Generic.DictionaryEnumerator`2 <summary>Dictionary&lt;K,V&gt;\s的前向枚举器（支撑\sforeach），实现\sIEnumerator&lt;KeyValuePair&lt;K,V&gt;&gt;。</summary>)
     (doc T:System.Collections.Generic.ListEnumerator`1 <summary>List&lt;T&gt;\s的前向枚举器（支撑\sforeach），实现\sIEnumerator&lt;T&gt;。</summary>)
+    (doc T:System.Collections.Hashtable <summary>Non-generic\skey/value\smap\s\(BCL\sHashtable\ssubset,\slinear\sscan\).</summary>)
+    (doc T:System.Collections.HashtableEnumerator <summary>Forward\senumerator\sfor\sHashtable\s\(yields\sDictionaryEntry\sobjects\).</summary>)
+    (doc T:System.Collections.IEnumerable <summary>Non-generic\senumerator\s\(BCL\sshape\).</summary>)
     (doc T:System.Console <summary>Provides\sstandard\sinput,\soutput,\sand\serror\sstream\saccess.</summary>)
     (doc T:System.Int32 <summary>Represents\sa\s32-bit\ssigned\sinteger\sand\sprovides\sconversion\sand\scomparison\smethods.</summary>)
     (doc T:System.Math <summary>Provides\sbasic\smathematical\sfunctions\sand\sconstants.</summary>)
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:dbf1bf9296347952efa69463541e3f826a616e43dcd7d13e6693a46078151755)
+(checksum sha256:ea442cf3312199141322fa9bd174af426a4aadff57f2c8dff9d0bdd843bbaed4)

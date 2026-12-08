@@ -269,6 +269,134 @@ namespace MyLib
             Assert.Contains("rebuild", exception.Message);
         }
 
+        [Fact]
+        public void Coa_InstantiatedGenericMember_IsNotSerializedAsDefinitionContract()
+        {
+            // 回归（SDK Dictionary/KeyValuePair 事故）：绑定 `pair.Value`（Pair<K>，K 属于 Box）
+            // 会把实例化副本的访问器放进 program.Functions。写侧若把它当定义契约写出，读侧会按
+            // mangle 头回落到 Pair<T> 定义并挂上 `get_Value(): K`；随后 Pair<T> 被实例化时复制出
+            // 签名含他人类型参数的成员，IlEmitter 报 `Unexpected type K`。
+            var dir = NewDir();
+            var source = @"
+namespace MyLib
+{
+    public class Pair<T>
+    {
+        private field _value: T
+
+        public constructor(v: T)
+        {
+            _value = v
+        }
+
+        public property Value: T
+        {
+            get
+            {
+                return _value
+            }
+        }
+    }
+
+    public class Box<K>
+    {
+        private field _value: K
+
+        public constructor(v: K)
+        {
+            _value = v
+        }
+
+        public function Describe(pair: Pair<K>): K
+        {
+            return pair.Value
+        }
+    }
+}
+";
+            var output = EmitLibrary(dir, source);
+            var text = File.ReadAllText(output);
+
+            // 实例化副本成员（owner 字段带 mangle）不得作为独立 fn 声明落盘。
+            // 注意 fn 键/参数类型里正常会出现 mangle（如 Pair`1#...），断言只看 owner 字段值。
+            Assert.DoesNotContain(text.Split('\n'), HasMangledOwnerField);
+
+            var loaded = CoaSerializer.Load(output);
+            var pair = Assert.Single(loaded.GenericDefinitions, g => g.Name == "Pair");
+            var getter = Assert.Single(pair.Methods, m => m.Name == "get_Value");
+            Assert.Same(pair.TypeParameters[0], getter.ReturnType);
+
+            // 调用点仍能经 mangle 头回落到定义类方法（否则 Describe 的体读不回）。
+            var box = Assert.Single(loaded.GenericDefinitions, g => g.Name == "Box");
+            Assert.Contains(box.Methods, m => m.Name == "Describe");
+        }
+
+        [Fact]
+        public void Coa_InstantiatedOwnerDeclaration_DoesNotPolluteDefinition()
+        {
+            // 读侧防御：旧写侧产物可能残留实例化副本的 fn 声明（mangle owner）。
+            // 读侧必须解析其符号键，但不得把成员挂到定义类（否则定义被污染且实例化签名错乱）。
+            var dir = NewDir();
+            var source = @"
+namespace MyLib
+{
+    public class Pair<T>
+    {
+        private field _value: T
+
+        public constructor(v: T)
+        {
+            _value = v
+        }
+
+        public property Value: T
+        {
+            get
+            {
+                return _value
+            }
+        }
+    }
+}
+";
+            var output = EmitLibrary(dir, source);
+            var text = File.ReadAllText(output);
+
+            var checksumIndex = text.LastIndexOf("(checksum", StringComparison.Ordinal);
+            Assert.True(checksumIndex > 0);
+            var payload = text.Substring(0, checksumIndex);
+
+            // 在 gcls 已注册之后、bodies 之前插入旧式实例化声明（返回 @i32，明显不属于定义契约）。
+            var insertAt = payload.IndexOf("  (bodies", StringComparison.Ordinal);
+            Assert.True(insertAt > 0);
+            const string legacyFn =
+                "    (fn Lib!MyLib.Pair`1#@i32.get_Value[] name:get_Value tps:0 ret:@i32 ns:- " +
+                "owner:MyLib.Pair`1#@i32 extern:false dll:- cc:winapi builtin:- entry:- charset:- " +
+                "attrs:- static:false ctor:false acc:true virt:false abs:false ovr:false seal:false params:0)\n";
+            var polluted = payload.Substring(0, insertAt) + legacyFn + payload.Substring(insertAt);
+
+            var loaded = CoaSerializer.Read(polluted + ChecksumLine(polluted), "Lib", ImmutableArray<CoaProgram>.Empty);
+            var pair = Assert.Single(loaded.GenericDefinitions, g => g.Name == "Pair");
+            var getter = Assert.Single(pair.Methods, m => m.Name == "get_Value");
+            Assert.Same(pair.TypeParameters[0], getter.ReturnType);
+            Assert.DoesNotContain(pair.Methods, m => ReferenceEquals(m.ReturnType, TypeSymbol.Int32));
+        }
+
+        private static bool HasMangledOwnerField(string line)
+        {
+            const string label = " owner:";
+            var index = line.IndexOf(label, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            var start = index + label.Length;
+            var end = line.IndexOf(' ', start);
+            var owner = end < 0 ? line.Substring(start) : line.Substring(start, end - start);
+            return owner.Contains('`') && owner.Contains('#');
+        }
+
         private static string ChecksumLine(string payload)
         {
             var hex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();

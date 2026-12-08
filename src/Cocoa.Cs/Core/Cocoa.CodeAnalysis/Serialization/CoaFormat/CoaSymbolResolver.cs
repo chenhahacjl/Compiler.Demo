@@ -49,6 +49,28 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
         }
 
         /// <summary>
+        /// owner 文本是否为实例化副本 mangle（如 `Ns.Box`1#@i32`）：它不是类型表里的精确键，
+        /// 而是实例化类型的 `InstanceTypeSymbol.FullName = ns + mangle`。
+        /// 这类 fn 记录是实例化成员的重复声明，定义类已携带开放契约，读侧只允许调用点
+        /// 经 mangle 头回落到定义类；<b>声明处不得回落到定义类挂接</b>（否则污染定义的 Methods）。
+        /// </summary>
+        public bool IsInstantiatedTypeOwner(string ownerText)
+        {
+            if (ownerText == "-" || ownerText == "System.Object" || ownerText == "object" || ownerText == "System.Type")
+            {
+                return false;
+            }
+
+            if (_context.TypesByName.ContainsKey(ownerText))
+            {
+                return false;
+            }
+
+            var tick = ownerText.IndexOf('`');
+            return tick >= 0 && ownerText.IndexOf('#', tick) > tick;
+        }
+
+        /// <summary>
         /// 6e 跨库里程碑：从成员键的属主段解析定义类。属主段可为：
         /// 普通全名（`System.Collections.Generic.List`）或实例化副本 mangle 双缀
         /// （`Lib!...System.Collections.Generic.List`1#...T`，InstanceTypeSymbol.FullName = ns + mangle）。

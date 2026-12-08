@@ -3,6 +3,8 @@ using Cocoa.CodeAnalysis.Symbols;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.CodeAnalysis.Syntax.Nodes;
 using Cocoa.CodeAnalysis.Syntax.Green;
+using Cocoa.Text;
+using System.Collections.Immutable;
 using System.Linq;
 
 namespace Cocoa.CodeAnalysis.Documentation
@@ -35,11 +37,14 @@ namespace Cocoa.CodeAnalysis.Documentation
 
             var leadingTrivia = firstToken.LeadingTrivia;
             var doc = DocCommentExtractor.Extract(leadingTrivia, out var warnings);
-            if (diagnostics != null)
+            if (diagnostics != null && !warnings.IsDefaultOrEmpty)
             {
+                // 警告定位到文档注释块本身（而非整个声明节点）：声明节点 span 可跨多行，
+                // 诊断打印时按首行截断（见 TextWriterExtensions.WriteDiagnostics）。
+                var location = TryGetDocCommentLocation(syntax, leadingTrivia) ?? syntax.Location;
                 foreach (var warning in warnings)
                 {
-                    diagnostics.ReportMalformedDocComment(syntax.Location, warning);
+                    diagnostics.ReportMalformedDocComment(location, warning);
                 }
             }
 
@@ -47,6 +52,41 @@ namespace Cocoa.CodeAnalysis.Documentation
             {
                 symbol.DocumentationText = doc.RawText;
             }
+        }
+
+        /// <summary>合并前导 trivia 中连续文档注释的 span；无文档注释返回 null。</summary>
+        private static TextLocation? TryGetDocCommentLocation(SyntaxNode syntax, ImmutableArray<SyntaxTrivia> leadingTrivia)
+        {
+            var text = syntax.Location.Text;
+            if (text == null)
+            {
+                return null;
+            }
+
+            var start = -1;
+            var end = -1;
+            foreach (var trivia in leadingTrivia)
+            {
+                if (trivia.Kind != SyntaxKind.SingleLineDocCommentTrivia)
+                {
+                    continue;
+                }
+
+                var span = trivia.Span;
+                if (start < 0)
+                {
+                    start = span.Start;
+                }
+
+                end = span.End;
+            }
+
+            if (start < 0)
+            {
+                return null;
+            }
+
+            return new TextLocation(text, TextSpan.FromBounds(start, end));
         }
 
         private static SyntaxToken? FindFirstToken(SyntaxNode node)

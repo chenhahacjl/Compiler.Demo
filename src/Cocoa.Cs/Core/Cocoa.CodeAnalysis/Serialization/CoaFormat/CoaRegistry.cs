@@ -136,6 +136,16 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 return;
             }
 
+            // 实例化泛型类型（`KeyValuePair`2#!K$!V` 等）的成员不属于定义类契约：
+            // 定义类自身的开放 fn 已随库携带，消费方按实参单态化重建成员与体。
+            // 若把实例化副本也写成 fn，读侧 mangle owner 只按「mangle 头」回落到定义类
+            // （ResolveOwnerClassFromHead），会把签名含他人类型参数（K/V）的成员挂到定义上，
+            // 后续实例化复制出 `get_Key(): K` → IlEmitter `Unexpected type K`。
+            if (fn.ContainingClass is InstantiatedTypeSymbol)
+            {
+                return;
+            }
+
             // 6e 跨库里程碑：非本库符号不入本库 fn 条目——跨库 callee 由依赖库（external）提供符号，
             // 本库只引用其键；避免重复声明致符号身份分裂（Binder 按引用相等合并函数体）。
             if (fn.ContainingLibrary != null &&

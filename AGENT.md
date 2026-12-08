@@ -257,6 +257,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
   3. 四轨 selfhost
   4. 全部 `*DifferentialTests`（不可只跑 Probe）
   5. 快速 fixpoint：`COCOA_SLOW_PROBE=1` + `Corpus_Fixpoint_FastViaEmit`（约 4-5 min，必须字节一致）
+   6. **SDK 重建门禁**：`tools\build-sdk.cmd` 必须 0 error 0 warning。它会刷新
+      `src\Cocoa.Cs\libs\*.coa`（仓库跟踪的产物，随提交入库）。B3y 漏了这条，
+      导致 `System.Core.coa` 落后源码 6 天、B8/B9 门禁从未覆盖 SDK 产物。
 - **提交**：UTF-8 编码的提交信息文件 + `git commit -F <file>`。
 - **不要 reset 当前工作区**；当前未提交改动必须保留。
 - **禁止 `git stash` 误 pop 无关 stash**：pop 前先看 `git stash list`。仓库里有用户的旧 stash
@@ -771,8 +774,32 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - Co：Parser 允许类/接口体内声明 class/struct/interface，嵌套声明标识符直接限定为 `Outer.Inner`；类型引用 / `new` 保留点分名，绑定前 `NormalizeQualifiedTypeNames` 把未知点分名（BCL 命名空间）回落末段；`WalkClassNames` 递归登记嵌套类型；`BindClassDeclaration` / `BindInterfaceDeclaration` 递归绑定嵌套类型，嵌套默认 private；IL 元数据（IlMetadataBuilder）输出简单名 + Nested* 位 + NestedClass 表；私有成员访问沿两侧包含链放行。
     - 测试：Cs `NestedTypeTests`（4：反射嵌套标志 / Namespace、嵌套私有互访、外部私有成员报错、跨程序集引用运行）；Integration `CoaNestedLibraryTests`；Co `NestedTypeProbe`（5：限定名运行、反射、嵌套私有互访、嵌套接口实现/派发、外部私有成员报错）。
     - 已知限制：泛型外层类型的嵌套类型（外层类型参数）未纳入；Cs 接口体内嵌套类型未收集；嵌套**类型本身**的编译期可见性检查（如外部 `new Outer.PrivateInner()`）仍主要靠 CLR 运行期拒绝，成员级检查已对齐。
+  - **B9.1 修复：SDK 重建回归（B3y 顺序相关解析 + 跨行诊断崩溃）**：
+    - 现象：`tools\build-sdk.cmd` 自 B3y 起失败（13 error + 1 未处理异常），`System.Core.coa` 停在 11-26；
+      B8/B9 的门禁因此从未覆盖 SDK 产物。
+    - 根因 1（B3y 引入）：`BoundScope` 同名类型按声明顺序取 `symbols[0]`。
+      `System.Collections.IEnumerator` 与 `System.Collections.Generic.IEnumerator<T>` 共存时，
+      泛型模板先声明即命中泛型，裸名报「requires type arguments」。
+      修复：新增 `TryLookupSymbolPreferringNonGenericType`（裸名优先元数 0），`LookupType(name)` 改用；
+      仅存在泛型模板时仍返回首个候选，保留原诊断。
+    - 根因 2（既有）：`TextWriterExtensions.WriteDiagnostics` 对跨行 span 计算
+      `suffixSpan = FromBounds(span.End, line.End)`，`span.End` 越过行尾即负长度崩溃；
+      `TextLocation.EndCharacter` 错用 `StartLine`。修复：高亮截断到首行、结束列按 `EndLine`；
+      文档注释警告改定位到注释块 span（不再指向整个声明节点）。
+    - 源数据修正：`Convert.co` 4 处 `/summary>` 补成 `</summary>`。
+    - 回归 3（SDK 产物污染）：绑定 `item.Key/item.Value` 会把实例化副本
+      （`KeyValuePair<K,V>`）的成员塞进 `program.Functions`；写侧把它们当定义契约写成
+      `fn`（owner 为 mangle），读侧按 mangle 头回落到定义类并挂接，导致
+      `KeyValuePair<TKey,TValue>` 定义多出 `get_Key(): K`，实例化后 IlEmitter 报
+      `Unexpected type K`。修法：写侧不为 `InstantiatedTypeSymbol` 的成员写 `fn`/体；
+      读侧识别实例化 owner（非精确键 + backtick+#）时保留符号键但不挂到定义类。
+    - 回归测试：Cs `TypeResolutionFileOrderTests`（3：两种文件顺序 + 仅泛型仍报错）、
+      `DiagnosticPrintingTests`（3：跨行 span 打印、文档注释警告可打印、EndCharacter 按结束行）、
+      `CoaSerializerTests`（2：实例化成员不落盘 + 旧式实例化声明不污染定义）。
+    - 结果：`build-sdk` 0 error / 0 warning；`System.Core.coa` 920 KB → **1.09 MB**（B3y 的非泛型集合进产物）；
+      UI 4 样例与 IDE 全部重建通过（IDE 启动 2.31s）。
   - 基线：B1 = B2 = **501760 B**；全量 SelfHosting 套件 **304 项 = 295 通过 / 0 失败 / 9 跳过**；
-    CodeGen 1144/1144、Integration 291/291、CodeAnalysis 2009/2009。
+    CodeGen 1146/1146、Integration 291/291、CodeAnalysis 2015/2015。
   - **测试基建：发射产物缓存（EmitArtifactCache）**：
     - 每个探针原先都用 Cs 前端把 1.3MB/120 个 `.co` 重新绑定+发射一遍（单次 ≈45s）；
       现按「语法树原文 + 引用/`System*.coa` 时间戳 + `IlTarget` + 已加载 `Cocoa.*` 程序集戳」

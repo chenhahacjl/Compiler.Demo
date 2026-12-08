@@ -10,7 +10,7 @@ namespace System
         // 十六进制
         // ----------------------------------------------------------------
 
-        /// <summary>字节数组 。大写十六进制字符串（"0F2A..."）。/summary>
+        /// <summary>字节数组 。大写十六进制字符串（"0F2A..."）。</summary>
         public static function ToHexString(bytes: u8[]): string
         {
             if bytes.Length == 0 return ""
@@ -27,7 +27,7 @@ namespace System
             return StringSyscall.StringFromChars(chars)
         }
 
-        /// <summary>十六进制字符串（大写/小写均可）→ 字节数组；奇数长度或非法字符 。空数组。/summary>
+        /// <summary>十六进制字符串（大写/小写均可）→ 字节数组；奇数长度或非法字符 。空数组。</summary>
         public static function FromHexString(s: string): u8[]
         {
             if s.Length % 2 != 0 return new u8[0]
@@ -60,7 +60,7 @@ namespace System
             return "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         }
 
-        /// <summary>字节数组 。Base64 字符串（'=' 填充）。/summary>
+        /// <summary>字节数组 。Base64 字符串（'=' 填充）。</summary>
         public static function ToBase64String(bytes: u8[]): string
         {
             if bytes.Length == 0 return ""
@@ -103,7 +103,7 @@ namespace System
             return StringSyscall.StringFromChars(chars)
         }
 
-        /// <summary>Base64 字符。。字节数组；非法字。长度 。空数组。/summary>
+        /// <summary>Base64 字符。。字节数组；非法字。长度 。空数组。</summary>
         public static function FromBase64String(s: string): u8[]
         {
             var pad = 0

@@ -127,6 +127,36 @@ namespace Cocoa.CodeAnalysis.Bound
             return Parent?.TryLookupSymbol(name);
         }
 
+        /// <summary>
+        /// 按名查符号，同名类型中优先非泛型（元数 0）。
+        /// 非泛型与泛型模板可同名共存（如 System.Collections.IEnumerator 与
+        /// System.Collections.Generic.IEnumerator&lt;T&gt;），裸名引用必须稳定命中非泛型，
+        /// 不能依赖声明/文件顺序（B3y 顺序相关回归的根因）。
+        /// 仅存在泛型模板时仍返回首个候选，保留「需要类型实参」诊断。
+        /// </summary>
+        public Symbol? TryLookupSymbolPreferringNonGenericType(string name)
+        {
+            if (_functions != null && _functions.TryGetValue(name, out var functions))
+            {
+                return functions[0];
+            }
+
+            if (_symbols != null && _symbols.TryGetValue(name, out var symbols) && symbols.Count > 0)
+            {
+                foreach (var symbol in symbols)
+                {
+                    if (symbol is NamedTypeSymbol type && type.TypeParameters.Length == 0)
+                    {
+                        return symbol;
+                    }
+                }
+
+                return symbols[0];
+            }
+
+            return Parent?.TryLookupSymbolPreferringNonGenericType(name);
+        }
+
         /// <summary>按名+泛型元数查类型符号，沿作用域链。</summary>
         public Symbol? TryLookupSymbol(string name, int arity)
         {

@@ -689,6 +689,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             var returnType = _typeCodec.ResolveTypeRef(_tokens.ReadLabeledField("ret:"));
             var nsText = _tokens.ReadLabeledField("ns:");
             var ownerText = _tokens.ReadLabeledField("owner:");
+            var isInstantiatedOwner = ownerText != "-" && _symbolResolver.IsInstantiatedTypeOwner(ownerText);
             var isExtern = _tokens.ParseBoolWord(_tokens.ReadLabeledField("extern:"));
             var dllText = _tokens.ReadLabeledField("dll:");
             var ccText = _tokens.ReadLabeledField("cc:");
@@ -890,8 +891,9 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 function.TypeParameters = typeParameters;
             }
 
-            // 6e-G7 S2 + 6b：属主方法按显式位还原（泛型定义/facade 实例类显式区分；容器类隐含全静态）
-            if (containingClass != null && !SystemObjectMembers.IsBuiltinSystemClass(containingClass))
+            // 实例化副本的 fn 声明是重复契约：保留符号键（旧文件调用点可解析），
+            // 但绝不挂到定义类 Methods（mangle owner 回落会污染定义，见 IsInstantiatedTypeOwner）。
+            if (containingClass != null && !SystemObjectMembers.IsBuiltinSystemClass(containingClass) && !isInstantiatedOwner)
             {
                 function.IsStatic = explicitIsStatic ?? true;
                 if (explicitIsStatic.HasValue)
