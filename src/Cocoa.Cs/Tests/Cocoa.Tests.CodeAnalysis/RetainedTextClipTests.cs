@@ -86,7 +86,7 @@ function Main(): i32
 {
     var s = new Scene()
     var dl = new ImGuiDrawList(4096)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     Console.WriteLine(""blockbounds:"" + i32(s.Block.Bounds.X).ToString() + "","" + i32(s.Block.Bounds.Width).ToString())
     Console.WriteLine(""boxbounds:"" + i32(s.Box.Bounds.X).ToString() + "","" + i32(s.Box.Bounds.Width).ToString())
     var i: i32 = 0

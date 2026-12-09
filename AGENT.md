@@ -1111,6 +1111,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         文本数增加（ToolTip 已绘制）。
       - 验证：CodeAnalysis 2025/2025、Integration 294/294；全部 UI 样例 + NativeUI 重建；
         ToolTip 与滚动条截图正常。
+    - **架构：Window 改为 Control（2026-12-09）**：
+      - 起因：用户指出 WPF/WinForms 的 Window/Form 本身就是 Control；原 `Window` 只是宿主，
+        不参与视觉树（无 Bounds/统一 Render/文本裁剪）。
+      - `Window extends Control`：窗口尺寸复用 `UIElement.Width/Height`（f32，宿主建窗转 i32），
+        `Content` 挂到 `Children`；`SetClientSize` 同步 `Bounds`（0,0,w,h）。
+      - 宿主入口 `Window.Render(drawList)` 改为 `RenderTo(drawList)`（构造 RenderContext 后走
+        `UIElement.Render(ctx)`），`Window` 覆盖 `RenderCore` 绘制背景/内容/弹层/ToolTip。
+      - 焦点/悬停字段改名 `_focusedControl/_hoveredControl`（避免与 Control 的 `_focused/_hovered`
+        布尔冲突）；`Focusable=false`；`HitTest` 仍委托内容（背景不捕获）。
+      - `.coa` 跨库限制：构造函数不能给继承字段赋值（`_width/_bounds`），改用 `Width/Height`
+        属性与 `SetBounds`。
+      - 验证：CodeAnalysis 2027/2027、Integration 294/294；全部 UI 样例 + NativeUI(native x64) 重建。
+      - 下一步（WinForms 架构对齐）：P1 ScrollableControl/ContainerControl + CreateParams/边框样式。
     - **修复：窗口变窄时控件文字画出自身边界（2026-12-09）**：
       - 现象：把 DockUI 窗口拖窄后，TextBox 的 "type here" 画到左侧树区域、TextBlock/CheckBox
         文字越过自身 Bounds（用户："会超出控件范围"）。

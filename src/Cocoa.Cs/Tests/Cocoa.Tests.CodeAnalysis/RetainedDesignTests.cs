@@ -204,7 +204,7 @@ function Main(): i32
     Console.WriteLine(f.Title)
     f.SetClientSize(640, 480)
     var dl = new ImGuiDrawList(1024)
-    f.Render(dl)
+    f.RenderTo(dl)
     var c0 = f.Content.Children[0]
     var c1 = f.Content.Children[1]
     var c2 = f.Content.Children[2]
@@ -245,7 +245,7 @@ function Main(): i32
     surface.AddItem(DesignItemKind.Button)
     surface.AddItem(DesignItemKind.TextBox)
     var dl = new ImGuiDrawList(2048)
-    w.Render(dl)
+    w.RenderTo(dl)
 
     var io = new ImGuiIO()
     let ix = surface.Bounds.X + f32(25.0)

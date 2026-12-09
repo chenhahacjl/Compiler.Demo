@@ -18,11 +18,13 @@ Window（根，可挂 KeyHandler）
 ```
 
 - **保留对象树**：控件是长期存在的类实例，状态在字段里，不再靠 id + Storage。
+  `Window` 本身也是 `Control`（WinForms/WPF 一致）：窗口尺寸复用 `UIElement.Width/Height`（f32，
+  建窗时转 i32），`Window.Content` 作为视觉树唯一子元素挂到 `Children`。
 - **布局**：`Measure(availableW, availableH)` 计算 `DesiredSize`；`Arrange(x, y, w, h)` 设置 `Bounds`
   并排列子元素；`Window` 在布局失效时统一触发。容器统一调用 `MeasureIn/ArrangeIn`
   以应用 `Margin` 与 `HorizontalAlignment/VerticalAlignment`（R5a）。
-- **渲染**：`Render(RenderContext)`；`RenderContext` 封装 `ImGuiDrawList` + 主题 + 字体度量。
-  `Render` 按控件 `Bounds` 自动收窄**文本裁剪**（子类覆盖 `RenderCore` 绘制）：
+- **渲染**：`RenderTo(drawList)` 是宿主入口（构造 `RenderContext` 后走统一 `Render(ctx)`）；
+  子类覆盖 `RenderCore` 绘制。`Render(ctx)` 按控件 `Bounds` 自动收窄**文本裁剪**：
   文字不会画出控件边界（WinForms 风格），边框/焦点框等装饰不受影响；
   `PushClip`（ScrollViewer/TextBox）与文本裁剪在 `AddText` 处求交后由 GDI/Skia 后端真正裁剪。
 - **输入**：`Window.HandleInput(ImGuiIO)` 做命中测试、焦点、指针捕获、按键边沿；

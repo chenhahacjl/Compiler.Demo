@@ -114,7 +114,7 @@ function Main(): i32
 {
     var s = new Scene()
     var dl = new ImGuiDrawList(1024)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     Console.WriteLine(""layout:"" + (s.B1.Bounds.Y < s.B2.Bounds.Y).ToString())
     Console.WriteLine(""texts:"" + (dl.TextCount >= 2).ToString())
     let hit = s.W.HitTest(s.B1.Bounds.X + f32(5.0), s.B1.Bounds.Y + f32(5.0))
@@ -148,7 +148,7 @@ function Main(): i32
     Console.WriteLine(""mousefocus:"" + (s.W.Focused == s.B1).ToString())
 
     dl.Clear()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     Console.WriteLine(""ok"")
     return 0
 }";

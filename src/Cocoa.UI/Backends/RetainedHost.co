@@ -65,7 +65,7 @@ namespace System.UI.Backends
                     _window.SetClientSize(w, h)
                     _window.HandleInput(io)
                     drawList.Clear()
-                    _window.Render(drawList)
+                    _window.RenderTo(drawList)
                     _backend.BeginFrame(_options.ClearColor)
                     _backend.Submit(drawList)
                     _backend.EndFrame()
@@ -93,7 +93,7 @@ namespace System.UI.Backends
         public static function RunWith(window: Window, options: RenderOptions, capacity: i32): i32
         {
             var platform = new Win32PlatformWindow()
-            if !platform.Create(window.Title, window.Width, window.Height)
+            if !platform.Create(window.Title, i32(window.Width), i32(window.Height))
             {
                 return 1
             }

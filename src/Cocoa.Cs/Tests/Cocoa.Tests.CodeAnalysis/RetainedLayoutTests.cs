@@ -266,7 +266,7 @@ function Main(): i32
     var w = new KeyWindow()
     w.SetClientSize(200, 100)
     var dl = new ImGuiDrawList(256)
-    w.Render(dl)
+    w.RenderTo(dl)
 
     var io = new ImGuiIO()
     io.SetKeyDown(65, true)

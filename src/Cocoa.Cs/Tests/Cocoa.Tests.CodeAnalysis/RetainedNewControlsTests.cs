@@ -134,7 +134,7 @@ function Main(): i32
 {
     var s = new Scene()
     var dl = new ImGuiDrawList(2048)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     var io = new ImGuiIO()
 
     Click(s.W, io, s.Slider.Bounds.X + f32(135.0), s.Slider.Bounds.Y + f32(9.0))

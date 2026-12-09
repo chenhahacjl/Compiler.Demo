@@ -119,7 +119,7 @@ function Main(): i32
     var s = new Scene2()
     var dl = new ImGuiDrawList(4096)
     var io = new ImGuiIO()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
 
     s.Combo.Focus()
     s.W.HandleInput(io)
@@ -137,7 +137,7 @@ function Main(): i32
 
     let cy = s.Combo.Bounds.Y + s.Combo.Bounds.Height * f32(0.5)
     Click(s.W, io, s.Combo.Bounds.X + f32(10.0), cy)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     let iy = s.Combo.Bounds.Y + s.Combo.Bounds.Height + s.Combo.Bounds.Height * f32(2.5)
     Click(s.W, io, s.Combo.Bounds.X + f32(10.0), iy)
     Console.WriteLine(""sel="" + s.Combo.SelectedIndex.ToString())
@@ -149,7 +149,7 @@ function Main(): i32
     s.W.HandleInput(io)
     Console.WriteLine(""off="" + i32(s.Scroll.VerticalOffset).ToString())
     io.MouseWheel = f32(0.0)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     return 0
 }";
 
@@ -259,7 +259,7 @@ function Main(): i32
     var s = new Scene()
     var dl = new ImGuiDrawList(2048)
     var io = new ImGuiIO()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     s.Box.Focus()
     s.W.HandleInput(io)
 

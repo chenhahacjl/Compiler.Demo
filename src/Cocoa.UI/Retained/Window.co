@@ -1,5 +1,7 @@
 // Cocoa UI 库 · System.UI · Retained 模式
 // Window —— 根窗口（WPF Window 最小面）：标题/尺寸、内容、布局、输入路由、焦点。
+// 与 WPF/WinForms 一致，Window 也是 Control（参与视觉树：Bounds/Render 文本裁剪/HitTest）；
+// 窗口尺寸复用 UIElement.Width/Height（f32，宿主建窗时转 i32），内容作为唯一子元素。
 // 每帧：SetClientSize → HandleInput → Render（布局脏时才 Measure/Arrange）。
 
 using System.UI.Text
@@ -7,17 +9,14 @@ using System.UI.Platform
 
 namespace System.UI
 {
-    public class Window
+    public class Window extends Control
     {
         private field _title: string
-        private field _width: i32
-        private field _height: i32
         private field _content: UIElement
         private field _style: ImGuiStyle
-        private field _textEngine: ITextEngine
-        private field _focused: Control
+        private field _focusedControl: Control
         private field _captured: Control
-        private field _hovered: Control
+        private field _hoveredControl: Control
         private field _keyWasDown: bool[]
         private field _mouseWasDown: bool
         private field _layoutDirty: bool
@@ -40,15 +39,14 @@ namespace System.UI
         public constructor()
         {
             _title = "Window"
-            _width = 640
-            _height = 420
+            Width = f32(640.0)
+            Height = f32(420.0)
             _content = null
             _style = new ImGuiStyle()
             _style.MakeDark()
-            _textEngine = null
-            _focused = null
+            _focusedControl = null
             _captured = null
-            _hovered = null
+            _hoveredControl = null
             _keyWasDown = new bool[256]
             _mouseWasDown = false
             _layoutDirty = true
@@ -67,6 +65,7 @@ namespace System.UI
             _mouseX = f32(0.0)
             _mouseY = f32(0.0)
             _hoverTime = f32(0.0)
+            Focusable = false
         }
 
         public property Title: string
@@ -81,30 +80,10 @@ namespace System.UI
             }
         }
 
-        public property Width: i32
-        {
-            get
-            {
-                return _width
-            }
-            set
-            {
-                _width = value
-            }
-        }
-
-        public property Height: i32
-        {
-            get
-            {
-                return _height
-            }
-            set
-            {
-                _height = value
-            }
-        }
-
+        /// <summary>
+        /// 窗口内容（单个子元素）。设置时挂到视觉树（Children）并传递布局宿主/文本引擎；
+        /// 窗口尺寸请用继承自 UIElement 的 Width/Height（f32）。
+        /// </summary>
         public property Content: UIElement
         {
             get
@@ -113,9 +92,11 @@ namespace System.UI
             }
             set
             {
+                _children.Clear()
                 _content = value
                 if value != null
                 {
+                    _children.Add(value)
                     value.SetLayoutOwner(this)
                     value.SetTextEngine(_textEngine)
                 }
@@ -144,11 +125,7 @@ namespace System.UI
             }
             set
             {
-                _textEngine = value
-                if _content != null
-                {
-                    _content.SetTextEngine(value)
-                }
+                SetTextEngine(value)
             }
         }
 
@@ -183,7 +160,7 @@ namespace System.UI
         {
             get
             {
-                return _focused
+                return _focusedControl
             }
         }
 
@@ -191,7 +168,7 @@ namespace System.UI
         {
             get
             {
-                return _hovered
+                return _hoveredControl
             }
         }
 
@@ -257,23 +234,24 @@ namespace System.UI
             {
                 _clientW = f32(w)
                 _clientH = f32(h)
+                SetBounds(f32(0.0), f32(0.0), _clientW, _clientH)
                 MarkLayoutDirty()
             }
         }
 
         public function SetFocused(c: Control): void
         {
-            if _focused == c
+            if _focusedControl == c
             {
                 return
             }
 
-            if _focused != null
+            if _focusedControl != null
             {
-                _focused.SetFocusState(false)
+                _focusedControl.SetFocusState(false)
             }
 
-            _focused = c
+            _focusedControl = c
             if c != null
             {
                 c.SetFocusState(true)
@@ -301,7 +279,7 @@ namespace System.UI
             }
         }
 
-        public function HitTest(px: f32, py: f32): Control
+        public override function HitTest(px: f32, py: f32): Control
         {
             if _content == null
             {
@@ -329,7 +307,7 @@ namespace System.UI
             var i: i32 = 0
             while i < _focusCount
             {
-                if _focusList[i] == _focused
+                if _focusList[i] == _focusedControl
                 {
                     index = i
                 }
@@ -403,16 +381,16 @@ namespace System.UI
                 vk = vk + 1
             }
 
-            if _focused != null
+            if _focusedControl != null
             {
                 var ci: i32 = 0
                 while ci < io.CharCount
                 {
-                    _focused.OnTextInput(io.CharAt(ci))
+                    _focusedControl.OnTextInput(io.CharAt(ci))
                     ci = ci + 1
                 }
 
-                _focused.OnComposition(io.CompositionText, io.CompositionCaret)
+                _focusedControl.OnComposition(io.CompositionText, io.CompositionCaret)
             }
 
             if _content != null && io.MouseWheel != f32(0.0)
@@ -423,7 +401,17 @@ namespace System.UI
             io.ClearChars()
         }
 
-        public function Render(drawList: ImGuiDrawList): void
+        /// <summary>
+        /// 宿主入口：创建渲染上下文后走统一的 UIElement.Render（可见性 + 文本裁剪）。
+        /// </summary>
+        public function RenderTo(drawList: ImGuiDrawList): void
+        {
+            var ctx = new RenderContext(drawList, _style, _textEngine)
+            Render(ctx)
+        }
+
+        /// <summary>窗口自身绘制：布局 → 背景 → 内容（子元素）→ 弹层 → ToolTip。</summary>
+        public override function RenderCore(ctx: RenderContext): void
         {
             if _layoutDirty && _content != null
             {
@@ -440,11 +428,10 @@ namespace System.UI
                 bg = _style.GetColor(1)
             }
 
-            drawList.AddRectFilled(f32(0.0), f32(0.0), _clientW, _clientH, bg)
+            ctx.FillRect(f32(0.0), f32(0.0), _clientW, _clientH, bg)
             if _content != null
             {
-                let ctx = new RenderContext(drawList, _style, _textEngine)
-                _content.Render(ctx)
+                RenderChildren(ctx)
                 if _popup != null
                 {
                     _popup.RenderOverlay(ctx)
@@ -457,12 +444,12 @@ namespace System.UI
         /// <summary>悬停 0.5s 后在鼠标附近绘制 ToolTip（弹层打开时不绘制）。</summary>
         private function RenderToolTip(ctx: RenderContext): void
         {
-            if _popup != null || _hovered == null
+            if _popup != null || _hoveredControl == null
             {
                 return
             }
 
-            let text = _hovered.ToolTip
+            let text = _hoveredControl.ToolTip
             if text.Length <= 0
             {
                 return
@@ -505,18 +492,23 @@ namespace System.UI
 
         private function UpdateHover(x: f32, y: f32): void
         {
-            let hit = HitTest(x, y)
-            if hit == _hovered
+            var hit: Control = null
+            if _content != null
+            {
+                hit = _content.HitTest(x, y)
+            }
+
+            if hit == _hoveredControl
             {
                 return
             }
 
-            if _hovered != null
+            if _hoveredControl != null
             {
-                _hovered.SetHoverState(false)
+                _hoveredControl.SetHoverState(false)
             }
 
-            _hovered = hit
+            _hoveredControl = hit
             _hoverTime = _time
             if hit != null
             {
@@ -540,7 +532,12 @@ namespace System.UI
                 closing.ClosePopup()
             }
 
-            let hit = HitTest(x, y)
+            var hit: Control = null
+            if _content != null
+            {
+                hit = _content.HitTest(x, y)
+            }
+
             _captured = hit
             if hit != null
             {
@@ -575,9 +572,9 @@ namespace System.UI
                 _keyHandler.OnKey(vk)
             }
 
-            if _focused != null
+            if _focusedControl != null
             {
-                _focused.OnKeyPressed(vk)
+                _focusedControl.OnKeyPressed(vk)
             }
         }
     }

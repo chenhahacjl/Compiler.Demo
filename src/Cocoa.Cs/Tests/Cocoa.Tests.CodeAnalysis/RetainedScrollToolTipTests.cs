@@ -105,14 +105,14 @@ function Main(): i32
 {
     var s = new Scene()
     var dl = new ImGuiDrawList(4096)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     var io = new ImGuiIO()
 
     Click(s.W, io, s.Scroll.Bounds.X + s.Scroll.Bounds.Width - f32(5.0), s.Scroll.Bounds.Y + s.Scroll.Bounds.Height - f32(5.0))
     Console.WriteLine(""offset:"" + (s.Scroll.VerticalOffset > f32(0.0)).ToString())
 
     dl.Clear()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     var before = dl.TextCount
 
     io.DeltaTime = f32(0.6)
@@ -123,7 +123,7 @@ function Main(): i32
     s.W.HandleInput(io)
 
     dl.Clear()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     Console.WriteLine(""tip:"" + (dl.TextCount > before).ToString())
     return 0
 }";

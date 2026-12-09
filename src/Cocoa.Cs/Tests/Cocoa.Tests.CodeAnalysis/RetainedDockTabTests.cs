@@ -134,7 +134,7 @@ function Main(): i32
 {
     var s = new Scene()
     var dl = new ImGuiDrawList(4096)
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     var io = new ImGuiIO()
 
     Console.WriteLine(""dock:"" + i32(s.TopBlock.Bounds.X).ToString() + "","" + i32(s.TopBlock.Bounds.Y).ToString() + "","" + i32(s.TopBlock.Bounds.Width).ToString() + "","" + i32(s.TopBlock.Bounds.Height).ToString() + ""|"" + i32(s.LeftBlock.Bounds.X).ToString() + "","" + i32(s.LeftBlock.Bounds.Y).ToString() + "","" + i32(s.LeftBlock.Bounds.Width).ToString() + "","" + i32(s.LeftBlock.Bounds.Height).ToString() + ""|"" + i32(s.FillBlock.Bounds.X).ToString() + "","" + i32(s.FillBlock.Bounds.Y).ToString() + "","" + i32(s.FillBlock.Bounds.Width).ToString() + "","" + i32(s.FillBlock.Bounds.Height).ToString())
@@ -149,7 +149,7 @@ function Main(): i32
 
     Click(s.W, io, s.Tabs.Bounds.X + f32(60.0), s.Tabs.Bounds.Y + f32(10.0))
     dl.Clear()
-    s.W.Render(dl)
+    s.W.RenderTo(dl)
     Console.WriteLine(""tab:"" + s.Tabs.SelectedIndex.ToString() + "","" + i32(s.Page2.Bounds.Y).ToString())
 
     Console.WriteLine(""mm:"" + i32(s.Limited.Bounds.Width).ToString() + "","" + i32(s.Limited.Bounds.Height).ToString())
