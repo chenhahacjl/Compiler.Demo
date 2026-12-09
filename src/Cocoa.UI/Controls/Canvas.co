@@ -18,19 +18,9 @@ namespace System.UI.Controls
             while i < _children.Count
             {
                 let child = _children[i]
-                child.Measure(availableW, availableH)
-                var cw = child.Width
-                if cw <= f32(0.0)
-                {
-                    cw = child.DesiredSize.Width
-                }
-
-                var ch = child.Height
-                if ch <= f32(0.0)
-                {
-                    ch = child.DesiredSize.Height
-                }
-
+                child.MeasureIn(availableW, availableH)
+                let cw = child.OuterWidth
+                let ch = child.OuterHeight
                 let right = child.Left + cw
                 let bottom = child.Top + ch
                 if right > needW
@@ -56,19 +46,7 @@ namespace System.UI.Controls
             while i < _children.Count
             {
                 let child = _children[i]
-                var cw = child.Width
-                if cw <= f32(0.0)
-                {
-                    cw = child.DesiredSize.Width
-                }
-
-                var ch = child.Height
-                if ch <= f32(0.0)
-                {
-                    ch = child.DesiredSize.Height
-                }
-
-                child.Arrange(x + child.Left, y + child.Top, cw, ch)
+                child.ArrangeIn(x + child.Left, y + child.Top, child.OuterWidth, child.OuterHeight)
                 i = i + 1
             }
         }

@@ -1,0 +1,113 @@
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Skia
+
+// GridUI：R5a 验收样例（Grid + Margin + 对齐）。
+// 外层 Grid：Auto 标题 / Star 按钮区 / Auto 状态栏；按钮区 4 列 × 2 行 Star，
+// 子元素统一 Margin=6，标题左对齐、状态右对齐。
+
+class ClickCommand extends ICommand
+{
+    private field _value: i32[]
+    private field _status: TextBlock
+    private field _label: string
+
+    public constructor(value: i32[], status: TextBlock, label: string)
+    {
+        _value = value
+        _status = status
+        _label = label
+    }
+
+    public function Execute(): void
+    {
+        _value[0] = _value[0] + 1
+        _status.Text = "clicks = " + _value[0].ToString() + "  (last: " + _label + ")"
+    }
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI GridUI"
+        Width = 640
+        Height = 420
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var grid = new Grid()
+        grid.AddRow(new RowDefinition(GridUnitType.Auto, f32(0.0)))
+        grid.AddRow(new RowDefinition(GridUnitType.Star, f32(1.0)))
+        grid.AddRow(new RowDefinition(GridUnitType.Star, f32(1.0)))
+        grid.AddRow(new RowDefinition(GridUnitType.Auto, f32(0.0)))
+        var c: i32 = 0
+        while c < 4
+        {
+            grid.AddColumn(new ColumnDefinition(GridUnitType.Star, f32(1.0)))
+            c = c + 1
+        }
+
+        var title = new TextBlock()
+        title.Text = "Grid layout: Auto / Star rows, 4 Star columns"
+        title.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        title.GridRow = 0
+        title.GridColumn = 0
+        title.GridColumnSpan = 4
+        title.HorizontalAlignment = HorizontalAlignment.Left
+        title.Margin = new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(8.0))
+        grid.Children.Add(title)
+
+        var counter = new i32[1]
+        counter[0] = 0
+        var status = new TextBlock()
+        status.Text = "clicks = 0"
+
+        var r: i32 = 0
+        while r < 2
+        {
+            var col: i32 = 0
+            while col < 4
+            {
+                let n = r * 4 + col
+                var button = new Button()
+                button.Content = "Cell " + n.ToString()
+                button.GridRow = r + 1
+                button.GridColumn = col
+                button.Margin = Thickness.Uniform(f32(6.0))
+                button.Command = new ClickCommand(counter, status, button.Content)
+                grid.Children.Add(button)
+                col = col + 1
+            }
+
+            r = r + 1
+        }
+
+        var left = new TextBlock()
+        left.Text = "Left aligned"
+        left.GridRow = 3
+        left.GridColumn = 0
+        left.GridColumnSpan = 2
+        left.HorizontalAlignment = HorizontalAlignment.Left
+        left.Margin = new Thickness(f32(6.0), f32(6.0), f32(0.0), f32(0.0))
+        grid.Children.Add(left)
+
+        status.GridRow = 3
+        status.GridColumn = 2
+        status.GridColumnSpan = 2
+        status.HorizontalAlignment = HorizontalAlignment.Right
+        status.Margin = new Thickness(f32(0.0), f32(6.0), f32(6.0), f32(0.0))
+        grid.Children.Add(status)
+
+        root.Content = grid
+        Content = root
+    }
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new MainWindow())
+}

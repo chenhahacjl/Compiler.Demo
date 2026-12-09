@@ -52,7 +52,7 @@ namespace System.UI.Controls
                 let child = _children[i]
                 if _orientation == Orientation.Vertical
                 {
-                    child.Measure(availableW, big)
+                    child.MeasureIn(availableW, big)
                     if child.DesiredSize.Width > totalW
                     {
                         totalW = child.DesiredSize.Width
@@ -62,7 +62,7 @@ namespace System.UI.Controls
                 }
                 else
                 {
-                    child.Measure(big, availableH)
+                    child.MeasureIn(big, availableH)
                     if child.DesiredSize.Height > totalH
                     {
                         totalH = child.DesiredSize.Height
@@ -100,12 +100,12 @@ namespace System.UI.Controls
                 let child = _children[i]
                 if _orientation == Orientation.Vertical
                 {
-                    child.Arrange(x, y + offset, w, child.DesiredSize.Height)
+                    child.ArrangeIn(x, y + offset, w, child.DesiredSize.Height)
                     offset = offset + child.DesiredSize.Height + _spacing
                 }
                 else
                 {
-                    child.Arrange(x + offset, y, child.DesiredSize.Width, h)
+                    child.ArrangeIn(x + offset, y, child.DesiredSize.Width, h)
                     offset = offset + child.DesiredSize.Width + _spacing
                 }
 

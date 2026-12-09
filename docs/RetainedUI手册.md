@@ -1,8 +1,7 @@
-# Retained UI 手册（WPF 风格，R4b-1）
+# Retained UI 手册（WPF 风格，R5a）
 
-> 状态：R4b-1（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + **窗体设计器**
-> （`System.UI.Design`：模型 / 代码生成 / 代码回读 / 设计画布（多选/吸附/对齐）/ 层级拖拽重排 /
-> 属性面板 / 撤销重做；保存形态为 `Form.Design.co`）。
+> 状态：R5a（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + 窗体设计器 +
+> **布局补齐（Grid / Margin / 对齐）**。
 > 目标：最终全量替换立即模式控件 API；`ImGui`/`ImGuiDrawList`/后端保留为底层渲染与输入设施。
 
 ## 1. 架构
@@ -17,7 +16,8 @@ Window（根）
 
 - **保留对象树**：控件是长期存在的类实例，状态在字段里，不再靠 id + Storage。
 - **布局**：`Measure(availableW, availableH)` 计算 `DesiredSize`；`Arrange(x, y, w, h)` 设置 `Bounds`
-  并排列子元素；`Window` 在布局失效时统一触发。
+  并排列子元素；`Window` 在布局失效时统一触发。容器统一调用 `MeasureIn/ArrangeIn`
+  以应用 `Margin` 与 `HorizontalAlignment/VerticalAlignment`（R5a）。
 - **渲染**：`Render(RenderContext)`；`RenderContext` 封装 `ImGuiDrawList` + 主题 + 字体度量。
 - **输入**：`Window.HandleInput(ImGuiIO)` 做命中测试、焦点、指针捕获、按键边沿；
   `Control` 提供 `OnPointerDown/Up`、`OnKeyPressed` 钩子。
@@ -97,10 +97,12 @@ function Main(): i32
 | 类型 | 说明 |
 |------|------|
 | `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`Focused/Hovered`、`HandleInput`/`Render` |
-| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Measure/Arrange/Render/HitTest/CollectFocus` |
+| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、指针/键盘钩子 |
 | `Panel` | 抽象容器基类 |
 | `StackPanel` | `Orientation`（纵向/横向）、`Spacing` |
+| `Grid` | `RowDefinitions/ColumnDefinitions`（`GridLength`：Auto/Pixel/Star）、`AddRow/AddColumn`；子元素用 `GridRow/GridColumn/GridRowSpan/GridColumnSpan` 挂靠 |
+| `Thickness` | 四边外边距（`new Thickness(l,t,r,b)` / `Thickness.Uniform(v)`） |
 | `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
 | `TextBlock` | `Text`、`Foreground` |
 | `Button` | `Content`、`Command`（`ICommand.Execute()`）、点击/Enter/Space 触发 |
@@ -134,14 +136,17 @@ function Main(): i32
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p src\Cocoa.UI\System.UI.coproj --no-incremental
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p src\Cocoa.UI.Skia\System.UI.Skia.coproj --no-incremental
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samples\Samples\UI\RetainedUI\RetainedUI.coproj --no-incremental
+dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samples\Samples\UI\GridUI\GridUI.coproj --no-incremental
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samples\Samples\UI\Designer\Designer.coproj --no-incremental
 ```
 
 - 样例：`samples/Samples/UI/RetainedUI/`（Window → Border → StackPanel → TextBlock/TextBox/Button/CheckBox/RadioButton/ComboBox/ScrollViewer；
   命令更新计数/文本，Tab/Enter/Space/鼠标/文本编辑/剪贴板/组合框弹层/滚动均已验证）。
+- 样例：`samples/Samples/UI/GridUI/`（R5a：Auto/Star 行 + 4 列 Star、按钮区 Margin、左右对齐状态栏；点击更新计数）。
 - 样例：`samples/Samples/UI/Designer/`（R3 窗体设计器：工具箱、画布选择/拖动/缩放、Delete、Save/Load）。
 - 测试：`RetainedCoreTests`（布局顺序/渲染文本/命中/Tab/键盘/鼠标/焦点）、
   `RetainedControlsTests`（TextBox 编辑/选区/剪贴板/IME、CheckBox/RadioButton 含**标签点击**、ComboBox 弹层、ScrollViewer 滚轮）、
+  `RetainedLayoutTests`（Grid 固定像素/Star 比例/跨格、Margin、六向对齐、StackPanel 回归）、
   `RetainedDesignTests`（设计模型 round-trip、生成代码编译运行、画布选择/拖动/删除）。
 - 回归：跨库基类 IL 发射（`CoaInheritanceThreeBackendTests.Il_E2e_CrossLibrary_Derived_BaseCtor`）。
 
@@ -201,9 +206,11 @@ namespace DesignerDemo
 
 ## 7. 已知限制（R4）
 
-- 控件集：尚无 `Grid/DockPanel/TabControl/ToolTip/NumericUpDown` 等（后续切片）。
+- 控件集：尚无 `DockPanel/TabControl/ToolTip/NumericUpDown` 等（后续切片）。
 - 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
-- 无对齐（Horizontal/VerticalAlignment）、无 Margin；ScrollViewer/ComboBox 暂无滚动条。
+- Grid 支持 Auto/Pixel/Star 与 Span；暂无 `SharedSizeGroup/GridSplitter/自动换行`。
+- 布局支持 `Margin` 与 `HorizontalAlignment/VerticalAlignment`；暂无 `Min/MaxWidth/Height`。
+- ScrollViewer/ComboBox 暂无滚动条。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - 无 XAML。
 - 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer；
@@ -224,5 +231,7 @@ namespace DesignerDemo
 | R3 | ✅ 窗体设计器 MVP：`System.UI.Design` 模型/生成/回读 + `DesignSurface` + Designer 样例（2026-12-09） |
 | R4a | ✅ 设计器增强：层级列表、属性面板、撤销/重做、微调/Apply 编辑（2026-12-09） |
 | R4b-1 | ✅ 多选/框选、网格吸附、六向对齐、层级拖拽重排、RadioButton（2026-12-09） |
-| R4b-2 | 嵌入 Avalonia IDE（`src/Cocoa.IDE`）+ 更多带内容控件 |
-| 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层） |
+| R4b-2 | ✅ 嵌入 Avalonia IDE（`src/Cocoa.IDE`）+ ComboBox/ScrollViewer 进设计器（2026-12-09） |
+| R5a | ✅ 布局补齐：Grid（Auto/Pixel/Star/Span）+ Margin + 水平/垂直对齐 + `GridUI` 样例（2026-12-09） |
+| R5b | 用 Grid 迁移 Calculator（键盘/鼠标/清除/运算） |
+| 收尾 | 迁移/归档 BasicUI/AdvancedUI/DeclarativeUI，删除即时模式控件 API（保留 `ImGui` 作为底层） |

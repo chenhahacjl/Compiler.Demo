@@ -1043,6 +1043,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         经 Co 工具链编译并由 Skia 渲染成功。
       - 验证：CodeAnalysis 2034/2034；六样例 + Designer + NativeUI 重建；`dotnet build Cocoa.IDE` 0 警告。
       - 限制：设计器为单窗口 MVP，尚无多选/框选/缩放句柄（属性面板改尺寸）；无 NativeControlHost 实时预览。
+    - **切片 R5a：布局补齐 Grid + Margin + 对齐（2026-12-09）**：
+      - 新增 `Retained/Layout.co`：`Thickness`（四边外边距，class）、`HorizontalAlignment`/
+        `VerticalAlignment`（Stretch/Left/Center/Right、Stretch/Top/Center/Bottom）、
+        `GridUnitType` + `GridLength`（Auto/Pixel/Star）、`RowDefinition`/`ColumnDefinition` 及集合。
+      - `UIElement`：新增 `Margin/HorizontalAlignment/VerticalAlignment`、Grid 挂靠属性
+        `GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`MeasureIn/ArrangeIn`（扣 Margin →
+        Measure/Arrange，按显式 Width/Height 与对齐定位）、`OuterWidth/OuterHeight`（含 Margin）。
+      - 新增 `Controls/Grid.co`：行列 Auto/Pixel/Star 计算、Span、行/列偏移；子元素单元格内
+        `ArrangeIn`；无限可用空间（StackPanel 方向）时 Star 退化为内容尺寸。
+      - 现有容器（Window/StackPanel/Border/ScrollViewer/Canvas）统一改用 `MeasureIn/ArrangeIn`；
+        默认 `Margin=0` + `Stretch` 保持旧视觉。
+      - 样例：`samples/Samples/UI/GridUI/`（Auto/Star 行 + 4 列 Star、按钮 Margin、左右对齐状态栏；
+        实机点击 Cell 0 计数更新并显示焦点环）。
+      - 测试：`RetainedLayoutTests`（2×2 固定像素、1*/2* 比例、ColumnSpan、Margin 内缩、六向对齐、
+        StackPanel 回归）；`Retained` 相关 9/9 通过。
+      - 验证：六样例 + GridUI + Designer + NativeUI 重建；RetainedUI/GridUI 截图正常。
+      - 限制：Grid 无 SharedSizeGroup/GridSplitter/自动换行；暂无 Min/MaxWidth/Height；R5b 迁移 Calculator。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，

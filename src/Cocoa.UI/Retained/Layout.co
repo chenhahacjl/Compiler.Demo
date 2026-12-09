@@ -1,0 +1,221 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// 布局基础类型（R5a）：
+//   Thickness —— 四边外边距（class，避免 .coa 结构体字段限制）
+//   HorizontalAlignment / VerticalAlignment —— 槽内对齐
+//   GridLength + GridUnitType —— 行/列尺寸（Auto / 像素 / 星号）
+//   RowDefinition / ColumnDefinition + 集合
+
+namespace System.UI
+{
+    /// <summary>四边外边距（Left/Top/Right/Bottom）。</summary>
+    public class Thickness
+    {
+        public field Left: f32
+        public field Top: f32
+        public field Right: f32
+        public field Bottom: f32
+
+        public constructor(l: f32, t: f32, r: f32, b: f32)
+        {
+            Left = l
+            Top = t
+            Right = r
+            Bottom = b
+        }
+
+        public static function Uniform(v: f32): Thickness
+        {
+            return new Thickness(v, v, v, v)
+        }
+
+        public static function Zero(): Thickness
+        {
+            return new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+        }
+    }
+
+    public enum HorizontalAlignment
+    {
+        Stretch = 0,
+        Left = 1,
+        Center = 2,
+        Right = 3,
+    }
+
+    public enum VerticalAlignment
+    {
+        Stretch = 0,
+        Top = 1,
+        Center = 2,
+        Bottom = 3,
+    }
+
+    public enum GridUnitType
+    {
+        Auto = 0,
+        Pixel = 1,
+        Star = 2,
+    }
+
+    /// <summary>行/列的尺寸：Auto 按内容、Pixel 固定、Star 按权重分配剩余空间。</summary>
+    public class GridLength
+    {
+        public field Unit: GridUnitType
+        public field Value: f32
+
+        public constructor(unit: GridUnitType, value: f32)
+        {
+            Unit = unit
+            Value = value
+        }
+
+        public static function Auto(): GridLength
+        {
+            return new GridLength(GridUnitType.Auto, f32(0.0))
+        }
+
+        public static function Pixels(v: f32): GridLength
+        {
+            return new GridLength(GridUnitType.Pixel, v)
+        }
+
+        public static function Star(weight: f32): GridLength
+        {
+            return new GridLength(GridUnitType.Star, weight)
+        }
+    }
+
+    public class RowDefinition
+    {
+        public field Height: GridLength
+
+        public constructor()
+        {
+            Height = GridLength.Star(f32(1.0))
+        }
+
+        public constructor(unit: GridUnitType, value: f32)
+        {
+            Height = new GridLength(unit, value)
+        }
+    }
+
+    public class ColumnDefinition
+    {
+        public field Width: GridLength
+
+        public constructor()
+        {
+            Width = GridLength.Star(f32(1.0))
+        }
+
+        public constructor(unit: GridUnitType, value: f32)
+        {
+            Width = new GridLength(unit, value)
+        }
+    }
+
+    public class RowDefinitionCollection
+    {
+        private field _items: RowDefinition[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _items = new RowDefinition[4]
+            _count = 0
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[index: i32]: RowDefinition
+        {
+            get
+            {
+                return _items[index]
+            }
+        }
+
+        public function Add(item: RowDefinition): void
+        {
+            if item == null
+            {
+                return
+            }
+
+            if _count >= _items.Length
+            {
+                var next = new RowDefinition[_items.Length * 2]
+                var i: i32 = 0
+                while i < _count
+                {
+                    next[i] = _items[i]
+                    i = i + 1
+                }
+
+                _items = next
+            }
+
+            _items[_count] = item
+            _count = _count + 1
+        }
+    }
+
+    public class ColumnDefinitionCollection
+    {
+        private field _items: ColumnDefinition[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _items = new ColumnDefinition[4]
+            _count = 0
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[index: i32]: ColumnDefinition
+        {
+            get
+            {
+                return _items[index]
+            }
+        }
+
+        public function Add(item: ColumnDefinition): void
+        {
+            if item == null
+            {
+                return
+            }
+
+            if _count >= _items.Length
+            {
+                var next = new ColumnDefinition[_items.Length * 2]
+                var i: i32 = 0
+                while i < _count
+                {
+                    next[i] = _items[i]
+                    i = i + 1
+                }
+
+                _items = next
+            }
+
+            _items[_count] = item
+            _count = _count + 1
+        }
+    }
+}

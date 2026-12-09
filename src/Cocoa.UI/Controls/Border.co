@@ -84,7 +84,7 @@ namespace System.UI.Controls
             var ch = f32(0.0)
             if _content != null
             {
-                _content.Measure(innerW, innerH)
+                _content.MeasureIn(innerW, innerH)
                 cw = _content.DesiredSize.Width
                 ch = _content.DesiredSize.Height
             }
@@ -97,7 +97,7 @@ namespace System.UI.Controls
             SetBounds(x, y, w, h)
             if _content != null
             {
-                _content.Arrange(x + _padding, y + _padding, w - _padding * f32(2.0), h - _padding * f32(2.0))
+                _content.ArrangeIn(x + _padding, y + _padding, w - _padding * f32(2.0), h - _padding * f32(2.0))
             }
         }
 

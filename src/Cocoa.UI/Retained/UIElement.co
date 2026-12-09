@@ -21,6 +21,14 @@ namespace System.UI
         protected field _top: f32
         protected field _width: f32
         protected field _height: f32
+        protected field _margin: Thickness
+        protected field _hAlign: HorizontalAlignment
+        protected field _vAlign: VerticalAlignment
+        protected field _contentDesired: Size
+        protected field _gridRow: i32
+        protected field _gridColumn: i32
+        protected field _gridRowSpan: i32
+        protected field _gridColumnSpan: i32
 
         public constructor()
         {
@@ -36,6 +44,14 @@ namespace System.UI
             _top = f32(0.0)
             _width = f32(0.0)
             _height = f32(0.0)
+            _margin = Thickness.Zero()
+            _hAlign = HorizontalAlignment.Stretch
+            _vAlign = VerticalAlignment.Stretch
+            _contentDesired = new Size(f32(0.0), f32(0.0))
+            _gridRow = 0
+            _gridColumn = 0
+            _gridRowSpan = 1
+            _gridColumnSpan = 1
         }
 
         public property Parent: UIElement
@@ -150,6 +166,136 @@ namespace System.UI
             }
         }
 
+        /// <summary>四边外边距（布局槽内额外留白）。</summary>
+        public property Margin: Thickness
+        {
+            get
+            {
+                return _margin
+            }
+            set
+            {
+                if value == null
+                {
+                    _margin = Thickness.Zero()
+                }
+                else
+                {
+                    _margin = value
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        public property HorizontalAlignment: HorizontalAlignment
+        {
+            get
+            {
+                return _hAlign
+            }
+            set
+            {
+                _hAlign = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property VerticalAlignment: VerticalAlignment
+        {
+            get
+            {
+                return _vAlign
+            }
+            set
+            {
+                _vAlign = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>Grid 行（默认 0）。</summary>
+        public property GridRow: i32
+        {
+            get
+            {
+                return _gridRow
+            }
+            set
+            {
+                _gridRow = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property GridColumn: i32
+        {
+            get
+            {
+                return _gridColumn
+            }
+            set
+            {
+                _gridColumn = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property GridRowSpan: i32
+        {
+            get
+            {
+                return _gridRowSpan
+            }
+            set
+            {
+                _gridRowSpan = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property GridColumnSpan: i32
+        {
+            get
+            {
+                return _gridColumnSpan
+            }
+            set
+            {
+                _gridColumnSpan = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>含外边距的期望宽度（供容器排布使用）。</summary>
+        public property OuterWidth: f32
+        {
+            get
+            {
+                let mx = _margin.Left + _margin.Right
+                if _width > f32(0.0)
+                {
+                    return _width + mx
+                }
+
+                return _desired.Width
+            }
+        }
+
+        public property OuterHeight: f32
+        {
+            get
+            {
+                let my = _margin.Top + _margin.Bottom
+                if _height > f32(0.0)
+                {
+                    return _height + my
+                }
+
+                return _desired.Height
+            }
+        }
+
         public function SetParent(p: UIElement): void
         {
             _parent = p
@@ -221,6 +367,106 @@ namespace System.UI
         public virtual function Arrange(x: f32, y: f32, w: f32, h: f32): void
         {
             SetBounds(x, y, w, h)
+        }
+
+        /// <summary>
+        /// 带外边距的测量（容器调用）：先扣掉 Margin 再 Measure；
+        /// 之后 DesiredSize 记为“内容 + Margin”，供父容器计算槽位。
+        /// </summary>
+        public function MeasureIn(availableW: f32, availableH: f32): void
+        {
+            let mx = _margin.Left + _margin.Right
+            let my = _margin.Top + _margin.Bottom
+            var innerW = availableW - mx
+            var innerH = availableH - my
+            if innerW < f32(0.0)
+            {
+                innerW = f32(0.0)
+            }
+
+            if innerH < f32(0.0)
+            {
+                innerH = f32(0.0)
+            }
+
+            Measure(innerW, innerH)
+            _contentDesired = _desired
+            SetDesired(_contentDesired.Width + mx, _contentDesired.Height + my)
+        }
+
+        /// <summary>
+        /// 带外边距/对齐的排列（容器调用）：x/y/w/h 为“槽位”（含 Margin）。
+        /// 按 Margin 内缩，再按显式 Width/Height 与 Horizontal/VerticalAlignment 定位。
+        /// </summary>
+        public function ArrangeIn(x: f32, y: f32, w: f32, h: f32): void
+        {
+            let mx = _margin.Left + _margin.Right
+            let my = _margin.Top + _margin.Bottom
+            let innerX = x + _margin.Left
+            let innerY = y + _margin.Top
+            var innerW = w - mx
+            var innerH = h - my
+            if innerW < f32(0.0)
+            {
+                innerW = f32(0.0)
+            }
+
+            if innerH < f32(0.0)
+            {
+                innerH = f32(0.0)
+            }
+
+            var cw = _contentDesired.Width
+            if _width > f32(0.0)
+            {
+                cw = _width
+            }
+            else if _hAlign == HorizontalAlignment.Stretch
+            {
+                cw = innerW
+            }
+
+            if cw > innerW
+            {
+                cw = innerW
+            }
+
+            var ch = _contentDesired.Height
+            if _height > f32(0.0)
+            {
+                ch = _height
+            }
+            else if _vAlign == VerticalAlignment.Stretch
+            {
+                ch = innerH
+            }
+
+            if ch > innerH
+            {
+                ch = innerH
+            }
+
+            var px = innerX
+            if _hAlign == HorizontalAlignment.Center
+            {
+                px = innerX + (innerW - cw) * f32(0.5)
+            }
+            else if _hAlign == HorizontalAlignment.Right
+            {
+                px = innerX + innerW - cw
+            }
+
+            var py = innerY
+            if _vAlign == VerticalAlignment.Center
+            {
+                py = innerY + (innerH - ch) * f32(0.5)
+            }
+            else if _vAlign == VerticalAlignment.Bottom
+            {
+                py = innerY + innerH - ch
+            }
+
+            Arrange(px, py, cw, ch)
         }
 
         /// <summary>渲染：子类先画自身，再调用 RenderChildren。</summary>

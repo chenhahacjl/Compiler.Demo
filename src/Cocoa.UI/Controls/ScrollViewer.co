@@ -70,7 +70,7 @@ namespace System.UI.Controls
             var contentH = f32(0.0)
             if _content != null
             {
-                _content.Measure(availableW, f32(100000.0))
+                _content.MeasureIn(availableW, f32(100000.0))
                 contentW = _content.DesiredSize.Width
                 contentH = _content.DesiredSize.Height
             }
@@ -99,7 +99,7 @@ namespace System.UI.Controls
             ClampOffset()
             if _content != null
             {
-                _content.Arrange(x, y - _offset, w, _content.DesiredSize.Height)
+                _content.ArrangeIn(x, y - _offset, w, _content.DesiredSize.Height)
             }
         }
 

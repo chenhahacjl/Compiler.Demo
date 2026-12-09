@@ -1,0 +1,446 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Grid —— 网格布局（WPF Grid 最小面）：
+//   行/列定义支持 Auto / 固定像素 / Star 权重；
+//   子元素通过 GridRow/GridColumn/GridRowSpan/GridColumnSpan 挂靠（默认 0/0/1/1）；
+//   每个单元格内用 ArrangeIn 应用 Margin 与对齐。
+// R5a 不含 SharedSizeGroup / GridSplitter / 自动换行。
+
+namespace System.UI.Controls
+{
+    public class Grid extends Panel
+    {
+        private field _rows: RowDefinitionCollection
+        private field _columns: ColumnDefinitionCollection
+        private field _rowSizes: f32[]
+        private field _colSizes: f32[]
+        private field _rowOffsets: f32[]
+        private field _colOffsets: f32[]
+        private field _rowContent: f32[]
+        private field _colContent: f32[]
+        private field _rowCount: i32
+        private field _colCount: i32
+
+        public constructor()
+        {
+            _rows = new RowDefinitionCollection()
+            _columns = new ColumnDefinitionCollection()
+            _rowSizes = new f32[1]
+            _colSizes = new f32[1]
+            _rowOffsets = new f32[2]
+            _colOffsets = new f32[2]
+            _rowContent = new f32[1]
+            _colContent = new f32[1]
+            _rowCount = 1
+            _colCount = 1
+        }
+
+        public property RowDefinitions: RowDefinitionCollection
+        {
+            get
+            {
+                return _rows
+            }
+        }
+
+        public property ColumnDefinitions: ColumnDefinitionCollection
+        {
+            get
+            {
+                return _columns
+            }
+        }
+
+        public function AddRow(def: RowDefinition): void
+        {
+            _rows.Add(def)
+            InvalidateMeasure()
+        }
+
+        public function AddColumn(def: ColumnDefinition): void
+        {
+            _columns.Add(def)
+            InvalidateMeasure()
+        }
+
+        private function RowLength(index: i32): GridLength
+        {
+            if index < _rows.Count
+            {
+                return _rows[index].Height
+            }
+
+            return GridLength.Star(f32(1.0))
+        }
+
+        private function ColumnLength(index: i32): GridLength
+        {
+            if index < _columns.Count
+            {
+                return _columns[index].Width
+            }
+
+            return GridLength.Star(f32(1.0))
+        }
+
+        private function ClampIndex(value: i32, limit: i32): i32
+        {
+            if value < 0
+            {
+                return 0
+            }
+
+            if value >= limit
+            {
+                return limit - 1
+            }
+
+            return value
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                _children[i].MeasureIn(availableW, availableH)
+                i = i + 1
+            }
+
+            ComputeSizes(availableW, availableH)
+            SetDesired(_colOffsets[_colCount], _rowOffsets[_rowCount])
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            ComputeSizes(w, h)
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let c = ClampIndex(child.GridColumn, _colCount)
+                let r = ClampIndex(child.GridRow, _rowCount)
+
+                var cs = child.GridColumnSpan
+                if cs < 1
+                {
+                    cs = 1
+                }
+
+                if c + cs > _colCount
+                {
+                    cs = _colCount - c
+                }
+
+                var rs = child.GridRowSpan
+                if rs < 1
+                {
+                    rs = 1
+                }
+
+                if r + rs > _rowCount
+                {
+                    rs = _rowCount - r
+                }
+
+                let cellX = x + _colOffsets[c]
+                let cellY = y + _rowOffsets[r]
+                let cellW = _colOffsets[c + cs] - _colOffsets[c]
+                let cellH = _rowOffsets[r + rs] - _rowOffsets[r]
+                child.ArrangeIn(cellX, cellY, cellW, cellH)
+                i = i + 1
+            }
+        }
+
+        private function ComputeSizes(availableW: f32, availableH: f32): void
+        {
+            // 1) 行/列数量：定义数、子元素跨度的最大值，至少 1。
+            var rows = _rows.Count
+            if rows < 1
+            {
+                rows = 1
+            }
+
+            var cols = _columns.Count
+            if cols < 1
+            {
+                cols = 1
+            }
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                var cs = child.GridColumnSpan
+                if cs < 1
+                {
+                    cs = 1
+                }
+
+                let ce = child.GridColumn + cs
+                if ce > cols
+                {
+                    cols = ce
+                }
+
+                var rs = child.GridRowSpan
+                if rs < 1
+                {
+                    rs = 1
+                }
+
+                let re = child.GridRow + rs
+                if re > rows
+                {
+                    rows = re
+                }
+
+                i = i + 1
+            }
+
+            _rowCount = rows
+            _colCount = cols
+            _rowSizes = new f32[rows]
+            _colSizes = new f32[cols]
+            _rowOffsets = new f32[rows + 1]
+            _colOffsets = new f32[cols + 1]
+            _rowContent = new f32[rows]
+            _colContent = new f32[cols]
+
+            // 2) 固定像素列先定尺寸；Auto/Star 从 0 起累积内容需求。
+            i = 0
+            while i < cols
+            {
+                let def = ColumnLength(i)
+                if def.Unit == GridUnitType.Pixel
+                {
+                    _colSizes[i] = def.Value
+                }
+                else
+                {
+                    _colSizes[i] = f32(0.0)
+                }
+
+                _colContent[i] = f32(0.0)
+                i = i + 1
+            }
+
+            i = 0
+            while i < rows
+            {
+                let def = RowLength(i)
+                if def.Unit == GridUnitType.Pixel
+                {
+                    _rowSizes[i] = def.Value
+                }
+                else
+                {
+                    _rowSizes[i] = f32(0.0)
+                }
+
+                _rowContent[i] = f32(0.0)
+                i = i + 1
+            }
+
+            // 3) 子元素内容需求：Auto 取最大内容；Star 记录内容下限（可用空间无限时使用）。
+            i = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let c = ClampIndex(child.GridColumn, cols)
+                let r = ClampIndex(child.GridRow, rows)
+                var cs = child.GridColumnSpan
+                if cs < 1
+                {
+                    cs = 1
+                }
+
+                if c + cs > cols
+                {
+                    cs = cols - c
+                }
+
+                var rs = child.GridRowSpan
+                if rs < 1
+                {
+                    rs = 1
+                }
+
+                if r + rs > rows
+                {
+                    rs = rows - r
+                }
+
+                let shareW = child.OuterWidth / f32(cs)
+                let shareH = child.OuterHeight / f32(rs)
+
+                var k = c
+                while k < c + cs
+                {
+                    let def = ColumnLength(k)
+                    if def.Unit == GridUnitType.Auto
+                    {
+                        if shareW > _colSizes[k]
+                        {
+                            _colSizes[k] = shareW
+                        }
+                    }
+                    else if def.Unit == GridUnitType.Star
+                    {
+                        if shareW > _colContent[k]
+                        {
+                            _colContent[k] = shareW
+                        }
+                    }
+
+                    k = k + 1
+                }
+
+                k = r
+                while k < r + rs
+                {
+                    let def = RowLength(k)
+                    if def.Unit == GridUnitType.Auto
+                    {
+                        if shareH > _rowSizes[k]
+                        {
+                            _rowSizes[k] = shareH
+                        }
+                    }
+                    else if def.Unit == GridUnitType.Star
+                    {
+                        if shareH > _rowContent[k]
+                        {
+                            _rowContent[k] = shareH
+                        }
+                    }
+
+                    k = k + 1
+                }
+
+                i = i + 1
+            }
+
+            // 4) Star 分配：有限空间按权重分剩余；无限（StackPanel 方向）用内容下限。
+            var fixedW = f32(0.0)
+            var fixedH = f32(0.0)
+            var starWeightW = f32(0.0)
+            var starWeightH = f32(0.0)
+            i = 0
+            while i < cols
+            {
+                let def = ColumnLength(i)
+                if def.Unit == GridUnitType.Star
+                {
+                    starWeightW = starWeightW + def.Value
+                }
+                else
+                {
+                    fixedW = fixedW + _colSizes[i]
+                }
+
+                i = i + 1
+            }
+
+            i = 0
+            while i < rows
+            {
+                let def = RowLength(i)
+                if def.Unit == GridUnitType.Star
+                {
+                    starWeightH = starWeightH + def.Value
+                }
+                else
+                {
+                    fixedH = fixedH + _rowSizes[i]
+                }
+
+                i = i + 1
+            }
+
+            let infiniteW = availableW >= f32(90000.0)
+            let infiniteH = availableH >= f32(90000.0)
+            var remainingW = availableW - fixedW
+            if remainingW < f32(0.0)
+            {
+                remainingW = f32(0.0)
+            }
+
+            var remainingH = availableH - fixedH
+            if remainingH < f32(0.0)
+            {
+                remainingH = f32(0.0)
+            }
+
+            i = 0
+            while i < cols
+            {
+                let def = ColumnLength(i)
+                if def.Unit == GridUnitType.Star
+                {
+                    if infiniteW
+                    {
+                        _colSizes[i] = _colContent[i]
+                    }
+                    else if starWeightW > f32(0.0)
+                    {
+                        _colSizes[i] = remainingW * def.Value / starWeightW
+                    }
+                    else
+                    {
+                        _colSizes[i] = f32(0.0)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            i = 0
+            while i < rows
+            {
+                let def = RowLength(i)
+                if def.Unit == GridUnitType.Star
+                {
+                    if infiniteH
+                    {
+                        _rowSizes[i] = _rowContent[i]
+                    }
+                    else if starWeightH > f32(0.0)
+                    {
+                        _rowSizes[i] = remainingH * def.Value / starWeightH
+                    }
+                    else
+                    {
+                        _rowSizes[i] = f32(0.0)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            // 5) 累积偏移。
+            var acc = f32(0.0)
+            i = 0
+            while i < cols
+            {
+                _colOffsets[i] = acc
+                acc = acc + _colSizes[i]
+                i = i + 1
+            }
+
+            _colOffsets[cols] = acc
+
+            acc = f32(0.0)
+            i = 0
+            while i < rows
+            {
+                _rowOffsets[i] = acc
+                acc = acc + _rowSizes[i]
+                i = i + 1
+            }
+
+            _rowOffsets[rows] = acc
+        }
+    }
+}
