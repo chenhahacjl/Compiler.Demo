@@ -1,0 +1,51 @@
+// Cocoa UI 库 · System.UI.Backends
+// Win32RenderTarget —— IRenderTarget 的 Win32 实现（HWND + 客户区尺寸）。
+// 窗口 Resize 后调用 Refresh() 重新读取客户区尺寸，再交给后端的 Resize。
+
+using System.UI.Rendering
+
+namespace System.UI.Backends
+{
+    public class Win32RenderTarget extends IRenderTarget
+    {
+        private field _hwnd: nint
+        private field _width: i32
+        private field _height: i32
+
+        public constructor(hwnd: nint, width: i32, height: i32)
+        {
+            _hwnd = hwnd
+            _width = width
+            _height = height
+        }
+
+        public function NativeHandle(): nint
+        {
+            return _hwnd
+        }
+
+        public function Width(): i32
+        {
+            return _width
+        }
+
+        public function Height(): i32
+        {
+            return _height
+        }
+
+        /// <summary>重新读取窗口客户区尺寸（轮询架构下由宿主每帧/Resize 时调用）。</summary>
+        public function Refresh(): void
+        {
+            if _hwnd == 0
+            {
+                return
+            }
+
+            var rc = new i32[4]
+            User32.GetClientRect(_hwnd, rc)
+            _width = rc[2]
+            _height = rc[3]
+        }
+    }
+}

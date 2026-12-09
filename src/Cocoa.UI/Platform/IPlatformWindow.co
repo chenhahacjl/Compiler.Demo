@@ -1,0 +1,19 @@
+// Cocoa UI 库 · System.UI.Platform
+// IPlatformWindow —— 平台窗口抽象（对应 Avalonia Win32Platform 的最小面）。
+// 轮询架构：Pump 每帧调用一次，返回 false 表示退出（ESC / 窗口消失）。
+
+using System.UI
+
+namespace System.UI.Platform
+{
+    public interface IPlatformWindow
+    {
+        function Create(title: string, width: i32, height: i32): bool
+        function Pump(io: ImGuiIO): bool
+        function Width(): i32
+        function Height(): i32
+        function NativeHandle(): nint
+        function Sleep(ms: i32): void
+        function Destroy(): void
+    }
+}

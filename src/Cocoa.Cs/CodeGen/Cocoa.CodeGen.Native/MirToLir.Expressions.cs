@@ -896,7 +896,16 @@ namespace Cocoa.CodeGen.Native
         {
             var instructions = _builder.CurrentFunction.Instructions;
             var root = NativeObjectModel.VirtualRoot(method);
-            var slot = _virtualSlots[root];
+            if (!_virtualSlots.TryGetValue(root, out var slot))
+            {
+                // 库形态（如 System.UI.Native.dll）：调用点所在类型只以形参/字段出现、本模块无 new 实例，
+                // 存活类集合不含其声明链，AssignVirtualSlots 未登记该虚根。
+                // 追加到末尾（不影响既有槽号）；消费方模块须按同一槽序（跨模块虚槽表统一为 S3 前置项）。
+                slot = _nextVirtualSlot;
+                _nextVirtualSlot = _nextVirtualSlot + 1;
+                _virtualSlots.Add(root, slot);
+            }
+
             var pointerSize = _isX64 ? 8 : 4;
 
             var vtable = AllocateRegister(LirType.Addr);

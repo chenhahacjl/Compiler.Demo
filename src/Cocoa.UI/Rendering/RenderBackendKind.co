@@ -1,0 +1,12 @@
+// Cocoa UI 库 · System.UI.Rendering
+// RenderBackendKind —— 渲染后端标识（对齐 Avalonia 的平台/渲染后端枚举）。
+// Gdi 为参考实现与永久回退；Skia 为可选实现（独立程序集 System.UI.Skia）。
+
+namespace System.UI.Rendering
+{
+    public enum RenderBackendKind
+    {
+        Gdi = 0,
+        Skia = 1,
+    }
+}

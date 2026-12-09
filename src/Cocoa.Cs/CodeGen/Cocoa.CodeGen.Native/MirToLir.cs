@@ -54,6 +54,8 @@ namespace Cocoa.CodeGen.Native
 
         /// <summary>M4：根方法 → vtable 槽索引（可达性收敛后分配）。</summary>
         private Dictionary<FunctionSymbol, int> _virtualSlots = new();
+        /// <summary>追加槽游标：库形态下「类型未在本模块实例化」的虚根按需分配（见 EmitLoadVirtualFunctionPointer）。</summary>
+        private int _nextVirtualSlot;
 
         /// <summary>M4：类实例布局缓存（字段偏移 + 实例尺寸）。</summary>
         private readonly Dictionary<NamedTypeSymbol, (Dictionary<FieldSymbol, int> Offsets, int InstanceSize)> _layoutCache = new();
@@ -379,6 +381,11 @@ namespace Cocoa.CodeGen.Native
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
+                    if (System.Environment.GetEnvironmentVariable("COCOA_NATIVE_DEBUG") != null)
+                    {
+                        System.Console.Error.WriteLine($"[native-lib-skip] {(function.ContainingClass?.FullName ?? "")}.{function.Name}: {ex}");
+                    }
+
                     if (_functionMap.Remove(function))
                     {
                         _irProgram.Functions.Remove(irFunction);
@@ -455,6 +462,7 @@ namespace Cocoa.CodeGen.Native
             }
 
             _virtualSlots = NativeObjectModel.AssignVirtualSlots(_liveClasses);
+            _nextVirtualSlot = _virtualSlots.Count == 0 ? 0 : _virtualSlots.Values.Max() + 1;
             return reachable;
         }
 

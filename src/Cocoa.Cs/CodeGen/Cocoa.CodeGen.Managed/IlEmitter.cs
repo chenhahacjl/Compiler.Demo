@@ -284,12 +284,23 @@ namespace Cocoa.CodeGen.Managed
                     }
                     else if (iface.ContainingLibrary != null && iface.TypeKind == TypeKind.Interface)
                     {
-                        // coa 库接口（BCL 同名接口）：无 TypeDef，按全名直联。
-                        // 仅当 BCL 对应物确实为接口时才重定向（System.IO.Stream 在 Cocoa 是接口、BCL 是类 → 跳过，
-                        // 否则 TypeDef 会"把类当接口实现"被 CLR 拒绝）。
+                        // coa 库接口分两类：
+                        // 1) BCL 同名接口（IDisposable/IEnumerable 等）：无 TypeDef，按全名直联 BCL TypeRef。
+                        //    仅当 BCL 对应物确实为接口时才重定向（System.IO.Stream 在 Cocoa 是接口、BCL 是类 → 跳过，
+                        //    否则 TypeDef 会"把类当接口实现"被 CLR 拒绝）。
+                        // 2) 用户自定义接口（如 System.UI.Rendering.IRenderBackend）：本库发射 TypeDef，
+                        //    InterfaceImpl 指向该 TypeDef（与 Co IlDriver 的 B3t 逻辑一致）。
                         if (_framework.IsInterfaceInReferences(iface.FullName))
                         {
                             typeDef.Interfaces.Add(new IlInterfaceImpl(null, _framework.RequireType(iface.FullName)));
+                        }
+                        else
+                        {
+                            var ifaceDef = FindEmittedTypeDef(iface);
+                            if (ifaceDef != null)
+                            {
+                                typeDef.Interfaces.Add(new IlInterfaceImpl(ifaceDef, null));
+                            }
                         }
                     }
                     else
@@ -902,6 +913,50 @@ namespace Cocoa.CodeGen.Managed
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// 查找本程序集已登记的 TypeDef：先按符号 identity，再按全名兜底
+        /// （.coa 读侧重建的符号可能与类声明持有不同实例，与 6f-1 库类溯源同系）。
+        /// </summary>
+        private IlTypeDef? FindEmittedTypeDef(NamedTypeSymbol type)
+        {
+            if (_classTypeDefs.TryGetValue(type, out var def))
+            {
+                return def;
+            }
+
+            foreach (var pair in _classTypeDefs)
+            {
+                if (pair.Key.FullName == type.FullName)
+                {
+                    return pair.Value;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// coa 库类型 → 程序集名溯源：先按 identity，再按全名兜底
+        /// （消费侧绑定可能持有 .coa 重建的不同符号实例）。
+        /// </summary>
+        private string? FindCoaAssemblyForType(NamedTypeSymbol type)
+        {
+            if (_coaAssemblies.TryGetValue(type, out var assembly))
+            {
+                return assembly;
+            }
+
+            foreach (var entry in _coaAssemblies)
+            {
+                if (entry.Key is NamedTypeSymbol named && named.FullName == type.FullName)
+                {
+                    return entry.Value;
+                }
+            }
+
+            return null;
         }
 
         private void EmitClassDeclaration(NamedTypeSymbol classType, IlTypeRef multicastDelegateRef)
@@ -1599,9 +1654,13 @@ namespace Cocoa.CodeGen.Managed
                     return IlType.Class(_framework.RequireType("System.Type"));
                 }
 
-                // coa 库接口（System.IDisposable / IEnumerable 等 BCL 同名接口）：无 TypeDef，按全名直联 BCL TypeRef。
-                // （接口在 .coa 重建后 ContainingLibrary 已回填，正值系统库与消费方共享接口成员。）
-                if (classType.ContainingLibrary != null && classType.TypeKind == TypeKind.Interface)
+                // coa 库接口分两类：
+                // 1) BCL 同名接口（System.IDisposable / IEnumerable 等）：无 TypeDef，按全名直联 BCL TypeRef。
+                //    （接口在 .coa 重建后 ContainingLibrary 已回填，正值系统库与消费方共享接口成员。）
+                // 2) 用户自定义接口（如 System.UI.Rendering.IRenderBackend）：BCL 无同名类型，
+                //    必须落到本库发射的 TypeDef（见下方 _classTypeDefs 查找），与 Co IlDriver 一致。
+                if (classType.ContainingLibrary != null && classType.TypeKind == TypeKind.Interface &&
+                    _framework.IsInterfaceInReferences(classType.FullName))
                 {
                     return IlType.Class(_framework.RequireType(classType.FullName));
                 }

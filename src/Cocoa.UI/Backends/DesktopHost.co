@@ -1,0 +1,44 @@
+// Cocoa UI 库 · System.UI.Backends
+// DesktopHost —— 桌面默认宿主：Win32 窗口 + GDI 后端 + UiHost。
+// 给应用一个 WinForms 风格入口：整帧循环、退出码与资源销毁都在库里完成。
+
+using System.UI
+using System.UI.Platform
+using System.UI.Rendering
+
+namespace System.UI.Backends
+{
+    public static class DesktopHost
+    {
+        /// <summary>一行启动：建窗 → 逐帧渲染 view → ESC/窗口消失退出（默认 GDI，深色清屏）。</summary>
+        public static function Run(title: string, width: i32, height: i32, view: UIView): i32
+        {
+            return RunWith(title, width, height, view, DefaultOptions(), 4096, 64)
+        }
+
+        /// <summary>显式选项/容量版本；S3 起 options.Backend 可切 Skia，初始化失败时由调用方回退。</summary>
+        public static function RunWith(title: string, width: i32, height: i32, view: UIView,
+                                       options: RenderOptions, capacity: i32, storageCapacity: i32): i32
+        {
+            var window = new Win32PlatformWindow()
+            if !window.Create(title, width, height)
+            {
+                return 1
+            }
+
+            var target = new Win32RenderTarget(window.NativeHandle(), window.Width(), window.Height())
+            var backend: IRenderBackend = new GdiRenderBackend()
+            var host = new UiHost(title, window, target, backend, options, capacity, storageCapacity)
+            return host.Run(view)
+        }
+
+        /// <summary>默认渲染选项（深色背景，与既有样例视觉一致）。</summary>
+        public static function DefaultOptions(): RenderOptions
+        {
+            var options = new RenderOptions()
+            options.Backend = RenderBackendKind.Gdi
+            options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+            return options
+        }
+    }
+}

@@ -19,6 +19,40 @@
 
 ## 2. 快速上手
 
+### 2.1 一行启动（推荐，WinForms 风格）
+
+`ImGui.Run` 把建窗、消息泵、双缓冲、退出清理都收进库里，只需描述界面：
+
+```cocoa
+using System
+using System.UI
+
+class DemoForm extends UIView
+{
+    public override function Body(gui: ImGui): void
+    {
+        gui.Label("Hello")
+        if gui.Button("Click Me") { Console.WriteLine("clicked") }
+        gui.SameLine()
+        gui.CheckBox("Enable", 1)          // 第二参 = 持久状态 id
+        gui.TrackBarFloat("Value", 2, f32(0.0), f32(100.0))
+        gui.ProgressBar(f32(0.35))
+    }
+}
+
+function Main(): i32
+{
+    return ImGui.Run("Demo", 640, 420, new DemoForm())   // 等价 WinForms Application.Run(new Form())
+}
+```
+
+返回码：`0` 正常退出（ESC/窗口消失）、`1` 建窗失败、`2` 渲染后端初始化失败。
+需要自定义容量/后端时用 `DesktopHost.RunWith(title, w, h, view, options, capacity, storageCapacity)`。
+
+### 2.2 低层循环（兼容路径）
+
+需要自己控制窗口/输入/呈现时，可直接用原语（与历史样例一致）：
+
 ```cocoa
 using System
 using System.UI
@@ -124,9 +158,38 @@ gui.PopStyleVar()
 
 | 类 | 职责 |
 |----|------|
-| `Win32Window` | `Create`（内建 `STATIC` 类）/`Pump`（PeekMessage + 光标/按键/字符/滚轮采样）/`Destroy`/`Now`/`Sleep` |
-| `Win32GDIBackend` | `CreateBuffer`/`Present`（memDC 双缓冲 + Polygon/TextOutW + BitBlt）/`DestroyBuffer` |
+| `Win32Window` | 低层工具：`Create`（内建 `STATIC` 类）/`Pump`（PeekMessage + 光标/按键/字符/滚轮采样）/`Destroy`/`Now`/`Sleep` |
+| `Win32GDIBackend` | 低层工具：`CreateBuffer`/`Present`（memDC 双缓冲 + Polygon/TextOutW + BitBlt）/`DestroyBuffer` |
 | `Win32Imports` | user32/kernel32/gdi32 extern 声明（句柄统一 `nint`） |
+
+### 4.1 渲染抽象（`System.UI.Rendering`）
+
+分层对齐 Avalonia 的"渲染接口 ↔ 平台实现"，自研实现、无外部运行时依赖：
+
+| 类型 | 职责 |
+|------|------|
+| `IRenderBackend` | 后端生命周期：`Initialize` / `Resize` / `BeginFrame` / `Submit(drawList)` / `EndFrame` / `Dispose` |
+| `IRenderTarget` | 呈现目标（窗口句柄/尺寸/刷新），后端只依赖此接口 |
+| `RenderOptions` | 后端选择（`Backend`）、清屏色等初始化参数 |
+| `RenderBackendKind` | `Gdi` / `Skia` 后端标识 |
+| `GdiRenderBackend` | `IRenderBackend` 的 GDI 参考实现（复用 `Win32GDIBackend`） |
+| `Win32RenderTarget` | `IRenderTarget` 的 Win32 窗口实现 |
+
+> S1 阶段：抽象已落地、GDI 后端可用；Skia 后端（S3）后续接入。
+> `Win32GDIBackend` 保持原签名作为兼容入口与低层工具，`GdiRenderBackend` 在其上做接口适配。
+
+### 4.2 平台窗口与宿主（`System.UI.Platform` / `System.UI.Backends`）
+
+| 类型 | 职责 |
+|------|------|
+| `IPlatformWindow` | 平台窗口抽象：`Create`/`Pump`/`Width`/`Height`/`NativeHandle`/`Sleep`/`Destroy` |
+| `Win32PlatformWindow` | `IPlatformWindow` 的 Win32 实现（包装 `Win32Window`，每帧刷新客户区尺寸） |
+| `UiHost` | 应用宿主：Pump → NewFrame → 视图 → 呈现 → Sleep；负责 Resize 与清理，暴露 `Gui`/`IO` 属性 |
+| `DesktopHost` | 桌面默认组合（Win32 窗口 + GDI 后端 + `UiHost`）：`Run` / `RunWith` |
+| `ImGui.Run` | 一行入口，等价 `DesktopHost.Run`（WinForms `Application.Run` 风格） |
+
+> `UiHost` 只依赖 `IPlatformWindow`/`IRenderBackend` 抽象；Win32/GDI 的具体组装在 `DesktopHost`，
+> 保证核心 `ImGui`/`Widgets` 不引用 Win32。
 
 **双后端**：同一份 `System.UI`（`.coa`）同时供 `-b dotnet`（IL, `net48`）与 `-b native --platform x64` 使用。native 侧由代码生成器自动编组 extern 实参：`string → LPCWSTR`、值类型数组 → 元素区指针（无需后端专属 import 层）。示例见 `samples/Samples/UI/{BasicUI,AdvancedUI,NativeUI}`。
 
@@ -139,10 +202,13 @@ gui.PopStyleVar()
 - 无 `PushID/PopID` 的 ID 栈；`Begin` 仅单根窗口，无多窗口浮动/停靠。
 - 无消息 `DispatchMessage`：窗口关闭按钮无效，用 ESC 退出。
 - native extern 编组覆盖 `string` 与值类型数组；`string[]`/引用类型数组、结构体按值尚未编组。
+- native 共享库模式下，库内对「库自身未实例化的类型」做虚调用（如 `UIView.Body`）依赖 vtable
+  追加槽；跨模块虚槽表统一前，仅建议在单模块/合并构建中使用，S3 前补齐。
 - 值表达式约束：不使用 `^`/`~` 运算符与参数赋值（当前实现以等价写法规避）。
 
 ## 6. 综合示例
 
+- `samples/Samples/UI/BasicUI/`：最小示例，已迁移到 `ImGui.Run` 一行入口（`DemoForm` + 一行 `Main`）。
 - `samples/Samples/UI/AdvancedUI/`：工具栏（计数/重置/主题三态切换 Dark→Light→Classic）+ 左右双 `BeginPanel` 面板（导航 `TreeView`/`GroupBox` + 内容区控件）+ 进度条/滑块/`TextBox` + 12 行可滚动日志列表；计数为正时以 `PushStyleColor` 高亮。
 - `samples/Samples/UI/NativeUI/`：`-b native --platform x64` 最小示例（Label/Button/CheckBox/TrackBar/TrackBarFloat/ProgressBar/GroupBox/Panel）。
 - `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7）。

@@ -1535,6 +1535,21 @@ namespace Cocoa.CodeGen.Managed
                     }
                 }
 
+                // coa 库方法兜底（6f-1 同系）：方法符号按 identity 未命中溯源表时，
+                // 以宿主类型全名回溯源表，合成 [Lib]Type.Member 的 MemberRef。
+                // 典型场景：消费方绑定到的接口成员来自 .coa 重建符号，与库 Functions 表实例不同。
+                if (!_methods.ContainsKey(instanceMethod))
+                {
+                    var coaAssemblyFallback = instanceMethod.ContainingClass == null
+                        ? null
+                        : FindCoaAssemblyForType(instanceMethod.ContainingClass);
+                    if (coaAssemblyFallback != null)
+                    {
+                        il.Emit(IlOpCodeTable.Get(op), CoaMethodRef(instanceMethod, coaAssemblyFallback));
+                        return;
+                    }
+                }
+
                 il.Emit(IlOpCodeTable.Get(op), _methods[instanceMethod]);
                 return;
             }

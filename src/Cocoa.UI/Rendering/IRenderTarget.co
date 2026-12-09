@@ -1,0 +1,13 @@
+// Cocoa UI 库 · System.UI.Rendering
+// IRenderTarget —— 渲染目标（窗口客户区或离屏位图）。
+// 对应 Avalonia 的 IRenderTarget；S1 由 Win32RenderTarget 实现，后续可加离屏目标。
+
+namespace System.UI.Rendering
+{
+    public interface IRenderTarget
+    {
+        function Width(): i32
+        function Height(): i32
+        function NativeHandle(): nint
+    }
+}

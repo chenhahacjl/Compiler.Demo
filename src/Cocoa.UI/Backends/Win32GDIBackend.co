@@ -33,6 +33,12 @@ namespace System.UI.Backends
             User32.FillRect(memDC, rc, bg)
             Gdi32.DeleteObject(bg)
 
+            // Polygon 会用当前画笔描边：内存 DC 的缺省画笔是 BLACK_PEN，
+            // 每个三角形都会被描一圈黑边，两块三角形共享的对角边因此显形（“中间一条斜线”）。
+            // 选入库存 NULL_PEN（索引 8）关闭描边，只保留画刷填充。
+            let nullPen = Gdi32.GetStockObject(8)
+            Gdi32.SelectObject(memDC, nullPen)
+
             let idxCount = drawList.IndexCount
             var i: i32 = 0
             while i + 2 < idxCount

@@ -1,0 +1,20 @@
+// Cocoa UI 库 · System.UI.Rendering
+// IRenderBackend —— 渲染后端抽象（对应 Avalonia 的 IPlatformRenderInterface）。
+// 生命周期：Initialize → (Resize | BeginFrame → Submit* → EndFrame)* → Dispose。
+// Submit 每帧可调用多次（主界面 + 叠加层），由后端合并；立即模式数据每帧复用，
+// 因此 BeginFrame/EndFrame 之间不得保留对 drawList 的引用。
+
+namespace System.UI.Rendering
+{
+    public interface IRenderBackend
+    {
+        function Kind(): RenderBackendKind
+        function Initialize(target: IRenderTarget, options: RenderOptions): bool
+        function Resize(width: i32, height: i32): void
+        function BeginFrame(clearColor: i32): void
+        function Submit(drawList: ImGuiDrawList): void
+        function EndFrame(): void
+        function IsHardwareAccelerated(): bool
+        function Dispose(): void
+    }
+}

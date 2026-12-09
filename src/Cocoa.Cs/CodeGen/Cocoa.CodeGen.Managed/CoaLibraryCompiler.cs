@@ -71,9 +71,17 @@ namespace Cocoa.CodeGen.Managed
             }
 
             // 6e-M35：库 extern 函数（import P/Invoke，无 body）同样进发射清单——本地 MethodDef+ImplMap（kernel32.dll 等 native import）
+            // 用户接口/抽象类方法：无 body 但必须有 MethodDef（abstract virtual newslot），否则消费方
+            // 无法解析接口成员 MemberRef（Co IlDriver 已按同一规则发射，此处对齐）。
             foreach (var fn in coa.Functions)
             {
-                if (fn.IsExtern && !functionsBuilder.ContainsKey(fn))
+                if (functionsBuilder.ContainsKey(fn))
+                {
+                    continue;
+                }
+
+                if (fn.IsExtern ||
+                    (fn.IsAbstract && fn.ContainingClass?.IsGenericDefinition != true))
                 {
                     functionsBuilder.Add(fn, new BoundBlockStatement(null!, ImmutableArray<BoundStatement>.Empty));
                 }

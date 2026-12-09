@@ -522,6 +522,64 @@ function Main(): i32
 - 双向绑定经 `Storage`（非 getter/setter lambda 属性代理）；`@State`/trailing lambda 仍为编译器远期项。
 - 组合子为保序立即模式（无保留树/差异更新）。
 
+## 18. 实施记录（S1 渲染抽象，2026-12-09）
+
+**目标**：引入 Avalonia 式渲染分层（渲染抽象 / 显示列表 / 平台窗口 / 后端回退），自研实现，
+不引入 Avalonia/WPF 运行时依赖；先落地「渲染抽象 + GDI 参考实现」，行为零变化。
+
+**新增**（`src/Cocoa.UI/`）：
+- `Rendering/RenderBackendKind.co`、`Rendering/RenderOptions.co`、`Rendering/IRenderTarget.co`、`Rendering/IRenderBackend.co`；
+- `Backends/GdiRenderBackend.co`（`IRenderBackend` → `Win32GDIBackend` 适配）、`Backends/Win32RenderTarget.co`；
+- `Win32GDIBackend` 保留低层 API（兼容入口），行为不变。
+
+**编译器前提（Cs 发射器补齐自定义接口跨 `.coa` 消费）**：
+1. `IlEmitter.ToIlType`：库接口仅 BCL 同名者重定向 TypeRef，用户自定义接口落本程序集 TypeDef；
+2. `InterfaceImpl`：用户接口指向 TypeDef（BCL 接口仍指向 TypeRef）；
+3. `CoaLibraryCompiler`：库内 abstract/接口方法补发 MethodDef（abstract virtual newslot）；
+4. 成员调用对 `.coa` 重建符号做「宿主类型全名 → 程序集」兜底，合成库 MemberRef。
+
+**渲染修复**：GDI `Polygon` 缺省 `BLACK_PEN` 会给每个三角形描边，矩形（两三角形）共享对角边显形；
+`Present` 选入 `NULL_PEN`（库存对象 8）关闭描边。
+
+**验证**：System.UI 重建 0 error/warning；四样例（IL net48 ×3 + native x64 ×1）重建启动、
+窗口截图确认无斜线；`UiCoreTests` 7/7（新增 `RenderBackend_Contract_Evaluator`）；
+CodeAnalysis 2016/2016、Integration 291/291、CodeGen 1146/1146。
+
+**后续**：S2 `IPlatformWindow`/`UiHost`；S3 `System.UI.Skia`（x64 + x86）。native 后端
+「库接口实现」vtable 需在 S2 前评估（详见渲染计划 §9.7）。
+
+## 19. 实施记录（S2 平台窗口 + UiHost，2026-12-09）
+
+**目标**：把样例里的「建窗 / 消息泵 / 双缓冲 / 退出清理」收进库，提供 WinForms 风格的
+`Application.Run(new Form())` 等价入口；同时保留低层循环作为兼容路径。
+
+**新增**（`src/Cocoa.UI/`）：
+- `Platform/IPlatformWindow.co`：`Create/Pump/Width/Height/NativeHandle/Sleep/Destroy`；
+- `Platform/UiHost.co`：主循环（Pump → NewFrame → 视图 → 呈现 → Sleep）+ Resize 检测 + 清理，
+  持有 `ImGui`/`ImGuiIO` 并暴露 `Gui`/`IO` 属性；
+- `Backends/Win32PlatformWindow.co`：包装 `Win32Window`，每帧刷新客户区尺寸；
+- `Backends/DesktopHost.co`：`Run` / `RunWith`（Win32 + GDI + 默认深色清屏）；
+- `Backends/ImGuiHosting.co`：`ImGui.Run(title, w, h, view)` 一行入口（委托 `DesktopHost`）。
+
+**示例**：
+
+```cocoa
+class Form extends UIView
+{
+    public override function Body(gui: ImGui): void { gui.Label("Hello") }
+}
+
+function Main(): i32 { return ImGui.Run("Demo", 640, 420, new Form()) }
+```
+
+**native 修复**：库内对未在本模块实例化的类型做虚调用时（`UiHost` → `view.Render` → 虚 `Body`），
+`_virtualSlots` 缺根导致 `System.UI.Native.dll` 生成失败；`EmitLoadVirtualFunctionPointer`
+改为追加槽（既有槽号不变）。遗留：跨模块虚槽表统一（S3 前置）。
+
+**验证**：BasicUI 迁移后行数 ~80 → ~55，窗口/控件/ESC 一致；AdvancedUI/DeclarativeUI/NativeUI
+旧路径正常；`UiCoreTests` 8/8（新增 UiHost 循环契约）；CodeAnalysis 2017/2017、
+CodeGen 1146/1146、Integration 292/292、SelfHosting 295/295（9 跳过）。
+
 
 
 

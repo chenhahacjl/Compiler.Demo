@@ -1,0 +1,22 @@
+// Cocoa UI 库 · System.UI.Rendering
+// RenderOptions —— 渲染配置（后端选择 / 清屏色 / 垂直同步 / DPI 缩放）。
+// 颜色沿用 ImGuiStyle 的 ABGR i32 打包，由具体后端转换。
+
+namespace System.UI.Rendering
+{
+    public class RenderOptions
+    {
+        public property Backend: RenderBackendKind { get set }
+        public property ClearColor: i32 { get set }
+        public property VSync: bool { get set }
+        public property Scale: f32 { get set }
+
+        public constructor()
+        {
+            Backend = RenderBackendKind.Gdi
+            ClearColor = 0
+            VSync = false
+            Scale = f32(1.0)
+        }
+    }
+}

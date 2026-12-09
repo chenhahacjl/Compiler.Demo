@@ -42,6 +42,8 @@ namespace Cocoa.Tests.CodeAnalysis
                 Path.Combine(root, "ImGui.co"),
                 Path.Combine(root, "Declarative.co"),
             };
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Rendering"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Widgets"), "*.co"));
             return files.ToArray();
         }
@@ -285,6 +287,263 @@ function Main(): i32
             var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
             trees.Add(SyntaxTree.Parse(DeclarativeHarness));
             AssertExpected(trees, DeclarativeExpected);
+        }
+
+        private const string RenderBackendHarness = @"using System
+using System.UI
+using System.UI.Rendering
+
+class ProbeTarget extends IRenderTarget
+{
+    private field _hwnd: nint
+    private field _width: i32
+    private field _height: i32
+
+    public constructor(hwnd: nint, width: i32, height: i32)
+    {
+        _hwnd = hwnd
+        _width = width
+        _height = height
+    }
+
+    public function Width(): i32
+    {
+        return _width
+    }
+
+    public function Height(): i32
+    {
+        return _height
+    }
+
+    public function NativeHandle(): nint
+    {
+        return _hwnd
+    }
+}
+
+class ProbeBackend extends IRenderBackend
+{
+    private field _log: i32[]
+
+    public constructor(log: i32[])
+    {
+        _log = log
+    }
+
+    public function Kind(): RenderBackendKind
+    {
+        return RenderBackendKind.Skia
+    }
+
+    public function Initialize(target: IRenderTarget, options: RenderOptions): bool
+    {
+        _log[0] = _log[0] + 1
+        return i32(options.Backend) == i32(RenderBackendKind.Skia)
+    }
+
+    public function Resize(width: i32, height: i32): void
+    {
+        _log[1] = _log[1] + 1
+    }
+
+    public function BeginFrame(clearColor: i32): void
+    {
+        _log[2] = _log[2] + 1
+    }
+
+    public function Submit(drawList: ImGuiDrawList): void
+    {
+        _log[3] = _log[3] + 1
+    }
+
+    public function EndFrame(): void
+    {
+        _log[4] = _log[4] + 1
+    }
+
+    public function IsHardwareAccelerated(): bool
+    {
+        return false
+    }
+
+    public function Dispose(): void
+    {
+        _log[5] = _log[5] + 1
+    }
+}
+
+function Main(): i32
+{
+    var log = new i32[6]
+    var target = new ProbeTarget(0, 640, 480)
+    var options = new RenderOptions()
+    options.Backend = RenderBackendKind.Skia
+    options.ClearColor = 123
+
+    var concrete = new ProbeBackend(log)
+    var backend: IRenderBackend = concrete
+    var ifaceTarget: IRenderTarget = target
+
+    Console.WriteLine(i32(backend.Kind()))
+    Console.WriteLine(backend.Initialize(ifaceTarget, options))
+    Console.WriteLine(ifaceTarget.Width())
+    Console.WriteLine(ifaceTarget.Height())
+    Console.WriteLine(backend.IsHardwareAccelerated())
+
+    backend.Resize(800, 600)
+    backend.BeginFrame(options.ClearColor)
+    var dl = new ImGuiDrawList(64)
+    dl.AddRectFilled(f32(0.0), f32(0.0), f32(10.0), f32(10.0), 7)
+    backend.Submit(dl)
+    backend.Submit(dl)
+    backend.EndFrame()
+    backend.Dispose()
+
+    Console.WriteLine(log[0])
+    Console.WriteLine(log[1])
+    Console.WriteLine(log[2])
+    Console.WriteLine(log[3])
+    Console.WriteLine(log[4])
+    Console.WriteLine(log[5])
+    return 0
+}";
+
+        private const string RenderBackendExpected = "1\nTrue\n640\n480\nFalse\n1\n1\n1\n2\n1\n1\n";
+
+        [Fact]
+        public void RenderBackend_Contract_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(RenderBackendHarness));
+            AssertExpected(trees, RenderBackendExpected);
+        }
+
+        private const string UiHostHarness = @"using System
+using System.UI
+using System.UI.Platform
+using System.UI.Rendering
+
+class FakeTarget extends IRenderTarget
+{
+    private field _width: i32
+    private field _height: i32
+
+    public constructor(width: i32, height: i32)
+    {
+        _width = width
+        _height = height
+    }
+
+    public function Width(): i32 { return _width }
+    public function Height(): i32 { return _height }
+    public function NativeHandle(): nint { return 0 }
+}
+
+class FakeWindow extends IPlatformWindow
+{
+    private field _pumps: i32
+    private field _destroyed: i32
+
+    public constructor()
+    {
+        _pumps = 0
+        _destroyed = 0
+    }
+
+    public function Create(title: string, width: i32, height: i32): bool { return true }
+    public function Pump(io: ImGuiIO): bool
+    {
+        _pumps = _pumps + 1
+        return _pumps < 3
+    }
+
+    public function Width(): i32 { return 640 }
+    public function Height(): i32 { return 480 }
+    public function NativeHandle(): nint { return 0 }
+    public function Sleep(ms: i32): void { }
+    public function Destroy(): void { _destroyed = _destroyed + 1 }
+    public function Pumps(): i32 { return _pumps }
+    public function Destroyed(): i32 { return _destroyed }
+}
+
+class LogBackend extends IRenderBackend
+{
+    private field _log: i32[]
+
+    public constructor(log: i32[])
+    {
+        _log = log
+    }
+
+    public function Kind(): RenderBackendKind { return RenderBackendKind.Gdi }
+    public function Initialize(target: IRenderTarget, options: RenderOptions): bool
+    {
+        _log[0] = _log[0] + 1
+        return true
+    }
+
+    public function Resize(width: i32, height: i32): void { _log[1] = _log[1] + 1 }
+    public function BeginFrame(clearColor: i32): void { _log[2] = _log[2] + 1 }
+    public function Submit(drawList: ImGuiDrawList): void { _log[3] = _log[3] + 1 }
+    public function EndFrame(): void { _log[4] = _log[4] + 1 }
+    public function IsHardwareAccelerated(): bool { return false }
+    public function Dispose(): void { _log[5] = _log[5] + 1 }
+}
+
+class TestView extends UIView
+{
+    private field _draws: i32
+
+    public constructor()
+    {
+        _draws = 0
+    }
+
+    public override function Body(gui: ImGui): void
+    {
+        _draws = _draws + 1
+        gui.Label(""hi"")
+    }
+
+    public function Draws(): i32 { return _draws }
+}
+
+function Main(): i32
+{
+    var log = new i32[6]
+    var window = new FakeWindow()
+    var target = new FakeTarget(640, 480)
+    var backend: IRenderBackend = new LogBackend(log)
+    var options = new RenderOptions()
+    options.Backend = RenderBackendKind.Gdi
+    options.ClearColor = 30
+
+    var view = new TestView()
+    var host = new UiHost(""UiHostTest"", window, target, backend, options, 256, 16)
+    var code = host.Run(view)
+
+    Console.WriteLine(code)
+    Console.WriteLine(log[0])
+    Console.WriteLine(log[1])
+    Console.WriteLine(log[2])
+    Console.WriteLine(log[3])
+    Console.WriteLine(log[4])
+    Console.WriteLine(log[5])
+    Console.WriteLine(window.Pumps())
+    Console.WriteLine(window.Destroyed())
+    Console.WriteLine(view.Draws())
+    return 0
+}";
+
+        private const string UiHostExpected = "0\n1\n0\n2\n2\n2\n1\n3\n1\n2\n";
+
+        [Fact]
+        public void UiHost_Run_Loop_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(UiHostHarness));
+            AssertExpected(trees, UiHostExpected);
         }
 
         private static void AssertExpected(List<SyntaxTree> trees, string expected)

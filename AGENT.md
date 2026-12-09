@@ -822,6 +822,42 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
     - 验证：System.UI 重建 0 error/warning；BasicUI/AdvancedUI/DeclarativeUI（IL net48）与
       NativeUI（native x64）重建成功且均可启动窗口；`UiCoreTests` 6/6（含 `io.MouseX`/`io.MouseWheel`
       赋值与 `win.CursorY` 读取，覆盖属性读写）。
+  - **切片 S1：渲染抽象 + GDI 参考实现（2026-12-09）**：
+    - 新增 `src/Cocoa.UI/Rendering/{RenderBackendKind,RenderOptions,IRenderTarget,IRenderBackend}.co`、
+      `Backends/GdiRenderBackend.co`、`Backends/Win32RenderTarget.co`；`Win32GDIBackend` 保留低层 API
+      作为兼容入口，`System.UI.coproj` 纳入 `Rendering/*.co`。
+    - **接口形式保留**（未回退为抽象类）：补齐 Cs IL 发射器对「自定义库接口」的支持——
+      ① `IlEmitter.ToIlType` 仅对 BCL 同名接口重定向 TypeRef，用户接口落本库 TypeDef；
+      ② `InterfaceImpl` 对用户接口指向已发射 TypeDef；③ `CoaLibraryCompiler` 为库内 abstract/接口
+      方法补发 MethodDef（否则消费方无法解析 MemberRef）；④ 成员调用按宿主类型全名兜底合成
+      `.coa` 库 MemberRef（`.coa` 读侧符号与声明符号 identity 不同）。
+    - 渲染缺陷修复：GDI `Polygon` 用缺省 `BLACK_PEN` 描边，矩形（两个三角形）共享对角边显形
+      → `Present` 选入库存 `NULL_PEN`（索引 8）关闭描边。
+    - 验证：System.UI 0/0；四样例重建启动并截图确认无斜线；`UiCoreTests` 7/7（新增
+      `RenderBackend_Contract_Evaluator`）；CodeAnalysis 2016/2016、Integration 291/291、CodeGen 1146/1146。
+    - 遗留：native 后端「库接口实现」vtable reachability 缺口（探针报
+      `vtable implementation 'X' of 'Lib.Impl' was not emitted (unreachable)`；同程序集内正常），
+      由 S2 修复，见下条。
+  - **切片 S2：平台窗口 + UiHost + 一行入口（2026-12-09）**：
+    - 新增 `Platform/IPlatformWindow.co`、`Platform/UiHost.co`（主循环 + Resize 检测 + Begin/End +
+      清理；暴露 `Gui`/`IO` 属性）；`Backends/Win32PlatformWindow.co`、`Backends/DesktopHost.co`
+      （`Run`/`RunWith`：Win32 + GDI + 默认深色清屏）、`Backends/ImGuiHosting.co`（`ImGui.Run`）。
+      `System.UI.coproj` 纳入 `Platform/*.co`。
+    - **一行入口**（WinForms `Application.Run` 风格）：
+      `class Form extends UIView { override Body(gui) {...} }` +
+      `return ImGui.Run("Demo", 640, 420, new Form())`；BasicUI 已迁移（~80 行 → ~55 行）。
+      AdvancedUI/DeclarativeUI/NativeUI 保留旧循环，验证兼容路径。
+    - native 库发射修复：库内对「未在本模块实例化」的类型做虚调用（`view.Render` → `Body`）时
+      `_virtualSlots` 缺该虚根 → 库 DLL 发射失败；`EmitLoadVirtualFunctionPointer` 改为追加槽
+      （既有槽号不变），`System.UI.Native.dll` 恢复生成且无告警；另加
+      `COCOA_NATIVE_DEBUG=1` 时打印被跳过的库函数（4 处 `_functionMap` 静默跳过定位用）。
+    - 遗留（S3 前置）：跨模块虚槽表统一——共享库与应用各自按存活类分配槽号，
+      同一基类在不同模块可能得到不同索引；需确定性全局槽表或随 `.coa` 导出。
+    - 验证：`UiCoreTests` 8/8（新增 `UiHost_Run_Loop_Evaluator`：假窗口/假后端验证
+      3 次 Pump → 2 帧渲染、BeginFrame/Submit/EndFrame 顺序、Dispose/Destroy 各一次）；
+      CodeAnalysis 2017/2017、CodeGen 1146/1146、Integration 292/292（新增
+      `Build_CoaCustomInterface_Consume_Runs`）；SelfHosting 304 项 295 通过 / 9 跳过 / 0 失败；
+      System.UI 0/0；四样例启动，BasicUI 截图确认无斜线；NativeUI 共享库无告警。
 
 ---
 

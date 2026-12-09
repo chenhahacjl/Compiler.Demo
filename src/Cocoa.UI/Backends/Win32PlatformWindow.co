@@ -1,0 +1,72 @@
+// Cocoa UI 库 · System.UI.Backends
+// Win32PlatformWindow —— IPlatformWindow 的 Win32 实现（包装 Win32Window 静态 facade）。
+// 每帧 Pump 后刷新客户区尺寸，供 UiHost 检测 Resize。
+
+using System.UI
+using System.UI.Platform
+
+namespace System.UI.Backends
+{
+    public class Win32PlatformWindow extends IPlatformWindow
+    {
+        private field _hwnd: nint
+        private field _width: i32
+        private field _height: i32
+
+        public constructor()
+        {
+            _hwnd = 0
+            _width = 0
+            _height = 0
+        }
+
+        public function Create(title: string, width: i32, height: i32): bool
+        {
+            _hwnd = Win32Window.Create(title, width, height)
+            _width = width
+            _height = height
+            return _hwnd != 0
+        }
+
+        public function Pump(io: ImGuiIO): bool
+        {
+            if _hwnd == 0
+            {
+                return false
+            }
+
+            var alive = Win32Window.Pump(io, _hwnd)
+            var rc = new i32[4]
+            User32.GetClientRect(_hwnd, rc)
+            _width = rc[2]
+            _height = rc[3]
+            return alive
+        }
+
+        public function Width(): i32
+        {
+            return _width
+        }
+
+        public function Height(): i32
+        {
+            return _height
+        }
+
+        public function NativeHandle(): nint
+        {
+            return _hwnd
+        }
+
+        public function Sleep(ms: i32): void
+        {
+            Win32Window.Sleep(ms)
+        }
+
+        public function Destroy(): void
+        {
+            Win32Window.Destroy(_hwnd)
+            _hwnd = 0
+        }
+    }
+}

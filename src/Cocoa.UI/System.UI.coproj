@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Source Include="*.co" />
+    <Source Include="Rendering/*.co" />
+    <Source Include="Platform/*.co" />
     <Source Include="Widgets/*.co" />
     <Source Include="Backends/*.co" />
   </ItemGroup>

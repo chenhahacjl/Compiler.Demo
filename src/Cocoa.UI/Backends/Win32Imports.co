@@ -44,6 +44,7 @@ namespace System.UI.Backends
             static stdcall function CreateCompatibleDC(hdc: nint): nint
             static stdcall function CreateCompatibleBitmap(hdc: nint, cx: i32, cy: i32): nint
             static stdcall function CreateSolidBrush(color: i32): nint
+            static stdcall function GetStockObject(nObject: i32): nint
             static stdcall function SelectObject(hdc: nint, h: nint): nint
             static stdcall function DeleteObject(ho: nint): i32
             static stdcall function DeleteDC(hdc: nint): i32

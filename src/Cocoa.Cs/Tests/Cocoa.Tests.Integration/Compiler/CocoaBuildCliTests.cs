@@ -753,6 +753,67 @@ namespace MyLib
         }
 
         [Fact]
+        public void Build_CoaCustomInterface_Consume_Runs()
+        {
+            // 回归：自定义接口（非 BCL 同名）跨 .coa 消费——库侧须发 TypeDef/InterfaceImpl/
+            // abstract MethodDef，消费侧调用须能解析接口成员 MemberRef 并经 CLR 接口分派。
+            var root = NewRunDir("coa-custom-iface");
+            var libDir = Path.Combine(root, "Lib");
+            var appDir = Path.Combine(root, "App");
+            Directory.CreateDirectory(libDir);
+            Directory.CreateDirectory(appDir);
+
+            File.WriteAllText(Path.Combine(libDir, "Lib.co"), @"
+namespace MyLib
+{
+    public interface ICalc
+    {
+        function Triple(x: i32): i32
+    }
+
+    public class Calc extends ICalc
+    {
+        public function Triple(x: i32): i32
+        {
+            return x * 3
+        }
+    }
+}
+");
+            File.WriteAllText(Path.Combine(libDir, "Lib.coproj"),
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>Lib</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            File.WriteAllText(Path.Combine(appDir, "main.co"),
+                "using System\nusing MyLib\n\nfunction Main(): i32\n{\n    var c: ICalc = new Calc()\n    Console.WriteLine(c.Triple(3))\n    return 0\n}\n");
+            File.WriteAllText(Path.Combine(appDir, "App.coproj"),
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>App</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <Platform>x64</Platform>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"../Lib/Lib.coproj\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            var libResult = Run($"build \"{Path.Combine(libDir, "Lib.coproj")}\"");
+            Assert.Equal(0, libResult.ExitCode);
+
+            var appResult = Run($"build \"{Path.Combine(appDir, "App.coproj")}\" -b managed-net --dotnet-runtime net9.0");
+            Assert.Equal(0, appResult.ExitCode);
+
+            var exePath = Path.Combine(appDir, "bin", "Debug", "managed", "net9.0", "App.exe");
+            Assert.True(File.Exists(exePath), $"exe missing; stdout=[{appResult.Stdout}]");
+
+            var exitCode = RunProcess(exePath, "", out var output);
+            Assert.Equal(0, exitCode);
+            Assert.Contains("9", output);
+        }
+
+        [Fact]
         public void Build_CoaReference_CopiedToOutput()
         {
             var (libDir, appDir) = CreateCoaLibraryAndApp("copylocal-coa", "managed-net");
