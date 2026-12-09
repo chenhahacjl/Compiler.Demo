@@ -70,13 +70,22 @@ namespace System.UI
 
             _drawList.AddRectFilled(x, y, x + w, y + h, ColorOf(7))
 
+            var comp = ""
+            var compCaret = 0
+            if IsFocused(id) && _io != null
+            {
+                comp = _io.CompositionText
+                compCaret = TextClamp(_io.CompositionCaret, 0, comp.Length)
+            }
+
             let inner = w - f32(8.0)
             let caretX = MeasureText(TextSliceFrom(slot, 0, caret))
             let totalW = MeasureText(TextSlice(slot, len))
+            let compW = MeasureText(comp)
             var scroll = _textScrolls[slot]
-            if caretX - scroll > inner
+            if caretX + compW - scroll > inner
             {
-                scroll = caretX - inner
+                scroll = caretX + compW - inner
             }
 
             if caretX - scroll < f32(0.0)
@@ -120,9 +129,16 @@ namespace System.UI
 
             _drawList.AddText(x + f32(4.0) - scroll, y + f32(3.0), ColorOf(0), TextSlice(slot, len))
 
+            if comp.Length > 0
+            {
+                let compX = x + f32(4.0) + caretX - scroll
+                _drawList.AddText(compX, y + f32(3.0), ColorOf(0), comp)
+                _drawList.AddRectFilled(compX, y + h - f32(3.0), compX + compW, y + h - f32(2.0), ColorOf(5))
+            }
+
             if IsFocused(id) && (i32(_time * f32(2.0)) % 2) == 0
             {
-                let cx = x + f32(4.0) + caretX - scroll
+                let cx = x + f32(4.0) + caretX - scroll + MeasureText(TextPrefix(comp, compCaret))
                 _drawList.AddRectFilled(cx, y + f32(2.0), cx + f32(1.0), y + h - f32(2.0), ColorOf(0))
             }
 
@@ -430,6 +446,36 @@ namespace System.UI
             }
 
             return caret
+        }
+
+        /// <summary>字符串前 n 个字符（IME 组合光标定位用）。</summary>
+        private function TextPrefix(s: string, n: i32): string
+        {
+            var count = n
+            if count < 0
+            {
+                count = 0
+            }
+
+            if count > s.Length
+            {
+                count = s.Length
+            }
+
+            if count == 0
+            {
+                return ""
+            }
+
+            var buf = new char[count]
+            var i: i32 = 0
+            while i < count
+            {
+                buf[i] = s[i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
         }
 
         private function TextClamp(v: i32, min: i32, max: i32): i32

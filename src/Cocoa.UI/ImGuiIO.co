@@ -20,6 +20,8 @@ namespace System.UI
         private field _charBuf: i32[]
         private field _charCount: i32
         private field _charCapacity: i32
+        private field _composition: string
+        private field _compositionCaret: i32
 
         public constructor()
         {
@@ -36,6 +38,38 @@ namespace System.UI
             _charCapacity = 64
             _charBuf = new i32[_charCapacity]
             _charCount = 0
+            _composition = ""
+            _compositionCaret = 0
+        }
+
+        /// <summary>IME 组合中文本（预览；空串表示无组合）。</summary>
+        public property CompositionText: string
+        {
+            get
+            {
+                return _composition
+            }
+        }
+
+        /// <summary>IME 组合光标（相对组合文本开头的字符数）。</summary>
+        public property CompositionCaret: i32
+        {
+            get
+            {
+                return _compositionCaret
+            }
+        }
+
+        public function SetComposition(text: string, caret: i32): void
+        {
+            _composition = text
+            _compositionCaret = caret
+        }
+
+        public function ClearComposition(): void
+        {
+            _composition = ""
+            _compositionCaret = 0
         }
 
         /// <summary>本帧字符输入（WM_CHAR；InputText 消费后 ClearChars）。</summary>

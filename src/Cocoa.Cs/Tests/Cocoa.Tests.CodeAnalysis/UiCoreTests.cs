@@ -1026,6 +1026,54 @@ function Main(): i32
             AssertExpected(trees, ClipboardExpected);
         }
 
+        private const string ImeCompositionHarness = @"
+using System
+using System.UI
+
+function Frame(gui: ImGui, io: ImGuiIO): string
+{
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(200.0))
+    var name = gui.TextBox(""Name"", 7, 32)
+    gui.End()
+    gui.Render()
+    return name
+}
+
+function Main(): i32
+{
+    var gui = new ImGui(1024, 16)
+    var io = new ImGuiIO()
+
+    Frame(gui, io)
+    gui.SetFocus(7)
+    io.AddInputCharacter(97)
+    io.AddInputCharacter(98)
+    Frame(gui, io)
+
+    io.SetComposition(""ni"", 1)
+    Frame(gui, io)
+    Console.WriteLine(gui.DrawList.TextCount)
+    Console.WriteLine(i32(gui.DrawList.TextX(1)))
+    Console.WriteLine(i32(gui.DrawList.TextY(1)))
+
+    io.AddInputCharacter(20320)
+    io.ClearComposition()
+    var result = Frame(gui, io)
+    Console.WriteLine(""name="" + result)
+    return 0
+}";
+
+        private const string ImeCompositionExpected = "3\n20\n6\nname=ab你\n";
+
+        [Fact]
+        public void ImGui_ImeComposition_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(ImeCompositionHarness));
+            AssertExpected(trees, ImeCompositionExpected);
+        }
+
         private static string GoldenDirectory()
         {
             return Path.Combine(RepoRoot(), "src", "Cocoa.Cs", "Tests", "Cocoa.Tests.CodeAnalysis", "Golden");

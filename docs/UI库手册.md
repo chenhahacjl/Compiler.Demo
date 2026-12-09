@@ -1,6 +1,6 @@
 # Cocoa System.UI 手册（立即模式 UI 库，阶段 5）
 
-> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）、U3 golden/输入回放测试、U1c 剪贴板/水平滚动。
+> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）、U3 golden/输入回放测试、U1c 剪贴板/水平滚动、U1d IME 组合输入。
 > 渲染分层：S1 抽象 + GDI、S2 平台宿主 + 一行入口、**S3 Skia 软件后端 + 真实文本度量**（2026-12-09）。
 > 设计依据：[`docs-dev/plan/UI库规划.md`](../docs-dev/plan/UI库规划.md)；相关：[`docs/互操作手册.md`](互操作手册.md)。
 
@@ -196,7 +196,9 @@ gui.SetFocus(0)                       // 清除焦点
 - 可聚焦控件：`Button/ButtonSized/CheckBox/TrackBar/TrackBarFloat/TextBox`；`Focus` 颜色见 `ImGuiCol.Focus`。
 - `TextBox`：点击聚焦并按点击位置落光标；Left/Right/Home/End、Shift 选择、Backspace/Delete、Ctrl+A；Enter/Esc 结束编辑。
 - 剪贴板：`Ctrl+C/Ctrl+X/Ctrl+V`（由宿主注入 `IClipboard`；桌面宿主自动用 `Win32Clipboard`，未注入时静默降级）。
-- 长文本超出输入框宽度时自动水平滚动，光标保持可见，文本/选区/光标按输入框裁剪。
+- IME：Win32 后端把组合串写入 `ImGuiIO.CompositionText/CompositionCaret`，TextBox 在光标处绘制组合预览（下划线）
+  并显示组合内光标；结果串逐字符进入输入流。候选框定位（COMPOSITIONFORM/CANDIDATEFORM）暂不支持。
+- 长文本超出输入框宽度时自动水平滚动，光标保持可见，文本/选区/光标/组合预览按输入框裁剪。
 - 未接任何 `TextBox` 的字符帧末自动丢弃，不跨帧累积。
 
 ### 控件命名对照（WinForms）
@@ -223,7 +225,7 @@ gui.SetFocus(0)                       // 清除焦点
 | 组件 | 说明 |
 |------|------|
 | `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonID`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 焦点/键盘（`KeyDown`/`KeyPressed`/`IsFocused`/`SetFocus`/`FocusID`/`PushID`/`PopID`/`GetID`）+ 布局容器（`BeginHorizontal`/`EndHorizontal`、`BeginVBox`/`EndVBox`、`BeginHBox`/`EndHBox`、`BeginScrollView`/`EndScrollView`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`）；`Clipboard` 属性注入 `IClipboard` |
-| `ImGuiIO` | 每帧输入：`MouseX/Y`、`SetMouseButton`/`IsMouseDown`、`SetKeyDown`/`IsKeyDown`、`MouseWheel`、字符队列（`AddInputCharacter`/`CharAt`/`CharCount`/`ClearChars`）、`DisplayWidth/Height`、`DeltaTime` |
+| `ImGuiIO` | 每帧输入：`MouseX/Y`、`SetMouseButton`/`IsMouseDown`、`SetKeyDown`/`IsKeyDown`、`MouseWheel`、字符队列（`AddInputCharacter`/`CharAt`/`CharCount`/`ClearChars`）、IME 组合（`CompositionText`/`CompositionCaret`/`SetComposition`/`ClearComposition`）、`DisplayWidth/Height`、`DeltaTime` |
 | `ImGuiStorage` | id→i32/bool/f32 持久状态（`GetInt/SetInt` 等；控件第二参为 id） |
 | `IClipboard` / `Win32Clipboard` | 剪贴板抽象与 Win32 实现（CF_UNICODETEXT，UTF-8 转换）；桌面宿主自动注入 |
 | `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包，含 `Focus` 焦点色）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
@@ -321,7 +323,7 @@ src/Cocoa.UI.Skia/native/
 - 滚轮仅在 `BeginPanel` 内生效（每帧一次，`Render` 清零）；窗口可缩放/最大化，客户区尺寸变化时后端重建缓冲。
 - 样式栈为 LIFO 覆盖（`PushStyleColor`/`PushStyleVar` 不跨帧）；`ImGuiStyleVar.Alpha` 已登记但当前扁平渲染后端未应用全局透明度。
 - `PushID/PopID` 提供嵌套作用域；`Begin` 仅单根窗口，无多窗口浮动/停靠。
-- 文本输入暂未实现：IME/中文组合输入；剪贴板与长文本水平滚动已可用。
+- 文本输入暂未实现：IME 候选框定位（组合预览与结果串已支持，需真实 IME 环境验证）；剪贴板与长文本水平滚动已可用。
 - 键盘操作按“本帧可见控件”登记：动态增删控件后焦点可能回退到 0；方向键调整滑块需重复按键（暂无按住连发）。
 - 消息经 `PeekMessage → TranslateMessage → DispatchMessageW` 派发：标题栏最小化/最大化/关闭、非客户区拖动与 Alt+F4 生效；
   顶层窗口借用内建 `BUTTON` 类（其 WndProc 不接管非客户区，规避 WNDCLASSEX 指针），关闭按钮触发 `WM_CLOSE` 后由宿主先释放后端再销毁窗口；ESC 仍可退出。
@@ -425,6 +427,7 @@ src/Cocoa.UI.Skia/           # Skia 软件后端（独立库）
   对比整条交互轨迹（`Golden/ui-input-replay.txt`）。
 - `ImGui_Clipboard_Evaluator`：伪 `IClipboard` + Ctrl+A/C/X/V 组合，验证复制/剪切/粘贴与替换选区。
 - `ImGui_TextBoxHorizontalScroll_Evaluator`：超宽文本滚动后首字符 x 偏移与裁剪。
+- `ImGui_ImeComposition_Evaluator`：IME 组合预览位置（随光标偏移）与结果串插入。
 - 更新 golden：`$env:COCOA_UI_UPDATE_GOLDEN="1"; dotnet test ... --filter "FullyQualifiedName~Golden|FullyQualifiedName~Replay"`；
   运行后检查 diff 再提交。
 - 快照使用整数截断，避免浮点格式化差异；`DeltaTime` 默认 0，光标闪烁相位稳定。

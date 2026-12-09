@@ -1,6 +1,8 @@
 // Cocoa UI 库 · System.UI.Backends
 // Win32Window —— 窗口生命周期 + 每帧消息/输入采样（轮询架构）。
 
+using System.Syscall
+
 namespace System.UI.Backends
 {
     public static class Win32Window
@@ -82,6 +84,26 @@ namespace System.UI.Backends
                 if m == 6 && (msg[4] & 65535) == 0
                 {
                     ClearKeys(io)
+                }
+
+                // IME：WM_IME_STARTCOMPOSITION(0x010D) / ENDCOMPOSITION(0x010E) / COMPOSITION(0x010F)。
+                // 组合串作为预览写入 ImGuiIO；结果串逐字符送入输入流。候选框定位需要结构体指针，暂不支持。
+                if m == 269
+                {
+                    io.ClearComposition()
+                    continue
+                }
+
+                if m == 270
+                {
+                    io.ClearComposition()
+                    continue
+                }
+
+                if m == 271
+                {
+                    ReadIme(hwnd, io, msg[4])
+                    continue
                 }
 
                 // WM_LBUTTONDOWN(0x0201)：客户区点击不再派发给窗口类，这里手动把键盘焦点交给窗口，
@@ -174,6 +196,71 @@ namespace System.UI.Backends
                 io.SetKeyDown(k, false)
                 k = k + 1
             }
+        }
+
+        private static function ReadIme(hwnd: nint, io: ImGuiIO, flags: i32): void
+        {
+            let himc = Imm32.ImmGetContext(hwnd)
+            if himc == 0
+            {
+                return
+            }
+
+            if (flags & 0x0800) != 0
+            {
+                let result = ImeString(himc, 0x0800)
+                var i: i32 = 0
+                while i < result.Length
+                {
+                    io.AddInputCharacter(i32(result[i]))
+                    i = i + 1
+                }
+
+                io.ClearComposition()
+            }
+
+            if (flags & 0x0008) != 0
+            {
+                let comp = ImeString(himc, 0x0008)
+                var caret: i32 = 0
+                if comp.Length > 0
+                {
+                    let dummy = new u8[1]
+                    caret = Imm32.ImmGetCompositionStringW(himc, 0x0080, dummy, 0)
+                    if caret < 0
+                    {
+                        caret = 0
+                    }
+                }
+
+                io.SetComposition(comp, caret)
+            }
+
+            Imm32.ImmReleaseContext(hwnd, himc)
+        }
+
+        /// <summary>读取 IME 组合串（UTF-16LE 字节 → string）；最多 2048 字节。</summary>
+        private static function ImeString(himc: nint, index: i32): string
+        {
+            var buf = new u8[2048]
+            let n = Imm32.ImmGetCompositionStringW(himc, index, buf, 2048)
+            if n <= 0
+            {
+                return ""
+            }
+
+            let count = n / 2
+            var chars = new char[count]
+            var i: i32 = 0
+            while i < count
+            {
+                let lo = i32(buf[i * 2])
+                let hi = i32(buf[i * 2 + 1])
+                chars[i] = (char)(lo | (hi << 8))
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(chars)
         }
 
         public static function Now(): i32

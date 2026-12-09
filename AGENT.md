@@ -939,6 +939,15 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 实机：BasicUI 真键盘 `AB` + Ctrl+A/C → 剪贴板 `ab`；外部写入 `XY` + End + Ctrl+V → `abXY`；
         30 字符长文本水平滚动截图正常（首个可见字符为尾部窗口，label 显示全文）。
       - 限制：IME/中文组合输入仍未实现（下一切片 U1d）。
+    - **切片 U1d：IME 组合输入（2026-12-09）**：
+      - `ImGuiIO`：`CompositionText`/`CompositionCaret` + `SetComposition/ClearComposition`（每帧由平台写入）。
+      - `Win32Window.Pump`：拦截 `WM_IME_STARTCOMPOSITION`/`ENDCOMPOSITION`/`COMPOSITION`；
+        `ImmGetContext` + `ImmGetCompositionStringW` 读取组合串/结果串（UTF-16LE 字节自拼 char[]），
+        `GCS_CURSORPOS` 取组合内光标；结果串逐字符送入输入流，组合结束清空预览。
+      - `TextBox`：在插入点绘制组合预览（下划线）与组合内光标，水平滚动把组合文本一并计入可见宽度。
+      - 测试：`UiCoreTests` 新增 `ImGui_ImeComposition_Evaluator`（CodeAnalysis 2026/2026）；
+        BasicUI 键盘输入与 Calculator `1+2=3` 回归通过；五样例重建。
+      - 限制：候选框定位（COMPOSITIONFORM/CANDIDATEFORM）需结构体指针暂未支持；真实 IME 环境需手工验证。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

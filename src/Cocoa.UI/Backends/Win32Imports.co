@@ -59,6 +59,16 @@ namespace System.UI.Backends
         }
     }
 
+    public static class Imm32
+    {
+        import imm32.dll
+        {
+            static stdcall function ImmGetContext(hWnd: nint): nint
+            static stdcall function ImmReleaseContext(hWnd: nint, hIMC: nint): i32
+            static stdcall function ImmGetCompositionStringW(hIMC: nint, dwIndex: i32, lpBuf: u8[], dwBufLen: i32): i32
+        }
+    }
+
     public static class Gdi32
     {
         import gdi32.dll
