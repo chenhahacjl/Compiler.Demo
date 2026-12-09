@@ -127,6 +127,8 @@ function Main(): i32
   IME 组合预览（下划线）与组合内光标、超宽水平滚动；`Enter/Esc` 取消焦点。
 - ScrollViewer：滚轮在视口内滚动，内容裁剪绘制。
 - `Tab` / `Shift+Tab`：按视觉树顺序循环焦点（`Window.FocusNext`）。
+- 应用级快捷键：覆写 `Window.OnKeyPressed(vk)`（在 Tab 处理之后、焦点控件之前调用；
+  计算器用它接管数字/运算符键）。
 - 焦点视觉：Button 绘制 `ImGuiCol.Focus` 外框；TextBox/ComboBox 使用焦点边框。
 - 悬停：每帧按鼠标位置更新，Button/ComboBox 使用 Hover 填充色。
 
@@ -143,6 +145,8 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 - 样例：`samples/Samples/UI/RetainedUI/`（Window → Border → StackPanel → TextBlock/TextBox/Button/CheckBox/RadioButton/ComboBox/ScrollViewer；
   命令更新计数/文本，Tab/Enter/Space/鼠标/文本编辑/剪贴板/组合框弹层/滚动均已验证）。
 - 样例：`samples/Samples/UI/GridUI/`（R5a：Auto/Star 行 + 4 列 Star、按钮区 Margin、左右对齐状态栏；点击更新计数）。
+- 样例：`samples/Samples/UI/Calculator/`（R5b：保留式计算器；Grid 5×4 按钮 + TextBlock 显示，
+  鼠标点击 `1+2=3`、键盘 `1 + 2 Enter`、`C`/Backspace/`%`/除零错误均已验证）。
 - 样例：`samples/Samples/UI/Designer/`（R3 窗体设计器：工具箱、画布选择/拖动/缩放、Delete、Save/Load）。
 - 测试：`RetainedCoreTests`（布局顺序/渲染文本/命中/Tab/键盘/鼠标/焦点）、
   `RetainedControlsTests`（TextBox 编辑/选区/剪贴板/IME、CheckBox/RadioButton 含**标签点击**、ComboBox 弹层、ScrollViewer 滚轮）、
@@ -213,6 +217,7 @@ namespace DesignerDemo
 - ScrollViewer/ComboBox 暂无滚动条。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - 无 XAML。
+- 即时模式控件 API 尚未删除：BasicUI/AdvancedUI/DeclarativeUI 仍在使用（R5c 收尾）。
 - 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer；
   ComboBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
@@ -233,5 +238,5 @@ namespace DesignerDemo
 | R4b-1 | ✅ 多选/框选、网格吸附、六向对齐、层级拖拽重排、RadioButton（2026-12-09） |
 | R4b-2 | ✅ 嵌入 Avalonia IDE（`src/Cocoa.IDE`）+ ComboBox/ScrollViewer 进设计器（2026-12-09） |
 | R5a | ✅ 布局补齐：Grid（Auto/Pixel/Star/Span）+ Margin + 水平/垂直对齐 + `GridUI` 样例（2026-12-09） |
-| R5b | 用 Grid 迁移 Calculator（键盘/鼠标/清除/运算） |
+| R5b | ✅ Calculator 迁移到保留式（Grid 5×4 + 命令对象 + `Window.OnKeyPressed` 键盘钩子）（2026-12-09） |
 | 收尾 | 迁移/归档 BasicUI/AdvancedUI/DeclarativeUI，删除即时模式控件 API（保留 `ImGui` 作为底层） |

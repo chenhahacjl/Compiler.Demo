@@ -1,67 +1,99 @@
+using System
 using System.UI
+using System.UI.Controls
 
 // 计算器布局（Design 文件）：对应 WinForms 的 Form.Designer.cs / InitializeComponent。
-// 区别：立即模式没有持久控件树，BuildUI 是普通函数，每帧由 Body(gui) 调用重建界面。
-// 事件处理（Digit/Clear/PressOp...）在 CalcForm.co 中。
+// 保留式控件树只构建一次：Border → StackPanel（标题/表达式/显示）+ Grid（5×4 按钮）。
+// 事件处理在 CalcForm.co 中（CalcCommand + 键盘映射）。
 
 public partial class CalcForm
 {
-    private function BuildUI(gui: ImGui): void
+    private function BuildUI(): void
     {
-        gui.LabelColored("Cocoa Calculator", ImGuiStyle.Abgr(120, 200, 255, 255))
+        Title = "Cocoa Calculator"
+        Width = 320
+        Height = 300
+        Padding = f32(0.0)
 
-        if _expr.Length > 0
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(38, 38, 42, 255)
+
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(6.0)
+
+        var title = new TextBlock()
+        title.Text = "Cocoa Calculator"
+        title.Foreground = ImGuiStyle.Abgr(120, 200, 255, 255)
+        panel.Children.Add(title)
+
+        _exprText = new TextBlock()
+        _exprText.Text = " "
+        _exprText.Foreground = ImGuiStyle.Abgr(145, 150, 160, 255)
+        panel.Children.Add(_exprText)
+
+        _displayText = new TextBlock()
+        _displayText.Text = "0"
+        _displayText.Foreground = ImGuiStyle.Abgr(255, 210, 90, 255)
+        panel.Children.Add(_displayText)
+
+        var grid = new Grid()
+        grid.Margin = new Thickness(f32(0.0), f32(6.0), f32(0.0), f32(0.0))
+        var r: i32 = 0
+        while r < 5
         {
-            gui.LabelColored(_expr, ImGuiStyle.Abgr(145, 150, 160, 255))
+            grid.AddRow(new RowDefinition(GridUnitType.Star, f32(1.0)))
+            r = r + 1
         }
-        else
+
+        var c: i32 = 0
+        while c < 4
         {
-            gui.LabelColored(" ", ImGuiStyle.Abgr(145, 150, 160, 255))
+            grid.AddColumn(new ColumnDefinition(GridUnitType.Star, f32(1.0)))
+            c = c + 1
         }
 
-        gui.LabelColored(_display, ImGuiStyle.Abgr(255, 210, 90, 255))
-        gui.Separator()
+        AddButton(grid, this, "C", "C", 0, 0)
+        AddButton(grid, this, "←", "BS", 0, 1)
+        AddButton(grid, this, "%", "%", 0, 2)
+        AddButton(grid, this, "÷", "÷", 0, 3)
 
-        if gui.ButtonSized("C", f32(60.0), f32(34.0)) { Clear() }
-        gui.SameLine()
-        if gui.ButtonSized("←", f32(60.0), f32(34.0)) { Backspace() }
-        gui.SameLine()
-        if gui.ButtonSized("%", f32(60.0), f32(34.0)) { Percent() }
-        gui.SameLine()
-        if gui.ButtonSized("÷", f32(60.0), f32(34.0)) { PressOp("÷") }
+        AddButton(grid, this, "7", "7", 1, 0)
+        AddButton(grid, this, "8", "8", 1, 1)
+        AddButton(grid, this, "9", "9", 1, 2)
+        AddButton(grid, this, "×", "×", 1, 3)
 
-        if gui.ButtonSized("7", f32(60.0), f32(34.0)) { Digit("7") }
-        gui.SameLine()
-        if gui.ButtonSized("8", f32(60.0), f32(34.0)) { Digit("8") }
-        gui.SameLine()
-        if gui.ButtonSized("9", f32(60.0), f32(34.0)) { Digit("9") }
-        gui.SameLine()
-        if gui.ButtonSized("×", f32(60.0), f32(34.0)) { PressOp("×") }
+        AddButton(grid, this, "4", "4", 2, 0)
+        AddButton(grid, this, "5", "5", 2, 1)
+        AddButton(grid, this, "6", "6", 2, 2)
+        AddButton(grid, this, "-", "-", 2, 3)
 
-        if gui.ButtonSized("4", f32(60.0), f32(34.0)) { Digit("4") }
-        gui.SameLine()
-        if gui.ButtonSized("5", f32(60.0), f32(34.0)) { Digit("5") }
-        gui.SameLine()
-        if gui.ButtonSized("6", f32(60.0), f32(34.0)) { Digit("6") }
-        gui.SameLine()
-        if gui.ButtonSized("-", f32(60.0), f32(34.0)) { PressOp("-") }
+        AddButton(grid, this, "1", "1", 3, 0)
+        AddButton(grid, this, "2", "2", 3, 1)
+        AddButton(grid, this, "3", "3", 3, 2)
+        AddButton(grid, this, "+", "+", 3, 3)
 
-        if gui.ButtonSized("1", f32(60.0), f32(34.0)) { Digit("1") }
-        gui.SameLine()
-        if gui.ButtonSized("2", f32(60.0), f32(34.0)) { Digit("2") }
-        gui.SameLine()
-        if gui.ButtonSized("3", f32(60.0), f32(34.0)) { Digit("3") }
-        gui.SameLine()
-        if gui.ButtonSized("+", f32(60.0), f32(34.0)) { PressOp("+") }
+        AddButton(grid, this, "±", "±", 4, 0)
+        AddButton(grid, this, "0", "0", 4, 1)
+        AddButton(grid, this, ".", ".", 4, 2)
+        AddButton(grid, this, "=", "=", 4, 3)
 
-        if gui.ButtonSized("±", f32(60.0), f32(34.0)) { Negate() }
-        gui.SameLine()
-        if gui.ButtonSized("0", f32(60.0), f32(34.0)) { Digit("0") }
-        gui.SameLine()
-        if gui.ButtonSized(".", f32(60.0), f32(34.0)) { Dot() }
-        gui.SameLine()
-        gui.PushStyleColor(3, ImGuiStyle.Abgr(60, 130, 200, 255))
-        if gui.ButtonSized("=", f32(60.0), f32(34.0)) { PressEquals() }
-        gui.PopStyleColor()
+        panel.Children.Add(grid)
+        root.Content = panel
+        Content = root
     }
+}
+
+function AddButton(grid: Grid, form: CalcForm, text: string, op: string, row: i32, col: i32): void
+{
+    var button = new Button()
+    button.Content = text
+    button.Command = new CalcCommand(form, op)
+    button.GridRow = row
+    button.GridColumn = col
+    button.Margin = Thickness.Uniform(f32(4.0))
+    // 键盘统一由 Window.OnKeyPressed 处理，避免按钮聚焦后 Enter 双重触发。
+    button.Focusable = false
+    grid.Children.Add(button)
 }

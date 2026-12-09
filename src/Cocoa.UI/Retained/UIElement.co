@@ -390,8 +390,22 @@ namespace System.UI
             }
 
             Measure(innerW, innerH)
-            _contentDesired = _desired
-            SetDesired(_contentDesired.Width + mx, _contentDesired.Height + my)
+
+            // 显式 Width/Height 覆盖内容期望尺寸（WPF 语义：槽位内按显式尺寸排布）。
+            var dw = _desired.Width
+            if _width > f32(0.0)
+            {
+                dw = _width
+            }
+
+            var dh = _desired.Height
+            if _height > f32(0.0)
+            {
+                dh = _height
+            }
+
+            _contentDesired = new Size(dw, dh)
+            SetDesired(dw + mx, dh + my)
         }
 
         /// <summary>

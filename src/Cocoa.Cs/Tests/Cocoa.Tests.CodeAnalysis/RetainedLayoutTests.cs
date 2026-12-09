@@ -159,6 +159,16 @@ function Main(): i32
     sp.MeasureIn(f32(120.0), f32(200.0))
     sp.ArrangeIn(f32(0.0), f32(0.0), f32(120.0), f32(200.0))
     Console.WriteLine(""stack:"" + i32(t1.Bounds.Y).ToString() + "","" + i32(t1.Bounds.Width).ToString() + "","" + i32(t2.Bounds.Y).ToString())
+
+    // 7) 显式 Height 参与 DesiredSize：StackPanel 槽位应保留 50。
+    var sp2 = new StackPanel()
+    var fixedBlock = new TextBlock()
+    fixedBlock.Text = ""fixed""
+    fixedBlock.Height = f32(50.0)
+    sp2.Children.Add(fixedBlock)
+    sp2.MeasureIn(f32(120.0), f32(200.0))
+    sp2.ArrangeIn(f32(0.0), f32(0.0), f32(120.0), f32(200.0))
+    Console.WriteLine(""fixedh:"" + i32(fixedBlock.Bounds.Height).ToString())
     return 0
 }";
 
@@ -171,7 +181,8 @@ function Main(): i32
             "span:0,150\n" +
             "margin:10,10,180,80\n" +
             "align:0,0|140,20|280,40\n" +
-            "stack:0,120,24\n";
+            "stack:0,120,24\n" +
+            "fixedh:50\n";
 
         [Fact]
         public void Retained_Layout_GridMarginAlignment_Evaluator()
@@ -189,6 +200,99 @@ function Main(): i32
                 var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
                 Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
                 Assert.Equal(Expected, writer.ToString().Replace("\r\n", "\n"));
+            }
+            catch (Exception ex)
+            {
+                Assert.True(false, "EX: " + ex.Message + "\nOUT:\n" + writer.ToString());
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+        }
+
+        private const string KeyHookHarness = @"
+using System
+using System.UI
+using System.UI.Controls
+
+class KeyWindow extends Window
+{
+    public field Last: i32
+    public field Fired: i32
+
+    public constructor()
+    {
+        Last = -1
+        Fired = 0
+        var b = new Button()
+        b.Content = ""ok""
+        b.Command = new FireCommand(this)
+        Content = b
+    }
+
+    public override function OnKeyPressed(vk: i32): void
+    {
+        Last = vk
+    }
+}
+
+class FireCommand extends ICommand
+{
+    private field _w: KeyWindow
+
+    public constructor(w: KeyWindow)
+    {
+        _w = w
+    }
+
+    public function Execute(): void
+    {
+        _w.Fired = _w.Fired + 1
+    }
+}
+
+function Main(): i32
+{
+    var w = new KeyWindow()
+    w.SetClientSize(200, 100)
+    var dl = new ImGuiDrawList(256)
+    w.Render(dl)
+
+    var io = new ImGuiIO()
+    io.SetKeyDown(65, true)
+    w.HandleInput(io)
+    Console.WriteLine(""hook1:"" + w.Last.ToString())
+    io.SetKeyDown(65, false)
+    w.HandleInput(io)
+
+    w.FocusNext(false)
+    io.SetKeyDown(13, true)
+    w.HandleInput(io)
+    Console.WriteLine(""hook2:"" + w.Last.ToString() + "","" + w.Fired.ToString())
+    io.SetKeyDown(13, false)
+    w.HandleInput(io)
+    return 0
+}";
+
+        private const string KeyHookExpected = "hook1:65\nhook2:13,1\n";
+
+        [Fact]
+        public void Retained_WindowKeyHook_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(KeyHookHarness));
+            var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
+            var compilation = Compilation.Create("Main", references, trees.ToArray());
+
+            var original = Console.Out;
+            using var writer = new StringWriter();
+            try
+            {
+                Console.SetOut(writer);
+                var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
+                Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+                Assert.Equal(KeyHookExpected, writer.ToString().Replace("\r\n", "\n"));
             }
             catch (Exception ex)
             {

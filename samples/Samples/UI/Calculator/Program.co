@@ -3,10 +3,10 @@ using System.UI
 using System.UI.Skia
 
 // Calculator 入口：WinForms 式三文件结构（Program.co + CalcForm.co + CalcForm.Design.co）。
-// System.UI 是立即模式：Body 每帧调用 BuildUI(gui) 重建界面，状态保存在 CalcForm 字段中。
+// R5b：保留式控件树（Grid 5×4 按钮 + TextBlock 显示）；鼠标点击与键盘均可操作。
 // ESC 退出；Skia 默认，DLL 缺失/失败回退 GDI。
 
 function Main(): i32
 {
-    return SkiaHost.Run("Cocoa Calculator", 320, 420, new CalcForm())
+    return RetainedSkiaHost.Run(new CalcForm())
 }

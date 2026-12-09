@@ -1,16 +1,19 @@
 using System
 using System.UI
+using System.UI.Controls
 
-// 计算器逻辑（对应 WinForms 的 Form 主文件）：状态字段 + 事件处理 + Body。
-// 布局与控件声明在 CalcForm.Design.co 的 BuildUI(gui) 中，Body 只负责每帧调用它。
+// 计算器逻辑（对应 WinForms 的 Form 主文件）：状态字段 + 事件处理 + 键盘映射。
+// 布局与控件声明在 CalcForm.Design.co 的 BuildUI() 中（保留式控件树，只构建一次）。
 
-public partial class CalcForm extends UIView
+public partial class CalcForm extends Window
 {
     private field _display: string
     private field _pending: string
     private field _acc: f64
     private field _fresh: bool
     private field _expr: string
+    private field _displayText: TextBlock
+    private field _exprText: TextBlock
 
     public constructor()
     {
@@ -19,71 +22,130 @@ public partial class CalcForm extends UIView
         _acc = 0.0
         _fresh = true
         _expr = ""
+        _displayText = null
+        _exprText = null
+        BuildUI()
     }
 
-    public override function Body(gui: ImGui): void
+    /// <summary>按钮/键盘统一入口：按 op 分派后刷新显示文本。</summary>
+    public function Execute(op: string): void
     {
-        HandleKeyboard(gui)
-        BuildUI(gui)
-    }
-
-    /// <summary>键盘映射：0-9 / . / + - × ÷ / Enter / Backspace / C / %(Shift+5)。</summary>
-    private function HandleKeyboard(gui: ImGui): void
-    {
-        var k: i32 = 48
-        while k <= 57
-        {
-            if gui.KeyPressed(k)
-            {
-                Digit(DigitText(k))
-            }
-
-            k = k + 1
-        }
-
-        if gui.KeyPressed(8)
-        {
-            Backspace()
-        }
-
-        if gui.KeyPressed(13) && gui.FocusID() == 0
-        {
-            PressEquals()
-        }
-
-        if gui.KeyPressed(67)
+        if op == "C"
         {
             Clear()
         }
-
-        if gui.KeyPressed(190) || gui.KeyPressed(110)
+        else if op == "BS"
+        {
+            Backspace()
+        }
+        else if op == "%"
+        {
+            Percent()
+        }
+        else if op == "±"
+        {
+            Negate()
+        }
+        else if op == "."
         {
             Dot()
         }
-
-        if gui.KeyPressed(107) || gui.KeyPressed(187)
+        else if op == "="
         {
-            PressOp("+")
+            PressEquals()
+        }
+        else if op == "+" || op == "-" || op == "×" || op == "÷"
+        {
+            PressOp(op)
+        }
+        else
+        {
+            Digit(op)
         }
 
-        if gui.KeyPressed(109) || gui.KeyPressed(189)
+        Sync()
+    }
+
+    /// <summary>键盘映射：0-9 / . / + - × ÷ / Enter / Backspace / C / %(Shift+5)。</summary>
+    public override function OnKeyPressed(vk: i32): void
+    {
+        if vk >= 48 && vk <= 57
         {
-            PressOp("-")
+            Execute(DigitText(vk))
+            return
         }
 
-        if gui.KeyPressed(106)
+        if vk == 8
         {
-            PressOp("×")
+            Execute("BS")
+            return
         }
 
-        if gui.KeyPressed(111) || gui.KeyPressed(191)
+        if vk == 13
         {
-            PressOp("÷")
+            Execute("=")
+            return
         }
 
-        if gui.KeyPressed(53) && gui.KeyDown(16)
+        if vk == 67
         {
-            Percent()
+            Execute("C")
+            return
+        }
+
+        if vk == 190 || vk == 110
+        {
+            Execute(".")
+            return
+        }
+
+        if vk == 107 || vk == 187
+        {
+            Execute("+")
+            return
+        }
+
+        if vk == 109 || vk == 189
+        {
+            Execute("-")
+            return
+        }
+
+        if vk == 106
+        {
+            Execute("×")
+            return
+        }
+
+        if vk == 111 || vk == 191
+        {
+            Execute("÷")
+            return
+        }
+
+        if vk == 53 && ShiftDown
+        {
+            Execute("%")
+        }
+    }
+
+    private function Sync(): void
+    {
+        if _displayText != null
+        {
+            _displayText.Text = _display
+        }
+
+        if _exprText != null
+        {
+            if _expr.Length > 0
+            {
+                _exprText.Text = _expr
+            }
+            else
+            {
+                _exprText.Text = " "
+            }
         }
     }
 
@@ -304,5 +366,23 @@ public partial class CalcForm extends UIView
         }
 
         return s
+    }
+}
+
+/// <summary>单个计算器按钮命令：op 为数字/运算符/功能键编码。</summary>
+public class CalcCommand extends ICommand
+{
+    private field _form: CalcForm
+    private field _op: string
+
+    public constructor(form: CalcForm, op: string)
+    {
+        _form = form
+        _op = op
+    }
+
+    public function Execute(): void
+    {
+        _form.Execute(_op)
     }
 }

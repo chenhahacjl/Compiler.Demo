@@ -1060,6 +1060,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         StackPanel 回归）；`Retained` 相关 9/9 通过。
       - 验证：六样例 + GridUI + Designer + NativeUI 重建；RetainedUI/GridUI 截图正常。
       - 限制：Grid 无 SharedSizeGroup/GridSplitter/自动换行；暂无 Min/MaxWidth/Height；R5b 迁移 Calculator。
+    - **切片 R5b：Calculator 迁移到保留式（2026-12-09）**：
+      - `Window` 新增 `public virtual OnKeyPressed(vk)` 应用级按键钩子（Tab 处理后、焦点控件前调用）；
+        计算器用它接管数字/运算符/Enter/Backspace/C/%（Shift+5）。
+      - `MeasureIn` 让显式 `Width/Height` 覆盖内容期望尺寸（槽位仍保留显式尺寸；修复 StackPanel 中
+        固定高度子项被压成内容高度的问题）。
+      - `Calculator` 三文件改为保留式：`CalcForm extends Window`（状态/逻辑/键盘）、
+        `CalcForm.Design.co`（Border → StackPanel 标题/表达式/显示 + Grid 5×4 按钮）、
+        `Program.co`（`RetainedSkiaHost.Run`）；`CalcCommand` 以 op 字符串分派，按钮 `Focusable=false`
+        避免 Enter 双重触发。
+      - 实机：鼠标 `1+2=3`、键盘 `1 + 2 Enter`、`8 ÷ 0 =` 显示 `Error`/`Cannot divide by zero`。
+      - 测试：`RetainedLayoutTests.Retained_WindowKeyHook_Evaluator`（窗口钩子 + 焦点按钮仍收到 Enter）；
+        布局测试增加显式 Height=50 回归。
+      - 限制：BasicUI/AdvancedUI/DeclarativeUI 仍为即时模式，R5c 删除即时控件 API。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，
