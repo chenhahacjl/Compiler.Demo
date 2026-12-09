@@ -1,12 +1,10 @@
 using System
 using System.UI
-using System.UI.Skia
 
-// Calculator：System.UI + Skia 计算器示例（IL 后端，Skia 默认、失败回退 GDI）。
-// 四则运算 + 百分比 + 正负号 + 退格 + 清除；状态收在 UIView 字段，跨帧保留。
-// ESC 退出。
+// 计算器逻辑（对应 WinForms 的 Form 主文件）：状态字段 + 事件处理 + Body。
+// 布局与控件声明在 CalcForm.Design.co 的 BuildUI(gui) 中，Body 只负责每帧调用它。
 
-class CalcForm extends UIView
+public partial class CalcForm extends UIView
 {
     private field _display: string
     private field _pending: string
@@ -25,61 +23,7 @@ class CalcForm extends UIView
 
     public override function Body(gui: ImGui): void
     {
-        gui.LabelColored("Cocoa Calculator", ImGuiStyle.Abgr(120, 200, 255, 255))
-
-        if _expr.Length > 0
-        {
-            gui.LabelColored(_expr, ImGuiStyle.Abgr(145, 150, 160, 255))
-        }
-        else
-        {
-            gui.LabelColored(" ", ImGuiStyle.Abgr(145, 150, 160, 255))
-        }
-
-        gui.LabelColored(_display, ImGuiStyle.Abgr(255, 210, 90, 255))
-        gui.Separator()
-
-        if gui.ButtonSized("C", f32(60.0), f32(34.0)) { Clear() }
-        gui.SameLine()
-        if gui.ButtonSized("←", f32(60.0), f32(34.0)) { Backspace() }
-        gui.SameLine()
-        if gui.ButtonSized("%", f32(60.0), f32(34.0)) { Percent() }
-        gui.SameLine()
-        if gui.ButtonSized("÷", f32(60.0), f32(34.0)) { PressOp("÷") }
-
-        if gui.ButtonSized("7", f32(60.0), f32(34.0)) { Digit("7") }
-        gui.SameLine()
-        if gui.ButtonSized("8", f32(60.0), f32(34.0)) { Digit("8") }
-        gui.SameLine()
-        if gui.ButtonSized("9", f32(60.0), f32(34.0)) { Digit("9") }
-        gui.SameLine()
-        if gui.ButtonSized("×", f32(60.0), f32(34.0)) { PressOp("×") }
-
-        if gui.ButtonSized("4", f32(60.0), f32(34.0)) { Digit("4") }
-        gui.SameLine()
-        if gui.ButtonSized("5", f32(60.0), f32(34.0)) { Digit("5") }
-        gui.SameLine()
-        if gui.ButtonSized("6", f32(60.0), f32(34.0)) { Digit("6") }
-        gui.SameLine()
-        if gui.ButtonSized("-", f32(60.0), f32(34.0)) { PressOp("-") }
-
-        if gui.ButtonSized("1", f32(60.0), f32(34.0)) { Digit("1") }
-        gui.SameLine()
-        if gui.ButtonSized("2", f32(60.0), f32(34.0)) { Digit("2") }
-        gui.SameLine()
-        if gui.ButtonSized("3", f32(60.0), f32(34.0)) { Digit("3") }
-        gui.SameLine()
-        if gui.ButtonSized("+", f32(60.0), f32(34.0)) { PressOp("+") }
-
-        if gui.ButtonSized("±", f32(60.0), f32(34.0)) { Negate() }
-        gui.SameLine()
-        if gui.ButtonSized("0", f32(60.0), f32(34.0)) { Digit("0") }
-        gui.SameLine()
-        if gui.ButtonSized(".", f32(60.0), f32(34.0)) { Dot() }
-        gui.SameLine()
-        gui.PushStyleColor(3, ImGuiStyle.Abgr(60, 130, 200, 255))
-        if gui.ButtonSized("=", f32(60.0), f32(34.0)) { PressEquals() }
-        gui.PopStyleColor()
+        BuildUI(gui)
     }
 
     private function Clear(): void
@@ -286,9 +230,4 @@ class CalcForm extends UIView
 
         return s
     }
-}
-
-function Main(): i32
-{
-    return SkiaHost.Run("Cocoa Calculator", 320, 420, new CalcForm())
 }

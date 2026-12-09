@@ -890,7 +890,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       ② Win32 消息循环补 `DispatchMessageW` / `IsIconic`，顶层窗口改用内建 `BUTTON` 类
       （`STATIC` 的 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，标题栏按钮收不到点击）：
       最小化/最大化/关闭/拖动与 Alt+F4 生效；`WM_CLOSE` 由宿主先释放后端再销毁；最小化时暂停采样。
-      ③ 新增 `samples/Samples/UI/Calculator`（4×5 `ButtonSized` 网格，状态收进 `UIView` 字段）。
+      ③ 新增 `samples/Samples/UI/Calculator`（4×5 `ButtonSized` 网格，状态收进 `UIView` 字段；
+      WinForms 式三文件：`Program.co` / `CalcForm.co` / `CalcForm.Design.co`，Design 文件是每帧调用的 `BuildUI(gui)`）。
       ④ GUI 去控制台：`<Subsystem>Windows</Subsystem>` 从 native 扩展到托管（`ManagedPEWriter`/`IlEmitter`/
       `Compilation.Emit`/`ManagedBackend`/artifact cache key），netcore apphost 同步覆写 PE 子系统；
       UI 五个样例 coproj 均设置；集成测试新增 managed GUI/Console 两例。

@@ -279,6 +279,8 @@ src/Cocoa.UI.Skia/native/
 - `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7），`SkiaHost.Run` 启动。
 - `samples/Samples/UI/Calculator/`：计算器示例，`ButtonSized` 组成 4×5 按钮网格，状态收进 `UIView` 字段；
   支持四则运算、百分比、正负号、退格、清除（`SkiaHost.Run` 启动，Skia 默认 / GDI 回退）。
+  采用 WinForms 式三文件结构：`Program.co`（入口）+ `CalcForm.co`（状态/事件处理）+ `CalcForm.Design.co`
+  （`BuildUI(gui)` 布局；立即模式下每帧调用，不是持久控件树）。
 - `samples/Samples/UI/NativeUI/`：`-b native --platform x64` 最小示例（Label/Button/CheckBox/TrackBar/TrackBarFloat/ProgressBar/GroupBox/Panel）；保持 native + GDI。
 
 构建见各目录 `build.cmd`。

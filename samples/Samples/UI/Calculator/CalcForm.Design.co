@@ -1,0 +1,67 @@
+using System.UI
+
+// 计算器布局（Design 文件）：对应 WinForms 的 Form.Designer.cs / InitializeComponent。
+// 区别：立即模式没有持久控件树，BuildUI 是普通函数，每帧由 Body(gui) 调用重建界面。
+// 事件处理（Digit/Clear/PressOp...）在 CalcForm.co 中。
+
+public partial class CalcForm
+{
+    private function BuildUI(gui: ImGui): void
+    {
+        gui.LabelColored("Cocoa Calculator", ImGuiStyle.Abgr(120, 200, 255, 255))
+
+        if _expr.Length > 0
+        {
+            gui.LabelColored(_expr, ImGuiStyle.Abgr(145, 150, 160, 255))
+        }
+        else
+        {
+            gui.LabelColored(" ", ImGuiStyle.Abgr(145, 150, 160, 255))
+        }
+
+        gui.LabelColored(_display, ImGuiStyle.Abgr(255, 210, 90, 255))
+        gui.Separator()
+
+        if gui.ButtonSized("C", f32(60.0), f32(34.0)) { Clear() }
+        gui.SameLine()
+        if gui.ButtonSized("←", f32(60.0), f32(34.0)) { Backspace() }
+        gui.SameLine()
+        if gui.ButtonSized("%", f32(60.0), f32(34.0)) { Percent() }
+        gui.SameLine()
+        if gui.ButtonSized("÷", f32(60.0), f32(34.0)) { PressOp("÷") }
+
+        if gui.ButtonSized("7", f32(60.0), f32(34.0)) { Digit("7") }
+        gui.SameLine()
+        if gui.ButtonSized("8", f32(60.0), f32(34.0)) { Digit("8") }
+        gui.SameLine()
+        if gui.ButtonSized("9", f32(60.0), f32(34.0)) { Digit("9") }
+        gui.SameLine()
+        if gui.ButtonSized("×", f32(60.0), f32(34.0)) { PressOp("×") }
+
+        if gui.ButtonSized("4", f32(60.0), f32(34.0)) { Digit("4") }
+        gui.SameLine()
+        if gui.ButtonSized("5", f32(60.0), f32(34.0)) { Digit("5") }
+        gui.SameLine()
+        if gui.ButtonSized("6", f32(60.0), f32(34.0)) { Digit("6") }
+        gui.SameLine()
+        if gui.ButtonSized("-", f32(60.0), f32(34.0)) { PressOp("-") }
+
+        if gui.ButtonSized("1", f32(60.0), f32(34.0)) { Digit("1") }
+        gui.SameLine()
+        if gui.ButtonSized("2", f32(60.0), f32(34.0)) { Digit("2") }
+        gui.SameLine()
+        if gui.ButtonSized("3", f32(60.0), f32(34.0)) { Digit("3") }
+        gui.SameLine()
+        if gui.ButtonSized("+", f32(60.0), f32(34.0)) { PressOp("+") }
+
+        if gui.ButtonSized("±", f32(60.0), f32(34.0)) { Negate() }
+        gui.SameLine()
+        if gui.ButtonSized("0", f32(60.0), f32(34.0)) { Digit("0") }
+        gui.SameLine()
+        if gui.ButtonSized(".", f32(60.0), f32(34.0)) { Dot() }
+        gui.SameLine()
+        gui.PushStyleColor(3, ImGuiStyle.Abgr(60, 130, 200, 255))
+        if gui.ButtonSized("=", f32(60.0), f32(34.0)) { PressEquals() }
+        gui.PopStyleColor()
+    }
+}

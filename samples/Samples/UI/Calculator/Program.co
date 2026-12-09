@@ -1,0 +1,12 @@
+using System
+using System.UI
+using System.UI.Skia
+
+// Calculator 入口：WinForms 式三文件结构（Program.co + CalcForm.co + CalcForm.Design.co）。
+// System.UI 是立即模式：Body 每帧调用 BuildUI(gui) 重建界面，状态保存在 CalcForm 字段中。
+// ESC 退出；Skia 默认，DLL 缺失/失败回退 GDI。
+
+function Main(): i32
+{
+    return SkiaHost.Run("Cocoa Calculator", 320, 420, new CalcForm())
+}
