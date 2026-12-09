@@ -346,7 +346,7 @@ namespace System.UI
             }
         }
 
-        /// <summary>悬停提示文字（空串 = 无提示）。</summary>
+        /// <summary>悬停提示文字（空串 = 无提示；赋 null 视作空串）。</summary>
         public property ToolTip: string
         {
             get
@@ -355,7 +355,14 @@ namespace System.UI
             }
             set
             {
-                _toolTip = value
+                if value == null
+                {
+                    _toolTip = ""
+                }
+                else
+                {
+                    _toolTip = value
+                }
             }
         }
 
@@ -426,6 +433,18 @@ namespace System.UI
             if _layoutOwner != null
             {
                 _layoutOwner.MarkLayoutDirty()
+            }
+        }
+
+        /// <summary>
+        /// 仅外观变化（颜色/选中/数值等，不触发布局）时请求重画
+        /// （WPF InvalidateVisual 的简化版；失效驱动渲染下程序化改属性必须调用，否则空闲不出帧）。
+        /// </summary>
+        public function InvalidateVisual(): void
+        {
+            if _layoutOwner != null
+            {
+                _layoutOwner.Invalidate()
             }
         }
 

@@ -234,6 +234,17 @@ namespace System.UI.Backends
             return _hwnd
         }
 
+        public function NowMillis(): i64
+        {
+            return i64(Win32Window.Now())
+        }
+
+        /// <summary>消费 Win32 层记录的 WM_PAINT/WM_SIZE 等重绘请求。</summary>
+        public function NeedsRepaint(): bool
+        {
+            return Win32Window.TakeRepaint()
+        }
+
         public function Sleep(ms: i32): void
         {
             Win32Window.Sleep(ms)

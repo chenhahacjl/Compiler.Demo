@@ -63,6 +63,7 @@ namespace System.UI.Controls
                 else if _group == null
                 {
                     _checked = false
+                    InvalidateVisual()
                 }
             }
         }
@@ -135,6 +136,8 @@ namespace System.UI.Controls
             {
                 _checked = true
             }
+
+            InvalidateVisual()
         }
     }
 }

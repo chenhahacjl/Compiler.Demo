@@ -86,6 +86,56 @@ function Main()
         }
 
         [Fact]
+        public void Run_LogicalShortCircuit_SkipsRightSide()
+        {
+            // && / || 必须短路（与 C# 语义一致）：右侧为 null 解引用 / 除零时不得求值。
+            var (exitCode, stdout) = EmitAndRun(@"using System
+
+class Box
+{
+    public field Value: i32
+
+    public constructor()
+    {
+        Value = 7
+    }
+}
+
+function Main()
+{
+    var b: Box = null
+    if b != null && b.Value > 0
+    {
+        Console.WriteLine(""bad"")
+    }
+    else
+    {
+        Console.WriteLine(""skip"")
+    }
+
+    var z = 0
+    if false && (1 / z) == 1
+    {
+        Console.WriteLine(""bad2"")
+    }
+    else
+    {
+        Console.WriteLine(""skip2"")
+    }
+
+    if true || (1 / z) == 1
+    {
+        Console.WriteLine(""or"")
+    }
+
+    Console.WriteLine(1 == 1 && 2 == 2)
+}", "e2e-short-circuit");
+
+            Assert.Equal(0, exitCode);
+            Assert.Equal("skip\r\nskip2\r\nor\r\nTrue\r\n", stdout);
+        }
+
+        [Fact]
         public void Run_SyscallFunction_MemberCall_OnDotnetHost()
         {
             var (exitCode, stdout) = EmitAndRun(@"using System

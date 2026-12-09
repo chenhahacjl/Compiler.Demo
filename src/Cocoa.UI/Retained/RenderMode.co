@@ -1,0 +1,13 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// RenderMode —— 渲染调度模式（失效驱动 / 连续）。
+// OnDemand：只有布局失效、Invalidate、输入变化、计时器触发时才渲染（空闲阻塞等消息）。
+// Continuous：每帧渲染（动画、实时缩放等），由应用显式开启。
+
+namespace System.UI
+{
+    public enum RenderMode
+    {
+        OnDemand = 0,
+        Continuous = 1,
+    }
+}

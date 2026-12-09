@@ -35,8 +35,8 @@ namespace System.UI.Skia
             }
 
             window.Clipboard = new Win32Clipboard(platform.NativeHandle())
-            var host = new RetainedHost(window, platform, target, backend, options, capacity)
-            return host.Run()
+            var host = new RetainedHost(platform, target, backend, options, capacity)
+            return host.Run(window)
         }
     }
 }

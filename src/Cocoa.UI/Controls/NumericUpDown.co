@@ -86,6 +86,7 @@ namespace System.UI.Controls
             if next != _value
             {
                 _value = next
+                InvalidateVisual()
                 if notify && _command != null
                 {
                     _command.Execute()

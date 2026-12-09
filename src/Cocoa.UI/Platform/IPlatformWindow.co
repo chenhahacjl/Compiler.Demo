@@ -1,6 +1,8 @@
 // Cocoa UI 库 · System.UI.Platform
 // IPlatformWindow —— 平台窗口抽象（对应 Avalonia Win32Platform 的最小面）。
-// 轮询架构：Pump 每帧调用一次，返回 false 表示退出（ESC / 窗口消失）。
+// 轮询架构：Pump 每帧调用一次，返回 false 表示退出（ESC / 窗口关闭）。
+// NowMillis 提供单调毫秒时钟（DispatcherTimer / 帧间隔）；NeedsRepaint 消费系统重绘请求
+// （WM_PAINT/WM_SIZE 等），供 Application 在失效驱动模式下标记渲染。
 
 using System.UI
 
@@ -13,6 +15,8 @@ namespace System.UI.Platform
         function Width(): i32
         function Height(): i32
         function NativeHandle(): nint
+        function NowMillis(): i64
+        function NeedsRepaint(): bool
         function Sleep(ms: i32): void
         function Destroy(): void
     }

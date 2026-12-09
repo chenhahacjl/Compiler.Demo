@@ -36,6 +36,7 @@ namespace System.UI.Controls
             set
             {
                 _checked = value
+                InvalidateVisual()
             }
         }
 
@@ -98,6 +99,7 @@ namespace System.UI.Controls
         private function Toggle(): void
         {
             _checked = !_checked
+            InvalidateVisual()
         }
     }
 }

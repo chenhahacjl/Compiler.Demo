@@ -1,7 +1,8 @@
 # Retained UI 手册（WPF 风格，R7）
 
-> 状态：R7（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器（滚动条）+ 悬停提示 +
-> 窗体设计器 + 布局（Grid / DockPanel / Margin / 对齐 / Min-Max）+ **即时控件 API 已删除**。
+> 状态：R7 + **P2 渲染调度**（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器（滚动条）+
+> 悬停提示 + 窗体设计器 + 布局（Grid / DockPanel / Margin / 对齐 / Min-Max）+
+> **Application/Dispatcher + 失效驱动渲染（OnDemand/Continuous）**。
 > `ImGui`/`ImGuiDrawList`/平台/渲染后端保留为底层渲染与输入设施。
 
 ## 1. 架构
@@ -29,8 +30,13 @@ Window（根，可挂 KeyHandler）
   `PushClip`（ScrollViewer/TextBox）与文本裁剪在 `AddText` 处求交后由 GDI/Skia 后端真正裁剪。
 - **输入**：`Window.HandleInput(ImGuiIO)` 做命中测试、焦点、指针捕获、按键边沿；
   `Control` 提供 `OnPointerDown/Up`、`OnKeyPressed` 钩子。
-- **宿主**：`RetainedHost` 循环 `Pump → HandleInput → Render → 后端呈现`；
-  `RetainedDesktopHost`（GDI）/ `System.UI.Skia.RetainedSkiaHost`（Skia，失败回退 GDI）。
+- **宿主**：`System.UI.Application.Run(window, host)` 驱动消息循环（WPF/Avalonia 风格）：
+  `Pump → Dispatcher.ProcessTimers/ProcessQueue → HandleInput → 仅在需要时 Render`；
+  `IWindowHost` 抽象平台窗口 + 后端组合（`RetainedHost` 为其 Win32 实现），
+  `RetainedDesktopHost`（GDI）/ `System.UI.Skia.RetainedSkiaHost`（Skia，失败回退 GDI）
+  的 `Run(window)` 都只是 `Application.Run` 的便捷入口。
+  默认 `RenderMode.OnDemand`：空闲不出帧，输入变化/失效/布局脏/系统重绘（WM_PAINT/WM_SIZE）
+  才渲染；动画或实时缩放可切 `Continuous`。
 
 ## 2. 最小示例
 
@@ -104,7 +110,7 @@ function Main(): i32
 
 | 类型 | 说明 |
 |------|------|
-| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`Focused/Hovered`、`KeyHandler`、`HandleInput`/`Render` |
+| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`Focused/Hovered`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered` |
 | `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、指针/键盘钩子 |
 | `Panel` | 抽象容器基类 |
@@ -132,6 +138,10 @@ function Main(): i32
 | `TabControl` + `TabItem` | `Items/Add(header, content)`/`SelectedIndex`；点击标签或 ←→ 切换 |
 | `ICommand` | 命令接口（Co 暂不支持多播 delegate/事件，故对齐 WPF `ICommand`） |
 | `IKeyHandler` | 应用级按键接口（`Window.KeyHandler`；Co 暂不支持函数字段） |
+| `Application` | `Run(window, host)` / `DoEvents()` / `Exit()` / `IsRunning()` / `CurrentDispatcher()` |
+| `IWindowHost` | 宿主抽象：`Start/Pump/Width/Height/NowMillis/NeedsRepaint/Render/Sleep/Stop` |
+| `RenderMode` | `OnDemand`（默认，失效驱动）/ `Continuous`（每帧） |
+| `Dispatcher` / `DispatcherTimer` | UI 线程优先级队列（`Post/ProcessQueue`）与计时器（`Interval/Start/Stop`，错过的周期合并） |
 
 集合：`UIElement.Children` 为 `UIElementCollection`（`Add/Remove/Clear/Count` + `this[i]`）。
 
@@ -243,7 +253,7 @@ namespace DesignerDemo
 
 ## 7. 已知限制（R5c）
 
-- 控件集：尚无 `ToolTip`、`ListView/DataGrid` 等（后续切片）。
+- 控件集：尚无 `ListView/DataGrid` 等（后续切片）。
 - 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
 - Grid 支持 Auto/Pixel/Star 与 Span；暂无 `SharedSizeGroup/GridSplitter/自动换行`。
 - 布局支持 `Margin` 与 `HorizontalAlignment/VerticalAlignment`；暂无 `Min/MaxWidth/Height`。
@@ -265,6 +275,11 @@ namespace DesignerDemo
   重排/绘制（不消失、不白屏）。
   纯 GDI 回退（缺少该 DLL）退回内建 `BUTTON` 类：标题栏正常，但系统模态缩放期间可能
   短暂空白/按钮默认外观（松手恢复）。
+- 渲染调度：`OnDemand` 下**程序化修改纯外观属性**（颜色/选中/数值等）需由控件调用
+  `InvalidateVisual()` 或应用调用 `Window.Invalidate()`；否则空闲时不会出帧。
+  自定义控件应遵循同一约定。
+- 调度器目前单线程（无渲染线程）：`Invalidate → 下一轮消息循环统一渲染 → 离屏提交 → 呈现`；
+  空闲按最近计时器到期（上限 16ms）休眠，不做 `MsgWaitForMultipleObjects` 阻塞等待。
 - `string.Split` 的 IL facade 重定向已修复（`Split(char)` → BCL `Split(char[])` params 展开），
   设计器 reader 使用正常 `Split`；回归见 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
 
@@ -282,3 +297,36 @@ namespace DesignerDemo
 | R5c | ✅ 新增 ProgressBar/Slider/GroupBox/TreeView/Separator；迁移 BasicUI/AdvancedUI/DeclarativeUI；删除即时控件 API；NativeUI 改低层样例（2026-12-09） |
 | R6 | ✅ DockPanel + NumericUpDown + TabControl + Min/Max 尺寸 + `DockUI` 样例（2026-12-09） |
 | R7 | ✅ ScrollViewer 竖向滚动条（拖动）+ UIElement.ToolTip 悬停提示（2026-12-09） |
+| P0 | ✅ `Window : Control`：窗口进入视觉树（Bounds/统一 Render/文本裁剪）（2026-12-09） |
+| P2 | ✅ `Application` 消息循环 + `Dispatcher`/`DispatcherTimer` + 失效驱动渲染（OnDemand/Continuous）+ 系统重绘/平台时钟（2026-12-09） |
+
+## 9. 渲染调度（P2）
+
+```
+Main
+ └─ RetainedSkiaHost.Run(window)        // 或 RetainedDesktopHost.Run
+      └─ Application.Run(window, RetainedHost)
+           loop:
+             host.Pump(io)              // PeekMessage/Dispatch + 输入采样
+             dispatcher.ProcessTimers(now)
+             dispatcher.ProcessQueue()
+             host.NeedsRepaint() → window.Invalidate()
+             window.SetClientSize(w, h) // 尺寸变化 → MarkLayoutDirty
+             window.HandleInput(io)     // 鼠标/键盘/文本/IME（变化 → Invalidate）
+             if window.NeedsRender():
+                 host.Render(window)    // DrawList → 后端离屏合成 → 呈现
+                 window.MarkRendered()
+             else:
+                 host.Sleep(≤16ms 或最近计时器)
+```
+
+- `RenderMode.OnDemand`（默认）：只有失效/布局脏/输入变化/系统重绘才出帧；空闲 CPU 接近 0。
+- `RenderMode.Continuous`：每帧渲染（动画、实时缩放等），由应用显式开启。
+- `Window.Invalidate()` 只标重画；`MarkLayoutDirty()` 同时标重画；
+  `Update()/Refresh()` 为 WinForms 语义的轻量别名。
+- `InvalidateMeasure()` → `Window.MarkLayoutDirty()`；`InvalidateVisual()` →
+  `Window.Invalidate()`（仅外观变化）。
+- 模型复用：`Window.HandleInput` 仍负责输入路由；`Application` 只负责“何时渲染”。
+- 模态/长任务可用 `Application.DoEvents()` 保持 UI 响应；`Application.Exit()` 请求退出。
+- 当前无独立渲染线程（Co 无 delegate/Thread），合成仍在 UI 线程；帧结构已按
+  “更新 → 离屏合成 → 呈现”分层，后续可在 `IWindowHost.Render` 处换成线程/命令缓冲。

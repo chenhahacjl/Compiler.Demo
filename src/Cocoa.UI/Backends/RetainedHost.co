@@ -1,6 +1,7 @@
 // Cocoa UI 库 · System.UI.Backends · Retained 模式
-// RetainedHost —— 保留式控件树宿主循环：Pump → HandleInput → Render → 后端呈现。
-// RetainedDesktopHost 为 GDI 便捷入口；Skia 由 System.UI.Skia.RetainedSkiaHost 提供。
+// RetainedHost —— IWindowHost 的 Win32 组合实现：平台窗口 + 渲染后端 + DrawList。
+// 原来由自己驱动的循环已上移到 System.UI.Application（Dispatcher + 失效驱动调度）；
+// Run(window) 只是 Application.Run 的便捷入口，保持现有样例调用方式不变。
 
 using System.UI
 using System.UI.Platform
@@ -8,74 +9,143 @@ using System.UI.Rendering
 
 namespace System.UI.Backends
 {
-    public class RetainedHost
+    public class RetainedHost extends IWindowHost
     {
-        private field _window: Window
         private field _platform: IPlatformWindow
         private field _target: IRenderTarget
         private field _backend: IRenderBackend
         private field _options: RenderOptions
         private field _capacity: i32
+        private field _drawList: ImGuiDrawList
+        private field _lastW: i32
+        private field _lastH: i32
+        private field _started: bool
 
-        public constructor(window: Window, platform: IPlatformWindow, target: IRenderTarget,
+        public constructor(platform: IPlatformWindow, target: IRenderTarget,
                            backend: IRenderBackend, options: RenderOptions, capacity: i32)
         {
-            _window = window
             _platform = platform
             _target = target
             _backend = backend
             _options = options
             _capacity = capacity
+            _drawList = null
+            _lastW = 0
+            _lastH = 0
+            _started = false
         }
 
-        public function Run(): i32
+        /// <summary>初始化后端并把文本引擎注入控件树；失败返回 false（Stop 负责清理）。</summary>
+        public function Start(window: Window): bool
         {
+            if window == null
+            {
+                return false
+            }
+
+            // 先标记已启动，使 Application 在初始化失败时调用 Stop 能销毁平台窗口/释放后端。
+            _drawList = new ImGuiDrawList(_capacity)
+            _lastW = _platform.Width()
+            _lastH = _platform.Height()
+            _started = true
+
             if !_backend.Initialize(_target, _options)
             {
-                _platform.Destroy()
-                return 2
+                return false
             }
 
             let textEngine = _backend.TextEngine()
             if textEngine != null
             {
-                _window.TextEngine = textEngine
+                window.TextEngine = textEngine
             }
 
-            var io = new ImGuiIO()
-            var drawList = new ImGuiDrawList(_capacity)
-            var lastW = _platform.Width()
-            var lastH = _platform.Height()
-            var running = true
-            while running
+            return true
+        }
+
+        /// <summary>泵一次平台消息 + 检测客户区尺寸变化；返回 false 表示窗口关闭/退出。</summary>
+        public function Pump(io: ImGuiIO): bool
+        {
+            if !_started
             {
-                running = _platform.Pump(io)
-                if running
-                {
-                    let w = _platform.Width()
-                    let h = _platform.Height()
-                    if w != lastW || h != lastH
-                    {
-                        lastW = w
-                        lastH = h
-                        _backend.Resize(w, h)
-                    }
-
-                    io.NewFrame(f32(0.016))
-                    _window.SetClientSize(w, h)
-                    _window.HandleInput(io)
-                    drawList.Clear()
-                    _window.RenderTo(drawList)
-                    _backend.BeginFrame(_options.ClearColor)
-                    _backend.Submit(drawList)
-                    _backend.EndFrame()
-                    _platform.Sleep(16)
-                }
+                return false
             }
 
+            if !_platform.Pump(io)
+            {
+                return false
+            }
+
+            let w = _platform.Width()
+            let h = _platform.Height()
+            if w != _lastW || h != _lastH
+            {
+                _lastW = w
+                _lastH = h
+                _backend.Resize(w, h)
+            }
+
+            return true
+        }
+
+        public function Width(): i32
+        {
+            return _platform.Width()
+        }
+
+        public function Height(): i32
+        {
+            return _platform.Height()
+        }
+
+        public function NowMillis(): i64
+        {
+            return _platform.NowMillis()
+        }
+
+        /// <summary>消费系统的重绘请求（WM_PAINT/WM_SIZE 等）。</summary>
+        public function NeedsRepaint(): bool
+        {
+            return _platform.NeedsRepaint()
+        }
+
+        /// <summary>构建 DrawList 并离屏提交后端，最后呈现（单线程合成阶段）。</summary>
+        public function Render(window: Window): void
+        {
+            if !_started || _drawList == null
+            {
+                return
+            }
+
+            _drawList.Clear()
+            window.RenderTo(_drawList)
+            _backend.BeginFrame(_options.ClearColor)
+            _backend.Submit(_drawList)
+            _backend.EndFrame()
+        }
+
+        public function Sleep(ms: i32): void
+        {
+            _platform.Sleep(ms)
+        }
+
+        /// <summary>清理后端与平台窗口（幂等）。</summary>
+        public function Stop(): void
+        {
+            if !_started
+            {
+                return
+            }
+
+            _started = false
             _backend.Dispose()
             _platform.Destroy()
-            return 0
+        }
+
+        /// <summary>便捷入口：交给 Application 的消息循环进行失效驱动调度。</summary>
+        public function Run(window: Window): i32
+        {
+            return Application.Run(window, this)
         }
     }
 
@@ -101,8 +171,8 @@ namespace System.UI.Backends
             var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
             var backend: IRenderBackend = new GdiRenderBackend()
             window.Clipboard = new Win32Clipboard(platform.NativeHandle())
-            var host = new RetainedHost(window, platform, target, backend, options, capacity)
-            return host.Run()
+            var host = new RetainedHost(platform, target, backend, options, capacity)
+            return host.Run(window)
         }
     }
 }

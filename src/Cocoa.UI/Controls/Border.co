@@ -60,6 +60,7 @@ namespace System.UI.Controls
             set
             {
                 _background = value
+                InvalidateVisual()
             }
         }
 
@@ -73,6 +74,7 @@ namespace System.UI.Controls
             set
             {
                 _borderColor = value
+                InvalidateVisual()
             }
         }
 

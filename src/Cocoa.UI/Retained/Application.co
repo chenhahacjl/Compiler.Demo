@@ -1,0 +1,177 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// Application —— UI 线程消息循环 + Dispatcher + 失效驱动渲染调度（WPF/Avalonia 风格）。
+//
+// 单线程：平台消息（PeekMessage/Dispatch）→ Dispatcher 工作队列/计时器 → 输入 →
+// 仅在 Invalidate/布局失效/输入变化/Continuous 时构建 DrawList 并提交后端。
+// 空闲时按 DispatcherTimer 的最近到期时间（上限 16ms）休眠，不再固定 60fps 空转。
+
+using System.UI.Threading
+
+namespace System.UI
+{
+    public static class Application
+    {
+        private static field _dispatcher: Dispatcher
+        private static field _host: IWindowHost
+        private static field _window: Window
+        private static field _io: ImGuiIO
+        private static field _exitRequested: bool
+
+        /// <summary>
+        /// 运行消息循环。host 需已创建平台窗口并完成基础组装；返回 0 正常退出。
+        /// </summary>
+        public static function Run(window: Window, host: IWindowHost): i32
+        {
+            if window == null || host == null
+            {
+                return 1
+            }
+
+            var dispatcher = new Dispatcher()
+            _dispatcher = dispatcher
+            _host = host
+            _window = window
+            _exitRequested = false
+
+            if !host.Start(window)
+            {
+                host.Stop()
+                _dispatcher = null
+                _host = null
+                _window = null
+                return 2
+            }
+
+            var io = new ImGuiIO()
+            _io = io
+            var lastNow = host.NowMillis()
+            var running = true
+            while running && !_exitRequested
+            {
+                running = host.Pump(io)
+                if !running
+                {
+                    break
+                }
+
+                let now = host.NowMillis()
+                dispatcher.ProcessTimers(now)
+                dispatcher.ProcessQueue()
+
+                // 系统重绘请求（首次显示/撤销遮挡/调整大小）→ 标记失效。
+                if host.NeedsRepaint()
+                {
+                    window.Invalidate()
+                }
+
+                let w = host.Width()
+                let h = host.Height()
+                window.SetClientSize(w, h)
+
+                var dt = f32(now - lastNow) / f32(1000.0)
+                if dt <= f32(0.0)
+                {
+                    dt = f32(0.016)
+                }
+
+                if dt > f32(0.25)
+                {
+                    dt = f32(0.25)
+                }
+
+                lastNow = now
+                io.NewFrame(dt)
+                window.HandleInput(io)
+
+                if window.NeedsRender()
+                {
+                    let frameStart = host.NowMillis()
+                    host.Render(window)
+                    window.MarkRendered()
+
+                    // 连续模式按 ~60fps 限速（软件光栅不追满 CPU）。
+                    let spent = i32(host.NowMillis() - frameStart)
+                    var rest = 16 - spent
+                    if rest < 0
+                    {
+                        rest = 0
+                    }
+
+                    if rest > 0
+                    {
+                        host.Sleep(rest)
+                    }
+                }
+                else
+                {
+                    // 空闲：睡到最近计时器到期，但不超过 16ms（保持输入响应）。
+                    var wait = i32(dispatcher.NextTimerDue(now))
+                    if wait < 0 || wait > 16
+                    {
+                        wait = 16
+                    }
+
+                    if wait < 1
+                    {
+                        wait = 1
+                    }
+
+                    host.Sleep(wait)
+                }
+            }
+
+            host.Stop()
+            _dispatcher = null
+            _io = null
+            _host = null
+            _window = null
+            return 0
+        }
+
+        /// <summary>处理一轮消息 + 调度队列，并按需重画（长任务期间保持 UI 响应）。</summary>
+        public static function DoEvents(): void
+        {
+            if _host == null || _window == null || _io == null
+            {
+                return
+            }
+
+            if !_host.Pump(_io)
+            {
+                _exitRequested = true
+                return
+            }
+
+            let now = _host.NowMillis()
+            _dispatcher.ProcessTimers(now)
+            _dispatcher.ProcessQueue()
+            if _host.NeedsRepaint()
+            {
+                _window.Invalidate()
+            }
+
+            if _window.NeedsRender()
+            {
+                _host.Render(_window)
+                _window.MarkRendered()
+            }
+        }
+
+        /// <summary>请求退出消息循环（等效关闭主窗口）。</summary>
+        public static function Exit(): void
+        {
+            _exitRequested = true
+        }
+
+        public static function IsRunning(): bool
+        {
+            return _host != null
+        }
+
+        /// <summary>当前 UI 线程调度器（Run 之前为 null）。</summary>
+        public static function CurrentDispatcher(): Dispatcher
+        {
+            return _dispatcher
+        }
+    }
+}

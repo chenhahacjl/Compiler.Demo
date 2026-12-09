@@ -1,0 +1,159 @@
+// Cocoa UI 库 · System.UI.Threading
+// Dispatcher —— UI 线程调度器（对应 WPF/Avalonia 的 Dispatcher 最小面）：
+// 优先级工作队列 + DispatcherTimer 推进 + 可嵌套的帧（PushFrame 由 Application 驱动）。
+// 所有调用都在 UI 线程；不做跨线程封送（Co 当前没有可用 delegate/Thread）。
+
+namespace System.UI.Threading
+{
+    public class Dispatcher
+    {
+        private field _ops: IDispatcherOperation[]
+        private field _priorities: i32[]
+        private field _count: i32
+        private field _timers: DispatcherTimer[]
+        private field _timerCount: i32
+
+        public constructor()
+        {
+            _ops = new IDispatcherOperation[16]
+            _priorities = new i32[16]
+            _count = 0
+            _timers = new DispatcherTimer[8]
+            _timerCount = 0
+        }
+
+        public property PendingCount: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        /// <summary>投递工作项（数值大的优先级先执行；同优先级按投递顺序）。</summary>
+        public function Post(op: IDispatcherOperation, priority: i32): void
+        {
+            if op == null
+            {
+                return
+            }
+
+            if _count >= _ops.Length
+            {
+                let nextLen = _ops.Length * 2
+                var nextOps = new IDispatcherOperation[nextLen]
+                var nextPrio = new i32[nextLen]
+                var i: i32 = 0
+                while i < _count
+                {
+                    nextOps[i] = _ops[i]
+                    nextPrio[i] = _priorities[i]
+                    i = i + 1
+                }
+
+                _ops = nextOps
+                _priorities = nextPrio
+            }
+
+            _ops[_count] = op
+            _priorities[_count] = priority
+            _count = _count + 1
+        }
+
+        public function PostNormal(op: IDispatcherOperation): void
+        {
+            Post(op, i32(DispatcherPriority.Normal))
+        }
+
+        /// <summary>清空未执行的工作项（不取消计时器）。</summary>
+        public function Clear(): void
+        {
+            _count = 0
+        }
+
+        /// <summary>按优先级排空队列；执行过程中新投递的项也会被处理。</summary>
+        public function ProcessQueue(): void
+        {
+            while _count > 0
+            {
+                var best: i32 = 0
+                var i: i32 = 1
+                while i < _count
+                {
+                    if _priorities[i] > _priorities[best]
+                    {
+                        best = i
+                    }
+
+                    i = i + 1
+                }
+
+                let op = _ops[best]
+                var k = best
+                while k + 1 < _count
+                {
+                    _ops[k] = _ops[k + 1]
+                    _priorities[k] = _priorities[k + 1]
+                    k = k + 1
+                }
+
+                _count = _count - 1
+                op.Invoke()
+            }
+        }
+
+        public function AddTimer(timer: DispatcherTimer): void
+        {
+            if timer == null
+            {
+                return
+            }
+
+            if _timerCount >= _timers.Length
+            {
+                let nextLen = _timers.Length * 2
+                var next = new DispatcherTimer[nextLen]
+                var i: i32 = 0
+                while i < _timerCount
+                {
+                    next[i] = _timers[i]
+                    i = i + 1
+                }
+
+                _timers = next
+            }
+
+            _timers[_timerCount] = timer
+            _timerCount = _timerCount + 1
+        }
+
+        public function ProcessTimers(nowMs: i64): void
+        {
+            var i: i32 = 0
+            while i < _timerCount
+            {
+                _timers[i].Process(nowMs)
+                i = i + 1
+            }
+        }
+
+        /// <summary>距最近一个已启用计时器的毫秒数（-1 = 没有）；Application 用来决定空闲等待上限。</summary>
+        public function NextTimerDue(nowMs: i64): i64
+        {
+            var best = i64(-1)
+            var i: i32 = 0
+            while i < _timerCount
+            {
+                let due = _timers[i].DueIn(nowMs)
+                if due >= 0 && (best < 0 || due < best)
+                {
+                    best = due
+                }
+
+                i = i + 1
+            }
+
+            return best
+        }
+    }
+}

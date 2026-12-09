@@ -1,0 +1,112 @@
+// Cocoa UI 库 · System.UI.Threading
+// DispatcherTimer —— UI 线程计时器（由 Dispatcher 在消息循环里推进，与 UI 线程串行）。
+// 第一个 Tick 在 Interval 之后；错过的多个周期合并为一次（不做补帧）。
+
+namespace System.UI.Threading
+{
+    public class DispatcherTimer
+    {
+        private field _handler: ITimerHandler
+        private field _intervalMs: i64
+        private field _nextDue: i64
+        private field _enabled: bool
+        private field _armed: bool
+
+        public constructor(handler: ITimerHandler)
+        {
+            _handler = handler
+            _intervalMs = i64(100)
+            _nextDue = i64(0)
+            _enabled = false
+            _armed = false
+        }
+
+        /// <summary>周期（毫秒，至少 1）。</summary>
+        public property Interval: i32
+        {
+            get
+            {
+                return i32(_intervalMs)
+            }
+            set
+            {
+                var ms = value
+                if ms < 1
+                {
+                    ms = 1
+                }
+
+                _intervalMs = i64(ms)
+            }
+        }
+
+        public property IsEnabled: bool
+        {
+            get
+            {
+                return _enabled
+            }
+        }
+
+        public function Start(): void
+        {
+            _enabled = true
+            _armed = false
+        }
+
+        public function Stop(): void
+        {
+            _enabled = false
+            _armed = false
+        }
+
+        /// <summary>由 Dispatcher 每个消息循环迭代调用；nowMs 与 Dispatcher 使用同一时钟。</summary>
+        public function Process(nowMs: i64): void
+        {
+            if !_enabled
+            {
+                return
+            }
+
+            if !_armed
+            {
+                _armed = true
+                _nextDue = nowMs + _intervalMs
+                return
+            }
+
+            if nowMs < _nextDue
+            {
+                return
+            }
+
+            // 错过的周期不补发，从当前时间重新计时。
+            _nextDue = nowMs + _intervalMs
+            if _handler != null
+            {
+                _handler.OnTick()
+            }
+        }
+
+        /// <summary>距下一次 Tick 的毫秒数（-1 表示未启用）；用于空闲等待上限。</summary>
+        public function DueIn(nowMs: i64): i64
+        {
+            if !_enabled
+            {
+                return i64(-1)
+            }
+
+            if !_armed
+            {
+                return _intervalMs
+            }
+
+            if _nextDue <= nowMs
+            {
+                return i64(0)
+            }
+
+            return _nextDue - nowMs
+        }
+    }
+}

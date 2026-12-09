@@ -866,6 +866,22 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
+            // && / || 短路求值（与 C# 语义、解释器一致）：左侧为决定性值时不再求值右侧。
+            // 此前直接两侧求值 + And/Or，`x != null && x.Member` 在 x 为 null 时仍会解引用。
+            if (node.Op.Kind == BoundBinaryOperatorKind.LogicalAnd ||
+                node.Op.Kind == BoundBinaryOperatorKind.LogicalOr)
+            {
+                var end = new IlInstruction(IlOpCodeTable.Get("Nop"), null);
+                EmitExpression(il, node.Left);
+                il.Emit(IlOpCodeTable.Get("Dup"));
+                // && 左侧为 false、|| 左侧为 true → 跳过分枝，栈上保留左侧结果。
+                il.Emit(IlOpCodeTable.Get(node.Op.Kind == BoundBinaryOperatorKind.LogicalAnd ? "Brfalse" : "Brtrue"), end);
+                il.Emit(IlOpCodeTable.Get("Pop"));
+                EmitExpression(il, node.Right);
+                il.Emit(end);
+                return;
+            }
+
             if (node.Op.Kind == BoundBinaryOperatorKind.Addition)
             {
                 if (node.Left.Type == TypeSymbol.String && node.Right.Type == TypeSymbol.String)

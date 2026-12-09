@@ -64,6 +64,7 @@ namespace System.UI.Controls
             {
                 _offset = value
                 ClampOffset()
+                InvalidateVisual()
             }
         }
 

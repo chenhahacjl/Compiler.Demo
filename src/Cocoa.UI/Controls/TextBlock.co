@@ -37,6 +37,7 @@ namespace System.UI.Controls
             set
             {
                 _foreground = value
+                InvalidateVisual()
             }
         }
 

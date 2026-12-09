@@ -7,6 +7,10 @@ namespace System.UI.Backends
 {
     public static class Win32Window
     {
+        // 系统重绘请求（WM_PAINT/WM_ERASEBKGND/WM_SIZE/WM_DISPLAYCHANGE）由 Pump 记录，
+        // Application 每轮用 TakeRepaint 消费一次（失效驱动渲染）。
+        private static field _repaintRequested: bool = true
+
         /// <summary>
         /// 建顶层窗口；返回 HWND 或 0。
         /// 优先使用 cocoa_ui_skia.dll 注册的自建窗口类（正常标题栏/最小化/最大化/关闭，
@@ -54,6 +58,12 @@ namespace System.UI.Backends
                     return false
                 }
 
+                // WM_SIZE(0x0005) / WM_DISPLAYCHANGE(0x007E)：需要重新合成一帧。
+                if m == 5 || m == 126
+                {
+                    _repaintRequested = true
+                }
+
                 // WM_CLOSE(0x0010)：交给宿主 Dispose 清后端后再 DestroyWindow，避免销毁后仍呈现。
                 if m == 16
                 {
@@ -65,12 +75,14 @@ namespace System.UI.Backends
                 // 鼠标移到/按下控件时出现白闪。WM_PAINT 只校验更新区，避免系统反复投递。
                 if m == 15
                 {
+                    _repaintRequested = true
                     User32.ValidateRect(hwnd, 0)
                     continue
                 }
 
                 if m == 20
                 {
+                    _repaintRequested = true
                     continue
                 }
 
@@ -283,6 +295,18 @@ namespace System.UI.Backends
         public static function Now(): i32
         {
             return Kernel32.GetTickCount()
+        }
+
+        /// <summary>消费一次系统重绘请求（有则返回 true 并清标记）。</summary>
+        public static function TakeRepaint(): bool
+        {
+            if _repaintRequested
+            {
+                _repaintRequested = false
+                return true
+            }
+
+            return false
         }
 
         public static function Sleep(ms: i32): void

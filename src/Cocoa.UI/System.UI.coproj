@@ -20,6 +20,7 @@
     <Source Include="Platform/*.co" />
     <Source Include="Text/*.co" />
     <Source Include="Retained/*.co" />
+    <Source Include="Threading/*.co" />
     <Source Include="Controls/*.co" />
     <Source Include="Design/*.co" />
     <Source Include="Backends/*.co" />

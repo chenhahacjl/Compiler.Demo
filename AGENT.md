@@ -1111,6 +1111,33 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         文本数增加（ToolTip 已绘制）。
       - 验证：CodeAnalysis 2025/2025、Integration 294/294；全部 UI 样例 + NativeUI 重建；
         ToolTip 与滚动条截图正常。
+    - **P2：Application 消息循环 + Dispatcher + 失效驱动渲染（2026-12-09）**：
+      - 新增 `Retained/Application.co`（`Run/DoEvents/Exit/IsRunning/CurrentDispatcher`）、
+        `Retained/IWindowHost.co`、`Retained/RenderMode.co`；
+        `Threading/Dispatcher.co`、`DispatcherTimer.co`、`DispatcherPriority.co`、`IDispatcherOperation.co`；
+        `System.UI.coproj` 增加 `Threading/*.co`。
+      - `Window`：`RenderMode`（OnDemand 默认 / Continuous）、`Invalidate/Update/Refresh/NeedsRender/
+        MarkRendered`；`MarkLayoutDirty` 同时标重画；`HandleInput` 在鼠标/按键/字符/滚轮、光标闪烁、
+        ToolTip 延迟时失效；`RenderCore` 对空窗口也清除布局脏标记（避免空窗 60fps）。
+      - `UIElement.InvalidateVisual()`（纯外观变化 → `Window.Invalidate`）：已接入 TextBlock.Foreground、
+        Border.Background/BorderColor、CheckBox.IsChecked/Toggle、RadioButton.IsChecked、
+        ProgressBar.Value、NumericUpDown.Value、ComboBox.SelectedIndex、ScrollViewer.VerticalOffset。
+      - `IPlatformWindow` 增加 `NowMillis()`/`NeedsRepaint()`；`Win32Window` 记录
+        WM_PAINT/WM_ERASEBKGND/WM_SIZE/WM_DISPLAYCHANGE（`TakeRepaint`），`Win32PlatformWindow` 转发。
+      - `RetainedHost` 实现 `IWindowHost`（`Start/Pump/Render/Stop…`），构造函数不再接收 Window；
+        `Run(window)` 变为 `Application.Run` 便捷入口；GDI/Skia 宿主同步（样例调用方式不变）。
+      - **编译器修复（IL 后端）**：`&&`/`||` 之前两侧都求值（`And/Or`），
+        `_hoveredControl != null && _hoveredControl.ToolTip...` 在 null 时仍解引用（实机 NRE）；
+        `IlEmitter.EmitBinaryExpression` 改为 `dup + brfalse/brtrue` 短路的 IL。
+        新增 `IlEndToEndTests.Run_LogicalShortCircuit_SkipsRightSide`；解释器原本已短路。
+        self-hosted `IlEmitter.co` 与 native 发射器仍为位运算（当前只影响这两个后端的 `&&/||` 副作用）。
+      - 测试：新增 `RetainedSchedulingTests`（OnDemand 失效状态机、程序化外观失效、Dispatcher 优先级、
+        DispatcherTimer 首 tick/合并错过周期）；各 Retained 测试 CoreSources 增加 `Threading/*.co`。
+      - 验证：CodeAnalysis 2029/2029、Integration 294/294、CodeGen Il 173/173；
+        System.UI/Skia + 全部 UI 样例 + NativeUI 重建；RetainedUI 点击 `clicks=1`、窄/宽缩放重绘、
+        空闲 12s CPU≈0.17s；AdvancedUI/Calculator/Designer/DockUI/GridUI/BasicUI/DeclarativeUI
+        各 6s 存活且 CPU 0.08–0.17s。
+      - 文档：RetainedUI 手册新增“9. 渲染调度（P2）”、API 表与路线。
     - **架构：Window 改为 Control（2026-12-09）**：
       - 起因：用户指出 WPF/WinForms 的 Window/Form 本身就是 Control；原 `Window` 只是宿主，
         不参与视觉树（无 Bounds/统一 Render/文本裁剪）。

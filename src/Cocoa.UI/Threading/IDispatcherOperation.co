@@ -1,0 +1,15 @@
+// Cocoa UI 库 · System.UI.Threading
+// 调度器工作项 / 计时器回调接口（Co 暂无 delegate，用接口对象代替函数字段）。
+
+namespace System.UI.Threading
+{
+    public interface IDispatcherOperation
+    {
+        function Invoke(): void
+    }
+
+    public interface ITimerHandler
+    {
+        function OnTick(): void
+    }
+}

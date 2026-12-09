@@ -33,6 +33,7 @@ namespace System.UI.Controls
                 }
 
                 _value = v
+                InvalidateVisual()
             }
         }
 

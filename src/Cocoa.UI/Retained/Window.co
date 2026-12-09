@@ -35,6 +35,10 @@ namespace System.UI
         private field _mouseX: f32
         private field _mouseY: f32
         private field _hoverTime: f32
+        private field _renderMode: RenderMode
+        private field _needsRender: bool
+        private field _mouseButtons: bool[]
+        private field _blinkTime: f32
 
         public constructor()
         {
@@ -65,6 +69,10 @@ namespace System.UI
             _mouseX = f32(0.0)
             _mouseY = f32(0.0)
             _hoverTime = f32(0.0)
+            _renderMode = RenderMode.OnDemand
+            _needsRender = true
+            _mouseButtons = new bool[5]
+            _blinkTime = f32(0.0)
             Focusable = false
         }
 
@@ -114,6 +122,7 @@ namespace System.UI
             set
             {
                 _style = value
+                Invalidate()
             }
         }
 
@@ -153,6 +162,7 @@ namespace System.UI
             set
             {
                 _background = value
+                Invalidate()
             }
         }
 
@@ -226,6 +236,59 @@ namespace System.UI
         public function MarkLayoutDirty(): void
         {
             _layoutDirty = true
+            _needsRender = true
+        }
+
+        /// <summary>渲染调度模式：默认按需（失效驱动），动画/实时缩放可切连续。</summary>
+        public property RenderMode: RenderMode
+        {
+            get
+            {
+                return _renderMode
+            }
+            set
+            {
+                _renderMode = value
+                if value == RenderMode.Continuous
+                {
+                    _needsRender = true
+                }
+            }
+        }
+
+        /// <summary>标记需要重画一帧（不触发布局）。</summary>
+        public function Invalidate(): void
+        {
+            _needsRender = true
+        }
+
+        /// <summary>是否需要渲染（Continuous 恒真；否则看失效/布局脏标记）。</summary>
+        public function NeedsRender(): bool
+        {
+            if _renderMode == RenderMode.Continuous
+            {
+                return true
+            }
+
+            return _needsRender || _layoutDirty
+        }
+
+        /// <summary>渲染完成后由 Application 调用。</summary>
+        public function MarkRendered(): void
+        {
+            _needsRender = false
+        }
+
+        /// <summary>立即请求下一次消息循环重画（WinForms Update 语义的轻量版）。</summary>
+        public function Update(): void
+        {
+            _needsRender = true
+        }
+
+        /// <summary>失效并请求重画。</summary>
+        public function Refresh(): void
+        {
+            _needsRender = true
         }
 
         public function SetClientSize(w: i32, h: i32): void
@@ -256,6 +319,8 @@ namespace System.UI
             {
                 c.SetFocusState(true)
             }
+
+            _needsRender = true
         }
 
         public function ClearFocus(): void
@@ -342,9 +407,31 @@ namespace System.UI
                 return
             }
 
+            let prevX = _mouseX
+            let prevY = _mouseY
             _mouseX = io.MouseX
             _mouseY = io.MouseY
             _time = _time + io.DeltaTime
+
+            // 输入变化 → 失效一帧（失效驱动渲染）。纯轮询平台仍需每次采样。
+            if io.MouseX != prevX || io.MouseY != prevY
+            {
+                _needsRender = true
+            }
+
+            var b: i32 = 0
+            while b < 5
+            {
+                let bd = io.IsMouseDown(b)
+                if bd != _mouseButtons[b]
+                {
+                    _mouseButtons[b] = bd
+                    _needsRender = true
+                }
+
+                b = b + 1
+            }
+
             UpdateHover(io.MouseX, io.MouseY)
 
             _ctrlDown = io.IsKeyDown(17)
@@ -372,6 +459,11 @@ namespace System.UI
             while vk < 256
             {
                 let keyDown = io.IsKeyDown(vk)
+                if keyDown != _keyWasDown[vk]
+                {
+                    _needsRender = true
+                }
+
                 if keyDown && !_keyWasDown[vk]
                 {
                     KeyPressed(vk, io)
@@ -391,11 +483,42 @@ namespace System.UI
                 }
 
                 _focusedControl.OnComposition(io.CompositionText, io.CompositionCaret)
+
+                // 光标闪烁：聚焦控件存在时每 0.5s 失效一帧。
+                if _time - _blinkTime >= f32(0.5)
+                {
+                    _blinkTime = _time
+                    _needsRender = true
+                }
+            }
+
+            if io.CharCount > 0
+            {
+                _needsRender = true
             }
 
             if _content != null && io.MouseWheel != f32(0.0)
             {
+                _needsRender = true
                 _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+            }
+
+            // 悬停 ToolTip 的 0.5s 延迟需要持续出帧，到点后由 RenderToolTip 画出。
+            // 注意：不在 `!= null` 之后直接链式解引用成员（旧 IL 后端不短路），先取到局部变量。
+            var tipText = ""
+            if _hoveredControl != null
+            {
+                tipText = _hoveredControl.ToolTip
+            }
+
+            if tipText == null
+            {
+                tipText = ""
+            }
+
+            if tipText.Length > 0 && _time - _hoverTime < f32(0.5)
+            {
+                _needsRender = true
             }
 
             io.ClearChars()
@@ -413,12 +536,16 @@ namespace System.UI
         /// <summary>窗口自身绘制：布局 → 背景 → 内容（子元素）→ 弹层 → ToolTip。</summary>
         public override function RenderCore(ctx: RenderContext): void
         {
-            if _layoutDirty && _content != null
+            if _layoutDirty
             {
-                let innerW = _clientW - _padding * f32(2.0)
-                let innerH = _clientH - _padding * f32(2.0)
-                _content.MeasureIn(innerW, innerH)
-                _content.ArrangeIn(_padding, _padding, innerW, innerH)
+                if _content != null
+                {
+                    let innerW = _clientW - _padding * f32(2.0)
+                    let innerH = _clientH - _padding * f32(2.0)
+                    _content.MeasureIn(innerW, innerH)
+                    _content.ArrangeIn(_padding, _padding, innerW, innerH)
+                }
+
                 _layoutDirty = false
             }
 

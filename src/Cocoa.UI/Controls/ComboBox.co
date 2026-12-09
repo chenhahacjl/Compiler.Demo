@@ -75,6 +75,7 @@ namespace System.UI.Controls
 
                 _selected = v
                 ClampTop()
+                InvalidateVisual()
             }
         }
 

@@ -1,0 +1,32 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// IWindowHost —— Application 消息循环的宿主抽象（平台窗口 + 渲染后端的组合）。
+// GDI 由 RetainedHost 实现；Skia 通过 RetainedSkiaHost 组装同一个 RetainedHost。
+
+namespace System.UI
+{
+    public interface IWindowHost
+    {
+        /// <summary>初始化后端并注入文本引擎/剪贴板等；失败返回 false。</summary>
+        function Start(window: Window): bool
+
+        /// <summary>泵一次平台消息并采样输入；返回 false 表示窗口关闭/退出。</summary>
+        function Pump(io: ImGuiIO): bool
+
+        function Width(): i32
+        function Height(): i32
+
+        /// <summary>单调毫秒时钟（DispatcherTimer / 帧间隔）。</summary>
+        function NowMillis(): i64
+
+        /// <summary>是否收到系统重绘请求（WM_PAINT/撤销遮挡），需要重画一帧。</summary>
+        function NeedsRepaint(): bool
+
+        /// <summary>构建 DrawList 并提交后端（离屏合成 + 呈现）。</summary>
+        function Render(window: Window): void
+
+        function Sleep(ms: i32): void
+
+        /// <summary>清理后端与平台窗口。</summary>
+        function Stop(): void
+    }
+}

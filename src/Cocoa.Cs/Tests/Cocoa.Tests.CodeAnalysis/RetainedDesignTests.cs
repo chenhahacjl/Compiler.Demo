@@ -44,6 +44,7 @@ namespace Cocoa.Tests.CodeAnalysis
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Text"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Retained"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Threading"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Controls"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Design"), "*.co"));
             return files.ToArray();

@@ -1,0 +1,14 @@
+// Cocoa UI 库 · System.UI.Threading
+// DispatcherPriority —— 调度优先级（数值越大越先处理；对齐 WPF 的语义，简化为少量档位）。
+
+namespace System.UI.Threading
+{
+    public enum DispatcherPriority
+    {
+        Idle = 0,
+        Background = 1,
+        Normal = 5,
+        Input = 6,
+        Render = 7,
+    }
+}
