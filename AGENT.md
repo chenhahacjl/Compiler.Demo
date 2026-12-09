@@ -911,6 +911,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 验证：`UiCoreTests` 新增 `ImGui_FocusKeyboard_Evaluator`、`ImGui_TextBoxEditing_Evaluator`（2020/2020）；
         Calculator 键盘 `1+2=3`、Tab 焦点环、Space 清屏；五样例重建。
       - 限制：剪贴板、IME/中文组合输入、长文本水平滚动未实现（U1c 后续）。
+    - **切片 U2：自动布局容器（2026-12-09）**：
+      - 容器：`ImGui` 内新增窗口栈（`PushWindow/RestoreWindow`，16 层），支持任意嵌套；
+        `BeginVBox/EndVBox`（固定宽、高 <= 0 自适应内容、`ContainerPadding` 内边距）、
+        `BeginHBox/EndHBox`（固定宽高、`ContainerSpacing` 列距、`HorizontalSpacing` 行内追加间距）、
+        `BeginScrollView/EndScrollView`（`BeginPanel` 语义别名）；`End*` 把容器整体尺寸回报父布局。
+      - 裁剪：`ImGuiDrawList.PushClipRect/PopClipRect` 裁剪栈（16 层），嵌套 Panel/容器的裁剪互不覆盖；
+        `Clear()` 同时重置裁剪栈深度。
+      - 样式：`ImGuiStyle.ContainerPadding/ContainerSpacing`（默认 8）及对应 `ImGuiStyleVar`。
+      - 声明式：新增 `Ui.VBox` / `Ui.HBox` / `Ui.ScrollView`；`DeclarativeUI` 示例改用 VBox+HBox+ScrollView。
+      - 修复：`EndVBox/EndHBox` 不再把父窗口 `LineHeight` 清零（此前会把随后控件压到容器行内、造成重叠）。
+      - 验证：`UiCoreTests` 新增 `ImGui_LayoutContainers_Evaluator`（CodeAnalysis 2021/2021）；五样例重建，DeclarativeUI 容器/滚动裁剪截图正常。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

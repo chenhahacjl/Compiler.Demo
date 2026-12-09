@@ -1,6 +1,6 @@
 # Cocoa System.UI 手册（立即模式 UI 库，阶段 5）
 
-> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。
+> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）。
 > 渲染分层：S1 抽象 + GDI、S2 平台宿主 + 一行入口、**S3 Skia 软件后端 + 真实文本度量**（2026-12-09）。
 > 设计依据：[`docs-dev/plan/UI库规划.md`](../docs-dev/plan/UI库规划.md)；相关：[`docs/互操作手册.md`](互操作手册.md)。
 
@@ -145,7 +145,36 @@ gui.PopStyleVar()
 ```
 
 布局为逐项自动换行：每个控件在绘制前落位（未声明 `SameLine` 则从新行开始），因此行尾控件不会溢到上一行；
-多行网格可在行末调用 `gui.NewLine()` 显式换行（`BeginHorizontal/EndHorizontal` 用于整段水平容器）。
+多行网格可在行末调用 `gui.NewLine()` 显式换行。
+
+### 布局容器
+
+```cocoa
+// 垂直容器：固定宽、高度 <= 0 时按内容自适应（带 ContainerPadding）
+gui.BeginVBox(40, f32(300.0), f32(0.0))
+gui.Label("first")
+gui.Label("second")
+gui.EndVBox()
+
+// 水平容器：固定宽高，ContainerSpacing 为列距，子项自左向右
+gui.BeginHBox(41, f32(360.0), f32(40.0))
+gui.Button("OK")
+gui.Button("Cancel")
+gui.EndHBox()
+
+// 滚动容器 = BeginPanel 语义别名（裁剪 + 滚轮，id 持久滚动位置）
+if gui.BeginScrollView(42, f32(300.0), f32(90.0))
+{
+    gui.Label("line 1")
+    gui.Label("line 2")
+}
+gui.EndScrollView()
+```
+
+- 容器可任意嵌套（内部用窗口栈保存父窗口，最多 16 层）；`End*` 后把容器整体尺寸回报给父布局，后续控件自然换到下一行。
+- 裁剪改用 `ImGuiDrawList.PushClipRect/PopClipRect` 保存/恢复栈（最多 16 层），嵌套 Panel/容器互不覆盖。
+- 容器内边距/列距见 `ImGuiStyleVar.ContainerPadding`（默认 8）与 `ImGuiStyleVar.ContainerSpacing`（默认 8）。
+- 声明式封装：`Ui.VBox(gui, w, body)`、`Ui.HBox(gui, w, h, body)`、`Ui.ScrollView(gui, id, w, h, body)`。
 
 ### 焦点与键盘
 
@@ -183,17 +212,20 @@ gui.SetFocus(0)                       // 清除焦点
 | `BeginPanel` / `EndPanel` | Panel | 子区域（裁剪 + 滚动） |
 | `Separator` | —（无对应控件） | 分隔线，保留 |
 | `SameLine` / `NewLine` / `Indent` / `Spacing` / `Dummy` | FlowLayoutPanel 等布局能力 | 布局辅助，保留（`NewLine` 显式换行） |
+| `BeginVBox` / `EndVBox` | FlowLayoutPanel（纵向） | 垂直布局容器（padding/自动高度） |
+| `BeginHBox` / `EndHBox` | FlowLayoutPanel（横向） | 水平布局容器（列距 + 裁剪） |
+| `BeginScrollView` / `EndScrollView` | ScrollableControl | 滚动容器（`BeginPanel` 别名） |
 
 ## 3. 组件
 
 | 组件 | 说明 |
 |------|------|
-| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonID`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 焦点/键盘（`KeyDown`/`KeyPressed`/`IsFocused`/`SetFocus`/`FocusID`/`PushID`/`PopID`/`GetID`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
+| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonID`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 焦点/键盘（`KeyDown`/`KeyPressed`/`IsFocused`/`SetFocus`/`FocusID`/`PushID`/`PopID`/`GetID`）+ 布局容器（`BeginHorizontal`/`EndHorizontal`、`BeginVBox`/`EndVBox`、`BeginHBox`/`EndHBox`、`BeginScrollView`/`EndScrollView`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
 | `ImGuiIO` | 每帧输入：`MouseX/Y`、`SetMouseButton`/`IsMouseDown`、`SetKeyDown`/`IsKeyDown`、`MouseWheel`、字符队列（`AddInputCharacter`/`CharAt`/`CharCount`/`ClearChars`）、`DisplayWidth/Height`、`DeltaTime` |
 | `ImGuiStorage` | id→i32/bool/f32 持久状态（`GetInt/SetInt` 等；控件第二参为 id） |
 | `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包，含 `Focus` 焦点色）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
-| `ImGuiStyleVar` | 可临时覆盖的样式变量枚举（`FramePaddingX/Y`、`ItemSpacingX/Y`、`FrameRounding`、`Alpha`） |
-| `ImGuiDrawList` | 顶点/索引 + 文本命令缓冲；`SetClipRect`/`ClearClip` 轴对齐裁剪 |
+| `ImGuiStyleVar` | 可临时覆盖的样式变量枚举（`FramePaddingX/Y`、`ItemSpacingX/Y`、`FrameRounding`、`Alpha`、`ContainerPadding`、`ContainerSpacing`） |
+| `ImGuiDrawList` | 顶点/索引 + 文本命令缓冲；`SetClipRect`/`ClearClip` 轴对齐裁剪，`PushClipRect`/`PopClipRect` 嵌套裁剪栈（16 层） |
 | `ImTypes` | `ImVec2`/`ImVec4` 值类型 |
 | `ImGuiID` | FNV-1a 标签哈希（32 位，i32 承载） |
 | `ImGuiWindow`/`ImGuiLayout` | 窗口状态 + cursor 推进 |
@@ -299,7 +331,7 @@ src/Cocoa.UI.Skia/native/
 
 - `samples/Samples/UI/BasicUI/`：最小示例，`SkiaHost.Run` 一行入口（`DemoForm` + 一行 `Main`）。
 - `samples/Samples/UI/AdvancedUI/`：工具栏（计数/重置/主题三态切换 Dark→Light→Classic）+ 左右双 `BeginPanel` 面板（导航 `TreeView`/`GroupBox` + 内容区控件）+ 进度条/滑块/`TextBox` + 12 行可滚动日志列表；计数为正时以 `PushStyleColor` 高亮；状态收进 `UIView` 字段，`SkiaHost.Run` 启动。
-- `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7），`SkiaHost.Run` 启动。
+- `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7，VBox/HBox/ScrollView 嵌套），`SkiaHost.Run` 启动。
 - `samples/Samples/UI/Calculator/`：计算器示例，`ButtonSized` 组成 4×5 按钮网格，状态收进 `UIView` 字段；
   支持四则运算、百分比、正负号、退格、清除（`SkiaHost.Run` 启动，Skia 默认 / GDI 回退）。
   键盘：`0-9` / `.` / `+ - × ÷` / `Enter`（无焦点时等价 `=`）/ `Backspace` / `C` / `Shift+5`（%），`Tab` 在按钮间移动焦点。
@@ -318,14 +350,14 @@ class CounterForm extends UIView
 {
     public override function Body(gui: ImGui): void
     {
-        Ui.VStack(gui, () => {
+        Ui.VBox(gui, f32(560.0), () => {
             gui.Label("title")
-            Ui.HStack(gui, () => {
+            Ui.HBox(gui, f32(420.0), f32(44.0), () => {
                 if gui.Button("Add") { gui.Storage.SetInt(99, gui.Storage.GetInt(99, 0) + 1) }
                 gui.Label("clicks = " + gui.Storage.GetInt(99, 0).ToString())
             })
             Ui.Group(gui, "Details", 2, () => {
-                Ui.Panel(gui, 3, f32(300.0), f32(70.0), () => {
+                Ui.ScrollView(gui, 3, f32(300.0), f32(110.0), () => {
                     gui.Label("line 1")
                     gui.Label("line 2")
                 })
@@ -341,6 +373,9 @@ class CounterForm extends UIView
 |--------|------|
 | `Ui.VStack(gui, body)` | 垂直堆叠（默认逐行） |
 | `Ui.HStack(gui, body)` | 水平堆叠（body 内控件持续同行，经 `ImGui.BeginHorizontal/EndHorizontal`） |
+| `Ui.VBox(gui, w, body)` | 垂直布局容器（padding，高度自适应） |
+| `Ui.HBox(gui, w, h, body)` | 水平布局容器（ContainerSpacing 列距） |
+| `Ui.ScrollView(gui, id, w, h, body)` | 滚动容器（裁剪 + 滚轮，id 持久滚动位置） |
 | `Ui.Group(gui, label, id, body)` | GroupBox 展开时缩进渲染 body |
 | `Ui.Panel(gui, id, w, h, body)` | 可滚动 Panel 包裹 body |
 | `Ui.Render(gui, view)` | 调用 `view.Body(gui)` |

@@ -31,14 +31,13 @@ namespace System.UI
         private field _textChars: char[]
         private field _textCarets: i32[]
         private field _textSels: i32[]
+        private field _winStack: ImGuiWindow[]
+        private field _winStackW: f32[]
+        private field _winStackH: f32[]
+        private field _winStackCount: i32
         private field _textCapacity: i32
         private field _textMaxLen: i32
         private field _focusId: i32
-
-        private field _parentWindow: ImGuiWindow
-        private field _inChild: bool
-        private field _childW: f32
-        private field _childH: f32
 
         private field _colorStackIdx: i32[]
         private field _colorStackVal: i32[]
@@ -75,10 +74,11 @@ namespace System.UI
             _textChars = new char[_textCapacity * _textMaxLen]
             _textCarets = new i32[_textCapacity]
             _textSels = new i32[_textCapacity]
+            _winStack = new ImGuiWindow[16]
+            _winStackW = new f32[16]
+            _winStackH = new f32[16]
+            _winStackCount = 0
             _focusId = 0
-            _inChild = false
-            _childW = f32(0.0)
-            _childH = f32(0.0)
 
             _colorStackCapacity = 32
             _colorStackIdx = new i32[_colorStackCapacity]
@@ -391,6 +391,7 @@ namespace System.UI
         {
             _window = new ImGuiWindow(title, x, y, w, h)
             _indent = 0
+            _winStackCount = 0
             _drawList.AddRectFilled(x, y, x + w, y + h, ColorOf(1))
             _drawList.AddRect(x, y, x + w, y + h, ColorOf(2))
             _window.CursorX = VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX)
@@ -420,15 +421,32 @@ namespace System.UI
             ImGuiLayout.EndLine(_window)
         }
 
+        private function PushWindow(win: ImGuiWindow, w: f32, h: f32): void
+        {
+            if _winStackCount < 16
+            {
+                _winStack[_winStackCount] = win
+                _winStackW[_winStackCount] = w
+                _winStackH[_winStackCount] = h
+                _winStackCount = _winStackCount + 1
+            }
+        }
+
+        private function RestoreWindow(): void
+        {
+            if _winStackCount > 0
+            {
+                _winStackCount = _winStackCount - 1
+                _window = _winStack[_winStackCount]
+            }
+        }
+
         /// <summary>子区域：独立裁剪 + 滚轮滚动（滚动量经 storage 持久）。</summary>
         public function BeginPanel(id: i32, w: f32, h: f32): bool
         {
             let x = ItemX()
             let y = ItemY()
-            _parentWindow = _window
-            _childW = w
-            _childH = h
-            _inChild = true
+            PushWindow(_window, w, h)
             var scroll = _storage.GetFloat(id, f32(0.0))
 
             if _io != null && HitTest(x, y, w, h)
@@ -446,16 +464,138 @@ namespace System.UI
             _window.CursorX = VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX)
             _window.CursorY = VarOf(ImGuiStyleVar.FramePaddingY, _style.FramePaddingY)
             _drawList.AddRectFilled(x, y, x + w, y + h, ColorOf(7))
-            _drawList.SetClipRect(x, y, x + w, y + h)
+            _drawList.PushClipRect(x, y, x + w, y + h)
             return true
         }
 
         public function EndPanel(): void
         {
-            _drawList.ClearClip()
-            _inChild = false
-            _window = _parentWindow
-            ImGuiLayout.ItemSize(_window, _childW, _childH + VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
+            _drawList.PopClipRect()
+            if _winStackCount > 0
+            {
+                let w = _winStackW[_winStackCount - 1]
+                let h = _winStackH[_winStackCount - 1]
+                RestoreWindow()
+                ImGuiLayout.ItemSize(_window, w, h + VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
+            }
+        }
+
+        /// <summary>滚动容器（BeginPanel 的语义别名）。</summary>
+        public function BeginScrollView(id: i32, w: f32, h: f32): bool
+        {
+            return BeginPanel(id, w, h)
+        }
+
+        public function EndScrollView(): void
+        {
+            EndPanel()
+        }
+
+        /// <summary>垂直容器：固定宽、高度 &lt;= 0 时按内容自适应；子项自上而下。</summary>
+        public function BeginVBox(id: i32, w: f32, h: f32): bool
+        {
+            let pad = VarOf(ImGuiStyleVar.ContainerPadding, _style.ContainerPadding)
+            var vw = w
+            if vw <= f32(0.0)
+            {
+                vw = _window.Width - pad * f32(2.0)
+                if vw < f32(0.0)
+                {
+                    vw = f32(0.0)
+                }
+            }
+
+            let x = ItemX()
+            let y = ItemY()
+            PushWindow(_window, vw, h)
+            _window = new ImGuiWindow("", x, y, vw, h)
+            _window.CursorX = pad
+            _window.CursorY = pad
+            if h > f32(0.0)
+            {
+                _drawList.PushClipRect(x, y, x + vw, y + h)
+            }
+
+            return true
+        }
+
+        public function EndVBox(): void
+        {
+            let pad = VarOf(ImGuiStyleVar.ContainerPadding, _style.ContainerPadding)
+            let spacing = VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY)
+            let hadItems = _window.LineHeight > f32(0.0)
+            ImGuiLayout.EndLine(_window)
+            var ch = _window.CursorY + pad
+            if hadItems
+            {
+                ch = ch - spacing
+            }
+
+            if _winStackCount > 0
+            {
+                let w = _winStackW[_winStackCount - 1]
+                let reqH = _winStackH[_winStackCount - 1]
+                if reqH > f32(0.0)
+                {
+                    ch = reqH
+                    _drawList.PopClipRect()
+                }
+
+                RestoreWindow()
+                ImGuiLayout.ItemSize(_window, w, ch + spacing)
+            }
+        }
+
+        /// <summary>水平容器：固定尺寸；子项自左向右（ContainerSpacing 为列距）。</summary>
+        public function BeginHBox(id: i32, w: f32, h: f32): bool
+        {
+            let pad = VarOf(ImGuiStyleVar.ContainerPadding, _style.ContainerPadding)
+            let spacing = VarOf(ImGuiStyleVar.ContainerSpacing, _style.ContainerSpacing)
+            let x = ItemX()
+            let y = ItemY()
+            PushWindow(_window, w, h)
+            _window = new ImGuiWindow("", x, y, w, h)
+            _window.CursorX = pad
+            _window.CursorY = pad
+            _window.Horizontal = true
+            _window.HorizontalSpacing = spacing
+            if h > f32(0.0) && w > f32(0.0)
+            {
+                _drawList.PushClipRect(x, y, x + w, y + h)
+            }
+
+            return true
+        }
+
+        public function EndHBox(): void
+        {
+            let pad = VarOf(ImGuiStyleVar.ContainerPadding, _style.ContainerPadding)
+            let spacing = VarOf(ImGuiStyleVar.ContainerSpacing, _style.ContainerSpacing)
+            var cw = _window.CursorX + pad
+            if _window.LineHeight > f32(0.0)
+            {
+                cw = cw - spacing
+            }
+
+            var ch = pad * f32(2.0) + _window.LineHeight
+            if _winStackCount > 0
+            {
+                let reqW = _winStackW[_winStackCount - 1]
+                let reqH = _winStackH[_winStackCount - 1]
+                if reqW > f32(0.0)
+                {
+                    cw = reqW
+                }
+
+                if reqH > f32(0.0)
+                {
+                    ch = reqH
+                    _drawList.PopClipRect()
+                }
+
+                RestoreWindow()
+                ImGuiLayout.ItemSize(_window, cw, ch + VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
+            }
         }
 
         /// <summary>当前 item 是否被鼠标悬停（上一个控件）。</summary>

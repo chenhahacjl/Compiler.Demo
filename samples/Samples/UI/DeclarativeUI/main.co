@@ -4,16 +4,16 @@ using System.UI.Backends
 using System.UI.Skia
 
 // 6e-M25 阶段 5 DeclarativeUI：声明式语法糖示例。
-// UIView 子类重写 Body(gui) 描述界面；Ui.VStack/HStack/Group/Panel 以 lambda 组合子组织层级。
+// UIView 子类重写 Body(gui) 描述界面；Ui.VBox/HBox/Group/ScrollView 以 lambda 组合子组织层级。
 
 class CounterForm extends UIView
 {
     public override function Body(gui: ImGui): void
     {
-        Ui.VStack(gui, () => {
-            gui.Label("Declarative UI (UIView + VStack/HStack)")
+        Ui.VBox(gui, f32(560.0), () => {
+            gui.Label("Declarative UI (UIView + VBox/HBox)")
             gui.Separator()
-            Ui.HStack(gui, () => {
+            Ui.HBox(gui, f32(420.0), f32(44.0), () => {
                 if gui.Button("Add")
                 {
                     gui.Storage.SetInt(99, gui.Storage.GetInt(99, 0) + 1)
@@ -23,7 +23,7 @@ class CounterForm extends UIView
             })
             gui.CheckBox("Enable", 1)
             Ui.Group(gui, "Details", 2, () => {
-                Ui.Panel(gui, 3, f32(300.0), f32(70.0), () => {
+                Ui.ScrollView(gui, 3, f32(300.0), f32(110.0), () => {
                     gui.Label("line 1")
                     gui.Label("line 2")
                     gui.Label("line 3")

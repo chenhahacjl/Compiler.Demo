@@ -29,6 +29,8 @@ namespace System.UI
         ItemSpacingX = 3,
         ItemSpacingY = 4,
         FrameRounding = 5,
+        ContainerPadding = 6,
+        ContainerSpacing = 7,
     }
 
     public class ImGuiStyle
@@ -39,6 +41,8 @@ namespace System.UI
         private field _itemSpacingX: f32
         private field _itemSpacingY: f32
         private field _frameRounding: f32
+        private field _containerPadding: f32
+        private field _containerSpacing: f32
 
         public constructor()
         {
@@ -48,6 +52,8 @@ namespace System.UI
             _itemSpacingX = f32(8.0)
             _itemSpacingY = f32(6.0)
             _frameRounding = f32(2.0)
+            _containerPadding = f32(8.0)
+            _containerSpacing = f32(8.0)
         }
 
         /// <summary>打包 8-bit RGBA → ABGR i32（DrawList/GDI 消费）。</summary>
@@ -103,6 +109,22 @@ namespace System.UI
             get
             {
                 return _frameRounding
+            }
+        }
+
+        public property ContainerPadding: f32
+        {
+            get
+            {
+                return _containerPadding
+            }
+        }
+
+        public property ContainerSpacing: f32
+        {
+            get
+            {
+                return _containerSpacing
             }
         }
 

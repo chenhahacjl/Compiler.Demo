@@ -24,6 +24,9 @@ namespace System.UI
         private field _clipY0: f32
         private field _clipX1: f32
         private field _clipY1: f32
+        private field _clipStack: f32[]
+        private field _clipStackFlags: bool[]
+        private field _clipDepth: i32
 
         public constructor(capacity: i32)
         {
@@ -54,6 +57,9 @@ namespace System.UI
             _clipY0 = f32(0.0)
             _clipX1 = f32(0.0)
             _clipY1 = f32(0.0)
+            _clipStack = new f32[64]
+            _clipStackFlags = new bool[16]
+            _clipDepth = 0
         }
 
         /// <summary>设置裁剪矩形（后续图元按此裁剪；用于子区域滚动）。</summary>
@@ -71,11 +77,48 @@ namespace System.UI
             _hasClip = false
         }
 
+        /// <summary>保存当前裁剪并设置新裁剪（嵌套容器/面板用；须配 PopClipRect）。</summary>
+        public function PushClipRect(x0: f32, y0: f32, x1: f32, y1: f32): void
+        {
+            if _clipDepth < 16
+            {
+                let i = _clipDepth * 4
+                _clipStack[i] = _clipX0
+                _clipStack[i + 1] = _clipY0
+                _clipStack[i + 2] = _clipX1
+                _clipStack[i + 3] = _clipY1
+                _clipStackFlags[_clipDepth] = _hasClip
+                _clipDepth = _clipDepth + 1
+            }
+
+            SetClipRect(x0, y0, x1, y1)
+        }
+
+        /// <summary>恢复上一层裁剪（无栈时清除裁剪）。</summary>
+        public function PopClipRect(): void
+        {
+            if _clipDepth <= 0
+            {
+                _hasClip = false
+                return
+            }
+
+            _clipDepth = _clipDepth - 1
+            let i = _clipDepth * 4
+            _clipX0 = _clipStack[i]
+            _clipY0 = _clipStack[i + 1]
+            _clipX1 = _clipStack[i + 2]
+            _clipY1 = _clipStack[i + 3]
+            _hasClip = _clipStackFlags[_clipDepth]
+        }
+
         public function Clear(): void
         {
             _vtxCount = 0
             _idxCount = 0
             _textCount = 0
+            _clipDepth = 0
+            _hasClip = false
         }
 
         public property TextCount: i32

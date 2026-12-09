@@ -739,6 +739,43 @@ function Main(): i32
             AssertExpected(trees, TextBoxEditingExpected);
         }
 
+        private const string LayoutContainerHarness = @"using System
+using System.UI
+
+function Main(): i32
+{
+    var gui = new ImGui(512, 16)
+    var io = new ImGuiIO()
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(400.0), f32(300.0))
+    gui.BeginVBox(1, f32(200.0), f32(0.0))
+    gui.Label(""a"")
+    gui.Label(""b"")
+    gui.EndVBox()
+    gui.Label(""c"")
+    gui.BeginHBox(2, f32(200.0), f32(40.0))
+    gui.Label(""x"")
+    gui.Label(""y"")
+    gui.EndHBox()
+    gui.End()
+    Console.WriteLine(gui.DrawList.TextY(1) > gui.DrawList.TextY(0))
+    Console.WriteLine(gui.DrawList.TextY(2) > gui.DrawList.TextY(1))
+    Console.WriteLine(gui.DrawList.TextX(4) > gui.DrawList.TextX(3))
+    Console.WriteLine(gui.DrawList.TextY(4) == gui.DrawList.TextY(3))
+    Console.WriteLine(gui.DrawList.TextY(3) > gui.DrawList.TextY(2))
+    return 0
+}";
+
+        private const string LayoutContainerExpected = "True\nTrue\nTrue\nTrue\nTrue\n";
+
+        [Fact]
+        public void ImGui_LayoutContainers_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(LayoutContainerHarness));
+            AssertExpected(trees, LayoutContainerExpected);
+        }
+
         private static void AssertExpected(List<SyntaxTree> trees, string expected)
         {
             var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };

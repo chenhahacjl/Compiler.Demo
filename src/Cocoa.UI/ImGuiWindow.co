@@ -26,6 +26,9 @@ namespace System.UI
         /// <summary>true 时后续控件持续同行（HStack/水平布局），直至 EndHorizontal。</summary>
         public property Horizontal: bool { get set }
 
+        /// <summary>水平布局时每个 item 之后的额外间距（HBox 用 ContainerSpacing；默认 0 兼容旧行内布局）。</summary>
+        public property HorizontalSpacing: f32 { get set }
+
         public constructor(title: string, x: f32, y: f32, w: f32, h: f32)
         {
             Title = title
@@ -40,6 +43,7 @@ namespace System.UI
             LineStarted = false
             ScrollY = f32(0.0)
             Horizontal = false
+            HorizontalSpacing = f32(0.0)
         }
 
         public function ResetCursor(): void
@@ -50,6 +54,7 @@ namespace System.UI
             SameLinePending = false
             LineStarted = false
             Horizontal = false
+            HorizontalSpacing = f32(0.0)
         }
     }
 
@@ -82,6 +87,11 @@ namespace System.UI
             }
 
             win.CursorX = win.CursorX + w
+            if win.Horizontal
+            {
+                win.CursorX = win.CursorX + win.HorizontalSpacing
+            }
+
             if h > win.LineHeight
             {
                 win.LineHeight = h
