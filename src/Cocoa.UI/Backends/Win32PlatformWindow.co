@@ -38,8 +38,13 @@ namespace System.UI.Backends
             var alive = Win32Window.Pump(io, _hwnd)
             var rc = new i32[4]
             User32.GetClientRect(_hwnd, rc)
-            _width = rc[2]
-            _height = rc[3]
+            // 最小化/切换期间客户区可能为 0：保持上次尺寸，避免后端按 0 重建。
+            if rc[2] > 0 && rc[3] > 0
+            {
+                _width = rc[2]
+                _height = rc[3]
+            }
+
             return alive
         }
 

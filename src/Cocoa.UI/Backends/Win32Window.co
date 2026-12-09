@@ -5,10 +5,10 @@ namespace System.UI.Backends
 {
     public static class Win32Window
     {
-        /// <summary>建顶层窗口（内建 "STATIC" 类，规避 WNDCLASSEX 结构体）；返回 HWND 或 0。</summary>
+        /// <summary>建顶层窗口（内建 "BUTTON" 类，规避 WNDCLASSEX 结构体；其 WndProc 不拦截非客户区，标题栏可用）；返回 HWND 或 0。</summary>
         public static function Create(title: string, w: i32, h: i32): nint
         {
-            let hwnd = User32.CreateWindowExW(0, "STATIC", title, 0x00CF0000, 120, 120, w, h, 0, 0, 0, 0)
+            let hwnd = User32.CreateWindowExW(0, "BUTTON", title, 0x00CF0000, 120, 120, w, h, 0, 0, 0, 0)
             if hwnd != 0
             {
                 User32.ShowWindow(hwnd, 5)
@@ -35,6 +35,12 @@ namespace System.UI.Backends
                     return false
                 }
 
+                // WM_CLOSE(0x0010)：交给宿主 Dispose 清后端后再 DestroyWindow，避免销毁后仍呈现。
+                if m == 16
+                {
+                    return false
+                }
+
                 // WM_CHAR(0x0102) → 字符输入（wParam 低位在 i32 索引 4）
                 if m == 258
                 {
@@ -54,6 +60,15 @@ namespace System.UI.Backends
                 }
 
                 User32.TranslateMessage(msg)
+                // 交给系统类 WndProc：标题栏最小化/最大化/关闭、非客户区拖动、Alt+F4 等由此生效。
+                User32.DispatchMessageW(msg)
+            }
+
+            // 最小化时只泵消息并休眠：跳过输入采样与客户区尺寸刷新（宿主继续呈现，尺寸保持不变）。
+            if User32.IsIconic(hwnd) != 0
+            {
+                Sleep(16)
+                return true
             }
 
             var pt = new i32[2]
@@ -70,7 +85,7 @@ namespace System.UI.Backends
             io.DisplayWidth = f32(rc[2])
             io.DisplayHeight = f32(rc[3])
 
-            // ESC 退出（无消息 Dispatch，关闭按钮不触发；见规划轮询架构）
+            // ESC 退出（快捷退出；标题栏关闭按钮经 DispatchMessageW → WM_CLOSE 处理）
             if (i32(User32.GetAsyncKeyState(27)) & 32768) != 0
             {
                 return false

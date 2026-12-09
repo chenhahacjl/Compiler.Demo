@@ -19,6 +19,8 @@ namespace System.UI
 
         /// <summary>true 时下一个控件与上一个同行。</summary>
         public property SameLinePending: bool { get set }
+        /// <summary>当前行是否已有 item（ItemX/ItemY 在绘制前决定换行）。</summary>
+        public property LineStarted: bool { get set }
         public property ScrollY: f32 { get set }
 
         /// <summary>true 时后续控件持续同行（HStack/水平布局），直至 EndHorizontal。</summary>
@@ -35,6 +37,7 @@ namespace System.UI
             CursorY = f32(0.0)
             LineHeight = f32(0.0)
             SameLinePending = false
+            LineStarted = false
             ScrollY = f32(0.0)
             Horizontal = false
         }
@@ -45,6 +48,7 @@ namespace System.UI
             CursorY = f32(0.0)
             LineHeight = f32(0.0)
             SameLinePending = false
+            LineStarted = false
             Horizontal = false
         }
     }
@@ -52,39 +56,57 @@ namespace System.UI
     /// <summary>布局推进：cursor 前进 / ItemSize / SameLine。</summary>
     public static class ImGuiLayout
     {
-        /// <summary>登记一个 item 的尺寸并推进游标（SameLine/水平时同行追加，否则换行）。</summary>
+        /// <summary>
+        /// 登记一个 item 的尺寸并推进当前行（只前进 X / 记录行高）。
+        /// 换行由下一次绘制前的 `BeginLayoutItem`（ItemX/ItemY）决定——这样「同一行」判定不会滞后一项，
+        /// 行尾 item 也不会被画到上一行末尾。
+        /// </summary>
         public static function ItemSize(win: ImGuiWindow, w: f32, h: f32): void
         {
-            if win.Horizontal
+            // 兼容直接调用（未先经 ItemX/ItemY 落位）：按旧语义补一次换行判定。
+            // 控件均先 ItemX/ItemY（LineStarted=true），不会重复换行。
+            if !win.Horizontal && !win.LineStarted
             {
-                win.CursorX = win.CursorX + w
-                if h > win.LineHeight
+                if win.SameLinePending
                 {
-                    win.LineHeight = h
+                    win.SameLinePending = false
+                }
+                else
+                {
+                    win.CursorY = win.CursorY + win.LineHeight
+                    win.CursorX = f32(0.0)
+                    win.LineHeight = f32(0.0)
                 }
 
-                win.SameLinePending = false
-                return
+                win.LineStarted = true
             }
 
-            if win.SameLinePending
-            {
-                win.SameLinePending = false
-            }
-            else
-            {
-                win.CursorY = win.CursorY + win.LineHeight
-                win.CursorX = f32(0.0)
-            }
-
-            win.LineHeight = h
             win.CursorX = win.CursorX + w
+            if h > win.LineHeight
+            {
+                win.LineHeight = h
+            }
+
+            win.SameLinePending = false
+            win.LineStarted = false
         }
 
         /// <summary>下一个 item 与当前同行。</summary>
         public static function SameLine(win: ImGuiWindow): void
         {
             win.SameLinePending = true
+        }
+
+        /// <summary>
+        /// 显式结束当前行：把游标移到下一行行首（`NewLine` / `EndHorizontal` 使用）。
+        /// </summary>
+        public static function EndLine(win: ImGuiWindow): void
+        {
+            win.CursorY = win.CursorY + win.LineHeight
+            win.CursorX = f32(0.0)
+            win.LineHeight = f32(0.0)
+            win.SameLinePending = false
+            win.LineStarted = false
         }
     }
 }

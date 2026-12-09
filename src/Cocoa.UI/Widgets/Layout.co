@@ -8,13 +8,23 @@ namespace System.UI
             ImGuiLayout.SameLine(_window)
         }
 
+        /// <summary>显式换行（例如多行网格提前结束一行）；下一个控件从新行行首开始。</summary>
+        public function NewLine(): void
+        {
+            ImGuiLayout.EndLine(_window)
+        }
+
         public function Spacing(): void
         {
+            ItemX()
+            ItemY()
             ImGuiLayout.ItemSize(_window, f32(0.0), VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
         }
 
         public function Dummy(w: f32, h: f32): void
         {
+            ItemX()
+            ItemY()
             ImGuiLayout.ItemSize(_window, w, h)
         }
 

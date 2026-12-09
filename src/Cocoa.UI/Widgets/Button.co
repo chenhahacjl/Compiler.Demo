@@ -9,6 +9,17 @@ namespace System.UI
             let y = ItemY()
             let w = MeasureText(label) + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX) * f32(2.0)
             let h = f32(22.0)
+            return ButtonCore(x, y, w, h, label)
+        }
+
+        /// <summary>固定尺寸按钮（计算器/工具栏网格用）：文本水平与垂直居中。</summary>
+        public function ButtonSized(label: string, w: f32, h: f32): bool
+        {
+            return ButtonCore(ItemX(), ItemY(), w, h, label)
+        }
+
+        private function ButtonCore(x: f32, y: f32, w: f32, h: f32, label: string): bool
+        {
             let hovered = HitTest(x, y, w, h)
             _lastHovered = hovered
 
@@ -20,7 +31,20 @@ namespace System.UI
 
             _drawList.AddRectFilled(x, y, x + w, y + h, col)
             _drawList.AddRect(x, y, x + w, y + h, ColorOf(2))
-            _drawList.AddText(x + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX), y + VarOf(ImGuiStyleVar.FramePaddingY, _style.FramePaddingY), ColorOf(0), label)
+            let tw = MeasureText(label)
+            var tx = x + (w - tw) * f32(0.5)
+            if tx < x + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX)
+            {
+                tx = x + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX)
+            }
+
+            var ty = y + (h - f32(18.0)) * f32(0.5)
+            if ty < y + VarOf(ImGuiStyleVar.FramePaddingY, _style.FramePaddingY)
+            {
+                ty = y + VarOf(ImGuiStyleVar.FramePaddingY, _style.FramePaddingY)
+            }
+
+            _drawList.AddText(tx, ty, ColorOf(0), label)
             ImGuiLayout.ItemSize(_window, w, h + VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
             return Clicked(hovered)
         }

@@ -114,7 +114,7 @@ function Main(): i32
 }
 ```
 
-退出：轮询架构无 `DispatchMessage`，窗口关闭按钮不触发；**按 ESC 退出**。
+退出：**ESC** 退出；消息经 `DispatchMessageW` 派发后，标题栏关闭按钮 / Alt+F4 也可正常退出。
 
 控件/输入/子区域补充示例（**控件命名参照 WinForms**）：
 
@@ -141,11 +141,14 @@ gui.Label("loose spacing")
 gui.PopStyleVar()
 ```
 
+布局为逐项自动换行：每个控件在绘制前落位（未声明 `SameLine` 则从新行开始），因此行尾控件不会溢到上一行；
+多行网格可在行末调用 `gui.NewLine()` 显式换行（`BeginHorizontal/EndHorizontal` 用于整段水平容器）。
+
 ### 控件命名对照（WinForms）
 
 | System.UI（现行） | WinForms 对应 | 说明 |
 |-------------------|---------------|------|
-| `Button` | Button | 同 |
+| `Button` / `ButtonSized` | Button | `ButtonSized` 为固定尺寸按钮（网格/工具栏） |
 | `Label` / `LabelColored` | Label（ForeColor） | 带色变体对应 ForeColor |
 | `TextBox` | TextBox | 单行输入 |
 | `CheckBox` | CheckBox | 同 |
@@ -155,13 +158,13 @@ gui.PopStyleVar()
 | `TreeView` / `EndTreeView` | TreeView / TreeNode | 节点区域 |
 | `BeginPanel` / `EndPanel` | Panel | 子区域（裁剪 + 滚动） |
 | `Separator` | —（无对应控件） | 分隔线，保留 |
-| `SameLine` / `Indent` / `Spacing` / `Dummy` | FlowLayoutPanel 等布局能力 | 布局辅助，保留 |
+| `SameLine` / `NewLine` / `Indent` / `Spacing` / `Dummy` | FlowLayoutPanel 等布局能力 | 布局辅助，保留（`NewLine` 显式换行） |
 
 ## 3. 组件
 
 | 组件 | 说明 |
 |------|------|
-| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
+| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
 | `ImGuiIO` | 每帧输入：`MouseX/Y`、`SetMouseButton`/`IsMouseDown`、`SetKeyDown`/`IsKeyDown`、`MouseWheel`、字符队列（`AddInputCharacter`/`CharAt`/`CharCount`/`ClearChars`）、`DisplayWidth/Height`、`DeltaTime` |
 | `ImGuiStorage` | id→i32/bool/f32 持久状态（`GetInt/SetInt` 等；控件第二参为 id） |
 | `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
@@ -177,7 +180,7 @@ gui.PopStyleVar()
 
 | 类 | 职责 |
 |----|------|
-| `Win32Window` | 低层工具：`Create`（内建 `STATIC` 类）/`Pump`（PeekMessage + 光标/按键/字符/滚轮采样）/`Destroy`/`Now`/`Sleep` |
+| `Win32Window` | 低层工具：`Create`（内建 `BUTTON` 类，非客户区交给系统）/`Pump`（PeekMessage + TranslateMessage + DispatchMessageW + 光标/按键/字符/滚轮采样）/`Destroy`/`Now`/`Sleep` |
 | `Win32GDIBackend` | 低层工具：`CreateBuffer`/`Present`（memDC 双缓冲 + Polygon/TextOutW + BitBlt）/`DestroyBuffer` |
 | `Win32Imports` | user32/kernel32/gdi32 extern 声明（句柄统一 `nint`） |
 
@@ -256,10 +259,11 @@ src/Cocoa.UI.Skia/native/
 - Skia 为**软件光栅**（无 GPU/VSync）；单批次索引上限 65535（`ImGuiDrawList` 默认容量安全）。
 - native 后端启用 `System.UI.Skia` 仍受「跨模块虚槽表统一」约束（IL 后端已可用）；
   NativeUI 本轮保持 native + GDI，待虚槽表落地后再切 Skia。
-- 滚轮仅在 `BeginPanel` 内生效（每帧一次，`Render` 清零）；无窗口缩放。
+- 滚轮仅在 `BeginPanel` 内生效（每帧一次，`Render` 清零）；窗口可缩放/最大化，客户区尺寸变化时后端重建缓冲。
 - 样式栈为 LIFO 覆盖（`PushStyleColor`/`PushStyleVar` 不跨帧）；`ImGuiStyleVar.Alpha` 已登记但当前扁平渲染后端未应用全局透明度。
 - 无 `PushID/PopID` 的 ID 栈；`Begin` 仅单根窗口，无多窗口浮动/停靠。
-- 无消息 `DispatchMessage`：窗口关闭按钮无效，用 ESC 退出。
+- 消息经 `PeekMessage → TranslateMessage → DispatchMessageW` 派发：标题栏最小化/最大化/关闭、非客户区拖动与 Alt+F4 生效；
+  顶层窗口借用内建 `BUTTON` 类（其 WndProc 不接管非客户区，规避 WNDCLASSEX 指针），关闭按钮触发 `WM_CLOSE` 后由宿主先释放后端再销毁窗口；ESC 仍可退出。
 - native extern 编组覆盖 `string` 与值类型数组；`string[]`/引用类型数组、结构体按值尚未编组。
 - native 共享库模式下，库内对「库自身未实例化的类型」做虚调用（如 `UIView.Body`）依赖 vtable
   追加槽；跨模块虚槽表统一前，仅建议在单模块/合并构建中使用（Skia native 启用前置）。
@@ -270,6 +274,8 @@ src/Cocoa.UI.Skia/native/
 - `samples/Samples/UI/BasicUI/`：最小示例，`SkiaHost.Run` 一行入口（`DemoForm` + 一行 `Main`）。
 - `samples/Samples/UI/AdvancedUI/`：工具栏（计数/重置/主题三态切换 Dark→Light→Classic）+ 左右双 `BeginPanel` 面板（导航 `TreeView`/`GroupBox` + 内容区控件）+ 进度条/滑块/`TextBox` + 12 行可滚动日志列表；计数为正时以 `PushStyleColor` 高亮；状态收进 `UIView` 字段，`SkiaHost.Run` 启动。
 - `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7），`SkiaHost.Run` 启动。
+- `samples/Samples/UI/Calculator/`：计算器示例，`ButtonSized` 组成 4×5 按钮网格，状态收进 `UIView` 字段；
+  支持四则运算、百分比、正负号、退格、清除（`SkiaHost.Run` 启动，Skia 默认 / GDI 回退）。
 - `samples/Samples/UI/NativeUI/`：`-b native --platform x64` 最小示例（Label/Button/CheckBox/TrackBar/TrackBarFloat/ProgressBar/GroupBox/Panel）；保持 native + GDI。
 
 构建见各目录 `build.cmd`。

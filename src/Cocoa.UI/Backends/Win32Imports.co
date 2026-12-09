@@ -1,7 +1,8 @@
 // Cocoa UI 库 · System.UI（namespace System.UI.Backends）
 // Win32 import 声明（IL 后端：string 经 CLR 编组 LPWSTR；句柄/指针一律 nint）。
 // 轮询架构：用内建窗口类（"STATIC"）经 CreateWindowExW 建顶层窗口，规避 WNDCLASSEX 结构体指针
-// （语言暂无取址/内存写原语）；消息自 PeekMessage 取样，不 Dispatch，自绘。
+// （语言暂无取址/内存写原语）；消息自 PeekMessage 取样后 Dispatch 给 DefWindowProc，
+// 让系统标题栏（最小化/最大化/关闭/拖动）生效；绘制仍为自绘。
 
 namespace System.UI.Backends
 {
@@ -19,6 +20,8 @@ namespace System.UI.Backends
             static stdcall function GetClientRect(hWnd: nint, lpRect: i32[]): i32
             static stdcall function PeekMessageW(lpMsg: i32[], hWnd: nint, wMsgFilterMin: i32, wMsgFilterMax: i32, wRemoveMsg: i32): i32
             static stdcall function TranslateMessage(lpMsg: i32[]): i32
+            static stdcall function DispatchMessageW(lpMsg: i32[]): nint
+            static stdcall function IsIconic(hWnd: nint): i32
             static stdcall function GetCursorPos(lpPoint: i32[]): i32
             static stdcall function ScreenToClient(hWnd: nint, lpPoint: i32[]): i32
             static stdcall function GetAsyncKeyState(vKey: i32): i16

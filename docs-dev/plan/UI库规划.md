@@ -261,9 +261,11 @@ WNDPROC 需要原生函数指针回调；Cocoa 双后端均无可靠路径（IL 
   CreateWindowExW(...) + ShowWindow
 
 每帧循环：
-  while PeekMessageW(msgBuf, 0, 0, 0, PM_REMOVE):        // 自取消息，不 Dispatch
+  while PeekMessageW(msgBuf, 0, 0, 0, PM_REMOVE):        // 自取消息并派发（标题栏系统按钮可用）
       if msg == WM_QUIT → 退出
+      if msg == WM_CLOSE → 退出（宿主先释放后端）
       TranslateMessage(msgBuf)                            // WM_CHAR 进队供 ImGuiIO 消费
+      DispatchMessageW(msgBuf)                            // 最小化/最大化/关闭/拖动交 DefWindowProc
   GetCursorPos + ScreenToClient → io.MouseX/Y
   GetAsyncKeyState(VK_LBUTTON...) → io.MouseButtonDown[]
   WM_CHAR 队列 → io.AddInputCharacter
@@ -417,7 +419,9 @@ function Main(): i32
 
 **实施偏离（与 §5/§6 设计的差异，均有客观约束）**：
 
-1. **窗口用内建 `STATIC` 类，未走 `RegisterClassExW`**：`WNDCLASSEX` 需要结构体指针，而语言暂无可寻址/内存写原语，且无 string→指针；`CreateWindowExW(lpClassName: string, ...)` 可直建顶层窗口（probe 验证 hwnd/DC/GetClientRect 正常），轮询架构下本就不需要自定义 WNDPROC，故采用。副作用：无 `DispatchMessage`，关闭按钮不触发 → **ESC 退出**（`PeekMessage` 仅检 WM_QUIT）。
+1. **窗口用内建 `STATIC` 类，未走 `RegisterClassExW`**：`WNDCLASSEX` 需要结构体指针，而语言暂无可寻址/内存写原语，且无 string→指针；`CreateWindowExW(lpClassName: string, ...)` 可直建顶层窗口（probe 验证 hwnd/DC/GetClientRect 正常），故采用。
+   ~~副作用：无 `DispatchMessage`，关闭按钮不触发 → **ESC 退出**（`PeekMessage` 仅检 WM_QUIT）。~~
+   **2026-12-09 修复**：`STATIC` 的 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，标题栏按钮收不到点击；改用内建 `BUTTON` 类（WndProc 不接管非客户区）+ 补 `DispatchMessageW`，最小化/最大化/关闭/拖动与 Alt+F4 生效；`WM_CLOSE` 由宿主先释放后端再销毁。ESC 仍可退出。
 2. **ImGui 为实例上下文（`new ImGui(cap, storageCap)`），非静态门面**：规避静态字段不确定性；API 形态与 §5.3 基本一致（`gui.Begin/Text/Button/...`）。
 3. **值表达**：无 `^`/`~` 运算符依赖——XOR 用 `a|b-a&b`，清位用减法；无参数赋值（IL 发射器限制）→ 构造器改用局部。
 4. **文本**：DrawList 增文本命令缓冲；GDI `TextOutW` 渲染；宽度用 8px/字符近似（无字库度量）。

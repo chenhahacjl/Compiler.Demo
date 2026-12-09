@@ -883,6 +883,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
        `UiCoreTests` 9/9（新增 `TextEngine_And_DrawList_Bulk_Evaluator`）；
        CodeAnalysis 2018/2018、CodeGen 1146/1146、Integration 292/292；
        SelfHosting 304 项 295 通过 / 9 跳过。
+    - **S3 后续修复（2026-12-09）**：
+      ① 布局改为「绘制前落位」：`ImGuiWindow.LineStarted` + `ImGuiLayout.ItemSize` 只推进 X，
+      `BeginLayoutItem` 在 `ItemX/ItemY` 决定是否换行——修「同一行判定滞后一项」与行尾溢出；
+      新增 `ImGuiLayout.EndLine` / `ImGui.NewLine`（显式换行）、`ImGui.ButtonSized`（固定尺寸网格按钮）。
+      ② Win32 消息循环补 `DispatchMessageW` / `IsIconic`，顶层窗口改用内建 `BUTTON` 类
+      （`STATIC` 的 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，标题栏按钮收不到点击）：
+      最小化/最大化/关闭/拖动与 Alt+F4 生效；`WM_CLOSE` 由宿主先释放后端再销毁；最小化时暂停采样。
+      ③ 新增 `samples/Samples/UI/Calculator`（4×5 `ButtonSized` 网格，状态收进 `UIView` 字段）。
+      验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
+      最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 
 ---
 
