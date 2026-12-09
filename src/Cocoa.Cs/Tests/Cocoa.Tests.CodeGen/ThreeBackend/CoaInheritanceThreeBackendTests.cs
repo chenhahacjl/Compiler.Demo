@@ -134,6 +134,74 @@ function Main(): i32
             Assert.Equal(Expected, stdout.Replace("\r\n", "\n"));
         }
 
+        // 消费者侧派生跨库基类（回归：IL 发射曾把派生类 Extends 回落 System.Object，
+        // 却在构造链 call 基类 .ctor → 对象未真正派生，基类字段写入越界/AV）。
+        private const string CtorLibSource = @"namespace MyLib2
+{
+    class Base2
+    {
+        public field Raw: nint
+        public field Tag: i32
+
+        public constructor()
+        {
+            Raw = 1
+            Tag = 2
+        }
+
+        public function Sum(): i64
+        {
+            return i64(Raw) + i64(Tag)
+        }
+    }
+}";
+
+        private const string DerivedConsumer = @"using System
+using MyLib2
+
+class MyDerived extends Base2
+{
+    public field Extra: i32
+
+    public constructor() extends base()
+    {
+        Extra = 3
+    }
+
+    public function Total(): i64
+    {
+        return Sum() + i64(Extra)
+    }
+}
+
+function Main(): i32
+{
+    var d = new MyDerived()
+    Console.WriteLine(d.Total())
+    Console.WriteLine(d.Raw == 1 && d.Tag == 2)
+    return 0
+}";
+
+        [Fact]
+        public void Il_E2e_CrossLibrary_Derived_BaseCtor()
+        {
+            var lib = CompileCtorLib();
+            var (exitCode, stdout) = EmitIlAndRun(DerivedConsumer, lib, "coa-inherit-derived-il");
+            Assert.Equal(0, exitCode);
+            Assert.Equal("6\nTrue\n", stdout.Replace("\r\n", "\n"));
+        }
+
+        private static string CompileCtorLib()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "cocoa-coainherit-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var output = Path.Combine(dir, "Lib2.coa");
+            var compilation = Compilation.Create(SyntaxTree.Parse(CtorLibSource));
+            var diagnostics = compilation.EmitCoa("Lib2", output);
+            Assert.True(diagnostics.IsEmpty, string.Join("\n", diagnostics.Select(d => d.Message)));
+            return output;
+        }
+
         public static IEnumerable<object[]> GetPlatforms()
         {
             yield return new object[] { new TargetPlatform(TargetOS.Windows, Architecture.X64) };

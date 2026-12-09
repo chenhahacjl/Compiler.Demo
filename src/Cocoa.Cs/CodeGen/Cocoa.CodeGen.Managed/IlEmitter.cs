@@ -994,6 +994,13 @@ namespace Cocoa.CodeGen.Managed
                 {
                     baseTypeDef = bt;
                 }
+                else if (classType.BaseType!.ContainingLibrary != null && !classType.BaseType.IsValueType)
+                {
+                    // 跨库基类（.coa 引用库中的类）：必须发射为指向该库的 TypeRef。
+                    // 旧实现回落 System.Object，却在构造函数里 call 基类 .ctor → 对象实际未派生，
+                    // 基类字段写入越界（实测 AV / 堆损坏）。此处按 ToIlType 的 coa 容器分支取 TypeRef。
+                    baseTypeRef = ToIlType(classType.BaseType).Reference;
+                }
             }
 
             // Extends 决策：接口无基类；无显式基类走 Object；用户基类走 TypeDef；MulticastDelegate 走 TypeRef
