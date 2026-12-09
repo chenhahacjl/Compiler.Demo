@@ -87,10 +87,15 @@ function Main(): i32
     ImGuiLayout.ItemSize(win, f32(50.0), f32(20.0))
     ImGuiLayout.ItemSize(win, f32(50.0), f32(20.0))
     Console.WriteLine(i32(win.CursorY))
+
+    win.Title = ""X""
+    win.ScrollY = f32(3.0)
+    Console.WriteLine(win.Title)
+    Console.WriteLine(i32(win.ScrollY))
     return 0
 }";
 
-        private const string Expected = "True\nTrue\n7\n42\n43\nTrue\n3\n4\n6\nTrue\nTrue\nFalse\nTrue\nFalse\n20\n";
+        private const string Expected = "True\nTrue\n7\n42\n43\nTrue\n3\n4\n6\nTrue\nTrue\nFalse\nTrue\nFalse\n20\nX\n3\n";
 
         [Fact]
         public void UiCore_Evaluator()

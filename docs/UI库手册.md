@@ -5,13 +5,13 @@
 
 ## 1. 定位与分发
 
-`System.UI` 是独立 `.coa` 库（**方案 B**：不复制进 `src/Cocoa.Cs/libs/`，用户项目显式引用），位于 `src/Cocoa.UI/`，与 `src/Cocoa.Cs`、`src/Cocoa.SDK` 平级。产物：`src/Cocoa.UI/out/System.UI.coa`。
+`System.UI` 是独立 `.coa` 库（**方案 B**：不复制进 `src/Cocoa.Cs/libs/`，用户项目显式引用），位于 `src/Cocoa.UI/`，与 `src/Cocoa.Cs`、`src/Cocoa.SDK` 平级。产物：`src/Cocoa.UI/bin/<配置>/System.UI.coa`（`bin/` 不入库；推荐直接引用 `.coproj` 由构建系统解析）。
 
 ```xml
 <!-- 用户项目 .coproj -->
 <ItemGroup>
   <Source Include="*.co" />
-  <Reference Include="../../../../src/Cocoa.UI/out/System.UI.coa" />
+  <Reference Include="../../../../src/Cocoa.UI/System.UI.coproj" />
 </ItemGroup>
 ```
 
@@ -118,6 +118,8 @@ gui.PopStyleVar()
 | `ImGuiID` | FNV-1a 标签哈希（32 位，i32 承载） |
 | `ImGuiWindow`/`ImGuiLayout` | 窗口状态 + cursor 推进 |
 
+> 可见性约定（对齐 C#）：引用类型（`ImGuiIO`/`ImGuiWindow`/`ImGuiStyle` 等）的对外状态以 **属性** 暴露，字段仅内部使用；纯静态载体声明为 `static class`；值类型 `ImVec2`/`ImVec4` 按 C#/Dear ImGui 惯例保留公开字段。
+
 ## 4. 后端（Win32，GDI 轮询）
 
 | 类 | 职责 |
@@ -191,7 +193,7 @@ class CounterForm extends UIView
 
 ```
 src/Cocoa.UI/
-├── ImGui.co                 # 核心：字段/ctor/NewFrame/Render/Begin/End/Panel/样式栈/内部辅助
+├── ImGui.co                 # 核心：私有字段/属性/ctor/NewFrame/Render/Begin/End/Panel/样式栈/内部辅助
 ├── Declarative.co           # UIView + Ui 组合子
 └── Widgets/
     ├── Label.co             # Label / LabelColored

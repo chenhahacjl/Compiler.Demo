@@ -811,6 +811,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       `CollectionProbe` 冷 49.5s → 热 4.5s；整轮冷门禁 54min → 46min（56 个不同 driver 各建一次
       仍是冷启动主成本），不重建源码的重复运行基本只剩用例执行时间。重建 Cs/Co 编译器会使
       键整体失效（重新冷启动）。`COCOA_EMIT_CACHE_DEBUG=1` 可打印 hit/miss/store 日志。
+  - **切片 A：System.UI 结构与 C# 惯例对齐（2026-12-09）**：
+    - 对外状态改为自动属性：`ImGuiIO` 9 项、`ImGuiWindow` 11 项由 `public field` 改为
+      `public property X: T { get set }`；`ImVec2`/`ImVec4` 为值类型，按 C#/Dear ImGui 惯例保留公开字段。
+    - 纯静态载体改为 `public static class`：`ImGuiID`、`ImGuiLayout`、`Win32Window`、`Win32GDIBackend`、
+      `User32`/`Kernel32`/`Gdi32`；其余类型/成员本已显式标注可见性（无默认可见性缺口）。
+    - `System.UI.coproj` 删除失效的 `Syscall/*.co` glob（目录不存在，曾产生构建告警）。
+    - 文档：`docs/UI库手册.md` 产物路径改为 `bin/<配置>/System.UI.coa`、示例引用改为 `.coproj`，
+      补「属性 / static class / 值类型字段」可见性约定；`docs-dev/plan/UI库规划.md` 同步实现现状。
+    - 验证：System.UI 重建 0 error/warning；BasicUI/AdvancedUI/DeclarativeUI（IL net48）与
+      NativeUI（native x64）重建成功且均可启动窗口；`UiCoreTests` 6/6（含 `io.MouseX`/`io.MouseWheel`
+      赋值与 `win.CursorY` 读取，覆盖属性读写）。
 
 ---
 

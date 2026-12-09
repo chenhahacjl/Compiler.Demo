@@ -6,23 +6,23 @@ namespace System.UI
 {
     public class ImGuiWindow
     {
-        public field Title: string
-        public field X: f32
-        public field Y: f32
-        public field Width: f32
-        public field Height: f32
+        public property Title: string { get set }
+        public property X: f32 { get set }
+        public property Y: f32 { get set }
+        public property Width: f32 { get set }
+        public property Height: f32 { get set }
 
         /// <summary>内容区左上（相对窗口）布局游标。</summary>
-        public field CursorX: f32
-        public field CursorY: f32
-        public field LineHeight: f32
+        public property CursorX: f32 { get set }
+        public property CursorY: f32 { get set }
+        public property LineHeight: f32 { get set }
 
         /// <summary>true 时下一个控件与上一个同行。</summary>
-        public field SameLinePending: bool
-        public field ScrollY: f32
+        public property SameLinePending: bool { get set }
+        public property ScrollY: f32 { get set }
 
         /// <summary>true 时后续控件持续同行（HStack/水平布局），直至 EndHorizontal。</summary>
-        public field Horizontal: bool
+        public property Horizontal: bool { get set }
 
         public constructor(title: string, x: f32, y: f32, w: f32, h: f32)
         {
@@ -50,7 +50,7 @@ namespace System.UI
     }
 
     /// <summary>布局推进：cursor 前进 / ItemSize / SameLine。</summary>
-    public class ImGuiLayout
+    public static class ImGuiLayout
     {
         /// <summary>登记一个 item 的尺寸并推进游标（SameLine/水平时同行追加，否则换行）。</summary>
         public static function ItemSize(win: ImGuiWindow, w: f32, h: f32): void

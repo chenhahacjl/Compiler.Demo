@@ -4,7 +4,7 @@
 
 namespace System.UI.Backends
 {
-    public class Win32GDIBackend
+    public static class Win32GDIBackend
     {
         /// <summary>创建与窗口兼容的内存 DC 并选入位图（调用方持有句柄，DestroyBuffer 释放）。</summary>
         public static function CreateBuffer(hwnd: nint, width: i32, height: i32): nint

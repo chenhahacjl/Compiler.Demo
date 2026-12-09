@@ -18,6 +18,5 @@
     <Source Include="*.co" />
     <Source Include="Widgets/*.co" />
     <Source Include="Backends/*.co" />
-    <Source Include="Syscall/*.co" />
   </ItemGroup>
 </Project>

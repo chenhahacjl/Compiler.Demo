@@ -295,13 +295,14 @@ WNDPROC 需要原生函数指针回调；Cocoa 双后端均无可靠路径（IL 
 <!-- 用户项目 .coproj -->
 <ItemGroup>
   <Source Include="*.co" />
-  <Reference Include="../../../src/Cocoa.UI/out/System.UI.coa" />
+  <Reference Include="../../../src/Cocoa.UI/System.UI.coproj" />
 </ItemGroup>
 ```
 
 - 构建链已有支撑：`.coa` 引用 → 语义合并（native 静态链接）/ 动态链接托管包装（IL）；CopyLocal 复制到输出目录；
 - 需验证点（阶段 1 spike）：多库拓扑（refcod）+ 同名检测在 samples 相对路径下正常；
 - 未来独立仓库：`git mv` `src/Cocoa.UI` 即可，`.coproj` 结构不变（.NET+WPF 同构模型）。
+- 实现现状（2026-12）：构建产物在 `bin/<配置>/System.UI.coa`（`bin/` 不入库）；示例工程已改为 `<Reference Include="../../../../src/Cocoa.UI/System.UI.coproj" />` 项目引用。
 
 ---
 

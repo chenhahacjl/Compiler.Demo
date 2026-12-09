@@ -4,7 +4,7 @@
 
 namespace System.UI
 {
-    public class ImGuiID
+    public static class ImGuiID
     {
         /// <summary>按位异或（等价 `^`；`a|b - a&b`，无 `~` 依赖）。</summary>
         public static function Xor(a: i32, b: i32): i32

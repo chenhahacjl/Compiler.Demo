@@ -3,7 +3,7 @@
 
 namespace System.UI.Backends
 {
-    public class Win32Window
+    public static class Win32Window
     {
         /// <summary>建顶层窗口（内建 "STATIC" 类，规避 WNDCLASSEX 结构体）；返回 HWND 或 0。</summary>
         public static function Create(title: string, w: i32, h: i32): nint

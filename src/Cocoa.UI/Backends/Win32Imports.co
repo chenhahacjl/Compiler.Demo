@@ -5,7 +5,7 @@
 
 namespace System.UI.Backends
 {
-    public class User32
+    public static class User32
     {
         import user32.dll
         {
@@ -28,7 +28,7 @@ namespace System.UI.Backends
         }
     }
 
-    public class Kernel32
+    public static class Kernel32
     {
         import kernel32.dll
         {
@@ -37,7 +37,7 @@ namespace System.UI.Backends
         }
     }
 
-    public class Gdi32
+    public static class Gdi32
     {
         import gdi32.dll
         {
