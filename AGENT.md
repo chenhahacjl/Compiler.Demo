@@ -858,6 +858,31 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       CodeAnalysis 2017/2017、CodeGen 1146/1146、Integration 292/292（新增
       `Build_CoaCustomInterface_Consume_Runs`）；SelfHosting 304 项 295 通过 / 9 跳过 / 0 失败；
       System.UI 0/0；四样例启动，BasicUI 截图确认无斜线；NativeUI 共享库无告警。
+   - **切片 S3：Skia 软件后端 + 真实文本度量（2026-12-09）**：
+     - 新增独立库 `src/Cocoa.UI.Skia/`：`SkiaImports.co`、`SkiaRenderBackend.co`（DIB raster +
+       `sk_canvas_draw_vertices`/text blob，`TryCreate` 回退 GDI）、`SkiaTextEngine.co`、
+       `SkiaHost.co`（`Run`/`RunWith`：Win32 + Skia 默认 + GDI 回退 + `UiHost`）。
+     - 文本层：`Text/ITextEngine.co`、`Text/ApproximateTextEngine.co`、`Backends/GdiTextEngine.co`；
+       `ImGui.TextEngine` + `MeasureText` 分派、`IRenderBackend.TextEngine()`、`UiHost` 初始化后注入；
+       `ImGuiDrawList` 增加 `U/V` 与 `CopyVertexData`/`CopyIndexData` 批量访问器。
+     - 原生资产（方案 A 入库）：`native/skia_shim.c` + `skia_shim.def`、SkiaSharp 2.88.9
+       `win-x64/win-x86` 的 `libSkiaSharp.dll` 与 `cocoa_ui_skia.dll`、许可/SHA256/README；
+       `tools/build-ui-shim.cmd`（x64 MinGW；x86 zig/pip ziglang，`.def` 去 stdcall `@N` 修饰）。
+       `.gitignore` 为 `native/win-*/` 的 DLL 开口子。
+     - 跨库消费编译器修复（S3 暴露）：① `.coa` 写侧不复制引用库类型/函数（ContainingLibrary
+       过滤，空串兼容）——修 `Ambiguous owner-class method`；② 读侧接口成员以 fn 条目替换
+       `methods:` 占位符——修方法翻倍/键前缀漂移；③ 库校验/发射仅统计本库源码类；
+       ④ `InterfaceImpl` 指向依赖库 TypeRef——修无实现 `EntryPointNotFoundException`；
+       ⑤ 跨库 coa 实例/接口调用改 `callvirt`——修接口 `call` 的 `BadImageFormatException`；
+       ⑥ 跨库 extern 宿主类 P/Invoke TypeDef 补 `Extends`——修 `parent does not exist`；
+       ⑦ `<Content Include>` 支持项目外字面文件（样例共享原生资产）。
+     - 样例：BasicUI/AdvancedUI/DeclarativeUI 改 `SkiaHost.Run`（默认 Skia，缺 DLL/初始化失败回退 GDI），
+       AdvancedUI 状态收进 `UIView` 字段；NativeUI 保持 native + GDI（跨模块虚槽表未统一）。
+     - 验证：System.UI / System.UI.Skia 0/0；四样例启动，IL 三例截图与 GDI 基线一致
+       （抗锯齿/圆角/渐变）；x64/x86 shim 冒烟通过（measure 37.6 + present/resize）；
+       `UiCoreTests` 9/9（新增 `TextEngine_And_DrawList_Bulk_Evaluator`）；
+       CodeAnalysis 2018/2018、CodeGen 1146/1146、Integration 292/292；
+       SelfHosting 304 项 295 通过 / 9 跳过。
 
 ---
 

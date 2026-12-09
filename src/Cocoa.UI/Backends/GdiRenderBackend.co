@@ -4,6 +4,7 @@
 // 最后 BitBlt 到窗口。Win32GDIBackend 保持原签名作为低层工具/兼容入口。
 
 using System.UI.Rendering
+using System.UI.Text
 
 namespace System.UI.Backends
 {
@@ -15,6 +16,7 @@ namespace System.UI.Backends
         private field _height: i32
         private field _clearColor: i32
         private field _initialized: bool
+        private field _textEngine: GdiTextEngine
 
         public constructor()
         {
@@ -24,6 +26,7 @@ namespace System.UI.Backends
             _height = 0
             _clearColor = 0
             _initialized = false
+            _textEngine = new GdiTextEngine()
         }
 
         public function Kind(): RenderBackendKind
@@ -110,12 +113,23 @@ namespace System.UI.Backends
             return false
         }
 
+        public function TextEngine(): ITextEngine
+        {
+            return _textEngine
+        }
+
         public function Dispose(): void
         {
             if _memDC != 0
             {
                 Win32GDIBackend.DestroyBuffer(_memDC)
                 _memDC = 0
+            }
+
+            if _textEngine != null
+            {
+                _textEngine.Dispose()
+                _textEngine = null
             }
 
             _initialized = false

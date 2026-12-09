@@ -203,6 +203,31 @@ namespace Cocoa.CodeAnalysis.Symbols
 
         public void AddMethod(FunctionSymbol method) => _methods.Add(method);
 
+        /// <summary>
+        /// 6e 跨库接口：以 fn 条目符号替换读侧从 methods: 签名重建的同名同元数占位成员
+        /// （重建符号缺 IsAbstract/ContainingLibrary，保留会造成方法重复与跨库键前缀漂移）。
+        /// 仅替换「无库归属」的占位符号（接口重建路径），普通 fn 方法仍走 <see cref="AddMethod"/>。
+        /// 找不到匹配则追加。
+        /// </summary>
+        public void ReplaceReconstructedMethod(FunctionSymbol method)
+        {
+            for (var i = 0; i < _methods.Count; i++)
+            {
+                var existing = _methods[i];
+                if (!ReferenceEquals(existing, method) &&
+                    existing.ContainingLibrary == null &&
+                    method.ContainingLibrary != null &&
+                    existing.Name == method.Name &&
+                    existing.Parameters.Length == method.Parameters.Length)
+                {
+                    _methods[i] = method;
+                    return;
+                }
+            }
+
+            _methods.Add(method);
+        }
+
         public void AddProperty(PropertySymbol property) => _properties.Add(property);
 
         /// <summary>6e-M22 C5+：事件集合。</summary>

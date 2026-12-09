@@ -1392,6 +1392,18 @@ namespace Cocoa.CodeGen.Managed
                             IsInterface = owner.IsInterface,
                             IsValueType = owner.IsValueType,
                         };
+                        // 该 TypeDef 只承载 P/Invoke 声明、不走 EmitClassDeclaration，须在此补 Extends：
+                        // 无基类的普通类 TypeDef 在运行期解析会报「parent does not exist」
+                        // （跨库 extern 的宿主类未随消费方 classes 发射时走此路径，如 System.UI.Backends.Kernel32）。
+                        if (owner.IsInterface)
+                        {
+                            typeDef.SetBase(null, null);
+                        }
+                        else
+                        {
+                            typeDef.SetBase(owner.IsValueType ? _framework.ValueType : _framework.ObjectType, null);
+                        }
+
                         _classTypeDefs.Add(owner, typeDef);
                         _metadata.AddTypeDef(typeDef);
                     }
@@ -1401,7 +1413,13 @@ namespace Cocoa.CodeGen.Managed
 
                 if (_coaAssemblies.TryGetValue(node.Method, out var coaAssembly))
                 {
-                    il.Emit(IlOpCodeTable.Get("Call"), CoaMethodRef(node.Method, coaAssembly));
+                    // 跨库方法调用：静态/基类/值类型接收者用非虚 call；实例方法（含接口成员）必须 callvirt
+                    // ——`call` 直调接口成员是非法 IL（运行期 BadImageFormatException）。
+                    var coaOp = node.Method.IsStatic || node.IsBase ||
+                                node.Method.ContainingClass is NamedTypeSymbol { IsValueType: true, SpecialType: global::Cocoa.CodeAnalysis.Symbols.SpecialType.None }
+                        ? "Call"
+                        : "Callvirt";
+                    il.Emit(IlOpCodeTable.Get(coaOp), CoaMethodRef(node.Method, coaAssembly));
                     return;
                 }
 

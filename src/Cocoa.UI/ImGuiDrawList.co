@@ -254,5 +254,41 @@ namespace System.UI
         {
             return _idx[i]
         }
+
+        public function U(i: i32): f32
+        {
+            return _uvX[i]
+        }
+
+        public function V(i: i32): f32
+        {
+            return _uvY[i]
+        }
+
+        /// <summary>S3：批量拷贝顶点数据（Skia/native 后端一次跨界取整帧，避免逐顶点调用）。</summary>
+        public function CopyVertexData(xs: f32[], ys: f32[], us: f32[], vs: f32[], colors: i32[]): void
+        {
+            var i: i32 = 0
+            while i < _vtxCount
+            {
+                xs[i] = _posX[i]
+                ys[i] = _posY[i]
+                us[i] = _uvX[i]
+                vs[i] = _uvY[i]
+                colors[i] = _col[i]
+                i = i + 1
+            }
+        }
+
+        /// <summary>S3：批量拷贝索引（三角形列表）。</summary>
+        public function CopyIndexData(indices: i32[]): void
+        {
+            var i: i32 = 0
+            while i < _idxCount
+            {
+                indices[i] = _idx[i]
+                i = i + 1
+            }
+        }
     }
 }

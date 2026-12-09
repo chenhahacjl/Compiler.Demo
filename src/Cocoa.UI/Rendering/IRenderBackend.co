@@ -4,6 +4,8 @@
 // Submit 每帧可调用多次（主界面 + 叠加层），由后端合并；立即模式数据每帧复用，
 // 因此 BeginFrame/EndFrame 之间不得保留对 drawList 的引用。
 
+using System.UI.Text
+
 namespace System.UI.Rendering
 {
     public interface IRenderBackend
@@ -15,6 +17,9 @@ namespace System.UI.Rendering
         function Submit(drawList: ImGuiDrawList): void
         function EndFrame(): void
         function IsHardwareAccelerated(): bool
+
+        /// <summary>后端提供的文本度量（宿主在 Initialize 后注入 ImGui）；无可用实现时返回近似度量。</summary>
+        function TextEngine(): ITextEngine
         function Dispose(): void
     }
 }

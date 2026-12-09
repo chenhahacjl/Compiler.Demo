@@ -3,6 +3,7 @@
 // 控件实现见 Widgets/*.co（同一 `partial class ImGui`，每控件一个文件）。
 
 using System.Syscall
+using System.UI.Text
 
 namespace System.UI
 {
@@ -13,6 +14,7 @@ namespace System.UI
         private field _storage: ImGuiStorage
         private field _window: ImGuiWindow
         private field _io: ImGuiIO
+        private field _textEngine: ITextEngine
         private field _mouseWasDown: bool
         private field _lastHovered: bool
         private field _indent: i32
@@ -45,6 +47,7 @@ namespace System.UI
             _style.MakeDark()
             _storage = new ImGuiStorage(storageCapacity)
             _window = new ImGuiWindow("", f32(0.0), f32(0.0), f32(1.0), f32(1.0))
+            _textEngine = new ApproximateTextEngine()
             _mouseWasDown = false
             _lastHovered = false
             _indent = 0
@@ -90,6 +93,19 @@ namespace System.UI
             get
             {
                 return _storage
+            }
+        }
+
+        /// <summary>文本度量引擎（默认 8px/字符近似；宿主在后端初始化后注入真实字库实现）。</summary>
+        public property TextEngine: ITextEngine
+        {
+            get
+            {
+                return _textEngine
+            }
+            set
+            {
+                _textEngine = value
             }
         }
 
@@ -224,10 +240,15 @@ namespace System.UI
             return _lastHovered
         }
 
-        /// <summary>粗略文本宽度（等宽近似：8px/字符）。</summary>
+        /// <summary>文本宽度（经 TextEngine；默认等宽近似 8px/字符）。</summary>
         public function MeasureText(text: string): f32
         {
-            return f32(text.Length) * f32(8.0)
+            if _textEngine == null
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            return _textEngine.Measure(text)
         }
 
         // ─── 内部（供各控件 partial 段共享） ───

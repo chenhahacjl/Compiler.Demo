@@ -34,6 +34,8 @@ namespace System.UI.Backends
         {
             static stdcall function GetTickCount(): i32
             static stdcall function Sleep(ms: i32): void
+            static stdcall function LoadLibraryW(lpLibFileName: string): nint
+            static stdcall function FreeLibrary(hLibModule: nint): i32
         }
     }
 
@@ -46,6 +48,7 @@ namespace System.UI.Backends
             static stdcall function CreateSolidBrush(color: i32): nint
             static stdcall function GetStockObject(nObject: i32): nint
             static stdcall function SelectObject(hdc: nint, h: nint): nint
+            static stdcall function GetTextExtentPoint32W(hdc: nint, s: string, c: i32, size: i32[]): i32
             static stdcall function DeleteObject(ho: nint): i32
             static stdcall function DeleteDC(hdc: nint): i32
             static stdcall function Polygon(hdc: nint, lpPoints: i32[], nCount: i32): i32

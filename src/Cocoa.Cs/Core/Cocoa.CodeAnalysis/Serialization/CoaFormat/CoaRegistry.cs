@@ -47,6 +47,17 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 return;
             }
 
+            // 引用库类型不入本库符号表：消费方经 external 库解析（否则两库各带一份声明，
+            // 同引用时出现「Ambiguous owner-class method」）。仅本库源码类型（ContainingLibrary 空）落条目。
+            // 注意：`CoaSerializer.Read(text)` 无模块名时读侧回填空串——空串视为「归属未知/本库」，
+            // 否则 read→write round-trip 会丢枚举等类型。
+            if (type is NamedTypeSymbol referencedType &&
+                !string.IsNullOrEmpty(referencedType.ContainingLibrary) &&
+                !string.Equals(referencedType.ContainingLibrary, _moduleName, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             // 6e-G7 S1：开放类型参数自描述（gcls 内 tpar 声明 + !属主.名引用），无独立条目。
             if (type is TypeParameterSymbol)
             {
@@ -148,8 +159,11 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
 
             // 6e 跨库里程碑：非本库符号不入本库 fn 条目——跨库 callee 由依赖库（external）提供符号，
             // 本库只引用其键；避免重复声明致符号身份分裂（Binder 按引用相等合并函数体）。
-            if (fn.ContainingLibrary != null &&
-                !string.Equals(fn.ContainingLibrary, _moduleName, StringComparison.Ordinal))
+            // 接口成员等 fn.ContainingLibrary 可能未回填，按所属类兜底判定；
+            // 空串（读侧无模块名回填）同样视为本库。
+            var ownerLibrary = fn.ContainingLibrary ?? fn.ContainingClass?.ContainingLibrary;
+            if (!string.IsNullOrEmpty(ownerLibrary) &&
+                !string.Equals(ownerLibrary, _moduleName, StringComparison.Ordinal))
             {
                 return;
             }

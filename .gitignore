@@ -41,6 +41,11 @@ TestResult.xml
 *.coa
 # 标准库中央库仓：入库保证 clone 后开箱可用（build-sdk 构建分发生成）；bin/ obj/ 由上方 [Bb]in/[Oo]bj 忽略
 !src/Cocoa.Cs/libs/*.coa
+# Skia 原生资产（方案 A 入库：SkiaSharp 固定 2.88.9 + 自建 shim，附许可/SHA256）
+src/Cocoa.UI.Skia/native/win-*/*.lib
+src/Cocoa.UI.Skia/native/win-*/*.exp
+!src/Cocoa.UI.Skia/native/win-x64/*.dll
+!src/Cocoa.UI.Skia/native/win-x86/*.dll
 # IL 后端产物（dotnet host 运行时配置）
 *.runtimeconfig.json
 # Cocoa 用户级配置（IDE/个人覆盖）

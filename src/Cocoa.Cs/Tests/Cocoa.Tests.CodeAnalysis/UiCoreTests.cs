@@ -44,6 +44,7 @@ namespace Cocoa.Tests.CodeAnalysis
             };
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Rendering"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Text"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Widgets"), "*.co"));
             return files.ToArray();
         }
@@ -292,6 +293,7 @@ function Main(): i32
         private const string RenderBackendHarness = @"using System
 using System.UI
 using System.UI.Rendering
+using System.UI.Text
 
 class ProbeTarget extends IRenderTarget
 {
@@ -365,6 +367,11 @@ class ProbeBackend extends IRenderBackend
     public function IsHardwareAccelerated(): bool
     {
         return false
+    }
+
+    public function TextEngine(): ITextEngine
+    {
+        return new ApproximateTextEngine()
     }
 
     public function Dispose(): void
@@ -488,6 +495,7 @@ class LogBackend extends IRenderBackend
     public function Submit(drawList: ImGuiDrawList): void { _log[3] = _log[3] + 1 }
     public function EndFrame(): void { _log[4] = _log[4] + 1 }
     public function IsHardwareAccelerated(): bool { return false }
+    public function TextEngine(): ITextEngine { return new ApproximateTextEngine() }
     public function Dispose(): void { _log[5] = _log[5] + 1 }
 }
 
@@ -544,6 +552,54 @@ function Main(): i32
             var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
             trees.Add(SyntaxTree.Parse(UiHostHarness));
             AssertExpected(trees, UiHostExpected);
+        }
+
+        private const string TextAndDrawListHarness = @"using System
+using System.UI
+using System.UI.Text
+
+function Main(): i32
+{
+    var engine: ITextEngine = new ApproximateTextEngine()
+    Console.WriteLine(engine.Measure(""abcd""))
+
+    var gui = new ImGui(64, 8)
+    Console.WriteLine(gui.MeasureText(""abc""))
+    gui.TextEngine = new ApproximateTextEngine()
+    Console.WriteLine(gui.MeasureText(""abc""))
+
+    var dl = new ImGuiDrawList(64)
+    dl.AddRectFilled(f32(10.0), f32(20.0), f32(30.0), f32(40.0), 7)
+    Console.WriteLine(dl.VertexCount)
+    Console.WriteLine(dl.U(0))
+    Console.WriteLine(dl.V(2))
+
+    var xs = new f32[8]
+    var ys = new f32[8]
+    var us = new f32[8]
+    var vs = new f32[8]
+    var cols = new i32[8]
+    dl.CopyVertexData(xs, ys, us, vs, cols)
+    Console.WriteLine(xs[2])
+    Console.WriteLine(ys[2])
+    Console.WriteLine(us[2])
+    Console.WriteLine(cols[2])
+
+    var idx = new i32[8]
+    dl.CopyIndexData(idx)
+    Console.WriteLine(dl.IndexCount)
+    Console.WriteLine(idx[1])
+    return 0
+}";
+
+        private const string TextAndDrawListExpected = "32\n24\n24\n4\n0\n1\n30\n40\n1\n7\n6\n1\n";
+
+        [Fact]
+        public void TextEngine_And_DrawList_Bulk_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(TextAndDrawListHarness));
+            AssertExpected(trees, TextAndDrawListExpected);
         }
 
         private static void AssertExpected(List<SyntaxTree> trees, string expected)

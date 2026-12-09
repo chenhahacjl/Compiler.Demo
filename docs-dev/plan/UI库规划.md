@@ -580,6 +580,48 @@ function Main(): i32 { return ImGui.Run("Demo", 640, 420, new Form()) }
 旧路径正常；`UiCoreTests` 8/8（新增 UiHost 循环契约）；CodeAnalysis 2017/2017、
 CodeGen 1146/1146、Integration 292/292、SelfHosting 295/295（9 跳过）。
 
+## 20. 实施记录（S3 Skia 软件后端 + 真实文本度量，2026-12-09）
 
+**目标**：在 S1/S2 分层上接入第一个真实光栅后端 Skia（软件 raster）；IL 样例默认 Skia、
+缺 DLL/初始化失败回退 GDI；同时把文本从 8px/字符近似升级为真实字库度量。
 
+**新增库 `src/Cocoa.UI.Skia/`**：
+- `SkiaImports.co`：`cocoa_ui_skia.dll` stdcall 声明（create/resize/begin/draw_vertices/draw_text/present/measure/set_font_size）；
+- `SkiaRenderBackend.co`：`IRenderBackend` 实现（DIB 32bpp BGRA top-down + `sk_surface_new_raster_direct`；
+  `sk_canvas_draw_vertices` / text blob；`TryCreate` 失败回退 GDI）；
+- `SkiaTextEngine.co`：`ITextEngine`（`sk_font_measure_text`，与绘制同字体）；
+- `SkiaHost.co`：`Run` / `RunWith`（Win32 + Skia 默认 + GDI 回退 + `UiHost`）。
 
+**文本层（System.UI）**：`Text/ITextEngine.co`、`Text/ApproximateTextEngine.co`、
+`Backends/GdiTextEngine.co`；`ImGui.TextEngine` 属性 + `MeasureText` 分派；`IRenderBackend.TextEngine()`；
+`UiHost` 在 `Initialize` 成功后注入。`ImGuiDrawList` 增加 `U(i)/V(i)` 与
+`CopyVertexData`/`CopyIndexData` 批量访问器，Skia 后端一帧一次跨界取数。
+
+**原生资产（方案 A 入库）**：`native/skia_shim.c` + `native/skia_shim.def`；
+SkiaSharp **2.88.9** 的 `win-x64/win-x86/libSkiaSharp.dll`；两套 `cocoa_ui_skia.dll`；
+`LICENSE-SkiaSharp.txt` / `THIRD-PARTY-NOTICES-SkiaSharp.txt` / `SHA256SUMS.txt` / `README.md`；
+`tools/build-ui-shim.cmd`（x64 MinGW；x86 zig / `python -m ziglang` / i686 MinGW）。
+x86 链接 `.def` 以输出无 stdcall `@N` 修饰的导出名（Cocoa `import`/`GetProcAddress` 按裸名查找）。
+
+**S3 暴露并补齐的跨库消费编译器缺口**：
+1. `.coa` 写侧不复制引用库的类/函数（`ContainingLibrary` 过滤，空串兼容）——修双库同引用
+   时的 `Ambiguous owner-class method`；
+2. 读侧接口成员以 fn 条目符号替换 `methods:` 签名占位符——修方法翻倍与跨库调用键前缀漂移；
+3. 库校验/发射仅统计本库源码类（注入类不参与可序列化校验/容器集）；
+4. `InterfaceImpl` 对「依赖库用户接口」指向 `[X.Managed]` TypeRef——否则 CLR 不认实现，
+   接口调用 `EntryPointNotFoundException`；
+5. 跨库 coa 实例/接口调用改 `callvirt`（原 `call` 对接口非法 → `BadImageFormatException`）；
+6. 消费方为跨库 extern 宿主类补 P/Invoke TypeDef 时补 `Extends`（Object/ValueType）——
+   否则 `TypeLoadException: parent does not exist`；
+7. `<Content Include="...">` 支持项目目录外的字面文件（样例共享原生资产）。
+
+**样例**：BasicUI / AdvancedUI / DeclarativeUI 改用 `SkiaHost.Run`（默认 Skia，缺 DLL/初始化失败
+回退 GDI）；AdvancedUI 状态收进 `UIView` 字段；NativeUI 保持 native + GDI（跨模块虚槽表未统一，
+Skia native 后置）。
+
+**验证**：System.UI / System.UI.Skia 0/0；四样例构建启动，IL 三例截图与 GDI 基线一致
+（抗锯齿/圆角/渐变）；x64/x86 shim 冒烟（measure=37.6 + present/resize）；`UiCoreTests` 9/9
+（新增 `TextEngine_And_DrawList_Bulk_Evaluator`）；CodeAnalysis 2018/2018、CodeGen 1146/1146、
+Integration 292/292、SelfHosting 304 项 295 通过 / 9 跳过。
+
+**后续**：S4 离屏渲染/MemoryRenderTarget；native 侧跨模块虚槽表统一后再启用 Skia。

@@ -301,6 +301,13 @@ namespace Cocoa.CodeGen.Managed
                             {
                                 typeDef.Interfaces.Add(new IlInterfaceImpl(ifaceDef, null));
                             }
+                            else if (_coaAssemblies.TryGetValue(iface, out var ifaceAssembly))
+                            {
+                                // 跨库用户接口（System.UI.Skia implements System.UI.Rendering.IRenderBackend）：
+                                // 接口 TypeDef 属于依赖库，本程序集不发射 → InterfaceImpl 指向该库 TypeRef。
+                                // 缺失时 CLR 不认为类实现接口，接口调用运行期报 EntryPointNotFoundException。
+                                typeDef.Interfaces.Add(new IlInterfaceImpl(null, CoaClassRef(iface, ifaceAssembly)));
+                            }
                         }
                     }
                     else

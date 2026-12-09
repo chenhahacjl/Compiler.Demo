@@ -906,7 +906,17 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                     function.IsSealed = explicitIsSealed;
                 }
 
-                containingClass.AddMethod(function);
+                // 6e 跨库接口：读侧已按 methods: 签名重建接口成员，这里 fn 条目是同一声明的
+                // 权威版本（带 IsAbstract/ContainingLibrary）——替换占位符而非追加，避免方法翻倍、
+                // 跨库调用键前缀漂移成消费方模块名（Ambiguous owner-class method）。
+                if (containingClass.IsInterface)
+                {
+                    containingClass.ReplaceReconstructedMethod(function);
+                }
+                else
+                {
+                    containingClass.AddMethod(function);
+                }
             }
 
             // 6f-4：捕获闭包元数据回填——IsLambdaWithEnvironment/IsLambda/EnvironmentClass 即时；

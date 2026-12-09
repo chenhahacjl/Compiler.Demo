@@ -1,0 +1,14 @@
+// Cocoa UI 库 · System.UI.Text
+// ApproximateTextEngine —— 8px/字符等宽近似（无字库/无平台依赖，与历史行为一致）。
+// 作为 ImGui 的默认度量；宿主/后端在初始化后用真实字库替换。
+
+namespace System.UI.Text
+{
+    public class ApproximateTextEngine extends ITextEngine
+    {
+        public function Measure(text: string): f32
+        {
+            return f32(text.Length) * f32(8.0)
+        }
+    }
+}

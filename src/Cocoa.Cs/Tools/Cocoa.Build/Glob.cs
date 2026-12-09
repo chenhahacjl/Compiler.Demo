@@ -41,8 +41,22 @@ namespace Cocoa.Build
 
             foreach (var pattern in patterns)
             {
-                var regex = ToRegex(pattern);
                 var matched = false;
+
+                // 字面文件（无通配符）且可越出项目目录：直接按项目目录解析。
+                // `Content Include="../../native/x.dll"` 这类共享原生资产引用走此路
+                // （目录枚举仅覆盖项目内文件，无法匹配 `..` 前缀）。
+                if (pattern.IndexOfAny(new[] { '*', '?' }) < 0)
+                {
+                    var literal = Path.GetFullPath(Path.Combine(baseDirectory, pattern));
+                    if (File.Exists(literal))
+                    {
+                        files.Add(literal);
+                        matched = true;
+                    }
+                }
+
+                var regex = ToRegex(pattern);
 
                 foreach (var file in allFiles)
                 {

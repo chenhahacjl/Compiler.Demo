@@ -1,8 +1,9 @@
 using System
 using System.UI
+using System.UI.Skia
 
 // 6e-M25 阶段 1 BasicUI：System.UI 立即模式最小示例（IL 后端）。
-// S2 起改用 ImGui.Run 一行入口：建窗 / 消息泵 / 双缓冲 / 退出清理都由宿主负责。ESC 退出。
+// S2 起改用 ImGui.Run 一行入口；S3 起默认 Skia 软件光栅（DLL 缺失/初始化失败回退 GDI）。ESC 退出。
 
 class DemoForm extends UIView
 {
@@ -51,5 +52,5 @@ class DemoForm extends UIView
 
 function Main(): i32
 {
-    return ImGui.Run("Cocoa.UI BasicUI", 640, 420, new DemoForm())
+    return SkiaHost.Run("Cocoa.UI BasicUI", 640, 420, new DemoForm())
 }

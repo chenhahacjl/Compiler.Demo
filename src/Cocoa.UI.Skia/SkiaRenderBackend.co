@@ -1,0 +1,212 @@
+﻿// Cocoa UI 库 · System.UI.Skia
+// SkiaRenderBackend —— 软件光栅后端（libSkiaSharp 2.88.9 经 cocoa_ui_skia.dll）。
+// 生命周期与 IRenderBackend 一致；顶点/文本每帧批量交给 shim，Present 用 DIB 直接上屏。
+// 依赖：exe 同目录需有 cocoa_ui_skia.dll + libSkiaSharp.dll；缺失/初始化失败回退 GDI。
+
+using System.UI
+using System.UI.Backends
+using System.UI.Rendering
+using System.UI.Text
+
+namespace System.UI.Skia
+{
+    public class SkiaRenderBackend extends IRenderBackend
+    {
+        private field _handle: nint
+        private field _width: i32
+        private field _height: i32
+        private field _clearColor: i32
+        private field _initialized: bool
+
+        private field _capacity: i32
+        private field _xs: f32[]
+        private field _ys: f32[]
+        private field _us: f32[]
+        private field _vs: f32[]
+        private field _colors: i32[]
+        private field _indices: i32[]
+
+        private field _textEngine: SkiaTextEngine
+
+        public constructor()
+        {
+            _handle = 0
+            _width = 0
+            _height = 0
+            _clearColor = 0
+            _initialized = false
+            _capacity = 0
+            _xs = new f32[16]
+            _ys = new f32[16]
+            _us = new f32[16]
+            _vs = new f32[16]
+            _colors = new i32[16]
+            _indices = new i32[48]
+            _textEngine = new SkiaTextEngine(0)
+        }
+
+        /// <summary>创建并初始化；DLL 缺失或初始化失败时返回 fallback（通常是 GdiRenderBackend）。</summary>
+        public static function TryCreate(target: IRenderTarget, options: RenderOptions, fallback: IRenderBackend): IRenderBackend
+        {
+            // 探测 shim 是否可加载（LoadLibraryW 走标准搜索路径，exe 同目录优先）：
+            // 不依赖 System.Environment.GetExecutablePath——该 Cocoa 扩展方法在 IL 后端
+            // 与 BCL 同名静态容器类冲突（System.Core.Managed 不发射 System.Environment TypeDef）。
+            // 全名限定：SDK 另有 System.Kernel32（CloseHandle），简单名会命中它。
+            let probe = System.UI.Backends.Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
+            if probe == 0
+            {
+                return fallback
+            }
+
+            System.UI.Backends.Kernel32.FreeLibrary(probe)
+
+            var backend = new SkiaRenderBackend()
+            if !backend.Initialize(target, options)
+            {
+                return fallback
+            }
+
+            return backend
+        }
+
+        public function Kind(): RenderBackendKind
+        {
+            return RenderBackendKind.Skia
+        }
+
+        public function IsHardwareAccelerated(): bool
+        {
+            return false
+        }
+
+        public function TextEngine(): ITextEngine
+        {
+            return _textEngine
+        }
+
+        public function Initialize(target: IRenderTarget, options: RenderOptions): bool
+        {
+            if target.Width() <= 0 || target.Height() <= 0
+            {
+                return false
+            }
+
+            _handle = SkiaImports.cocoa_ui_create(target.NativeHandle(), target.Width(), target.Height())
+            if _handle == 0
+            {
+                return false
+            }
+
+            _width = target.Width()
+            _height = target.Height()
+            _clearColor = options.ClearColor
+            _textEngine = new SkiaTextEngine(_handle)
+            _initialized = true
+            return true
+        }
+
+        public function Resize(width: i32, height: i32): void
+        {
+            if !_initialized || width <= 0 || height <= 0
+            {
+                return
+            }
+
+            if width == _width && height == _height
+            {
+                return
+            }
+
+            if SkiaImports.cocoa_ui_resize(_handle, width, height) == 0
+            {
+                _initialized = false
+                return
+            }
+
+            _width = width
+            _height = height
+        }
+
+        public function BeginFrame(clearColor: i32): void
+        {
+            _clearColor = clearColor
+            if _initialized
+            {
+                SkiaImports.cocoa_ui_begin(_handle, clearColor)
+            }
+        }
+
+        public function Submit(drawList: ImGuiDrawList): void
+        {
+            if !_initialized
+            {
+                return
+            }
+
+            let vertexCount = drawList.VertexCount
+            let indexCount = drawList.IndexCount
+            if vertexCount > 0 && indexCount > 0
+            {
+                EnsureCapacity(vertexCount, indexCount)
+                drawList.CopyVertexData(_xs, _ys, _us, _vs, _colors)
+                drawList.CopyIndexData(_indices)
+                SkiaImports.cocoa_ui_draw_vertices(_handle, _xs, _ys, _us, _vs, _colors, _indices, vertexCount, indexCount)
+            }
+
+            let textCount = drawList.TextCount
+            var t: i32 = 0
+            while t < textCount
+            {
+                SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t))
+                t = t + 1
+            }
+        }
+
+        public function EndFrame(): void
+        {
+            if _initialized
+            {
+                SkiaImports.cocoa_ui_present(_handle)
+            }
+        }
+
+        public function Dispose(): void
+        {
+            if _handle != 0
+            {
+                SkiaImports.cocoa_ui_destroy(_handle)
+                _handle = 0
+            }
+
+            _textEngine = new SkiaTextEngine(0)
+            _initialized = false
+        }
+
+        private function EnsureCapacity(vertexCount: i32, indexCount: i32): void
+        {
+            if vertexCount <= _capacity && indexCount <= _capacity * 3
+            {
+                return
+            }
+
+            var cap: i32 = 1024
+            if _capacity > 0
+            {
+                cap = _capacity
+            }
+
+            while cap < vertexCount || cap * 3 < indexCount
+            {
+                cap = cap * 2
+            }
+
+            _xs = new f32[cap]
+            _ys = new f32[cap]
+            _us = new f32[cap]
+            _vs = new f32[cap]
+            _colors = new i32[cap]
+            _indices = new i32[cap * 3]
+            _capacity = cap
+        }
+    }
+}

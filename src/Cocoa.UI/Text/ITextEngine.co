@@ -1,0 +1,11 @@
+// Cocoa UI 库 · System.UI.Text
+// ITextEngine —— 文本度量抽象（对齐 Avalonia FormattedText 的最小面）。
+// 布局（控件宽度/同行位置）只依赖此接口；具体字库由后端实现注入。
+
+namespace System.UI.Text
+{
+    public interface ITextEngine
+    {
+        function Measure(text: string): f32
+    }
+}

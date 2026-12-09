@@ -1,0 +1,22 @@
+// Cocoa UI 库 · System.UI.Skia
+// SkiaImports —— cocoa_ui_skia.dll 的 extern 声明（shim 内部动态加载 libSkiaSharp.dll）。
+// 所有导出使用 stdcall（x86；x64 统一），与 native/win-*/cocoa_ui_skia.dll 一致。
+
+namespace System.UI.Skia
+{
+    public static class SkiaImports
+    {
+        import cocoa_ui_skia.dll
+        {
+            static stdcall function cocoa_ui_create(hwnd: nint, width: i32, height: i32): nint
+            static stdcall function cocoa_ui_destroy(handle: nint): void
+            static stdcall function cocoa_ui_resize(handle: nint, width: i32, height: i32): i32
+            static stdcall function cocoa_ui_begin(handle: nint, clearColor: i32): void
+            static stdcall function cocoa_ui_draw_vertices(handle: nint, xs: f32[], ys: f32[], us: f32[], vs: f32[], colors: i32[], indices: i32[], vertexCount: i32, indexCount: i32): void
+            static stdcall function cocoa_ui_draw_text(handle: nint, x: f32, y: f32, color: i32, text: string): void
+            static stdcall function cocoa_ui_present(handle: nint): void
+            static stdcall function cocoa_ui_measure_text(handle: nint, text: string): f32
+            static stdcall function cocoa_ui_set_font_size(handle: nint, size: f32): i32
+        }
+    }
+}

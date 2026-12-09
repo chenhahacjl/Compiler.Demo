@@ -55,6 +55,12 @@ namespace System.UI.Platform
                 return 2
             }
 
+            let textEngine = _renderer.TextEngine()
+            if textEngine != null
+            {
+                _gui.TextEngine = textEngine
+            }
+
             var running = true
             while running
             {

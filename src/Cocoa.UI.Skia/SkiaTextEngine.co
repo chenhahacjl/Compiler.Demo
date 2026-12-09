@@ -1,0 +1,34 @@
+// Cocoa UI 库 · System.UI.Skia
+// SkiaTextEngine —— 用 shim 的 sk_font_measure_text 做真实字库度量（与绘制同一字体）。
+// handle 为 0（未初始化/已释放）时退化为 8px/字符近似。
+
+using System.UI.Text
+
+namespace System.UI.Skia
+{
+    public class SkiaTextEngine extends ITextEngine
+    {
+        private field _handle: nint
+
+        public constructor(handle: nint)
+        {
+            _handle = handle
+        }
+
+        public function Measure(text: string): f32
+        {
+            if _handle == 0 || text.Length == 0
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            let width = SkiaImports.cocoa_ui_measure_text(_handle, text)
+            if width <= f32(0.0)
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            return width
+        }
+    }
+}
