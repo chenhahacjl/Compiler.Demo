@@ -1,6 +1,6 @@
 // Cocoa UI 库 · System.UI.Backends
 // Win32PlatformWindow —— IPlatformWindow 的 Win32 实现（包装 Win32Window 静态 facade）。
-// 每帧 Pump 后刷新客户区尺寸，供 UiHost 检测 Resize。
+// 每帧 Pump 后刷新客户区尺寸，供 RetainedHost 检测 Resize。
 
 using System.UI
 using System.UI.Platform

@@ -1,0 +1,11 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// IKeyHandler —— 应用级按键钩子（Co 无函数字段/delegate，用接口对象承载）。
+// Window.KeyHandler 非空时，每帧按键边沿先派发给它，再派发给焦点控件。
+
+namespace System.UI
+{
+    public interface IKeyHandler
+    {
+        function OnKey(vk: i32): void
+    }
+}

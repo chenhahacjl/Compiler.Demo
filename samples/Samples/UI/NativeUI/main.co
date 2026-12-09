@@ -2,15 +2,16 @@ using System
 using System.UI
 using System.UI.Backends
 
-// 6e-M25 阶段 4 NativeUI：System.UI 在 native 后端的最小组件集示例。
-// 依赖 native extern 参数编组（string→LPCWSTR、i32[]→元素指针）。ESC 退出。
+// NativeUI（R5c）：native 后端的低层 ImGui/DrawList 样例。
+// 保留式控件是 managed 对象树（跨库虚表暂不支持 native 链接），
+// 这里直接驱动 ImGui 帧 + DrawList 图元，验证 native codegen、窗口/输入与 GDI 呈现。
 
 function Main(): i32
 {
     var gui = new ImGui(4096, 64)
     var io = new ImGuiIO()
 
-    let hwnd = Win32Window.Create("Cocoa.UI NativeUI", 640, 420)
+    let hwnd = Win32Window.Create("Cocoa.UI NativeUI (low-level)", 640, 420)
     if hwnd == 0
     {
         Console.WriteLine("failed to create window")
@@ -20,6 +21,7 @@ function Main(): i32
     let memDC = Win32GDIBackend.CreateBuffer(hwnd, 640, 420)
     var running = true
     var clicks = 0
+    var mouseWasDown = false
 
     while running
     {
@@ -29,36 +31,37 @@ function Main(): i32
 
         if gui.Begin("NativeUI", f32(10.0), f32(10.0), f32(620.0), f32(400.0))
         {
-            gui.Label("System.UI on native backend")
-            gui.Separator()
+            let dl = gui.DrawList
+            let bg = ImGuiStyle.Abgr(52, 52, 58, 255)
+            let accent = ImGuiStyle.Abgr(80, 140, 220, 255)
+            let text = ImGuiStyle.Abgr(230, 230, 235, 255)
 
-            if gui.Button("Click Me")
+            dl.AddRectFilled(f32(24.0), f32(32.0), f32(280.0), f32(66.0), bg)
+            dl.AddRect(f32(24.0), f32(32.0), f32(280.0), f32(66.0), accent)
+            dl.AddText(f32(36.0), f32(42.0), text, "Native ImGui/DrawList")
+            dl.AddText(f32(36.0), f32(84.0), text, "clicks: " + clicks.ToString())
+
+            // 直接按鼠标状态做点击区（不依赖已删除的控件 API）。
+            let mx = io.MouseX
+            let my = io.MouseY
+            let inside = mx >= f32(24.0) && mx <= f32(280.0) && my >= f32(32.0) && my <= f32(66.0)
+            let down = io.IsMouseDown(0)
+            if inside && down && !mouseWasDown
             {
                 clicks = clicks + 1
             }
 
-            gui.SameLine()
-            gui.Label("clicks: " + clicks.ToString())
-
-            gui.CheckBox("Enable", 1)
-            gui.TrackBar("Count", 2, 0, 20)
-            gui.TrackBarFloat("Value", 3, f32(0.0), f32(100.0))
-            gui.ProgressBar(f32(clicks) / f32(10.0))
-
-            if gui.GroupBox("Details", 10)
+            mouseWasDown = down
+            var bar = f32(clicks)
+            if bar > f32(20.0)
             {
-                if gui.BeginPanel(11, f32(300.0), f32(80.0))
-                {
-                    gui.Label("scroll line 1")
-                    gui.Label("scroll line 2")
-                    gui.Label("scroll line 3")
-                    gui.Label("scroll line 4")
-                    gui.Label("scroll line 5")
-                    gui.Label("scroll line 6")
-                }
-
-                gui.EndPanel()
+                bar = f32(20.0)
             }
+
+            dl.AddRectFilled(f32(24.0), f32(116.0), f32(424.0), f32(132.0), bg)
+            dl.AddRectFilled(f32(24.0), f32(116.0), f32(24.0) + f32(400.0) * bar / f32(20.0), f32(132.0), accent)
+            dl.AddRect(f32(24.0), f32(116.0), f32(424.0), f32(132.0), text)
+            dl.AddText(f32(24.0), f32(144.0), text, "click the box above; ESC to quit")
         }
 
         gui.End()

@@ -1,41 +1,60 @@
 using System
 using System.UI
+using System.UI.Controls
 using System.UI.Skia
 
-// 6e-M25 阶段 2 AdvancedUI：System.UI 综合示例（IL 后端）。
-// 左侧导航（树/折叠）+ 右侧内容（控件 + 可滚动列表）；运行期切换主题；ESC 退出。
-// S3 起默认 Skia 软件光栅（DLL 缺失/初始化失败回退 GDI），界面写在 UIView.Body 中。
+// AdvancedUI（R5c 迁移）：保留式控件树。
+// 顶部工具栏 + Grid 两栏（左侧 TreeView/GroupBox 导航，右侧 ProgressBar/Slider/TextBox 日志）；
+// Theme 按钮运行期切换 ImGuiStyle（由保留式控件的 RenderContext 读取）。
 
-class AdvancedForm extends UIView
+class MainCommand extends ICommand
 {
-    private field _theme: i32
+    private field _form: MainWindow
+    private field _op: string
+
+    public constructor(form: MainWindow, op: string)
+    {
+        _form = form
+        _op = op
+    }
+
+    public function Execute(): void
+    {
+        _form.Run(_op)
+    }
+}
+
+class MainWindow extends Window
+{
     private field _counter: i32
-    private field _status: string
+    private field _theme: i32
+    private field _status: TextBlock
+    private field _counterLabel: TextBlock
+    private field _progress: ProgressBar
 
     public constructor()
     {
-        _theme = 0
         _counter = 0
-        _status = "Ready."
+        _theme = 0
+        _status = null
+        _counterLabel = null
+        _progress = null
+        BuildUI()
     }
 
-    public override function Body(gui: ImGui): void
+    public function Run(op: string): void
     {
-        if gui.Button("+1")
+        if op == "+1"
         {
             _counter = _counter + 1
-            _status = "Incremented to " + _counter.ToString()
+            _status.Text = "Incremented to " + _counter.ToString()
         }
-
-        gui.SameLine()
-        if gui.Button("Reset")
+        else if op == "Reset"
         {
             _counter = 0
-            _status = "Reset."
+            _status.Text = "Reset."
         }
-
-        gui.SameLine()
-        if gui.Button("Theme")
+        else if op == "Theme"
         {
             _theme = _theme + 1
             if _theme > 2
@@ -45,85 +64,170 @@ class AdvancedForm extends UIView
 
             if _theme == 0
             {
-                gui.Style.MakeDark()
+                Style.MakeDark()
             }
             else if _theme == 1
             {
-                gui.Style.MakeLight()
+                Style.MakeLight()
             }
             else
             {
-                gui.Style.MakeClassic()
+                Style.MakeClassic()
             }
 
-            _status = "Theme switched."
+            _status.Text = "Theme switched."
         }
 
-        gui.SameLine()
-        gui.Label(_status)
-        gui.Separator()
+        _counterLabel.Text = "Counter: " + _counter.ToString()
+        _progress.Value = f32(_counter) / f32(20.0)
+    }
 
-        if gui.BeginPanel(100, f32(240.0), f32(430.0))
+    private function BuildUI(): void
+    {
+        Title = "Cocoa.UI AdvancedUI"
+        Width = 900
+        Height = 640
+        Padding = f32(0.0)
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var grid = new Grid()
+        grid.AddRow(new RowDefinition(GridUnitType.Auto, f32(0.0)))
+        grid.AddRow(new RowDefinition(GridUnitType.Star, f32(1.0)))
+        grid.AddColumn(new ColumnDefinition(GridUnitType.Pixel, f32(240.0)))
+        grid.AddColumn(new ColumnDefinition(GridUnitType.Star, f32(1.0)))
+
+        var toolbar = new StackPanel()
+        toolbar.Orientation = Orientation.Horizontal
+        toolbar.Spacing = f32(8.0)
+        toolbar.GridRow = 0
+        toolbar.GridColumn = 0
+        toolbar.GridColumnSpan = 2
+        toolbar.Margin = new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(8.0))
+
+        var plus = new Button()
+        plus.Content = "+1"
+        plus.Command = new MainCommand(this, "+1")
+        toolbar.Children.Add(plus)
+
+        var reset = new Button()
+        reset.Content = "Reset"
+        reset.Command = new MainCommand(this, "Reset")
+        toolbar.Children.Add(reset)
+
+        var theme = new Button()
+        theme.Content = "Theme"
+        theme.Command = new MainCommand(this, "Theme")
+        toolbar.Children.Add(theme)
+
+        _status = new TextBlock()
+        _status.Text = "Ready."
+        toolbar.Children.Add(_status)
+        grid.Children.Add(toolbar)
+
+        // 左栏：导航树 + 分组。
+        var left = new StackPanel()
+        left.Orientation = Orientation.Vertical
+        left.Spacing = f32(4.0)
+        left.GridRow = 1
+        left.GridColumn = 0
+        left.Margin = new Thickness(f32(0.0), f32(0.0), f32(8.0), f32(0.0))
+
+        var nav = new TextBlock()
+        nav.Text = "Navigation"
+        nav.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        left.Children.Add(nav)
+        left.Children.Add(new Separator())
+
+        var tree = new TreeView()
+        var inputs = tree.Add("Inputs")
+        inputs.Add("Buttons")
+        inputs.Add("Sliders")
+        var display = tree.Add("Display")
+        display.Add("Progress")
+        display.Add("Lists")
+        left.Children.Add(tree)
+
+        var group = new GroupBox()
+        group.Header = "Advanced"
+        var groupPanel = new StackPanel()
+        groupPanel.Spacing = f32(2.0)
+        var themeLabel = new TextBlock()
+        themeLabel.Text = "Theme"
+        groupPanel.Children.Add(themeLabel)
+        var diagLabel = new TextBlock()
+        diagLabel.Text = "Diagnostics"
+        groupPanel.Children.Add(diagLabel)
+        group.Content = groupPanel
+        left.Children.Add(group)
+        grid.Children.Add(left)
+
+        // 右栏：统计 + 控件 + 可滚动日志。
+        var scroll = new ScrollViewer()
+        scroll.GridRow = 1
+        scroll.GridColumn = 1
+        scroll.ViewportHeight = f32(0.0)
+
+        var right = new StackPanel()
+        right.Orientation = Orientation.Vertical
+        right.Spacing = f32(6.0)
+
+        _counterLabel = new TextBlock()
+        _counterLabel.Text = "Counter: 0"
+        right.Children.Add(_counterLabel)
+
+        _progress = new ProgressBar()
+        _progress.Value = f32(0.0)
+        right.Children.Add(_progress)
+
+        var verbose = new CheckBox()
+        verbose.Content = "Verbose"
+        right.Children.Add(verbose)
+
+        var volume = new Slider()
+        volume.Label = "Volume"
+        volume.Minimum = f32(0.0)
+        volume.Maximum = f32(1.0)
+        volume.Value = f32(0.5)
+        right.Children.Add(volume)
+
+        var items = new Slider()
+        items.Label = "Items"
+        items.IsInteger = true
+        items.Minimum = f32(0.0)
+        items.Maximum = f32(100.0)
+        items.Value = f32(20.0)
+        right.Children.Add(items)
+
+        var note = new TextBox()
+        note.Text = "note"
+        right.Children.Add(note)
+
+        right.Children.Add(new Separator())
+        var logLabel = new TextBlock()
+        logLabel.Text = "Log:"
+        right.Children.Add(logLabel)
+
+        var k: i32 = 0
+        while k < 12
         {
-            gui.Label("Navigation")
-            gui.Separator()
-            if gui.TreeView("Inputs", 200)
-            {
-                gui.Label("Buttons")
-                gui.Label("Sliders")
-                gui.EndTreeView()
-            }
-
-            if gui.TreeView("Display", 201)
-            {
-                gui.Label("Progress")
-                gui.Label("Lists")
-                gui.EndTreeView()
-            }
-
-            if gui.GroupBox("Advanced", 202)
-            {
-                gui.Label("Theme")
-                gui.Label("Diagnostics")
-            }
+            var entry = new TextBlock()
+            entry.Text = "entry " + k.ToString() + "  |  note = note"
+            right.Children.Add(entry)
+            k = k + 1
         }
 
-        gui.EndPanel()
-        gui.SameLine()
+        scroll.Content = right
+        grid.Children.Add(scroll)
 
-        if gui.BeginPanel(101, f32(600.0), f32(430.0))
-        {
-            if _counter > 0
-            {
-                gui.PushStyleColor(0, ImGuiStyle.Abgr(230, 120, 60, 255))
-                gui.Label("Counter: " + _counter.ToString())
-                gui.PopStyleColor()
-            }
-            else
-            {
-                gui.Label("Counter: " + _counter.ToString())
-            }
-
-            gui.ProgressBar(f32(_counter) / f32(20.0))
-            gui.CheckBox("Verbose", 300)
-            gui.TrackBarFloat("Volume", 301, f32(0.0), f32(1.0))
-            gui.TrackBar("Items", 302, 0, 100)
-            var note = gui.TextBox("Note", 303, 48)
-            gui.Separator()
-            gui.Label("Log:")
-            var k = 0
-            while k < 12
-            {
-                gui.Label("entry " + k.ToString() + "  |  note = " + note)
-                k = k + 1
-            }
-        }
-
-        gui.EndPanel()
+        root.Content = grid
+        Content = root
     }
 }
 
 function Main(): i32
 {
-    return SkiaHost.Run("Cocoa.UI AdvancedUI", 900, 640, new AdvancedForm())
+    return RetainedSkiaHost.Run(new MainWindow())
 }

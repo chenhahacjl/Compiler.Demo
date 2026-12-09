@@ -1,0 +1,60 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// ProgressBar —— 进度条（WPF ProgressBar 最小面）：0..1 的完成比例，只读。
+
+namespace System.UI.Controls
+{
+    public class ProgressBar extends UIElement
+    {
+        private field _value: f32
+
+        public constructor()
+        {
+            _value = f32(0.0)
+        }
+
+        /// <summary>完成比例（0..1，越界自动钳制）。</summary>
+        public property Value: f32
+        {
+            get
+            {
+                return _value
+            }
+            set
+            {
+                var v = value
+                if v < f32(0.0)
+                {
+                    v = f32(0.0)
+                }
+
+                if v > f32(1.0)
+                {
+                    v = f32(1.0)
+                }
+
+                _value = v
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(200.0), f32(16.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
+            ctx.FillRect(x, y, w, h, ctx.Color(7))
+            ctx.FillRect(x, y, w * _value, h, ctx.Color(8))
+            ctx.StrokeRect(x, y, w, h, ctx.Color(2))
+        }
+    }
+}

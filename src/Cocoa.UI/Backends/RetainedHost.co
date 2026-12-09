@@ -79,12 +79,15 @@ namespace System.UI.Backends
         }
     }
 
-    /// <summary>GDI 便捷入口（与 DesktopHost 对应）。</summary>
+    /// <summary>GDI 便捷入口（保留式桌面宿主）。</summary>
     public static class RetainedDesktopHost
     {
         public static function Run(window: Window): i32
         {
-            return RunWith(window, DesktopHost.DefaultOptions(), 8192)
+            var options = new RenderOptions()
+            options.Backend = RenderBackendKind.Gdi
+            options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+            return RunWith(window, options, 8192)
         }
 
         public static function RunWith(window: Window, options: RenderOptions, capacity: i32): i32

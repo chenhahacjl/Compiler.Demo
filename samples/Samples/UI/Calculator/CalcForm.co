@@ -25,6 +25,7 @@ public partial class CalcForm extends Window
         _displayText = null
         _exprText = null
         BuildUI()
+        KeyHandler = new CalcKeyHandler(this)
     }
 
     /// <summary>按钮/键盘统一入口：按 op 分派后刷新显示文本。</summary>
@@ -67,7 +68,7 @@ public partial class CalcForm extends Window
     }
 
     /// <summary>键盘映射：0-9 / . / + - × ÷ / Enter / Backspace / C / %(Shift+5)。</summary>
-    public override function OnKeyPressed(vk: i32): void
+    public function HandleKey(vk: i32): void
     {
         if vk >= 48 && vk <= 57
         {
@@ -366,6 +367,22 @@ public partial class CalcForm extends Window
         }
 
         return s
+    }
+}
+
+/// <summary>计算器键盘钩子：把 Window 的应用级按键转给表单。</summary>
+public class CalcKeyHandler extends IKeyHandler
+{
+    private field _form: CalcForm
+
+    public constructor(form: CalcForm)
+    {
+        _form = form
+    }
+
+    public function OnKey(vk: i32): void
+    {
+        _form.HandleKey(vk)
     }
 }
 

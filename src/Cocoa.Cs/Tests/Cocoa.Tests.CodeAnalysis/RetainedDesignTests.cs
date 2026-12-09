@@ -39,7 +39,6 @@ namespace Cocoa.Tests.CodeAnalysis
                 Path.Combine(root, "ImGuiIO.co"),
                 Path.Combine(root, "ImGuiWindow.co"),
                 Path.Combine(root, "ImGui.co"),
-                Path.Combine(root, "Declarative.co"),
             };
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Rendering"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
@@ -47,7 +46,6 @@ namespace Cocoa.Tests.CodeAnalysis
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Retained"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Controls"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Design"), "*.co"));
-            files.AddRange(Directory.GetFiles(Path.Combine(root, "Widgets"), "*.co"));
             return files.ToArray();
         }
 

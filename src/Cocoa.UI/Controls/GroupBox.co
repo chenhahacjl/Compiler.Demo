@@ -1,0 +1,156 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// GroupBox —— 可折叠分组（WPF GroupBox + Expander 语义）：
+// 标题栏可点击展开/收起，内容位于标题栏下方。
+
+namespace System.UI.Controls
+{
+    public class GroupBox extends Control
+    {
+        private field _header: string
+        private field _content: UIElement
+        private field _expanded: bool
+
+        public constructor()
+        {
+            _header = "Group"
+            _content = null
+            _expanded = true
+            Focusable = false
+        }
+
+        public property Header: string
+        {
+            get
+            {
+                return _header
+            }
+            set
+            {
+                _header = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property IsExpanded: bool
+        {
+            get
+            {
+                return _expanded
+            }
+            set
+            {
+                _expanded = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>分组内容（收起时不测量/不绘制/不参与命中）。</summary>
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _children.Clear()
+                _content = value
+                if value != null
+                {
+                    _children.Add(value)
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        private function HeaderHeight(): f32
+        {
+            return f32(22.0)
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            let hh = HeaderHeight()
+            var needW = MeasureText(_header) + f32(28.0)
+            var needH = hh
+            if _expanded && _content != null
+            {
+                _content.MeasureIn(availableW - f32(16.0), availableH - hh - f32(6.0))
+                if _content.DesiredSize.Width + f32(16.0) > needW
+                {
+                    needW = _content.DesiredSize.Width + f32(16.0)
+                }
+
+                needH = hh + _content.DesiredSize.Height + f32(6.0)
+            }
+
+            SetDesired(needW, needH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _expanded && _content != null
+            {
+                _content.ArrangeIn(x + f32(8.0), y + HeaderHeight() + f32(2.0), w - f32(16.0), h - HeaderHeight() - f32(6.0))
+            }
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let hh = HeaderHeight()
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            ctx.FillRect(_bounds.X + f32(1.0), _bounds.Y + f32(1.0), _bounds.Width - f32(2.0), hh - f32(1.0), ctx.Color(10))
+            var arrow = "> "
+            if _expanded
+            {
+                arrow = "v "
+            }
+
+            ctx.Text(_bounds.X + f32(6.0), _bounds.Y + f32(3.0), ctx.Color(0), arrow + _header)
+            if _expanded
+            {
+                RenderChildren(ctx)
+            }
+        }
+
+        public override function HitTest(px: f32, py: f32): Control
+        {
+            if !_visible
+            {
+                return null
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return null
+            }
+
+            if _expanded && _content != null
+            {
+                let hit = _content.HitTest(px, py)
+                if hit != null
+                {
+                    return hit
+                }
+            }
+
+            return this
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if y <= _bounds.Y + HeaderHeight()
+            {
+                _expanded = !_expanded
+                InvalidateMeasure()
+            }
+        }
+    }
+}

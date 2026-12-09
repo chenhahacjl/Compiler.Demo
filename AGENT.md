@@ -1061,8 +1061,8 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 验证：六样例 + GridUI + Designer + NativeUI 重建；RetainedUI/GridUI 截图正常。
       - 限制：Grid 无 SharedSizeGroup/GridSplitter/自动换行；暂无 Min/MaxWidth/Height；R5b 迁移 Calculator。
     - **切片 R5b：Calculator 迁移到保留式（2026-12-09）**：
-      - `Window` 新增 `public virtual OnKeyPressed(vk)` 应用级按键钩子（Tab 处理后、焦点控件前调用）；
-        计算器用它接管数字/运算符/Enter/Backspace/C/%（Shift+5）。
+      - `Window` 新增 `KeyHandler: IKeyHandler` 应用级按键钩子（Tab 处理后、焦点控件前调用；
+        不用 virtual，避免 native vtable 对空实现的可达性裁剪）；计算器用它接管数字/运算符/Enter/Backspace/C/%（Shift+5）。
       - `MeasureIn` 让显式 `Width/Height` 覆盖内容期望尺寸（槽位仍保留显式尺寸；修复 StackPanel 中
         固定高度子项被压成内容高度的问题）。
       - `Calculator` 三文件改为保留式：`CalcForm extends Window`（状态/逻辑/键盘）、
@@ -1073,6 +1073,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`RetainedLayoutTests.Retained_WindowKeyHook_Evaluator`（窗口钩子 + 焦点按钮仍收到 Enter）；
         布局测试增加显式 Height=50 回归。
       - 限制：BasicUI/AdvancedUI/DeclarativeUI 仍为即时模式，R5c 删除即时控件 API。
+    - **切片 R5c：补齐控件 + 迁移样例 + 删除即时 API（2026-12-09）**：
+      - 新增保留式控件：`ProgressBar`（0..1）、`Slider`（Min/Max/Value/Label/IsInteger/Command，
+        点击拖动 + ←→/Home/End）、`GroupBox`（Header/Content/IsExpanded，点击标题折叠）、
+        `TreeView`+`TreeViewItem`（树形/展开/选择/键盘）、`Separator`。
+      - `TextBox.ChangeCommand`（替代 TextChanged）；`Window.KeyHandler: IKeyHandler` 取代
+        virtual OnKeyPressed（避免 native vtable 对空实现的可达性裁剪）。
+      - 迁移样例：BasicUI/AdvancedUI/DeclarativeUI 全部改为保留式；NativeUI 改为 native 低层
+        ImGui/DrawList 样例（保留式控件跨库虚表暂不支持 native 链接）。
+      - 删除即时 API：`src/Cocoa.UI/Widgets/*.co`、`Declarative.co`（UIView/Ui）、
+        `Platform/UiHost.co`、`Backends/DesktopHost.co`、`Backends/ImGuiHosting.co`、
+        `System.UI.Skia/SkiaHost.co`；保留 `ImGui`/DrawList/样式/平台/渲染后端。
+      - 测试：`RetainedNewControlsTests`（Slider 拖动/TreeView 展开/GroupBox 折叠/ChangeCommand）；
+        UiCoreTests 仅保留底层（ID/Storage/DrawList/样式/后端契约），删除即时控件/golden 测试；
+        各 Retained tests 的 CoreSources 去除 Declarative/Widgets。
+      - 验证：CodeAnalysis 2023/2023（单测偶发 KeyNotFound 复跑通过）、Integration 294/294；
+        全部 UI 样例 + NativeUI（native x64）重建；BasicUI/AdvancedUI/DeclarativeUI/NativeUI 截图正常。
+      - 限制：native 后端暂不支持保留式控件（跨库虚表），保留式使用 IL/managed；文档已标注。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，

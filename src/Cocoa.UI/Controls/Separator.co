@@ -1,0 +1,28 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Separator —— 水平分隔线（WPF Separator 最小面）。
+
+namespace System.UI.Controls
+{
+    public class Separator extends UIElement
+    {
+        public constructor()
+        {
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(availableW, f32(9.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let y = _bounds.Y + f32(4.0)
+            ctx.FillRect(_bounds.X, y, _bounds.Width, f32(1.0), ctx.Color(11))
+        }
+    }
+}

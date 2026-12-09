@@ -1,41 +1,98 @@
 using System
 using System.UI
-using System.UI.Backends
+using System.UI.Controls
 using System.UI.Skia
 
-// 6e-M25 阶段 5 DeclarativeUI：声明式语法糖示例。
-// UIView 子类重写 Body(gui) 描述界面；Ui.VBox/HBox/Group/ScrollView 以 lambda 组合子组织层级。
+// DeclarativeUI（R5c 迁移）：保留式控件树，不再使用 UIView/Body 每帧重建。
+// Window → Border → StackPanel（标题/按钮行/CheckBox/GroupBox+ScrollViewer）。
 
-class CounterForm extends UIView
+class AddCommand extends ICommand
 {
-    public override function Body(gui: ImGui): void
-    {
-        Ui.VBox(gui, f32(560.0), () => {
-            gui.Label("Declarative UI (UIView + VBox/HBox)")
-            gui.Separator()
-            Ui.HBox(gui, f32(420.0), f32(44.0), () => {
-                if gui.Button("Add")
-                {
-                    gui.Storage.SetInt(99, gui.Storage.GetInt(99, 0) + 1)
-                }
+    private field _count: i32[]
+    private field _status: TextBlock
 
-                gui.Label("clicks = " + gui.Storage.GetInt(99, 0).ToString())
-            })
-            gui.CheckBox("Enable", 1)
-            Ui.Group(gui, "Details", 2, () => {
-                Ui.ScrollView(gui, 3, f32(300.0), f32(110.0), () => {
-                    gui.Label("line 1")
-                    gui.Label("line 2")
-                    gui.Label("line 3")
-                    gui.Label("line 4")
-                    gui.Label("line 5")
-                })
-            })
-        })
+    public constructor(count: i32[], status: TextBlock)
+    {
+        _count = count
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        _count[0] = _count[0] + 1
+        _status.Text = "clicks = " + _count[0].ToString()
+    }
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI DeclarativeUI"
+        Width = 640
+        Height = 420
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(8.0)
+
+        var title = new TextBlock()
+        title.Text = "Retained UI (former DeclarativeUI)"
+        title.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        panel.Children.Add(title)
+        panel.Children.Add(new Separator())
+
+        var count = new i32[1]
+        count[0] = 0
+        var status = new TextBlock()
+        status.Text = "clicks = 0"
+
+        var row = new StackPanel()
+        row.Orientation = Orientation.Horizontal
+        row.Spacing = f32(8.0)
+        var add = new Button()
+        add.Content = "Add"
+        add.Command = new AddCommand(count, status)
+        row.Children.Add(add)
+        row.Children.Add(status)
+        panel.Children.Add(row)
+
+        var enable = new CheckBox()
+        enable.Content = "Enable"
+        panel.Children.Add(enable)
+
+        var group = new GroupBox()
+        group.Header = "Details"
+        var details = new StackPanel()
+        details.Spacing = f32(2.0)
+        var scroll = new ScrollViewer()
+        scroll.ViewportHeight = f32(110.0)
+        var lines = new StackPanel()
+        lines.Spacing = f32(2.0)
+        var k: i32 = 1
+        while k <= 5
+        {
+            var line = new TextBlock()
+            line.Text = "line " + k.ToString()
+            lines.Children.Add(line)
+            k = k + 1
+        }
+
+        scroll.Content = lines
+        details.Children.Add(scroll)
+        group.Content = details
+        panel.Children.Add(group)
+
+        root.Content = panel
+        Content = root
     }
 }
 
 function Main(): i32
 {
-    return SkiaHost.Run("Cocoa.UI DeclarativeUI", 640, 420, new CounterForm())
+    return RetainedSkiaHost.Run(new MainWindow())
 }

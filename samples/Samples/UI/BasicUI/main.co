@@ -1,56 +1,151 @@
 using System
 using System.UI
+using System.UI.Controls
 using System.UI.Skia
 
-// 6e-M25 阶段 1 BasicUI：System.UI 立即模式最小示例（IL 后端）。
-// S2 起改用 ImGui.Run 一行入口；S3 起默认 Skia 软件光栅（DLL 缺失/初始化失败回退 GDI）。ESC 退出。
+// BasicUI（R5c 迁移）：保留式控件树（Window → Border → StackPanel）。
+// 覆盖 TextBlock/Button/CheckBox/Slider/ProgressBar/TextBox/GroupBox/TreeView/ScrollViewer。
 
-class DemoForm extends UIView
+class ClickCommand extends ICommand
 {
-    public override function Body(gui: ImGui): void
+    public function Execute(): void
     {
-        gui.Label("Welcome to Cocoa.UI!")
-        gui.Separator()
-        if gui.Button("Click Me")
+        Console.WriteLine("Button clicked!")
+    }
+}
+
+class NameCommand extends ICommand
+{
+    private field _box: TextBox
+    private field _label: TextBlock
+
+    public constructor(box: TextBox, label: TextBlock)
+    {
+        _box = box
+        _label = label
+    }
+
+    public function Execute(): void
+    {
+        _label.Text = "Hello, " + _box.Text
+    }
+}
+
+class ProgressCommand extends ICommand
+{
+    private field _slider: Slider
+    private field _bar: ProgressBar
+
+    public constructor(slider: Slider, bar: ProgressBar)
+    {
+        _slider = slider
+        _bar = bar
+    }
+
+    public function Execute(): void
+    {
+        _bar.Value = _slider.Value / f32(100.0)
+    }
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI BasicUI"
+        Width = 640
+        Height = 560
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(8.0)
+
+        var welcome = new TextBlock()
+        welcome.Text = "Welcome to Cocoa.UI!"
+        welcome.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        panel.Children.Add(welcome)
+        panel.Children.Add(new Separator())
+
+        var row = new StackPanel()
+        row.Orientation = Orientation.Horizontal
+        row.Spacing = f32(8.0)
+        var click = new Button()
+        click.Content = "Click Me"
+        click.Command = new ClickCommand()
+        row.Children.Add(click)
+        var enable = new CheckBox()
+        enable.Content = "Enable"
+        row.Children.Add(enable)
+        panel.Children.Add(row)
+
+        var progress = new ProgressBar()
+        progress.Value = f32(0.35)
+        panel.Children.Add(progress)
+
+        var value = new Slider()
+        value.Label = "Value"
+        value.Minimum = f32(0.0)
+        value.Maximum = f32(100.0)
+        value.Value = f32(35.0)
+        value.Command = new ProgressCommand(value, progress)
+        panel.Children.Add(value)
+
+        var count = new Slider()
+        count.Label = "Count"
+        count.IsInteger = true
+        count.Minimum = f32(0.0)
+        count.Maximum = f32(20.0)
+        count.Value = f32(10.0)
+        panel.Children.Add(count)
+
+        var name = new TextBox()
+        name.Text = "Cocoa"
+        panel.Children.Add(name)
+
+        var hello = new TextBlock()
+        hello.Text = "Hello, Cocoa"
+        panel.Children.Add(hello)
+        name.ChangeCommand = new NameCommand(name, hello)
+
+        var group = new GroupBox()
+        group.Header = "Advanced"
+        var advanced = new StackPanel()
+        advanced.Spacing = f32(4.0)
+
+        var tree = new TreeView()
+        var options = tree.Add("Options")
+        options.Add("Option A")
+        options.Add("Option B")
+        advanced.Children.Add(tree)
+
+        var scroll = new ScrollViewer()
+        scroll.ViewportHeight = f32(110.0)
+        var lines = new StackPanel()
+        lines.Spacing = f32(2.0)
+        var k: i32 = 1
+        while k <= 8
         {
-            Console.WriteLine("Button clicked!")
+            var line = new TextBlock()
+            line.Text = "scroll line " + k.ToString()
+            lines.Children.Add(line)
+            k = k + 1
         }
 
-        gui.SameLine()
-        gui.CheckBox("Enable", 1)
-        gui.TrackBarFloat("Value", 2, f32(0.0), f32(100.0))
-        gui.TrackBar("Count", 3, 0, 20)
-        gui.ProgressBar(f32(0.35))
-        var name = gui.TextBox("Name", 20, 32)
-        gui.Label("Hello, " + name)
+        scroll.Content = lines
+        advanced.Children.Add(scroll)
+        group.Content = advanced
+        panel.Children.Add(group)
 
-        if gui.GroupBox("Advanced", 10)
-        {
-            if gui.TreeView("Options", 11)
-            {
-                gui.CheckBox("Option A", 12)
-                gui.CheckBox("Option B", 13)
-                gui.EndTreeView()
-            }
-
-            if gui.BeginPanel(30, f32(300.0), f32(70.0))
-            {
-                gui.Label("scroll line 1")
-                gui.Label("scroll line 2")
-                gui.Label("scroll line 3")
-                gui.Label("scroll line 4")
-                gui.Label("scroll line 5")
-                gui.Label("scroll line 6")
-                gui.Label("scroll line 7")
-                gui.Label("scroll line 8")
-            }
-
-            gui.EndPanel()
-        }
+        root.Content = panel
+        Content = root
     }
 }
 
 function Main(): i32
 {
-    return SkiaHost.Run("Cocoa.UI BasicUI", 640, 420, new DemoForm())
+    return RetainedSkiaHost.Run(new MainWindow())
 }

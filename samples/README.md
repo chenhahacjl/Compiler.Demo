@@ -66,14 +66,18 @@ cocoa build -p samples/<路径>/<项目>.coproj [-b dotnet]
 
 ## UI 示例（Samples/UI）
 
-System.UI 立即模式 UI 库（阶段 1-5，见 [`docs/UI库手册.md`](../docs/UI库手册.md)）：
+System.UI 保留式控件树（WPF 风格，见 [`docs/RetainedUI手册.md`](../docs/RetainedUI手册.md)）：
 
 | 示例 | 演示内容 | 后端 |
 |------|---------|------|
-| BasicUI | 核心控件集 + Win32 GDI 轮询后端，端到端弹窗渲染 | IL |
-| AdvancedUI | 完整控件集 + 输入/滚轮 + 子区域滚动 + 运行期主题切换 | IL |
-| NativeUI | native 最小控件集（x64） | native |
-| DeclarativeUI | 声明式语法糖：`UIView.Body` + `Ui.VStack/HStack/Group/Panel` | IL |
+| RetainedUI | 保留式基础控件 + 文本编辑/下拉/滚动 | IL + Skia |
+| GridUI | Grid Auto/Star 布局 + Margin/对齐 | IL + Skia |
+| Calculator | 保留式计算器（Grid 5×4 + 键盘钩子） | IL + Skia |
+| Designer | 窗体设计器（生成 `Form.Design.co`） | IL + Skia |
+| BasicUI | 保留式控件总览（Slider/ProgressBar/GroupBox/TreeView） | IL + Skia |
+| AdvancedUI | 两栏 Grid + 树导航 + 主题切换 + 滚动日志 | IL + Skia |
+| DeclarativeUI | 原声明式示例迁移为保留式组合布局 | IL + Skia |
+| NativeUI | native 后端低层 ImGui/DrawList（保留式跨库虚表暂不支持 native） | native |
 
 ## Linux 原生示例（Samples/Linux）
 

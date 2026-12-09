@@ -22,7 +22,6 @@
     <Source Include="Retained/*.co" />
     <Source Include="Controls/*.co" />
     <Source Include="Design/*.co" />
-    <Source Include="Widgets/*.co" />
     <Source Include="Backends/*.co" />
   </ItemGroup>
 </Project>

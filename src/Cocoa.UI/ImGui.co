@@ -1,6 +1,6 @@
 // Cocoa UI 库 · System.UI（namespace System.UI）
-// ImGui —— 立即模式门面**核心**（实例上下文，规避静态字段）：NewFrame → Begin/控件 → End → Render。
-// 控件实现见 Widgets/*.co（同一 `partial class ImGui`，每控件一个文件）。
+// ImGui —— 立即模式**底层门面**（实例上下文，规避静态字段）：NewFrame → Begin/布局 → End → Render。
+// R5c 起即时控件（原 Widgets/*.co）已删除；UI 控件使用保留式 System.UI.Controls，本类只留绘制/输入/布局基础设施。
 
 using System.Syscall
 using System.UI.Text

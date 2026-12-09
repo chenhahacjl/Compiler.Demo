@@ -24,8 +24,9 @@ namespace System.UI.Skia
             }
 
             var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
-            var options = DesktopHost.DefaultOptions()
+            var options = new RenderOptions()
             options.Backend = RenderBackendKind.Skia
+            options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
             var gdi = new GdiRenderBackend()
             var backend = SkiaRenderBackend.TryCreate(target, options, gdi)
             if backend.Kind() == RenderBackendKind.Skia

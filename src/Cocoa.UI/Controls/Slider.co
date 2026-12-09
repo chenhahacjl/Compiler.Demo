@@ -1,0 +1,300 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Slider —— 滑杆（WPF Slider / WinForms TrackBar 最小面）：
+// 点击/拖动轨道改变值，聚焦后 ←→/Home/End 微调；可选整数模式（IsInteger）。
+// 轨道固定 180px，右侧绘制 "Label  value"。
+
+namespace System.UI.Controls
+{
+    public class Slider extends Control
+    {
+        private field _value: f32
+        private field _minimum: f32
+        private field _maximum: f32
+        private field _label: string
+        private field _isInteger: bool
+        private field _dragging: bool
+        private field _command: ICommand
+
+        public constructor()
+        {
+            _value = f32(0.0)
+            _minimum = f32(0.0)
+            _maximum = f32(1.0)
+            _label = ""
+            _isInteger = false
+            _dragging = false
+            _command = null
+        }
+
+        public property Minimum: f32
+        {
+            get
+            {
+                return _minimum
+            }
+            set
+            {
+                _minimum = value
+                ApplyValue(_value, false)
+            }
+        }
+
+        public property Maximum: f32
+        {
+            get
+            {
+                return _maximum
+            }
+            set
+            {
+                _maximum = value
+                ApplyValue(_value, false)
+            }
+        }
+
+        public property Value: f32
+        {
+            get
+            {
+                return _value
+            }
+            set
+            {
+                ApplyValue(value, true)
+            }
+        }
+
+        /// <summary>整数值模式（TrackBar 语义；渲染/键盘步长按整数）。</summary>
+        public property IsInteger: bool
+        {
+            get
+            {
+                return _isInteger
+            }
+            set
+            {
+                _isInteger = value
+                ApplyValue(_value, true)
+            }
+        }
+
+        public property IntValue: i32
+        {
+            get
+            {
+                return i32(_value)
+            }
+        }
+
+        /// <summary>右侧说明文字。</summary>
+        public property Label: string
+        {
+            get
+            {
+                return _label
+            }
+            set
+            {
+                _label = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>值改变时执行（可选，替代 WPF ValueChanged）。</summary>
+        public property Command: ICommand
+        {
+            get
+            {
+                return _command
+            }
+            set
+            {
+                _command = value
+            }
+        }
+
+        private function ApplyValue(v: f32, notify: bool): void
+        {
+            var next = v
+            if next < _minimum
+            {
+                next = _minimum
+            }
+
+            if next > _maximum
+            {
+                next = _maximum
+            }
+
+            if _isInteger
+            {
+                if next >= f32(0.0)
+                {
+                    next = f32(i32(next + f32(0.5)))
+                }
+                else
+                {
+                    next = f32(i32(next - f32(0.5)))
+                }
+
+                if next < _minimum
+                {
+                    next = _minimum
+                }
+
+                if next > _maximum
+                {
+                    next = _maximum
+                }
+            }
+
+            let changed = next != _value
+            _value = next
+            if changed
+            {
+                InvalidateMeasure()
+                if notify && _command != null
+                {
+                    _command.Execute()
+                }
+            }
+        }
+
+        private function Fraction(): f32
+        {
+            if _maximum <= _minimum
+            {
+                return f32(0.0)
+            }
+
+            return (_value - _minimum) / (_maximum - _minimum)
+        }
+
+        private function TrackWidth(): f32
+        {
+            var tw = f32(180.0)
+            if _bounds.Width < tw
+            {
+                tw = _bounds.Width
+            }
+
+            return tw
+        }
+
+        private function ValueText(): string
+        {
+            if _isInteger
+            {
+                return i32(_value).ToString()
+            }
+
+            return _value.ToString()
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            let tw = f32(180.0) + f32(8.0) + MeasureText(_label + "  " + ValueText())
+            SetDesired(tw, f32(22.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y + f32(2.0)
+            let tw = TrackWidth()
+            let h = f32(18.0)
+
+            ctx.FillRect(x, y, tw, h, ctx.Color(7))
+            let f = Fraction()
+            ctx.FillRect(x, y, tw * f, h, ctx.Color(8))
+            ctx.StrokeRect(x, y, tw, h, ctx.Color(2))
+
+            let knobX = x + tw * f
+            ctx.CircleFilled(knobX, y + h * f32(0.5), f32(6.0), ctx.Color(9))
+
+            if IsFocused
+            {
+                ctx.StrokeRect(x - f32(2.0), y - f32(2.0), tw + f32(4.0), h + f32(4.0), ctx.Color(12))
+            }
+
+            ctx.Text(x + tw + f32(8.0), _bounds.Y + f32(1.0), ctx.Color(0), _label + "  " + ValueText())
+        }
+
+        private function UpdateFromX(px: f32): void
+        {
+            let tw = TrackWidth()
+            if tw <= f32(0.0)
+            {
+                return
+            }
+
+            var t = (px - _bounds.X) / tw
+            if t < f32(0.0)
+            {
+                t = f32(0.0)
+            }
+
+            if t > f32(1.0)
+            {
+                t = f32(1.0)
+            }
+
+            ApplyValue(_minimum + t * (_maximum - _minimum), true)
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            _dragging = true
+            UpdateFromX(x)
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if _dragging
+            {
+                UpdateFromX(x)
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            _dragging = false
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            var delta = (_maximum - _minimum) / f32(100.0)
+            if _isInteger
+            {
+                delta = f32(1.0)
+            }
+
+            if vk == 37 || vk == 40
+            {
+                ApplyValue(_value - delta, true)
+            }
+            else if vk == 39 || vk == 38
+            {
+                ApplyValue(_value + delta, true)
+            }
+            else if vk == 36
+            {
+                ApplyValue(_minimum, true)
+            }
+            else if vk == 35
+            {
+                ApplyValue(_maximum, true)
+            }
+        }
+    }
+}

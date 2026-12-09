@@ -32,6 +32,7 @@ namespace System.UI
         private field _shiftDown: bool
         private field _time: f32
         private field _popup: Control
+        private field _keyHandler: IKeyHandler
 
         public constructor()
         {
@@ -59,6 +60,7 @@ namespace System.UI
             _shiftDown = false
             _time = f32(0.0)
             _popup = null
+            _keyHandler = null
         }
 
         public property Title: string
@@ -279,10 +281,18 @@ namespace System.UI
 
         /// <summary>
         /// 应用级按键钩子（按键边沿；Tab 焦点切换之后、焦点控件之前调用）。
-        /// 子类可覆写实现全局快捷键（如计算器数字/运算符）。
+        /// 计算器等应用用它接管全局快捷键。
         /// </summary>
-        public virtual function OnKeyPressed(vk: i32): void
+        public property KeyHandler: IKeyHandler
         {
+            get
+            {
+                return _keyHandler
+            }
+            set
+            {
+                _keyHandler = value
+            }
         }
 
         public function HitTest(px: f32, py: f32): Control
@@ -500,7 +510,10 @@ namespace System.UI
                 return
             }
 
-            OnKeyPressed(vk)
+            if _keyHandler != null
+            {
+                _keyHandler.OnKey(vk)
+            }
 
             if _focused != null
             {

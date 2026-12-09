@@ -40,14 +40,12 @@ namespace Cocoa.Tests.CodeAnalysis
                 Path.Combine(root, "ImGuiIO.co"),
                 Path.Combine(root, "ImGuiWindow.co"),
                 Path.Combine(root, "ImGui.co"),
-                Path.Combine(root, "Declarative.co"),
             };
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Rendering"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Text"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Retained"), "*.co"));
             files.AddRange(Directory.GetFiles(Path.Combine(root, "Controls"), "*.co"));
-            files.AddRange(Directory.GetFiles(Path.Combine(root, "Widgets"), "*.co"));
             return files.ToArray();
         }
 
@@ -229,11 +227,22 @@ class KeyWindow extends Window
         b.Content = ""ok""
         b.Command = new FireCommand(this)
         Content = b
+        KeyHandler = new HookHandler(this)
+    }
+}
+
+class HookHandler extends IKeyHandler
+{
+    private field _w: KeyWindow
+
+    public constructor(w: KeyWindow)
+    {
+        _w = w
     }
 
-    public override function OnKeyPressed(vk: i32): void
+    public function OnKey(vk: i32): void
     {
-        Last = vk
+        _w.Last = vk
     }
 }
 

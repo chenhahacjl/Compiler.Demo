@@ -19,6 +19,7 @@ namespace System.UI.Controls
         private field _composition: string
         private field _compositionCaret: i32
         private field _maxLength: i32
+        private field _changeCommand: ICommand
 
         public constructor()
         {
@@ -32,6 +33,20 @@ namespace System.UI.Controls
             _composition = ""
             _compositionCaret = 0
             _maxLength = 128
+            _changeCommand = null
+        }
+
+        /// <summary>文本变化时执行（可选，替代 WPF TextChanged）。</summary>
+        public property ChangeCommand: ICommand
+        {
+            get
+            {
+                return _changeCommand
+            }
+            set
+            {
+                _changeCommand = value
+            }
         }
 
         public property MaxLength: i32
@@ -93,6 +108,7 @@ namespace System.UI.Controls
                 _anchor = n
                 _scroll = f32(0.0)
                 InvalidateMeasure()
+                NotifyChanged()
             }
         }
 
@@ -404,6 +420,7 @@ namespace System.UI.Controls
 
             _buffer[p] = (char)c
             _length = _length + 1
+            NotifyChanged()
         }
 
         private function DeleteRange(start: i32, count: i32): void
@@ -445,6 +462,16 @@ namespace System.UI.Controls
             if _anchor > _length
             {
                 _anchor = _length
+            }
+
+            NotifyChanged()
+        }
+
+        private function NotifyChanged(): void
+        {
+            if _changeCommand != null
+            {
+                _changeCommand.Execute()
             }
         }
 
