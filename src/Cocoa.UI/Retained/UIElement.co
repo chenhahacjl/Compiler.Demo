@@ -615,8 +615,31 @@ namespace System.UI
             Arrange(px, py, cw, ch)
         }
 
-        /// <summary>渲染：子类先画自身，再调用 RenderChildren。</summary>
-        public virtual function Render(ctx: RenderContext): void
+        /// <summary>
+        /// 渲染条目（非虚）：按控件 Bounds 收窄文本裁剪后调用 RenderCore。
+        /// WinForms 风格：控件文字不越出自身边界（边框/焦点框等装饰不受文本裁剪影响）。
+        /// </summary>
+        public function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            if _bounds.Width > f32(0.0) && _bounds.Height > f32(0.0)
+            {
+                ctx.PushTextClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
+                RenderCore(ctx)
+                ctx.PopTextClip()
+            }
+            else
+            {
+                RenderCore(ctx)
+            }
+        }
+
+        /// <summary>子类覆盖此方法绘制自身（Render 负责可见性/文本裁剪）。</summary>
+        public virtual function RenderCore(ctx: RenderContext): void
         {
             RenderChildren(ctx)
         }

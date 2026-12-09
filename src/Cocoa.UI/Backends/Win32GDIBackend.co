@@ -67,7 +67,23 @@ namespace System.UI.Backends
             {
                 let text = drawList.Text(t)
                 Gdi32.SetTextColor(memDC, PackRgb(drawList.TextColor(t)))
-                Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                if drawList.TextHasClip(t)
+                {
+                    // 文本裁剪：GDI 用 DC 裁剪区，避免文字画到控件边界之外。
+                    let saved = Gdi32.SaveDC(memDC)
+                    Gdi32.IntersectClipRect(memDC, i32(drawList.TextClipX0(t)), i32(drawList.TextClipY0(t)),
+                                            i32(drawList.TextClipX1(t)), i32(drawList.TextClipY1(t)))
+                    Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                    if saved != 0
+                    {
+                        Gdi32.RestoreDC(memDC, saved)
+                    }
+                }
+                else
+                {
+                    Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                }
+
                 t = t + 1
             }
 

@@ -45,7 +45,7 @@ namespace System.UI.Controls
             SetDesired(MeasureText(_text), f32(18.0))
         }
 
-        public override function Render(ctx: RenderContext): void
+        public override function RenderCore(ctx: RenderContext): void
         {
             if !_visible
             {

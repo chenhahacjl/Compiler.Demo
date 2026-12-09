@@ -66,6 +66,9 @@ typedef void (__cdecl *fn_canvas_clear)(sk_canvas_t, uint32_t);
 typedef void (__cdecl *fn_canvas_draw_vertices)(sk_canvas_t, sk_vertices_t, int, sk_paint_t);
 typedef void (__cdecl *fn_canvas_draw_text_blob)(sk_canvas_t, sk_textblob_t, float, float, sk_paint_t);
 typedef void (__cdecl *fn_canvas_flush)(sk_canvas_t);
+typedef int  (__cdecl *fn_canvas_save)(sk_canvas_t);
+typedef void (__cdecl *fn_canvas_restore)(sk_canvas_t);
+typedef void (__cdecl *fn_canvas_clip_rect)(sk_canvas_t, sk_rect_t*, int, int);
 
 typedef sk_vertices_t (__cdecl *fn_vertices_make_copy)(int, int, sk_point_t*, sk_point_t*, uint32_t*, int, uint16_t*);
 typedef void          (__cdecl *fn_vertices_unref)(sk_vertices_t);
@@ -109,6 +112,9 @@ typedef struct {
     fn_canvas_draw_vertices      canvas_draw_vertices;
     fn_canvas_draw_text_blob     canvas_draw_text_blob;
     fn_canvas_flush              canvas_flush;
+    fn_canvas_save               canvas_save;
+    fn_canvas_restore            canvas_restore;
+    fn_canvas_clip_rect          canvas_clip_rect;
 
     fn_vertices_make_copy        vertices_make_copy;
     fn_vertices_unref            vertices_unref;
@@ -197,6 +203,9 @@ static int load_skia(ui_ctx* c)
     LOAD(c, canvas_draw_vertices, "sk_canvas_draw_vertices");
     LOAD(c, canvas_draw_text_blob, "sk_canvas_draw_text_blob");
     LOAD(c, canvas_flush, "sk_canvas_flush");
+    LOAD(c, canvas_save, "sk_canvas_save");
+    LOAD(c, canvas_restore, "sk_canvas_restore");
+    LOAD(c, canvas_clip_rect, "sk_canvas_clip_rect_with_operation");
     LOAD(c, vertices_make_copy, "sk_vertices_make_copy");
     LOAD(c, vertices_unref, "sk_vertices_unref");
     LOAD(c, paint_new, "sk_paint_new");
@@ -457,7 +466,8 @@ API void WINAPI cocoa_ui_draw_vertices(void* handle,
     c->vertices_unref(v);
 }
 
-API void WINAPI cocoa_ui_draw_text(void* handle, float x, float y, int color, const wchar_t* text)
+API void WINAPI cocoa_ui_draw_text(void* handle, float x, float y, int color, const wchar_t* text,
+                                  int hasClip, float clipX0, float clipY0, float clipX1, float clipY1)
 {
     ui_ctx* c = (ui_ctx*)handle;
     if (!c || !c->canvas || !c->font || !text || !*text) return;
@@ -513,12 +523,34 @@ API void WINAPI cocoa_ui_draw_text(void* handle, float x, float y, int color, co
         }
     }
 
-    sk_textblob_t blob = c->textblob_builder_make(builder);
+    sk_textblob_t blob = (sk_textblob_t)0;
+    int clipSaved = -1;
+    if (hasClip && c->canvas_save && c->canvas_clip_rect)
+    {
+        clipSaved = c->canvas_save(c->canvas);
+        if (clipSaved >= 0)
+        {
+            sk_rect_t cr;
+            cr.left = clipX0;
+            cr.top = clipY0;
+            cr.right = clipX1;
+            cr.bottom = clipY1;
+            // SKClipOperation_Intersect = 1；antialias = 1。
+            c->canvas_clip_rect(c->canvas, &cr, 1, 1);
+        }
+    }
+
+    blob = c->textblob_builder_make(builder);
     if (blob)
     {
         c->paint_set_color(c->paint, abgr_to_argb(color));
         c->canvas_draw_text_blob(c->canvas, blob, 0.0f, 0.0f, c->paint);
         c->textblob_unref(blob);
+    }
+
+    if (clipSaved >= 0 && c->canvas_restore)
+    {
+        c->canvas_restore(c->canvas);
     }
 
     c->textblob_builder_delete(builder);

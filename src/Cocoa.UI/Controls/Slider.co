@@ -197,7 +197,7 @@ namespace System.UI.Controls
             SetDesired(tw, f32(22.0))
         }
 
-        public override function Render(ctx: RenderContext): void
+        public override function RenderCore(ctx: RenderContext): void
         {
             if !_visible
             {

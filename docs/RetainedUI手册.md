@@ -22,6 +22,9 @@ Window（根，可挂 KeyHandler）
   并排列子元素；`Window` 在布局失效时统一触发。容器统一调用 `MeasureIn/ArrangeIn`
   以应用 `Margin` 与 `HorizontalAlignment/VerticalAlignment`（R5a）。
 - **渲染**：`Render(RenderContext)`；`RenderContext` 封装 `ImGuiDrawList` + 主题 + 字体度量。
+  `Render` 按控件 `Bounds` 自动收窄**文本裁剪**（子类覆盖 `RenderCore` 绘制）：
+  文字不会画出控件边界（WinForms 风格），边框/焦点框等装饰不受影响；
+  `PushClip`（ScrollViewer/TextBox）与文本裁剪在 `AddText` 处求交后由 GDI/Skia 后端真正裁剪。
 - **输入**：`Window.HandleInput(ImGuiIO)` 做命中测试、焦点、指针捕获、按键边沿；
   `Control` 提供 `OnPointerDown/Up`、`OnKeyPressed` 钩子。
 - **宿主**：`RetainedHost` 循环 `Pump → HandleInput → Render → 后端呈现`；
@@ -140,6 +143,8 @@ function Main(): i32
 - TextBox：点击落位并按拖动选区、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
   IME 组合预览（下划线）与组合内光标、超宽水平滚动；`Enter/Esc` 取消焦点。
 - ScrollViewer：滚轮在视口内滚动，内容裁剪绘制；竖向滚动条可点击/拖动。
+- 文本裁剪：所有控件文字按自身 `Bounds` 裁剪（窗口变窄/TextBox 变小时不再画到控件外），
+  GDI 用 DC 裁剪区、Skia 用 canvas clip 实现；见 `RetainedTextClipTests`。
 - ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
 - `Tab` / `Shift+Tab`：按视觉树顺序循环焦点（`Window.FocusNext`）。
 - 应用级快捷键：设置 `Window.KeyHandler`（`IKeyHandler.OnKey(vk)`，在 Tab 处理之后、

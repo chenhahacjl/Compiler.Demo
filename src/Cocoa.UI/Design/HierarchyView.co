@@ -49,7 +49,7 @@ namespace System.UI.Design
             SetDesired(w, h)
         }
 
-        public override function Render(ctx: RenderContext): void
+        public override function RenderCore(ctx: RenderContext): void
         {
             if !_visible
             {

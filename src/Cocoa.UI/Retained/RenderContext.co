@@ -72,6 +72,17 @@ namespace System.UI
             _drawList.PopClipRect()
         }
 
+        /// <summary>文本专用裁剪（UIElement.Render 自动按控件 Bounds 调用；不影响边框/焦点框）。</summary>
+        public function PushTextClip(x: f32, y: f32, w: f32, h: f32): void
+        {
+            _drawList.PushTextClipRect(x, y, x + w, y + h)
+        }
+
+        public function PopTextClip(): void
+        {
+            _drawList.PopTextClipRect()
+        }
+
         public function TextHeight(): f32
         {
             return f32(18.0)

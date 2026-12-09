@@ -19,6 +19,14 @@ namespace System.UI
         private field _textCount: i32
         private field _textCapacity: i32
 
+        // 每条文本记录登记时的裁剪矩形（由后端在绘制文字时真正裁剪：
+        // 仅靠 AddText 的粗剔除无法阻止文字越出控件边界）。
+        private field _textHasClip: bool[]
+        private field _textClipX0: f32[]
+        private field _textClipY0: f32[]
+        private field _textClipX1: f32[]
+        private field _textClipY1: f32[]
+
         private field _hasClip: bool
         private field _clipX0: f32
         private field _clipY0: f32
@@ -27,6 +35,13 @@ namespace System.UI
         private field _clipStack: f32[]
         private field _clipStackFlags: bool[]
         private field _clipDepth: i32
+
+        // 文本裁剪（按控件 Bounds 自动收窄，不影响边框/焦点框等装饰图元）。
+        private field _hasTextClip: bool
+        private field _textClipArea: f32[]
+        private field _textClipStack: f32[]
+        private field _textClipStackFlags: bool[]
+        private field _textClipDepth: i32
 
         public constructor(capacity: i32)
         {
@@ -50,6 +65,11 @@ namespace System.UI
             _textY = new f32[cap]
             _textColor = new i32[cap]
             _texts = new string[cap]
+            _textHasClip = new bool[cap]
+            _textClipX0 = new f32[cap]
+            _textClipY0 = new f32[cap]
+            _textClipX1 = new f32[cap]
+            _textClipY1 = new f32[cap]
             _textCount = 0
 
             _hasClip = false
@@ -60,6 +80,12 @@ namespace System.UI
             _clipStack = new f32[64]
             _clipStackFlags = new bool[16]
             _clipDepth = 0
+
+            _hasTextClip = false
+            _textClipArea = new f32[4]
+            _textClipStack = new f32[256 * 4]
+            _textClipStackFlags = new bool[256]
+            _textClipDepth = 0
         }
 
         /// <summary>设置裁剪矩形（后续图元按此裁剪；用于子区域滚动）。</summary>
@@ -112,6 +138,75 @@ namespace System.UI
             _hasClip = _clipStackFlags[_clipDepth]
         }
 
+        /// <summary>
+        /// 设置文本专用裁剪（与父级文本裁剪求交）；不影响矩形/圆等装饰图元。
+        /// 每次 UIElement.Render 按自身 Bounds 收窄，确保控件文字不越界。
+        /// </summary>
+        public function PushTextClipRect(x0: f32, y0: f32, x1: f32, y1: f32): void
+        {
+            var loX = x0
+            var loY = y0
+            var hiX = x1
+            var hiY = y1
+            if _hasTextClip
+            {
+                if loX < _textClipArea[0]
+                {
+                    loX = _textClipArea[0]
+                }
+
+                if loY < _textClipArea[1]
+                {
+                    loY = _textClipArea[1]
+                }
+
+                if hiX > _textClipArea[2]
+                {
+                    hiX = _textClipArea[2]
+                }
+
+                if hiY > _textClipArea[3]
+                {
+                    hiY = _textClipArea[3]
+                }
+            }
+
+            if _textClipDepth < 256
+            {
+                let i = _textClipDepth * 4
+                _textClipStack[i] = _textClipArea[0]
+                _textClipStack[i + 1] = _textClipArea[1]
+                _textClipStack[i + 2] = _textClipArea[2]
+                _textClipStack[i + 3] = _textClipArea[3]
+                _textClipStackFlags[_textClipDepth] = _hasTextClip
+                _textClipDepth = _textClipDepth + 1
+            }
+
+            _hasTextClip = true
+            _textClipArea[0] = loX
+            _textClipArea[1] = loY
+            _textClipArea[2] = hiX
+            _textClipArea[3] = hiY
+        }
+
+        /// <summary>恢复上一层文本裁剪（无栈时清除文本裁剪）。</summary>
+        public function PopTextClipRect(): void
+        {
+            if _textClipDepth <= 0
+            {
+                _hasTextClip = false
+                return
+            }
+
+            _textClipDepth = _textClipDepth - 1
+            let i = _textClipDepth * 4
+            _textClipArea[0] = _textClipStack[i]
+            _textClipArea[1] = _textClipStack[i + 1]
+            _textClipArea[2] = _textClipStack[i + 2]
+            _textClipArea[3] = _textClipStack[i + 3]
+            _hasTextClip = _textClipStackFlags[_textClipDepth]
+        }
+
         public function Clear(): void
         {
             _vtxCount = 0
@@ -119,6 +214,8 @@ namespace System.UI
             _textCount = 0
             _clipDepth = 0
             _hasClip = false
+            _textClipDepth = 0
+            _hasTextClip = false
         }
 
         /// <summary>确定性渲染摘要（golden 测试用）：顶点/索引/文本计数、坐标和、逐条文本。</summary>
@@ -157,19 +254,74 @@ namespace System.UI
         /// <summary>登记一段文本（渲染后端延迟消费）。</summary>
         public function AddText(x: f32, y: f32, color: i32, text: string): void
         {
+            var has = false
+            var cx0 = f32(0.0)
+            var cy0 = f32(0.0)
+            var cx1 = f32(0.0)
+            var cy1 = f32(0.0)
+
+            // 有效裁剪 = 结构裁剪（PushClipRect）∩ 文本裁剪（控件 Bounds）。
             if _hasClip
             {
-                if y > _clipY1
+                has = true
+                cx0 = _clipX0
+                cy0 = _clipY0
+                cx1 = _clipX1
+                cy1 = _clipY1
+            }
+
+            if _hasTextClip
+            {
+                if has
+                {
+                    if _textClipArea[0] > cx0
+                    {
+                        cx0 = _textClipArea[0]
+                    }
+
+                    if _textClipArea[1] > cy0
+                    {
+                        cy0 = _textClipArea[1]
+                    }
+
+                    if _textClipArea[2] < cx1
+                    {
+                        cx1 = _textClipArea[2]
+                    }
+
+                    if _textClipArea[3] < cy1
+                    {
+                        cy1 = _textClipArea[3]
+                    }
+                }
+                else
+                {
+                    has = true
+                    cx0 = _textClipArea[0]
+                    cy0 = _textClipArea[1]
+                    cx1 = _textClipArea[2]
+                    cy1 = _textClipArea[3]
+                }
+            }
+
+            if has
+            {
+                if y > cy1
                 {
                     return
                 }
 
-                if y + f32(16.0) < _clipY0
+                if y + f32(16.0) < cy0
                 {
                     return
                 }
 
-                if x > _clipX1
+                if x > cx1
+                {
+                    return
+                }
+
+                if cx1 <= cx0 || cy1 <= cy0
                 {
                     return
                 }
@@ -184,7 +336,37 @@ namespace System.UI
             _textY[_textCount] = y
             _textColor[_textCount] = color
             _texts[_textCount] = text
+            _textHasClip[_textCount] = has
+            _textClipX0[_textCount] = cx0
+            _textClipY0[_textCount] = cy0
+            _textClipX1[_textCount] = cx1
+            _textClipY1[_textCount] = cy1
             _textCount = _textCount + 1
+        }
+
+        public function TextHasClip(i: i32): bool
+        {
+            return _textHasClip[i]
+        }
+
+        public function TextClipX0(i: i32): f32
+        {
+            return _textClipX0[i]
+        }
+
+        public function TextClipY0(i: i32): f32
+        {
+            return _textClipY0[i]
+        }
+
+        public function TextClipX1(i: i32): f32
+        {
+            return _textClipX1[i]
+        }
+
+        public function TextClipY1(i: i32): f32
+        {
+            return _textClipY1[i]
         }
 
         public function TextX(i: i32): f32

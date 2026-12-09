@@ -101,7 +101,7 @@ namespace System.UI.Controls
             }
         }
 
-        public override function Render(ctx: RenderContext): void
+        public override function RenderCore(ctx: RenderContext): void
         {
             if _background != 0
             {

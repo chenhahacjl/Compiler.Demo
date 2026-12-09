@@ -1111,6 +1111,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         文本数增加（ToolTip 已绘制）。
       - 验证：CodeAnalysis 2025/2025、Integration 294/294；全部 UI 样例 + NativeUI 重建；
         ToolTip 与滚动条截图正常。
+    - **修复：窗口变窄时控件文字画出自身边界（2026-12-09）**：
+      - 现象：把 DockUI 窗口拖窄后，TextBox 的 "type here" 画到左侧树区域、TextBlock/CheckBox
+        文字越过自身 Bounds（用户："会超出控件范围"）。
+      - 根因：`ImGuiDrawList` 只对文本做粗剔除，`PushClip` 的裁剪矩形从未下发给后端；
+        GDI/Skia 直接按坐标绘制文字，TextBox/ScrollViewer 的 `PushClip` 实际无效。
+      - 修复：DrawList 为每条文本记录有效裁剪（结构裁剪 ∩ 文本裁剪）；
+        `UIElement.Render`（非虚）按自身 Bounds 调用 `PushTextClip` 再调 `RenderCore`（原 Render
+        覆盖改名为 RenderCore），文字自动限制在控件内，边框/焦点框等装饰不受影响。
+      - 后端：GDI 用 `SaveDC/IntersectClipRect/RestoreDC`；Skia 的 `cocoa_ui_draw_text` 增加
+        裁剪参数并用 `sk_canvas_save/clip_rect_with_operation/restore` 实现。
+      - x64/x86 shim 均重建（zig x86）+ SHA256 更新；GDI 回退与 Skia 均实测文字不越界。
+      - 测试：新增 `RetainedTextClipTests`（控件 Bounds 裁剪 + 嵌套求交）。
+      - 验证：CodeAnalysis 2027/2027、Integration 294/294；全部 UI 样例 + NativeUI(native x64) 重建。
     - **修复：保留式窗口缺少标题栏/最小化/最大化/关闭（2026-12-09）**：
       - 现象：保留式样例窗口无系统标题栏/按钮，客户区等于整窗。
       - 根因：顶层窗口借用系统 `BUTTON` 类后用 `SetWindowLongPtrW` 子类化；自定义 WndProc

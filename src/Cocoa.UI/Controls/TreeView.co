@@ -219,7 +219,7 @@ namespace System.UI.Controls
             SetDesired(needW, f32(8.0) + f32(_count) * _rowHeight)
         }
 
-        public override function Render(ctx: RenderContext): void
+        public override function RenderCore(ctx: RenderContext): void
         {
             if !_visible
             {
