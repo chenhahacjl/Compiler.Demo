@@ -894,6 +894,138 @@ function Main(): i32
             AssertGolden(trees, "ui-input-replay.txt");
         }
 
+        private const string TextBoxScrollHarness = @"
+using System
+using System.UI
+
+function Main(): i32
+{
+    var gui = new ImGui(1024, 16)
+    var io = new ImGuiIO()
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(200.0))
+    gui.TextBox(""Name"", 7, 64)
+    gui.End()
+    gui.Render()
+    gui.SetFocus(7)
+
+    var i: i32 = 0
+    while i < 30
+    {
+        io.AddInputCharacter(48 + i % 10)
+        i = i + 1
+    }
+
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(200.0))
+    gui.TextBox(""Name"", 7, 64)
+    gui.End()
+    gui.Render()
+    Console.WriteLine(gui.DrawList.TextCount)
+    Console.WriteLine(i32(gui.DrawList.TextX(0)))
+    Console.WriteLine(i32(gui.DrawList.TextY(0)))
+    return 0
+}";
+
+        private const string TextBoxScrollExpected = "2\n-44\n6\n";
+
+        [Fact]
+        public void ImGui_TextBoxHorizontalScroll_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(TextBoxScrollHarness));
+            AssertExpected(trees, TextBoxScrollExpected);
+        }
+
+        private const string ClipboardHarness = @"
+using System
+using System.UI
+using System.UI.Platform
+
+class TestClipboard extends IClipboard
+{
+    private field _text: string
+
+    public constructor()
+    {
+        _text = """"
+    }
+
+    public function GetText(): string
+    {
+        return _text
+    }
+
+    public function SetText(text: string): bool
+    {
+        _text = text
+        return true
+    }
+}
+
+function Frame(gui: ImGui, io: ImGuiIO, tag: string): void
+{
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(200.0))
+    var name = gui.TextBox(""Name"", 7, 16)
+    gui.End()
+    gui.Render()
+    if tag != """"
+    {
+        Console.WriteLine(tag + ""="" + name)
+    }
+}
+
+function Main(): i32
+{
+    var gui = new ImGui(1024, 16)
+    var io = new ImGuiIO()
+    var clip = new TestClipboard()
+    gui.Clipboard = clip
+
+    Frame(gui, io, ""f0"")
+    gui.SetFocus(7)
+    io.AddInputCharacter(65)
+    io.AddInputCharacter(66)
+    io.AddInputCharacter(67)
+    Frame(gui, io, ""f1"")
+
+    io.SetKeyDown(17, true)
+    io.SetKeyDown(65, true)
+    Frame(gui, io, ""select"")
+    io.SetKeyDown(65, false)
+    io.SetKeyDown(67, true)
+    Frame(gui, io, ""copy"")
+    Console.WriteLine(""clip1="" + clip.GetText())
+    io.SetKeyDown(67, false)
+    io.SetKeyDown(88, true)
+    Frame(gui, io, ""cut"")
+    io.SetKeyDown(88, false)
+    io.SetKeyDown(86, true)
+    Frame(gui, io, ""paste"")
+    io.SetKeyDown(86, false)
+    Frame(gui, io, """")
+    io.SetKeyDown(17, false)
+
+    clip.SetText(""XYZ"")
+    io.SetKeyDown(17, true)
+    io.SetKeyDown(86, true)
+    Frame(gui, io, ""paste2"")
+    io.SetKeyDown(86, false)
+    io.SetKeyDown(17, false)
+    return 0
+}";
+
+        private const string ClipboardExpected = "f0=\nf1=ABC\nselect=ABC\ncopy=ABC\nclip1=ABC\ncut=\npaste=ABC\npaste2=ABCXYZ\n";
+
+        [Fact]
+        public void ImGui_Clipboard_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(ClipboardHarness));
+            AssertExpected(trees, ClipboardExpected);
+        }
+
         private static string GoldenDirectory()
         {
             return Path.Combine(RepoRoot(), "src", "Cocoa.Cs", "Tests", "Cocoa.Tests.CodeAnalysis", "Golden");

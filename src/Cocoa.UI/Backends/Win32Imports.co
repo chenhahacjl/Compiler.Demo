@@ -32,6 +32,12 @@ namespace System.UI.Backends
             static stdcall function InvalidateRect(hWnd: nint, lpRect: nint, bErase: i32): i32
             static stdcall function ValidateRect(hWnd: nint, lpRect: nint): i32
             static stdcall function FillRect(hdc: nint, lprc: i32[], hbr: nint): i32
+            static stdcall function OpenClipboard(hWndNewOwner: nint): i32
+            static stdcall function CloseClipboard(): i32
+            static stdcall function EmptyClipboard(): i32
+            static stdcall function IsClipboardFormatAvailable(format: i32): i32
+            static stdcall function GetClipboardData(uFormat: i32): nint
+            static stdcall function SetClipboardData(uFormat: i32, hMem: nint): nint
         }
     }
 
@@ -43,6 +49,13 @@ namespace System.UI.Backends
             static stdcall function Sleep(ms: i32): void
             static stdcall function LoadLibraryW(lpLibFileName: string): nint
             static stdcall function FreeLibrary(hLibModule: nint): i32
+            static stdcall function lstrlenW(lpString: nint): i32
+            static stdcall function GlobalAlloc(uFlags: i32, dwBytes: nint): nint
+            static stdcall function GlobalLock(hMem: nint): nint
+            static stdcall function GlobalUnlock(hMem: nint): i32
+            static stdcall function GlobalFree(hMem: nint): nint
+            static stdcall function WideCharToMultiByte(codePage: i32, dwFlags: i32, lpWideCharStr: nint, cchWideChar: i32, lpMultiByteStr: u8[], cbMultiByte: i32, lpDefaultChar: nint, lpUsedDefaultChar: nint): i32
+            static stdcall function MultiByteToWideChar(codePage: i32, dwFlags: i32, lpMultiByteStr: u8[], cbMultiByte: i32, lpWideCharStr: nint, cchWideChar: i32): i32
         }
     }
 

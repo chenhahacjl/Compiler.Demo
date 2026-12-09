@@ -1,0 +1,122 @@
+// Cocoa UI 库 · System.UI.Backends
+// Win32Clipboard —— IClipboard 的 Win32 实现（_cfUnicodeText）。
+// 读：GetClipboardData → GlobalLock → WideCharToMultiByte(UTF-8) → StringFromBytes。
+// 写：StringToBytes → MultiByteToWideChar 写入 GlobalAlloc 内存 → SetClipboardData。
+// 每次调用自行 Open/CloseClipboard；失败返回空串/false（不抛异常）。
+
+using System.Syscall
+using System.UI.Platform
+
+namespace System.UI.Backends
+{
+    public class Win32Clipboard extends IClipboard
+    {
+        private field _hwnd: nint
+        private field _cfUnicodeText: i32
+        private field _codePage: i32
+        private field _gmemFlags: i32
+
+        public constructor(hwnd: nint)
+        {
+            _hwnd = hwnd
+            _cfUnicodeText = 13
+            _codePage = 65001
+            _gmemFlags = 2 | 64
+        }
+
+        public function GetText(): string
+        {
+            var text = ""
+            if User32.OpenClipboard(_hwnd) == 0
+            {
+                return text
+            }
+
+            if User32.IsClipboardFormatAvailable(_cfUnicodeText) == 0
+            {
+                User32.CloseClipboard()
+                return text
+            }
+
+            let h = User32.GetClipboardData(_cfUnicodeText)
+            if h != 0
+            {
+                let p = Kernel32.GlobalLock(h)
+                if p != 0
+                {
+                    let len = Kernel32.lstrlenW(p)
+                    if len > 0
+                    {
+                        let cap = len * 3 + 1
+                        var buf = new u8[cap]
+                        let n = Kernel32.WideCharToMultiByte(_codePage, 0, p, len, buf, cap, 0, 0)
+                        if n > 0
+                        {
+                            var exact = new u8[n]
+                            var i: i32 = 0
+                            while i < n
+                            {
+                                exact[i] = buf[i]
+                                i = i + 1
+                            }
+
+                            text = StringSyscall.StringFromBytes(exact)
+                        }
+                    }
+
+                    Kernel32.GlobalUnlock(h)
+                }
+            }
+
+            User32.CloseClipboard()
+            return text
+        }
+
+        public function SetText(text: string): bool
+        {
+            if User32.OpenClipboard(_hwnd) == 0
+            {
+                return false
+            }
+
+            User32.EmptyClipboard()
+            var ok = false
+            var chars = 0
+            var bytes = StringSyscall.StringToBytes(text)
+            if bytes.Length > 0
+            {
+                chars = Kernel32.MultiByteToWideChar(_codePage, 0, bytes, bytes.Length, 0, 0)
+            }
+
+            let h = Kernel32.GlobalAlloc(_gmemFlags, (chars + 1) * 2)
+            if h != 0
+            {
+                let p = Kernel32.GlobalLock(h)
+                if p != 0
+                {
+                    if chars > 0
+                    {
+                        Kernel32.MultiByteToWideChar(_codePage, 0, bytes, bytes.Length, p, chars)
+                    }
+
+                    Kernel32.GlobalUnlock(h)
+                    if User32.SetClipboardData(_cfUnicodeText, h) != 0
+                    {
+                        ok = true
+                    }
+                    else
+                    {
+                        Kernel32.GlobalFree(h)
+                    }
+                }
+                else
+                {
+                    Kernel32.GlobalFree(h)
+                }
+            }
+
+            User32.CloseClipboard()
+            return ok
+        }
+    }
+}

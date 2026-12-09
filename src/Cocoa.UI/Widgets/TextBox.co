@@ -29,7 +29,7 @@ namespace System.UI
             if Clicked(hovered)
             {
                 _focusId = id
-                var caret = TextCaretFromX(slot, len, _io.MouseX - (x + f32(4.0)))
+                var caret = TextCaretFromX(slot, len, _io.MouseX - (x + f32(4.0)) + _textScrolls[slot])
                 _textCarets[slot] = caret
                 _textSels[slot] = caret
             }
@@ -70,6 +70,39 @@ namespace System.UI
 
             _drawList.AddRectFilled(x, y, x + w, y + h, ColorOf(7))
 
+            let inner = w - f32(8.0)
+            let caretX = MeasureText(TextSliceFrom(slot, 0, caret))
+            let totalW = MeasureText(TextSlice(slot, len))
+            var scroll = _textScrolls[slot]
+            if caretX - scroll > inner
+            {
+                scroll = caretX - inner
+            }
+
+            if caretX - scroll < f32(0.0)
+            {
+                scroll = caretX
+            }
+
+            var maxScroll = totalW - inner
+            if maxScroll < f32(0.0)
+            {
+                maxScroll = f32(0.0)
+            }
+
+            if scroll > maxScroll
+            {
+                scroll = maxScroll
+            }
+
+            if scroll < f32(0.0)
+            {
+                scroll = f32(0.0)
+            }
+
+            _textScrolls[slot] = scroll
+            _drawList.PushClipRect(x + f32(2.0), y + f32(1.0), x + w - f32(2.0), y + h - f32(1.0))
+
             if caret != sel
             {
                 var a = caret
@@ -80,18 +113,20 @@ namespace System.UI
                     b = caret
                 }
 
-                let xa = x + f32(4.0) + MeasureText(TextSliceFrom(slot, 0, a))
-                let xb = x + f32(4.0) + MeasureText(TextSliceFrom(slot, 0, b))
+                let xa = x + f32(4.0) + MeasureText(TextSliceFrom(slot, 0, a)) - scroll
+                let xb = x + f32(4.0) + MeasureText(TextSliceFrom(slot, 0, b)) - scroll
                 _drawList.AddRectFilled(xa, y + f32(2.0), xb, y + h - f32(2.0), ColorOf(5))
             }
 
-            _drawList.AddText(x + f32(4.0), y + f32(3.0), ColorOf(0), TextSlice(slot, len))
+            _drawList.AddText(x + f32(4.0) - scroll, y + f32(3.0), ColorOf(0), TextSlice(slot, len))
 
             if IsFocused(id) && (i32(_time * f32(2.0)) % 2) == 0
             {
-                let cx = x + f32(4.0) + MeasureText(TextSliceFrom(slot, 0, caret))
+                let cx = x + f32(4.0) + caretX - scroll
                 _drawList.AddRectFilled(cx, y + f32(2.0), cx + f32(1.0), y + h - f32(2.0), ColorOf(0))
             }
+
+            _drawList.PopClipRect()
 
             var border = ColorOf(2)
             if IsFocused(id)
@@ -126,6 +161,68 @@ namespace System.UI
             {
                 sel = 0
                 caret = len
+            }
+
+            if ctrl && KeyPressed(67) && caret != sel
+            {
+                var a = caret
+                var b = sel
+                if a > b
+                {
+                    a = sel
+                    b = caret
+                }
+
+                if _clipboard != null
+                {
+                    _clipboard.SetText(TextSliceFrom(slot, a, b - a))
+                }
+            }
+
+            if ctrl && KeyPressed(88) && caret != sel
+            {
+                var a = caret
+                var b = sel
+                if a > b
+                {
+                    a = sel
+                    b = caret
+                }
+
+                if _clipboard != null
+                {
+                    _clipboard.SetText(TextSliceFrom(slot, a, b - a))
+                }
+
+                caret = DeleteTextRangeBetween(slot, caret, sel)
+                sel = caret
+                len = _textLens[slot]
+            }
+
+            if ctrl && KeyPressed(86) && _clipboard != null
+            {
+                let text = _clipboard.GetText()
+                if text.Length > 0
+                {
+                    caret = DeleteTextRangeBetween(slot, caret, sel)
+                    sel = caret
+                    len = _textLens[slot]
+                    var k: i32 = 0
+                    while k < text.Length && len < maxLen && len < _textMaxLen
+                    {
+                        let ch = i32(text[k])
+                        if ch >= 32 && ch != 127
+                        {
+                            TextInsert(slot, caret, ch)
+                            caret = caret + 1
+                            len = _textLens[slot]
+                        }
+
+                        k = k + 1
+                    }
+
+                    sel = caret
+                }
             }
 
             if KeyPressed(37)

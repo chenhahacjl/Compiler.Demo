@@ -929,6 +929,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - golden 存放在 `src/Cocoa.Cs/Tests/Cocoa.Tests.CodeAnalysis/Golden/*.txt`；
         `COCOA_UI_UPDATE_GOLDEN=1` 重新生成，运行后人工检查 diff。
       - 验证：CodeAnalysis 2023/2023。
+    - **切片 U1c：剪贴板 / 文本水平滚动（2026-12-09）**：
+      - `IClipboard`（Platform）平台抽象 + `ImGui.Clipboard` 注入点；桌面宿主（`DesktopHost` / `SkiaHost`）
+        自动注入 `Win32Clipboard`（CF_UNICODETEXT + UTF-8 转换，Open/CloseClipboard 自管理，失败静默）。
+      - `TextBox`：Ctrl+C/Ctrl+X/Ctrl+V（替换选区/限长/过滤控制字符）；超宽文本按光标位置水平滚动，
+        文本/选区/光标统一裁剪到输入框内，点击落位按滚动偏移换算。
+      - 验证：`UiCoreTests` 新增 `ImGui_Clipboard_Evaluator`（伪剪贴板 + Ctrl 组合）与
+        `ImGui_TextBoxHorizontalScroll_Evaluator`；CodeAnalysis 2025/2025。
+      - 实机：BasicUI 真键盘 `AB` + Ctrl+A/C → 剪贴板 `ab`；外部写入 `XY` + End + Ctrl+V → `abXY`；
+        30 字符长文本水平滚动截图正常（首个可见字符为尾部窗口，label 显示全文）。
+      - 限制：IME/中文组合输入仍未实现（下一切片 U1d）。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

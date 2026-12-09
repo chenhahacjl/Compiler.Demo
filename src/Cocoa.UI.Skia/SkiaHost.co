@@ -37,6 +37,7 @@ namespace System.UI.Skia
             }
 
             var host = new UiHost(title, window, target, backend, options, capacity, storageCapacity)
+            host.Gui.Clipboard = new Win32Clipboard(window.NativeHandle())
             return host.Run(view)
         }
     }

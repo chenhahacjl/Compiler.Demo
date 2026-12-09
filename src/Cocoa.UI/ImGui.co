@@ -4,6 +4,7 @@
 
 using System.Syscall
 using System.UI.Text
+using System.UI.Platform
 
 namespace System.UI
 {
@@ -15,6 +16,7 @@ namespace System.UI
         private field _window: ImGuiWindow
         private field _io: ImGuiIO
         private field _textEngine: ITextEngine
+        private field _clipboard: IClipboard
         private field _mouseWasDown: bool
         private field _lastHovered: bool
         private field _indent: i32
@@ -31,6 +33,7 @@ namespace System.UI
         private field _textChars: char[]
         private field _textCarets: i32[]
         private field _textSels: i32[]
+        private field _textScrolls: f32[]
         private field _winStack: ImGuiWindow[]
         private field _winStackW: f32[]
         private field _winStackH: f32[]
@@ -56,6 +59,7 @@ namespace System.UI
             _storage = new ImGuiStorage(storageCapacity)
             _window = new ImGuiWindow("", f32(0.0), f32(0.0), f32(1.0), f32(1.0))
             _textEngine = new ApproximateTextEngine()
+            _clipboard = null
             _mouseWasDown = false
             _lastHovered = false
             _indent = 0
@@ -74,6 +78,7 @@ namespace System.UI
             _textChars = new char[_textCapacity * _textMaxLen]
             _textCarets = new i32[_textCapacity]
             _textSels = new i32[_textCapacity]
+            _textScrolls = new f32[_textCapacity]
             _winStack = new ImGuiWindow[16]
             _winStackW = new f32[16]
             _winStackH = new f32[16]
@@ -124,6 +129,19 @@ namespace System.UI
             set
             {
                 _textEngine = value
+            }
+        }
+
+        /// <summary>剪贴板提供方（宿主注入；未注入时 TextBox 的 Ctrl+C/V/X 静默降级）。</summary>
+        public property Clipboard: IClipboard
+        {
+            get
+            {
+                return _clipboard
+            }
+            set
+            {
+                _clipboard = value
             }
         }
 
@@ -743,6 +761,7 @@ namespace System.UI
                     _textLens[i] = 0
                     _textCarets[i] = 0
                     _textSels[i] = 0
+                    _textScrolls[i] = f32(0.0)
                     return i
                 }
 

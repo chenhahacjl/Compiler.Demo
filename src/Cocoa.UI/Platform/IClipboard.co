@@ -1,0 +1,12 @@
+// Cocoa UI 库 · System.UI.Platform
+// IClipboard —— 剪贴板提供方（平台无关）。宿主注入具体实现（Win32 等）；
+// 未注入时 TextBox 的 Ctrl+C/V/X 静默降级（不崩溃、不粘贴）。
+
+namespace System.UI.Platform
+{
+    public interface IClipboard
+    {
+        function GetText(): string
+        function SetText(text: string): bool
+    }
+}
