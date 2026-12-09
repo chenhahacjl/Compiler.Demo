@@ -121,6 +121,31 @@ namespace System.UI
             _hasClip = false
         }
 
+        /// <summary>确定性渲染摘要（golden 测试用）：顶点/索引/文本计数、坐标和、逐条文本。</summary>
+        public function Snapshot(): string
+        {
+            var sx: i32 = 0
+            var sy: i32 = 0
+            var k: i32 = 0
+            while k < _vtxCount
+            {
+                sx = sx + i32(_posX[k])
+                sy = sy + i32(_posY[k])
+                k = k + 1
+            }
+
+            var s = "v=" + _vtxCount.ToString() + " i=" + _idxCount.ToString() + " t=" + _textCount.ToString()
+            s = s + " p=" + sx.ToString() + "," + sy.ToString()
+            k = 0
+            while k < _textCount
+            {
+                s = s + "\n" + i32(_textX[k]).ToString() + "," + i32(_textY[k]).ToString() + "," + _textColor[k].ToString() + " " + _texts[k]
+                k = k + 1
+            }
+
+            return s
+        }
+
         public property TextCount: i32
         {
             get

@@ -776,7 +776,151 @@ function Main(): i32
             AssertExpected(trees, LayoutContainerExpected);
         }
 
+        private const string GoldenSceneHarness = @"
+using System
+using System.UI
+
+function Frame(gui: ImGui, io: ImGuiIO, tag: string): void
+{
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(340.0))
+    gui.BeginVBox(1, f32(260.0), f32(0.0))
+    gui.Label(""Golden"")
+    if gui.Button(""Add"") { gui.Storage.SetInt(99, gui.Storage.GetInt(99, 0) + 1) }
+    gui.Label(""count = "" + gui.Storage.GetInt(99, 0).ToString())
+    var flag = gui.CheckBox(""Flag"", 1)
+    gui.Label(""flag = "" + flag.ToString())
+    gui.Separator()
+    var name = gui.TextBox(""Name"", 2, 16)
+    gui.Label(""name = "" + name)
+    gui.EndVBox()
+    gui.BeginHBox(3, f32(260.0), f32(36.0))
+    gui.ButtonSized(""A"", f32(60.0), f32(24.0))
+    gui.ButtonSized(""B"", f32(60.0), f32(24.0))
+    gui.EndHBox()
+    gui.End()
+    gui.Render()
+    if tag != """"
+    {
+        Console.WriteLine(""--- "" + tag)
+        Console.WriteLine(gui.DrawList.Snapshot())
+    }
+}
+
+function Main(): i32
+{
+    var gui = new ImGui(4096, 32)
+    var io = new ImGuiIO()
+    Frame(gui, io, ""frame0"")
+    return 0
+}
+";
+
+        [Fact]
+        public void ImGui_GoldenScene_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(GoldenSceneHarness));
+            AssertGolden(trees, "ui-golden-scene.txt");
+        }
+
+        private const string InputReplayHarness = @"
+using System
+using System.UI
+
+function Frame(gui: ImGui, io: ImGuiIO, tag: string): void
+{
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(320.0), f32(340.0))
+    gui.BeginVBox(1, f32(260.0), f32(0.0))
+    gui.Label(""Replay"")
+    if gui.Button(""Add"") { gui.Storage.SetInt(99, gui.Storage.GetInt(99, 0) + 1) }
+    gui.Label(""count = "" + gui.Storage.GetInt(99, 0).ToString())
+    var flag = gui.CheckBox(""Flag"", 1)
+    gui.Label(""flag = "" + flag.ToString())
+    gui.Separator()
+    var name = gui.TextBox(""Name"", 2, 16)
+    gui.Label(""name = "" + name)
+    gui.EndVBox()
+    gui.End()
+    gui.Render()
+    if tag != """"
+    {
+        Console.WriteLine(""--- "" + tag)
+        Console.WriteLine(gui.DrawList.Snapshot())
+    }
+}
+
+function Key(gui: ImGui, io: ImGuiIO, vk: i32, tag: string): void
+{
+    io.SetKeyDown(vk, true)
+    Frame(gui, io, tag)
+    io.SetKeyDown(vk, false)
+    Frame(gui, io, """")
+}
+
+function Main(): i32
+{
+    var gui = new ImGui(4096, 32)
+    var io = new ImGuiIO()
+
+    Frame(gui, io, ""f0-initial"")
+    Key(gui, io, 9, ""f1-tab-button"")
+    Key(gui, io, 32, ""f2-space-count"")
+    Key(gui, io, 9, """")
+    Key(gui, io, 32, ""f3-space-flag"")
+    Key(gui, io, 9, """")
+    Frame(gui, io, ""f4-typing"")
+    io.AddInputCharacter(72)
+    io.AddInputCharacter(105)
+    Frame(gui, io, ""f5-hi"")
+    Key(gui, io, 37, ""f6-left"")
+    Key(gui, io, 8, ""f7-backspace"")
+    io.AddInputCharacter(88)
+    Frame(gui, io, ""f8-HX"")
+    Key(gui, io, 36, ""f9-home"")
+    Key(gui, io, 46, ""f10-delete"")
+    Key(gui, io, 9, ""f11-tab-wrap"")
+    Key(gui, io, 13, ""f12-enter-count"")
+    return 0
+}
+";
+
+        [Fact]
+        public void ImGui_InputReplay_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(InputReplayHarness));
+            AssertGolden(trees, "ui-input-replay.txt");
+        }
+
+        private static string GoldenDirectory()
+        {
+            return Path.Combine(RepoRoot(), "src", "Cocoa.Cs", "Tests", "Cocoa.Tests.CodeAnalysis", "Golden");
+        }
+
+        private static void AssertGolden(List<SyntaxTree> trees, string name)
+        {
+            var actual = RunToText(trees);
+            var directory = GoldenDirectory();
+            var path = Path.Combine(directory, name);
+            if (Environment.GetEnvironmentVariable("COCOA_UI_UPDATE_GOLDEN") == "1")
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(path, actual, new System.Text.UTF8Encoding(false));
+                return;
+            }
+
+            Assert.True(File.Exists(path), "Missing golden file: " + path + " (run with COCOA_UI_UPDATE_GOLDEN=1 to create)\n--- actual ---\n" + actual);
+            Assert.Equal(File.ReadAllText(path).Replace("\r\n", "\n"), actual);
+        }
+
         private static void AssertExpected(List<SyntaxTree> trees, string expected)
+        {
+            Assert.Equal(expected, RunToText(trees));
+        }
+
+        private static string RunToText(List<SyntaxTree> trees)
         {
             var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
             var compilation = Compilation.Create("Main", references, trees.ToArray());
@@ -788,11 +932,12 @@ function Main(): i32
                 Console.SetOut(writer);
                 var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
                 Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
-                Assert.Equal(expected, writer.ToString().Replace("\r\n", "\n"));
+                return writer.ToString().Replace("\r\n", "\n");
             }
             catch (Exception ex)
             {
                 Assert.True(false, "EX: " + ex.Message + "\nOUT:\n" + writer.ToString());
+                return "";
             }
             finally
             {

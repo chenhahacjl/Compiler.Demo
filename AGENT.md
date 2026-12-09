@@ -922,6 +922,13 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 声明式：新增 `Ui.VBox` / `Ui.HBox` / `Ui.ScrollView`；`DeclarativeUI` 示例改用 VBox+HBox+ScrollView。
       - 修复：`EndVBox/EndHBox` 不再把父窗口 `LineHeight` 清零（此前会把随后控件压到容器行内、造成重叠）。
       - 验证：`UiCoreTests` 新增 `ImGui_LayoutContainers_Evaluator`（CodeAnalysis 2021/2021）；五样例重建，DeclarativeUI 容器/滚动裁剪截图正常。
+    - **切片 U3：golden / 输入回放测试（2026-12-09）**：
+      - `ImGuiDrawList.Snapshot()`：确定性渲染摘要（顶点/索引/文本计数、坐标和、逐条文本；整数截断，避免浮点差异）。
+      - `UiCoreTests` 新增 `ImGui_GoldenScene_Evaluator`（整屏控件场景）与 `ImGui_InputReplay_Evaluator`
+        （Tab/Space/Enter/方向键/Home/Delete/退格/字符逐帧重放，覆盖焦点环、计数、勾选、文本编辑与 Tab 回绕）。
+      - golden 存放在 `src/Cocoa.Cs/Tests/Cocoa.Tests.CodeAnalysis/Golden/*.txt`；
+        `COCOA_UI_UPDATE_GOLDEN=1` 重新生成，运行后人工检查 diff。
+      - 验证：CodeAnalysis 2023/2023。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

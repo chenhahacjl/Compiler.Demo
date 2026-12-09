@@ -1,6 +1,6 @@
 # Cocoa System.UI 手册（立即模式 UI 库，阶段 5）
 
-> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）。
+> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）、U3 golden/输入回放测试。
 > 渲染分层：S1 抽象 + GDI、S2 平台宿主 + 一行入口、**S3 Skia 软件后端 + 真实文本度量**（2026-12-09）。
 > 设计依据：[`docs-dev/plan/UI库规划.md`](../docs-dev/plan/UI库规划.md)；相关：[`docs/互操作手册.md`](互操作手册.md)。
 
@@ -225,7 +225,7 @@ gui.SetFocus(0)                       // 清除焦点
 | `ImGuiStorage` | id→i32/bool/f32 持久状态（`GetInt/SetInt` 等；控件第二参为 id） |
 | `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包，含 `Focus` 焦点色）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
 | `ImGuiStyleVar` | 可临时覆盖的样式变量枚举（`FramePaddingX/Y`、`ItemSpacingX/Y`、`FrameRounding`、`Alpha`、`ContainerPadding`、`ContainerSpacing`） |
-| `ImGuiDrawList` | 顶点/索引 + 文本命令缓冲；`SetClipRect`/`ClearClip` 轴对齐裁剪，`PushClipRect`/`PopClipRect` 嵌套裁剪栈（16 层） |
+| `ImGuiDrawList` | 顶点/索引 + 文本命令缓冲；`SetClipRect`/`ClearClip` 轴对齐裁剪，`PushClipRect`/`PopClipRect` 嵌套裁剪栈（16 层）；`Snapshot()` 确定性摘要 |
 | `ImTypes` | `ImVec2`/`ImVec4` 值类型 |
 | `ImGuiID` | FNV-1a 标签哈希（32 位，i32 承载） |
 | `ImGuiWindow`/`ImGuiLayout` | 窗口状态 + cursor 推进 |
@@ -410,3 +410,16 @@ src/Cocoa.UI.Skia/           # Skia 软件后端（独立库）
 ├── SkiaImports.co / SkiaRenderBackend.co / SkiaTextEngine.co / SkiaHost.co
 └── native/                  # skia_shim.c + win-x64/win-x86 DLL + 许可/SHA256
 ```
+
+## 9. 测试与 golden
+
+`Cocoa.Tests.CodeAnalysis/UiCoreTests.cs` 以解释器直接运行 `src/Cocoa.UI` 源码 + 内联 `.co` 场景，
+对比控制台输出（控件状态、布局、焦点、文本编辑等）。
+
+- `ImGuiDrawList.Snapshot()`：确定性渲染摘要（顶点/索引/文本计数 + 坐标和 + 逐条文本），用于回归渲染结果。
+- `ImGui_GoldenScene_Evaluator`：整屏控件场景的 golden（`Golden/ui-golden-scene.txt`）。
+- `ImGui_InputReplay_Evaluator`：固定输入序列逐帧重放（Tab/Space/Enter/方向键/退格/Delete/字符），
+  对比整条交互轨迹（`Golden/ui-input-replay.txt`）。
+- 更新 golden：`$env:COCOA_UI_UPDATE_GOLDEN="1"; dotnet test ... --filter "FullyQualifiedName~Golden|FullyQualifiedName~Replay"`；
+  运行后检查 diff 再提交。
+- 快照使用整数截断，避免浮点格式化差异；`DeltaTime` 默认 0，光标闪烁相位稳定。
