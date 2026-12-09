@@ -284,24 +284,28 @@ namespace Cocoa.Build
                         : references.Concat(defaultRefs).Distinct().ToArray();
 
                     var emitLibrary = project.Output == ProjectOutputFormat.Library;
+                    var subsystem = string.Equals(project.Subsystem, "Windows", StringComparison.OrdinalIgnoreCase)
+                            ? (ushort)2 /* PeSubsystem.WindowsGui */
+                            : (ushort)3 /* PeSubsystem.WindowsCui */;
                     if (!emitLibrary && target.Runtime == IlRuntime.NetCore)
                     {
                         // netcore 可执行：托管程序集产出 `<name>.dll`，另生成原生 apphost `<name>.exe`（SDK 标准布局），
                         // 双击/直接运行即经 apphost 激活 dotnet 宿主。netfx 仍是托管 exe（mscoree 导入）直接运行。
                         var managedDllPath = Path.ChangeExtension(outputFile, ".dll");
-                        diagnostics = compilation.Emit(project.Name, referencePaths, managedDllPath, target, emitLibrary: false, versionInfo, resourceOptions, objDirectory);
+                        diagnostics = compilation.Emit(project.Name, referencePaths, managedDllPath, target, emitLibrary: false, versionInfo, resourceOptions, objDirectory, subsystem);
                         if (!diagnostics.HasErrors())
                         {
                             var templatePath = AppHostPatcher.FindDefaultTemplate();
                             AppHostPatcher.Patch(
                                 templatePath,
                                 outputFile,
-                                Path.GetRelativePath(Path.GetDirectoryName(outputFile)!, managedDllPath));
+                                Path.GetRelativePath(Path.GetDirectoryName(outputFile)!, managedDllPath),
+                                subsystem);
                         }
                     }
                     else
                     {
-                        diagnostics = compilation.Emit(project.Name, referencePaths, outputFile, target, emitLibrary, versionInfo, resourceOptions, objDirectory);
+                        diagnostics = compilation.Emit(project.Name, referencePaths, outputFile, target, emitLibrary, versionInfo, resourceOptions, objDirectory, subsystem);
                     }
                 }
             }

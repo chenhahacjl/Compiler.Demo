@@ -32,13 +32,13 @@ namespace Cocoa.Tests.Integration.Projects
             }
         }
 
-        private CocoaProjectFile WriteProject(string subsystemLine)
+        private CocoaProjectFile WriteProject(string subsystemLine, string platform = "x64")
         {
             var xml =
                 "<Project Version=\"1\">\n" +
                 "  <PropertyGroup Label=\"Language\"><Language>Cocoa</Language></PropertyGroup>\n" +
                 "  <PropertyGroup Label=\"Assembly\"><AssemblyName>App</AssemblyName></PropertyGroup>\n" +
-                "  <PropertyGroup Label=\"Target\"><Platform>x64</Platform></PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\"><Platform>" + platform + "</Platform><TargetFramework>net48</TargetFramework></PropertyGroup>\n" +
                 "  <PropertyGroup Label=\"Output\"><OutputType>Executable</OutputType>" + subsystemLine + "</PropertyGroup>\n" +
                 "  <PropertyGroup Label=\"Build\"><OutputPath>out</OutputPath></PropertyGroup>\n" +
                 "  <ItemGroup><Source Include=\"*.co\" /></ItemGroup>\n" +
@@ -77,6 +77,30 @@ namespace Cocoa.Tests.Integration.Projects
             var result = ProjectBuilder.Build(
                 project,
                 new ProjectBuildOptions { Backend = CodeBackend.Native },
+                _out);
+            Assert.True(result.Success, _out.ToString());
+            Assert.Equal(3, ReadSubsystem(Path.Combine(_directory, "out", "App.exe")));
+        }
+
+        [Fact]
+        public void Subsystem_Windows_Managed_EmitsWindowsGui()
+        {
+            var project = WriteProject("<Subsystem>Windows</Subsystem>", "anycpu");
+            var result = ProjectBuilder.Build(
+                project,
+                new ProjectBuildOptions { Backend = CodeBackend.ManagedFx },
+                _out);
+            Assert.True(result.Success, _out.ToString());
+            Assert.Equal(2, ReadSubsystem(Path.Combine(_directory, "out", "App.exe")));
+        }
+
+        [Fact]
+        public void Subsystem_Default_Managed_IsConsole()
+        {
+            var project = WriteProject("", "anycpu");
+            var result = ProjectBuilder.Build(
+                project,
+                new ProjectBuildOptions { Backend = CodeBackend.ManagedFx },
                 _out);
             Assert.True(result.Success, _out.ToString());
             Assert.Equal(3, ReadSubsystem(Path.Combine(_directory, "out", "App.exe")));

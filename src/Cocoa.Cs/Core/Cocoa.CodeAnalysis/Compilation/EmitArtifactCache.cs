@@ -50,6 +50,7 @@ namespace Cocoa.CodeAnalysis
             string[] references,
             IlTarget target,
             bool emitLibrary,
+            ushort subsystem,
             bool cacheable)
         {
             if (!cacheable || Volatile.Read(ref _root) == null)
@@ -61,6 +62,7 @@ namespace Cocoa.CodeAnalysis
             var sb = new StringBuilder(1 << 16);
             sb.Append(CacheVersion).Append('\n');
             sb.Append(moduleName).Append('|').Append(emitLibrary ? '1' : '0').Append('\n');
+            sb.Append("subsystem:").Append(subsystem).Append('\n');
             sb.Append(target.Runtime).Append('|')
               .Append(target.Version).Append('|')
               .Append(target.Arch).Append('|')

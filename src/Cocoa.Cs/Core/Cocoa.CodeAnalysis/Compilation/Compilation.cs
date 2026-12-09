@@ -44,14 +44,14 @@ namespace Cocoa.CodeAnalysis
         /// Core 不引用后端，发射能力经此委托接入）。volatile：注册发生在宿主启动、读取在编译线程（重构阶段 1a/A7）。
         /// 幂等：重复注册（同进程多宿主/多引擎实例）以首次为准，防全局覆写。
         /// </summary>
-        private static volatile Func<BoundProgram, string, string[], string, IlTarget, bool, ImmutableDictionary<object, string>?, bool, PeVersionInfo?, PeResourceOptions?, ImmutableArray<Diagnostic>>? _managedEmitter;
+        private static volatile Func<BoundProgram, string, string[], string, IlTarget, bool, ImmutableDictionary<object, string>?, bool, PeVersionInfo?, PeResourceOptions?, ushort, ImmutableArray<Diagnostic>>? _managedEmitter;
 
         /// <summary>native 后端发射委托（由 <c>Cocoa.CodeGen.Native</c> 经 <see cref="RegisterNativeEmitter"/> 注入，含后端专属校验）。幂等同上。
         /// 末参 <c>splitRuntime</c>：native-s1（共享库 opt-in）——为真时 exe 对运行时原语改走 System.Core.Native 导入，默认 false（内联，字节不变）。</summary>
         private static volatile Func<Compilation, string, string, TargetPlatform, ushort, PeResourceOptions?, string?, bool, ImmutableArray<Diagnostic>>? _nativeEmitter;
 
         /// <summary>注册 managed（dotnet/IL）后端发射实现（后端/宿主启动时调用；Core 自身不引用后端）。幂等。</summary>
-        public static void RegisterManagedEmitter(Func<BoundProgram, string, string[], string, IlTarget, bool, ImmutableDictionary<object, string>?, bool, PeVersionInfo?, PeResourceOptions?, ImmutableArray<Diagnostic>> emitter)
+        public static void RegisterManagedEmitter(Func<BoundProgram, string, string[], string, IlTarget, bool, ImmutableDictionary<object, string>?, bool, PeVersionInfo?, PeResourceOptions?, ushort, ImmutableArray<Diagnostic>> emitter)
         {
             Interlocked.CompareExchange(ref _managedEmitter, emitter, null);
         }
@@ -611,7 +611,7 @@ namespace Cocoa.CodeAnalysis
         public ImmutableArray<Diagnostic> Emit(string moduleName, IReadOnlyList<AssemblySymbol> references, string outputPath, IlTarget target, bool emitLibrary)
             => Emit(moduleName, references.Select(r => r.Display ?? r.Name).ToArray(), outputPath, target, emitLibrary);
 
-        public ImmutableArray<Diagnostic> Emit(string moduleName, string[] references, string outputPath, IlTarget target, bool emitLibrary, PeVersionInfo? versionInfo = null, PeResourceOptions? resourceOptions = null, string? irOutputDirectory = null)
+        public ImmutableArray<Diagnostic> Emit(string moduleName, string[] references, string outputPath, IlTarget target, bool emitLibrary, PeVersionInfo? versionInfo = null, PeResourceOptions? resourceOptions = null, string? irOutputDirectory = null, ushort subsystem = 3 /* PeSubsystem.WindowsCui */)
         {
             var parseDiagnostics = SyntaxTrees.SelectMany(st => st.Diagnostics);
 
@@ -628,7 +628,7 @@ namespace Cocoa.CodeAnalysis
                 && irOutputDirectory == null
                 && Previous == null
                 && !IsScript;
-            var cacheKey = EmitArtifactCache.ComputeKey(this, moduleName, references, target, emitLibrary, cacheable);
+            var cacheKey = EmitArtifactCache.ComputeKey(this, moduleName, references, target, emitLibrary, subsystem, cacheable);
             var restored = cacheKey == null ? null : EmitArtifactCache.TryRestore(cacheKey, moduleName, outputPath, target, emitLibrary);
             if (restored != null)
             {
@@ -660,7 +660,7 @@ namespace Cocoa.CodeAnalysis
 
             var backendDiagnostics = _managedEmitter == null
                 ? ImmutableArray.Create(Diagnostic.Error(ZeroLocation, "managed 后端未注册（Cocoa.CodeGen.Managed 未初始化）"))
-                : _managedEmitter(program, moduleName, ilReferences, outputPath, target, emitLibrary, program.CoaAssemblies, false, versionInfo, resourceOptions);
+                : _managedEmitter(program, moduleName, ilReferences, outputPath, target, emitLibrary, program.CoaAssemblies, false, versionInfo, resourceOptions, subsystem);
 
             // 中间件：HIR/MIR 落盘 obj/（成功路径才写，失败诊断在前）
             if (!backendDiagnostics.HasErrors())

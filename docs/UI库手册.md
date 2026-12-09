@@ -56,6 +56,9 @@ function Main(): i32
 **部署**：`SkiaHost` 需要 exe 同目录有 `cocoa_ui_skia.dll` 与 `libSkiaSharp.dll`（见 §4.3）。
 GDI-only 用户继续用 `ImGui.Run`（`DesktopHost`），无需任何原生资产。
 
+**无控制台窗口**：在 `.coproj` 的 Output 组加 `<Subsystem>Windows</Subsystem>`（默认为 `Console`）。
+native exe 与托管 exe/apphost 都会写入 PE 子系统 2；不设置时双击启动会先弹黑色控制台窗口。
+
 ```xml
 <!-- 引用 System.UI.Skia + 部署 x64 原生资产 -->
 <ItemGroup>

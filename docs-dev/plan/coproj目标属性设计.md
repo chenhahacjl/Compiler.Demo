@@ -38,7 +38,7 @@
 | `TargetFramework` | text | `net40`~`net48` 或 `net5.0`+（如 `net9.0`） | 无（组内必填） | managed-fx / managed-net | fx∩net+、net∩4x 报错；native 组外无关 |
 | `Prefer32Bit` | bool | `true` · `false` | `false` | managed-fx | 仅 `anycpu` 生效，COR20 `32BITPREFERRED(0x20000)`；非 anycpu 报错（复活死选项） |
 | `RuntimeIdentifier` | text | `win-x64`（预留 `win-arm64`/`linux-arm64`） | 空 = AnyCPU | managed-net | apphost 选型；未实现 RID 报 NotSupported |
-| `Subsystem` | enum | `Console` · `Windows` | `Console` | native | PE 子系统；`OutputType=library` 时忽略 |
+| `Subsystem` | enum | `Console` · `Windows` | `Console` | native / managed-fx / managed-net | PE 子系统；`OutputType=library` 时忽略；netcore 同时覆写 apphost |
 
 ### D. 构建属性（现有，不变）
 

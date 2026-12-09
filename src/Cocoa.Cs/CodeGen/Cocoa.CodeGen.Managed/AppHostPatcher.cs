@@ -27,7 +27,8 @@ namespace Cocoa.CodeGen.Managed
         public const int MaxAppBinaryPathSizeInBytes = 1024;
 
         /// <summary>补丁 apphost：把模板中的路径占位符替换为托管 DLL 相对路径（UTF-8），剩余区补零。</summary>
-        public static void Patch(string templatePath, string outputPath, string appRelativeBinaryPath)
+        /// <param name="subsystem">PE 子系统（2=Windows GUI，3=Console）；模板默认 Console，GUI 应用需覆写。</param>
+        public static void Patch(string templatePath, string outputPath, string appRelativeBinaryPath, ushort subsystem = 3)
         {
             var pathBytes = Encoding.UTF8.GetBytes(appRelativeBinaryPath);
             if (pathBytes.Length > MaxAppBinaryPathSizeInBytes)
@@ -50,6 +51,15 @@ namespace Cocoa.CodeGen.Managed
             for (var i = pathBytes.Length; i < placeholder.Length; i++)
             {
                 result[position + i] = 0;
+            }
+
+            if (subsystem != 3)
+            {
+                var ntOffset = BitConverter.ToInt32(result, 0x3C);
+                var optionalHeader = ntOffset + 24;
+                // PE32/PE32+ 的 Subsystem 均在 OptionalHeader + 68（PE 规范）。
+                result[optionalHeader + 68] = (byte)subsystem;
+                result[optionalHeader + 69] = (byte)(subsystem >> 8);
             }
 
             var directory = Path.GetDirectoryName(outputPath);

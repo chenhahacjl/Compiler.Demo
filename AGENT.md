@@ -891,6 +891,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       （`STATIC` 的 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，标题栏按钮收不到点击）：
       最小化/最大化/关闭/拖动与 Alt+F4 生效；`WM_CLOSE` 由宿主先释放后端再销毁；最小化时暂停采样。
       ③ 新增 `samples/Samples/UI/Calculator`（4×5 `ButtonSized` 网格，状态收进 `UIView` 字段）。
+      ④ GUI 去控制台：`<Subsystem>Windows</Subsystem>` 从 native 扩展到托管（`ManagedPEWriter`/`IlEmitter`/
+      `Compilation.Emit`/`ManagedBackend`/artifact cache key），netcore apphost 同步覆写 PE 子系统；
+      UI 五个样例 coproj 均设置；集成测试新增 managed GUI/Console 两例。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

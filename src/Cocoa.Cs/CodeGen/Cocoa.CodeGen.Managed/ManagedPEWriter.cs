@@ -64,7 +64,8 @@ namespace Cocoa.CodeGen.Managed
             uint entryPointToken,
             IlTarget target,
             ResourceSectionResult? win32Resources = null,
-            (Guid PdbGuid, string PdbPath)? portablePdb = null)
+            (Guid PdbGuid, string PdbPath)? portablePdb = null,
+            ushort subsystem = 3 /* PeSubsystem.WindowsCui */)
         {
             // 6d-4：netfx（I386/PE32，AnyCPU）用 csc 同款节对�?0x2000�?text 起始 0x2000�?
             // netcore（AMD64）保�?0x1000/.text 0x1000�?
@@ -196,7 +197,7 @@ namespace Cocoa.CodeGen.Managed
             {
                 // 6d-4 netfx：csc 同款布局（节对齐 0x2000、OS/子系�?4.0、SizeOfHeaders 0x200）；
                 // ASLR�?x8540）开�?reloc 节已提供重定位�?
-                config = new PeImageConfig(PeMachine.I386, NetFxImageBase, 3, 0x8540, addressOfEntryPoint)
+                config = new PeImageConfig(PeMachine.I386, NetFxImageBase, subsystem, 0x8540, addressOfEntryPoint)
                 {
                     SectionAlignment = 0x2000,
                     FileAlignment = 0x200,
@@ -211,7 +212,7 @@ namespace Cocoa.CodeGen.Managed
             else if (pe32)
             {
                 // netcore + AnyCPU/x86：PE32（I386），标准 netcore 布局
-                config = new PeImageConfig(PeMachine.I386, 0x400000UL, 3, 0x8540, 0)
+                config = new PeImageConfig(PeMachine.I386, 0x400000UL, subsystem, 0x8540, 0)
                 {
                     SectionAlignment = 0x1000,
                     FileAlignment = 0x200,
@@ -222,7 +223,7 @@ namespace Cocoa.CodeGen.Managed
             else
             {
                 // netcore + x64：PE32+
-                config = new PeImageConfig(PeMachine.AMD64, 0x140000000UL, 3, 0x8540, 0)
+                config = new PeImageConfig(PeMachine.AMD64, 0x140000000UL, subsystem, 0x8540, 0)
                 {
                     SectionAlignment = 0x1000,
                     FileAlignment = 0x200,

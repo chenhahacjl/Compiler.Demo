@@ -74,6 +74,9 @@ namespace Cocoa.CodeGen.Managed
         /// <summary>PE 资源选项（图标 / 通用 RT_RCDATA / IL 内嵌资源）→ 构建时嵌入。null = 无资源。</summary>
         private readonly Cocoa.CodeAnalysis.PeResourceOptions? _resourceOptions;
 
+        /// <summary>PE 子系统（2=Windows GUI，3=Console）；netfx/netcore 的 exe 头部均写入该值。</summary>
+        private readonly ushort _subsystem;
+
         private readonly Dictionary<NamedTypeSymbol, IlTypeDef> _classTypeDefs = new Dictionary<NamedTypeSymbol, IlTypeDef>();
         private readonly Dictionary<FieldSymbol, IlFieldDef> _fieldDefs = new Dictionary<FieldSymbol, IlFieldDef>();
 
@@ -98,11 +101,12 @@ namespace Cocoa.CodeGen.Managed
         private static bool IsClosureEnvironmentClass(NamedTypeSymbol classType)
             => Cocoa.CodeAnalysis.Contracts.ClosureContract.IsEnvironmentClass(classType);
 
-        private IlEmitter(string moduleName, string[] references, ImmutableDictionary<object, string>? coaAssemblies = null, Cocoa.CodeAnalysis.PeVersionInfo? versionInfo = null, Cocoa.CodeAnalysis.PeResourceOptions? resourceOptions = null)
+        private IlEmitter(string moduleName, string[] references, ImmutableDictionary<object, string>? coaAssemblies = null, Cocoa.CodeAnalysis.PeVersionInfo? versionInfo = null, Cocoa.CodeAnalysis.PeResourceOptions? resourceOptions = null, ushort subsystem = 3)
         {
             _moduleName = moduleName;
             _coaAssemblies = coaAssemblies ?? ImmutableDictionary<object, string>.Empty;
             _resourceOptions = resourceOptions;
+            _subsystem = subsystem;
             BuildCoaOverloadGroups();
             _metadata = new MetadataBuilder(moduleName, moduleName, versionInfo);
             _framework = new IlFramework(_metadata, references);
@@ -138,14 +142,14 @@ namespace Cocoa.CodeGen.Managed
             return Emit(program, moduleName, references, outputPath, target, emitLibrary, coaAssemblies, versionInfo: null, resourceOptions: null, publishPublicSurface);
         }
 
-        internal static ImmutableArray<Diagnostic> Emit(BoundProgram program, string moduleName, string[] references, string outputPath, IlTarget target, bool emitLibrary, ImmutableDictionary<object, string>? coaAssemblies, Cocoa.CodeAnalysis.PeVersionInfo? versionInfo, Cocoa.CodeAnalysis.PeResourceOptions? resourceOptions, bool publishPublicSurface = false)
+        internal static ImmutableArray<Diagnostic> Emit(BoundProgram program, string moduleName, string[] references, string outputPath, IlTarget target, bool emitLibrary, ImmutableDictionary<object, string>? coaAssemblies, Cocoa.CodeAnalysis.PeVersionInfo? versionInfo, Cocoa.CodeAnalysis.PeResourceOptions? resourceOptions, bool publishPublicSurface = false, ushort subsystem = 3)
         {
             if (program.Diagnostics.HasErrors())
             {
                 return program.Diagnostics;
             }
 
-            var emitter = new IlEmitter(moduleName, references, coaAssemblies, versionInfo, resourceOptions);
+            var emitter = new IlEmitter(moduleName, references, coaAssemblies, versionInfo, resourceOptions, subsystem);
 
             return emitter.Emit(program, outputPath, target, emitLibrary, publishPublicSurface);
         }
@@ -465,7 +469,7 @@ namespace Cocoa.CodeGen.Managed
 
             var pdbGuid = Cocoa.CodeGen.ObjectFormat.PE.PdbWriter.MakeGuid(_moduleName);
             var pdbPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(outputPath) ?? ".", _moduleName + ".pdb");
-            var pe = ManagedPEWriter.Build(_moduleName, methods, bodies, _metadata, entryPointToken, target, win32Resources, (pdbGuid, pdbPath));
+            var pe = ManagedPEWriter.Build(_moduleName, methods, bodies, _metadata, entryPointToken, target, win32Resources, (pdbGuid, pdbPath), _subsystem);
 
             File.WriteAllBytes(outputPath, pe);
             EmitPortablePdb(pe, outputPath, orderedFunctions, classes, methodSequencePoints, pdbGuid, pdbPath);
