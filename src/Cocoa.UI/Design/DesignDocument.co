@@ -158,6 +158,14 @@ namespace System.UI.Design
             {
                 prefix = "radioButton"
             }
+            else if kind == DesignItemKind.ComboBox
+            {
+                prefix = "comboBox"
+            }
+            else if kind == DesignItemKind.ScrollViewer
+            {
+                prefix = "scrollViewer"
+            }
 
             return prefix + (_count + 1).ToString()
         }
@@ -214,6 +222,18 @@ namespace System.UI.Design
                 item.Text = "Radio"
                 item.Width = 100
                 item.Height = 18
+            }
+            else if kind == DesignItemKind.ComboBox
+            {
+                item.Text = "Alpha;Beta;Gamma"
+                item.Width = 160
+                item.Height = 24
+            }
+            else if kind == DesignItemKind.ScrollViewer
+            {
+                item.Text = "scroll content"
+                item.Width = 180
+                item.Height = 120
             }
 
             Add(item)

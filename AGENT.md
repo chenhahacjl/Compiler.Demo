@@ -1030,6 +1030,30 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`RetainedDesignTests.Design_MultiSelectAlignReorder_Evaluator`；round-trip 增加 RadioButton；
         CodeAnalysis 2034/2034；六样例 + Designer + NativeUI 重建。
       - 限制：ComboBox/ScrollViewer 等带 Items/嵌套内容控件未进设计器；未嵌入 Avalonia IDE。
+    - **切片 R4b-2：ComboBox/ScrollViewer + Avalonia IDE 设计器（2026-12-09）**：
+      - Co 模型：`DesignItemKind.ComboBox/ScrollViewer`；`DesignItem.SelectedIndex`；
+        ComboBox 用 `';'` 分隔 Items（Text），ScrollViewer 用 Text 作单 TextBlock 内容。
+      - writer/reader：生成 `Items = SplitItems("...")` / `Content = MakeLabel("...")` 及类内小助手；
+        reader 只把 `... = new X()` 行当控件、解析 SplitItems/MakeLabel/SelectedIndex。
+      - 样例 Designer 工具栏加 Combo/Scroll；round-trip/生成代码测试覆盖。
+      - Avalonia IDE（`src/Cocoa.IDE/Design`）：`DesignModel`（文档/项/历史）、`DesignCodec`
+        （与 Co 格式互通）、`DesignerWindow`（工具箱 7 类、层级、画布拖拽+吸附、属性、对齐、
+        撤销/重做、Save/Load）；菜单「视图 > 窗体设计器…」+ `--designer` 启动。
+      - 实机：IDE 设计器添加 4 控件/拖拽 Left=80,Top=60/Save→Load；IDE 写出的 `.Design.co`
+        经 Co 工具链编译并由 Skia 渲染成功。
+      - 验证：CodeAnalysis 2034/2034；六样例 + Designer + NativeUI 重建；`dotnet build Cocoa.IDE` 0 警告。
+      - 限制：设计器为单窗口 MVP，尚无多选/框选/缩放句柄（属性面板改尺寸）；无 NativeControlHost 实时预览。
+    - **修复：窗口实时缩放白屏（2026-12-09）**：
+      - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
+        松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，
+        类过程按默认按钮外观重画。
+      - 修复：`skia_shim.c` 新增原生 `cocoa_host_wndproc`（WM_PAINT/WM_ERASEBKGND 填暗色，
+        其它交还 DefWindowProcW）并导出 `cocoa_ui_host_wndproc`；`Win32Window.Create` 用
+        `LoadLibraryW + GetProcAddress(ANSI u8[]) + SetWindowLongPtrW(GWLP_WNDPROC)` 子类化。
+      - `GetProcAddress` 显式传 ANSI 字节（本语言 string 默认 LPWSTR 编组），避免取不到符号。
+      - 缺失 Skia shim（纯 GDI 回退）时静默跳过，仅实时缩放观感略差。
+      - 验证：x64 shim 重建 + SHA256 更新；六样例 + Designer + NativeUI 重建；
+        CodeAnalysis 2034/2034、Integration 294/294；实时拖动截图确认深色无白屏。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

@@ -375,6 +375,16 @@ class DesignWindow extends Window
         addRadio.Command = new AddItemCommand(surface, DesignItemKind.RadioButton, status)
         tools.Children.Add(addRadio)
 
+        var addCombo = new Button()
+        addCombo.Content = "Combo"
+        addCombo.Command = new AddItemCommand(surface, DesignItemKind.ComboBox, status)
+        tools.Children.Add(addCombo)
+
+        var addScroll = new Button()
+        addScroll.Content = "Scroll"
+        addScroll.Command = new AddItemCommand(surface, DesignItemKind.ScrollViewer, status)
+        tools.Children.Add(addScroll)
+
         var del = new Button()
         del.Content = "Delete"
         del.Command = new DeleteItemCommand(surface, status)

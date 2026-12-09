@@ -11,6 +11,8 @@ namespace System.UI.Design
         TextBox = 2,
         CheckBox = 3,
         RadioButton = 4,
+        ComboBox = 5,
+        ScrollViewer = 6,
     }
 
     public class DesignItem
@@ -22,6 +24,7 @@ namespace System.UI.Design
         private field _width: i32
         private field _height: i32
         private field _text: string
+        private field _selectedIndex: i32
 
         public constructor()
         {
@@ -32,6 +35,7 @@ namespace System.UI.Design
             _width = 100
             _height = 28
             _text = ""
+            _selectedIndex = 0
         }
 
         public property Name: string
@@ -70,10 +74,18 @@ namespace System.UI.Design
             set { _height = value }
         }
 
+        /// <summary>文本：普通控件为显示文本；ComboBox 为 ';' 分隔的候选项；ScrollViewer 为内容文本。</summary>
         public property Text: string
         {
             get { return _text }
             set { _text = value }
+        }
+
+        /// <summary>ComboBox 选中索引。</summary>
+        public property SelectedIndex: i32
+        {
+            get { return _selectedIndex }
+            set { _selectedIndex = value }
         }
 
         /// <summary>深拷贝（撤销/重做快照用）。</summary>
@@ -87,6 +99,7 @@ namespace System.UI.Design
             copy.Width = _width
             copy.Height = _height
             copy.Text = _text
+            copy.SelectedIndex = _selectedIndex
             return copy
         }
 
@@ -110,6 +123,16 @@ namespace System.UI.Design
             if _kind == DesignItemKind.RadioButton
             {
                 return "RadioButton"
+            }
+
+            if _kind == DesignItemKind.ComboBox
+            {
+                return "ComboBox"
+            }
+
+            if _kind == DesignItemKind.ScrollViewer
+            {
+                return "ScrollViewer"
             }
 
             return "Button"

@@ -574,6 +574,45 @@ API int WINAPI cocoa_ui_last_error(void* handle, wchar_t* buffer, int capacity)
     return (int)wcslen(buffer);
 }
 
+// ---------------------------------------------------------------------------
+// 顶层窗口子类化：拖动边框实时缩放时，系统进入模态 resize 循环，本进程暂停绘制；
+// 顶层窗口若借用内建 BUTTON 类，会被系统画成白底按钮脸 + 居中标题 + 虚线焦点框。
+// 这里用暗色填客户区，避免该默认外观（其它消息交还 DefWindowProc）。
+// ---------------------------------------------------------------------------
+static LRESULT CALLBACK cocoa_host_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_ERASEBKGND)
+    {
+        HDC hdc = (HDC)wParam;
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+        HBRUSH brush = CreateSolidBrush(RGB(32, 32, 32));
+        FillRect(hdc, &rc, brush);
+        DeleteObject(brush);
+        return 1;
+    }
+
+    if (msg == WM_PAINT)
+    {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hWnd, &ps);
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+        HBRUSH brush = CreateSolidBrush(RGB(32, 32, 32));
+        FillRect(hdc, &rc, brush);
+        DeleteObject(brush);
+        EndPaint(hWnd, &ps);
+        return 0;
+    }
+
+    return DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+API void* WINAPI cocoa_ui_host_wndproc(void)
+{
+    return (void*)(WNDPROC)cocoa_host_wndproc;
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
 {
     (void)inst; (void)reserved;

@@ -23,8 +23,17 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            MainWindow.StartupPaths = desktop.Args ?? Array.Empty<string>();
-            desktop.MainWindow = new MainWindow();
+            var args = desktop.Args ?? Array.Empty<string>();
+            if (args.Any(a => string.Equals(a, "--designer", StringComparison.OrdinalIgnoreCase)))
+            {
+                // 直接用设计器作为主窗口（IDE 内或独立启动均可）
+                desktop.MainWindow = new Design.DesignerWindow();
+            }
+            else
+            {
+                MainWindow.StartupPaths = args;
+                desktop.MainWindow = new MainWindow();
+            }
         }
         base.OnFrameworkInitializationCompleted();
     }

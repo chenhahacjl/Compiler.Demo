@@ -58,6 +58,8 @@
                 <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
                 <Separator />
+                <MenuItem Header="窗体设计器…" Click="OnOpenFormDesigner" />
+                <Separator />
                 <MenuItem Header="主题">
                     <MenuItem Header="深色" Command="{Binding SetThemeCommand}" CommandParameter="Dark" />
                     <MenuItem Header="浅色" Command="{Binding SetThemeCommand}" CommandParameter="Light" />

@@ -1,0 +1,204 @@
+using System.Collections.Generic;
+
+namespace Cocoa.IDE.Design;
+
+/// <summary>设计期控件类型（与 Co 侧 System.UI.Design.DesignItemKind 对齐）。</summary>
+public enum DesignItemKind
+{
+    Button = 0,
+    TextBlock = 1,
+    TextBox = 2,
+    CheckBox = 3,
+    RadioButton = 4,
+    ComboBox = 5,
+    ScrollViewer = 6,
+}
+
+/// <summary>设计期控件快照（对应 Co 侧 DesignItem）。</summary>
+public sealed class DesignItem
+{
+    public string Name { get; set; } = "";
+    public DesignItemKind Kind { get; set; } = DesignItemKind.Button;
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Width { get; set; } = 100;
+    public int Height { get; set; } = 28;
+
+    /// <summary>普通控件显示文本；ComboBox 为 ';' 分隔候选项；ScrollViewer 为内容文本。</summary>
+    public string Text { get; set; } = "";
+
+    public int SelectedIndex { get; set; }
+
+    public string TypeName => Kind switch
+    {
+        DesignItemKind.TextBlock => "TextBlock",
+        DesignItemKind.TextBox => "TextBox",
+        DesignItemKind.CheckBox => "CheckBox",
+        DesignItemKind.RadioButton => "RadioButton",
+        DesignItemKind.ComboBox => "ComboBox",
+        DesignItemKind.ScrollViewer => "ScrollViewer",
+        _ => "Button",
+    };
+
+    public DesignItem Clone() => (DesignItem)MemberwiseClone();
+}
+
+/// <summary>设计期窗体文档（对应 Co 侧 DesignDocument）。</summary>
+public sealed class DesignDocument
+{
+    private readonly List<DesignItem> _items = new();
+
+    public string Namespace { get; set; } = "DesignerDemo";
+    public string ClassName { get; set; } = "Form1";
+    public string Title { get; set; } = "Form1";
+    public int Width { get; set; } = 640;
+    public int Height { get; set; } = 480;
+
+    public IReadOnlyList<DesignItem> Items => _items;
+    public int Count => _items.Count;
+    public DesignItem this[int index] => _items[index];
+
+    public void Clear() => _items.Clear();
+
+    public void Add(DesignItem item) => _items.Add(item);
+
+    public void RemoveAt(int index)
+    {
+        if (index < 0 || index >= _items.Count) return;
+        _items.RemoveAt(index);
+    }
+
+    /// <summary>层级重排：把 sourceIndex 移到 targetIndex。</summary>
+    public void Move(int sourceIndex, int targetIndex)
+    {
+        if (sourceIndex < 0 || sourceIndex >= _items.Count ||
+            targetIndex < 0 || targetIndex >= _items.Count ||
+            sourceIndex == targetIndex) return;
+
+        var item = _items[sourceIndex];
+        _items.RemoveAt(sourceIndex);
+        _items.Insert(targetIndex, item);
+    }
+
+    public string NextName(DesignItemKind kind)
+    {
+        var prefix = kind switch
+        {
+            DesignItemKind.TextBlock => "textBlock",
+            DesignItemKind.TextBox => "textBox",
+            DesignItemKind.CheckBox => "checkBox",
+            DesignItemKind.RadioButton => "radioButton",
+            DesignItemKind.ComboBox => "comboBox",
+            DesignItemKind.ScrollViewer => "scrollViewer",
+            _ => "button",
+        };
+        return prefix + (_items.Count + 1);
+    }
+
+    public DesignItem AddItem(DesignItemKind kind)
+    {
+        var item = new DesignItem
+        {
+            Kind = kind,
+            Name = NextName(kind),
+            Left = 20 + _items.Count * 8,
+            Top = 20 + _items.Count * 8,
+            Width = 120,
+            Height = 28,
+            Text = "Button",
+        };
+
+        switch (kind)
+        {
+            case DesignItemKind.TextBlock:
+                item.Text = "Label";
+                item.Width = 100;
+                item.Height = 18;
+                break;
+            case DesignItemKind.TextBox:
+                item.Text = "";
+                item.Width = 160;
+                item.Height = 24;
+                break;
+            case DesignItemKind.CheckBox:
+                item.Text = "Check";
+                item.Width = 100;
+                item.Height = 18;
+                break;
+            case DesignItemKind.RadioButton:
+                item.Text = "Radio";
+                item.Width = 100;
+                item.Height = 18;
+                break;
+            case DesignItemKind.ComboBox:
+                item.Text = "Alpha;Beta;Gamma";
+                item.Width = 160;
+                item.Height = 24;
+                break;
+            case DesignItemKind.ScrollViewer:
+                item.Text = "scroll content";
+                item.Width = 180;
+                item.Height = 120;
+                break;
+        }
+
+        _items.Add(item);
+        return item;
+    }
+
+    public DesignDocument Clone()
+    {
+        var copy = new DesignDocument
+        {
+            Namespace = Namespace,
+            ClassName = ClassName,
+            Title = Title,
+            Width = Width,
+            Height = Height,
+        };
+        foreach (var item in _items) copy.Add(item.Clone());
+        return copy;
+    }
+}
+
+/// <summary>文档快照撤销/重做（对应 Co 侧 DesignHistory）。</summary>
+public sealed class DesignHistory
+{
+    private readonly List<DesignDocument> _undo = new();
+    private readonly List<DesignDocument> _redo = new();
+
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+    public int UndoCount => _undo.Count;
+    public int RedoCount => _redo.Count;
+
+    public void Clear()
+    {
+        _undo.Clear();
+        _redo.Clear();
+    }
+
+    public void Record(DesignDocument doc)
+    {
+        _undo.Add(doc.Clone());
+        _redo.Clear();
+    }
+
+    public DesignDocument? Undo(DesignDocument current)
+    {
+        if (_undo.Count == 0) return null;
+        _redo.Add(current.Clone());
+        var prev = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+        return prev;
+    }
+
+    public DesignDocument? Redo(DesignDocument current)
+    {
+        if (_redo.Count == 0) return null;
+        _undo.Add(current.Clone());
+        var next = _redo[^1];
+        _redo.RemoveAt(_redo.Count - 1);
+        return next;
+    }
+}

@@ -206,11 +206,13 @@ namespace DesignerDemo
 - 无对齐（Horizontal/VerticalAlignment）、无 Margin；ScrollViewer/ComboBox 暂无滚动条。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - 无 XAML。
-- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton；ComboBox/ScrollViewer 等带
-  Items/嵌套内容 的控件尚未进设计器（代码回读为行级受限子集）。
+- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer；
+  ComboBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
-- 仍未嵌入 Avalonia IDE（`src/Cocoa.IDE`）：保留式 UI 是 Win32/Skia 宿主，
-  嵌入需 NativeControlHost/外部工具等互操作方案。
+- Avalonia IDE（`src/Cocoa.IDE`）已内置设计器：菜单「视图 > 窗体设计器…」或 `--designer` 启动；
+  C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
+- 宿主：Skia 宿主经原生 WndProc 子类化，拖动边框实时缩放时填暗色（不再白屏）；
+  纯 GDI 回退缺少该 shim 导出时仍可能短暂显示按钮默认外观（松手恢复）。
 - `string.Split` 的 IL facade 重定向已修复（`Split(char)` → BCL `Split(char[])` params 展开），
   设计器 reader 使用正常 `Split`；回归见 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
 

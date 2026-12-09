@@ -147,6 +147,12 @@ public partial class MainWindow : Window
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
 
+    private void OnOpenFormDesigner(object? sender, RoutedEventArgs e)
+    {
+        var designer = new Design.DesignerWindow();
+        designer.Show(this);
+    }
+
     private async void OnOptionsClick(object? sender, RoutedEventArgs e)
     {
         var dialog = new OptionsDialog();

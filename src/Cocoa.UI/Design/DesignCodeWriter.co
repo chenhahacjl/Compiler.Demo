@@ -1,6 +1,7 @@
 // Cocoa UI 库 · System.UI.Design · 设计器代码生成
 // DesignCodeWriter —— 把 DesignDocument 生成 `Form.Design.co`（partial Window + InitializeComponent()）。
 // 生成代码只使用保留式控件 API（Canvas + Left/Top/Width/Height），可被 DesignCodeReader 回读。
+// 带 Items/嵌套内容的控件用生成类内的小助手承载（SplitItems/MakeLabel），保持回读简单。
 
 namespace System.UI.Design
 {
@@ -31,6 +32,8 @@ namespace System.UI.Design
             s = s + "            var canvas = new Canvas()\n"
             s = s + "            Content = canvas\n"
 
+            var needSplit = false
+            var needLabel = false
             var i: i32 = 0
             while i < doc.Count
             {
@@ -46,6 +49,18 @@ namespace System.UI.Design
                 {
                     s = s + "            " + item.Name + ".Text = " + Quote(item.Text) + "\n"
                 }
+                else if item.Kind == DesignItemKind.ComboBox
+                {
+                    s = s + "            " + item.Name + ".Items = SplitItems(" + Quote(item.Text) + ")\n"
+                    s = s + "            " + item.Name + ".SelectedIndex = " + item.SelectedIndex.ToString() + "\n"
+                    needSplit = true
+                }
+                else if item.Kind == DesignItemKind.ScrollViewer
+                {
+                    s = s + "            " + item.Name + ".Content = MakeLabel(" + Quote(item.Text) + ")\n"
+                    s = s + "            " + item.Name + ".ViewportHeight = " + F32(item.Height) + "\n"
+                    needLabel = true
+                }
                 else
                 {
                     s = s + "            " + item.Name + ".Content = " + Quote(item.Text) + "\n"
@@ -56,6 +71,27 @@ namespace System.UI.Design
             }
 
             s = s + "        }\n"
+
+            if needSplit
+            {
+                s = s + "\n"
+                s = s + "        private function SplitItems(text: string): string[]\n"
+                s = s + "        {\n"
+                s = s + "            return text.Split(';')\n"
+                s = s + "        }\n"
+            }
+
+            if needLabel
+            {
+                s = s + "\n"
+                s = s + "        private function MakeLabel(text: string): TextBlock\n"
+                s = s + "        {\n"
+                s = s + "            var label = new TextBlock()\n"
+                s = s + "            label.Text = text\n"
+                s = s + "            return label\n"
+                s = s + "        }\n"
+            }
+
             s = s + "    }\n"
             s = s + "}\n"
             return s

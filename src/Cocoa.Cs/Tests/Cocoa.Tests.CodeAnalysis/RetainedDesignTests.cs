@@ -106,6 +106,21 @@ function Main(): i32
     r.Height = 18
     r.Text = ""R1""
 
+    var c = doc.AddItem(DesignItemKind.ComboBox)
+    c.Left = 10
+    c.Top = 100
+    c.Width = 140
+    c.Height = 24
+    c.Text = ""A;B;C""
+    c.SelectedIndex = 1
+
+    var sc = doc.AddItem(DesignItemKind.ScrollViewer)
+    sc.Left = 20
+    sc.Top = 140
+    sc.Width = 180
+    sc.Height = 80
+    sc.Text = ""scroll""
+
     var code = DesignCodeWriter.ToCode(doc)
     var back = DesignCodeReader.FromCode(code)
     Console.WriteLine(back.ClassName + ""|"" + back.Title + ""|"" + back.Width.ToString() + ""|"" + back.Height.ToString() + ""|"" + back.Count.ToString())
@@ -123,10 +138,12 @@ function Main(): i32
 }";
 
         private const string RoundTripExpected =
-            "Form2|Demo|800|600|3\n" +
+            "Form2|Demo|800|600|5\n" +
             "button1|0|10|12|90|30|OK\n" +
             "textBox2|2|40|60|150|24|hello\n" +
             "radioButton3|4|200|12|100|18|R1\n" +
+            "comboBox4|5|10|100|140|24|A;B;C\n" +
+            "scrollViewer5|6|20|140|180|80|scroll\n" +
             "True\n" +
             "True\n";
 
@@ -162,6 +179,18 @@ function Main(): i32
     t.Top = 78
     t.Width = 160
     t.Height = 24
+    var c = doc.AddItem(DesignItemKind.ComboBox)
+    c.Left = 20
+    c.Top = 100
+    c.Width = 140
+    c.Height = 24
+    c.Text = ""A;B;C""
+    var s = doc.AddItem(DesignItemKind.ScrollViewer)
+    s.Left = 20
+    s.Top = 140
+    s.Width = 180
+    s.Height = 80
+    s.Text = ""scroll""
     Console.Write(DesignCodeWriter.ToCode(doc))
     return 0
 }";
@@ -180,8 +209,12 @@ function Main(): i32
     f.Render(dl)
     var c0 = f.Content.Children[0]
     var c1 = f.Content.Children[1]
+    var c2 = f.Content.Children[2]
+    var c3 = f.Content.Children[3]
     Console.WriteLine(i32(c0.Bounds.X).ToString() + ""|"" + i32(c0.Bounds.Y).ToString())
     Console.WriteLine(i32(c1.Bounds.X).ToString() + ""|"" + i32(c1.Bounds.Y).ToString())
+    Console.WriteLine(i32(c2.Bounds.X).ToString() + ""|"" + i32(c2.Bounds.Y).ToString())
+    Console.WriteLine(i32(c3.Bounds.X).ToString() + ""|"" + i32(c3.Bounds.Y).ToString())
     Console.WriteLine(f.Content.Children.Count.ToString())
     return 0
 }";
@@ -196,7 +229,7 @@ function Main(): i32
             var compiled = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
             compiled.Add(SyntaxTree.Parse(code));
             compiled.Add(SyntaxTree.Parse(GeneratedConsumer));
-            Assert.Equal("Demo\n20|20\n128|78\n2\n", Run(compiled));
+            Assert.Equal("Demo\n20|20\n128|78\n20|100\n20|140\n4\n", Run(compiled));
         }
 
         private const string SurfaceHarness = @"

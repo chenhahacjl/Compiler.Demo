@@ -52,7 +52,7 @@ namespace System.UI.Design
                     {
                         doc.Height = i32.Parse(AfterEquals(line))
                     }
-                    else if line.StartsWith("var ") && line.Contains(" = new ")
+                    else if line.StartsWith("var ") && line.Contains(" = new ") && line.EndsWith("()")
                     {
                         let name = Between(line, "var ", " = new ")
                         let type = Between(line, " = new ", "()")
@@ -74,9 +74,21 @@ namespace System.UI.Design
                         {
                             current.Name = Unquote(AfterEquals(line))
                         }
+                        else if line.Contains(".Items = SplitItems(")
+                        {
+                            current.Text = StringArg(line)
+                        }
+                        else if line.Contains(".Content = MakeLabel(")
+                        {
+                            current.Text = StringArg(line)
+                        }
                         else if line.Contains(".Content = ") || line.Contains(".Text = ")
                         {
                             current.Text = Unquote(AfterEquals(line))
+                        }
+                        else if line.Contains(".SelectedIndex = ")
+                        {
+                            current.SelectedIndex = i32.Parse(AfterEquals(line))
                         }
                         else if line.Contains(".Left = ")
                         {
@@ -125,7 +137,35 @@ namespace System.UI.Design
                 return DesignItemKind.RadioButton
             }
 
+            if type == "ComboBox"
+            {
+                return DesignItemKind.ComboBox
+            }
+
+            if type == "ScrollViewer"
+            {
+                return DesignItemKind.ScrollViewer
+            }
+
             return DesignItemKind.Button
+        }
+
+        /// <summary>取行内第一个双引号字符串（`.Items = SplitItems("...")` / `.Content = MakeLabel("...")`）。</summary>
+        private static function StringArg(line: string): string
+        {
+            let first = line.IndexOf("\"")
+            if first < 0
+            {
+                return ""
+            }
+
+            let last = line.LastIndexOf("\"")
+            if last <= first
+            {
+                return ""
+            }
+
+            return Unquote(Slice(line, first, last + 1))
         }
 
         private static function Between(s: string, startToken: string, endToken: string): string
