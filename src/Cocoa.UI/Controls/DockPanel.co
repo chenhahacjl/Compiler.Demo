@@ -1,0 +1,160 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// DockPanel —— 停靠布局（WPF DockPanel 最小面）：
+// 子元素按 Dock（Left/Top/Right/Bottom）依次占用剩余空间；LastChildFill 时最后一个填满剩余。
+
+namespace System.UI.Controls
+{
+    public class DockPanel extends Panel
+    {
+        private field _lastChildFill: bool
+
+        public constructor()
+        {
+            _lastChildFill = true
+        }
+
+        public property LastChildFill: bool
+        {
+            get
+            {
+                return _lastChildFill
+            }
+            set
+            {
+                _lastChildFill = value
+                InvalidateMeasure()
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var remainW = availableW
+            var remainH = availableH
+            var usedW = f32(0.0)
+            var usedH = f32(0.0)
+            var lastW = f32(0.0)
+            var lastH = f32(0.0)
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let isLast = _lastChildFill && i == _children.Count - 1
+                child.MeasureIn(remainW, remainH)
+                let cw = child.DesiredSize.Width
+                let ch = child.DesiredSize.Height
+
+                if isLast
+                {
+                    lastW = cw
+                    lastH = ch
+                }
+                else if child.Dock == DockPosition.Left || child.Dock == DockPosition.Right
+                {
+                    usedW = usedW + cw
+                    if ch > usedH
+                    {
+                        usedH = ch
+                    }
+
+                    remainW = remainW - cw
+                }
+                else
+                {
+                    usedH = usedH + ch
+                    if cw > usedW
+                    {
+                        usedW = cw
+                    }
+
+                    remainH = remainH - ch
+                }
+
+                if remainW < f32(0.0)
+                {
+                    remainW = f32(0.0)
+                }
+
+                if remainH < f32(0.0)
+                {
+                    remainH = f32(0.0)
+                }
+
+                i = i + 1
+            }
+
+            SetDesired(usedW + lastW, usedH + lastH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            var cx = x
+            var cy = y
+            var cw = w
+            var ch = h
+            var right = x + w
+            var bottom = y + h
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                if _lastChildFill && i == _children.Count - 1
+                {
+                    child.ArrangeIn(cx, cy, cw, ch)
+                    return
+                }
+
+                var cdw = child.DesiredSize.Width
+                var cdh = child.DesiredSize.Height
+                if cdw > cw
+                {
+                    cdw = cw
+                }
+
+                if cdh > ch
+                {
+                    cdh = ch
+                }
+
+                if child.Dock == DockPosition.Left
+                {
+                    child.ArrangeIn(cx, cy, cdw, ch)
+                    cx = cx + cdw
+                    cw = cw - cdw
+                }
+                else if child.Dock == DockPosition.Right
+                {
+                    child.ArrangeIn(right - cdw, cy, cdw, ch)
+                    right = right - cdw
+                    cw = cw - cdw
+                }
+                else if child.Dock == DockPosition.Top
+                {
+                    child.ArrangeIn(cx, cy, cw, cdh)
+                    cy = cy + cdh
+                    ch = ch - cdh
+                }
+                else
+                {
+                    child.ArrangeIn(cx, bottom - cdh, cw, cdh)
+                    bottom = bottom - cdh
+                    ch = ch - cdh
+                }
+
+                if cw < f32(0.0)
+                {
+                    cw = f32(0.0)
+                }
+
+                if ch < f32(0.0)
+                {
+                    ch = f32(0.0)
+                }
+
+                i = i + 1
+            }
+        }
+    }
+}

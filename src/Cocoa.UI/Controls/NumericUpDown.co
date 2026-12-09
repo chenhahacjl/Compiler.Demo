@@ -1,0 +1,192 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// NumericUpDown —— 整数步进控件（WinForms NumericUpDown 最小面）：
+// 右侧 -/+ 按钮、↑/→ 增加、↓/← 减少、Home/End 取端点、滚轮步进。
+
+namespace System.UI.Controls
+{
+    public class NumericUpDown extends Control
+    {
+        private field _value: i32
+        private field _minimum: i32
+        private field _maximum: i32
+        private field _command: ICommand
+
+        public constructor()
+        {
+            _value = 0
+            _minimum = 0
+            _maximum = 100
+            _command = null
+        }
+
+        public property Minimum: i32
+        {
+            get
+            {
+                return _minimum
+            }
+            set
+            {
+                _minimum = value
+                ApplyValue(_value, false)
+            }
+        }
+
+        public property Maximum: i32
+        {
+            get
+            {
+                return _maximum
+            }
+            set
+            {
+                _maximum = value
+                ApplyValue(_value, false)
+            }
+        }
+
+        public property Value: i32
+        {
+            get
+            {
+                return _value
+            }
+            set
+            {
+                ApplyValue(value, true)
+            }
+        }
+
+        /// <summary>值改变时执行（可选）。</summary>
+        public property Command: ICommand
+        {
+            get
+            {
+                return _command
+            }
+            set
+            {
+                _command = value
+            }
+        }
+
+        private function ApplyValue(v: i32, notify: bool): void
+        {
+            var next = v
+            if next < _minimum
+            {
+                next = _minimum
+            }
+
+            if next > _maximum
+            {
+                next = _maximum
+            }
+
+            if next != _value
+            {
+                _value = next
+                if notify && _command != null
+                {
+                    _command.Execute()
+                }
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(120.0), f32(26.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
+            let btnW = f32(20.0)
+            let right = x + w
+
+            ctx.FillRect(x, y, w, h, ctx.Color(7))
+            ctx.StrokeRect(x, y, w, h, ctx.Color(2))
+            ctx.Text(x + f32(8.0), y + f32(4.0), ctx.Color(0), _value.ToString())
+
+            let minY = y + f32(1.0)
+            let btnH = h - f32(2.0)
+            ctx.FillRect(right - btnW * f32(2.0), minY, btnW, btnH, ctx.Color(3))
+            ctx.FillRect(right - btnW, minY, btnW, btnH, ctx.Color(3))
+            ctx.StrokeRect(right - btnW * f32(2.0), minY, btnW * f32(2.0), btnH, ctx.Color(2))
+
+            let minusW = ctx.MeasureText("-")
+            let plusW = ctx.MeasureText("+")
+            ctx.Text(right - btnW * f32(1.5) - minusW * f32(0.5), y + f32(4.0), ctx.Color(0), "-")
+            ctx.Text(right - btnW * f32(0.5) - plusW * f32(0.5), y + f32(4.0), ctx.Color(0), "+")
+
+            if IsFocused
+            {
+                ctx.StrokeRect(x - f32(2.0), y - f32(2.0), w + f32(4.0), h + f32(4.0), ctx.Color(12))
+            }
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            let btnW = f32(20.0)
+            let right = _bounds.X + _bounds.Width
+            if x >= right - btnW * f32(2.0) && x < right - btnW
+            {
+                ApplyValue(_value - 1, true)
+            }
+            else if x >= right - btnW
+            {
+                ApplyValue(_value + 1, true)
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if vk == 38 || vk == 39
+            {
+                ApplyValue(_value + 1, true)
+            }
+            else if vk == 40 || vk == 37
+            {
+                ApplyValue(_value - 1, true)
+            }
+            else if vk == 36
+            {
+                ApplyValue(_minimum, true)
+            }
+            else if vk == 35
+            {
+                ApplyValue(_maximum, true)
+            }
+        }
+
+        public override function OnMouseWheel(px: f32, py: f32, delta: f32): void
+        {
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            if delta > f32(0.0)
+            {
+                ApplyValue(_value + 1, true)
+            }
+            else if delta < f32(0.0)
+            {
+                ApplyValue(_value - 1, true)
+            }
+        }
+    }
+}

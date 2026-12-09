@@ -29,6 +29,11 @@ namespace System.UI
         protected field _gridColumn: i32
         protected field _gridRowSpan: i32
         protected field _gridColumnSpan: i32
+        protected field _dock: DockPosition
+        protected field _minWidth: f32
+        protected field _minHeight: f32
+        protected field _maxWidth: f32
+        protected field _maxHeight: f32
 
         public constructor()
         {
@@ -52,6 +57,11 @@ namespace System.UI
             _gridColumn = 0
             _gridRowSpan = 1
             _gridColumnSpan = 1
+            _dock = DockPosition.Left
+            _minWidth = f32(0.0)
+            _minHeight = f32(0.0)
+            _maxWidth = f32(0.0)
+            _maxHeight = f32(0.0)
         }
 
         public property Parent: UIElement
@@ -267,6 +277,73 @@ namespace System.UI
             }
         }
 
+        /// <summary>DockPanel 停靠方向（默认 Left）。</summary>
+        public property Dock: DockPosition
+        {
+            get
+            {
+                return _dock
+            }
+            set
+            {
+                _dock = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>最小/最大尺寸（0 = 不限制最大；最小 0 = 不限制最小）。</summary>
+        public property MinWidth: f32
+        {
+            get
+            {
+                return _minWidth
+            }
+            set
+            {
+                _minWidth = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property MinHeight: f32
+        {
+            get
+            {
+                return _minHeight
+            }
+            set
+            {
+                _minHeight = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property MaxWidth: f32
+        {
+            get
+            {
+                return _maxWidth
+            }
+            set
+            {
+                _maxWidth = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property MaxHeight: f32
+        {
+            get
+            {
+                return _maxHeight
+            }
+            set
+            {
+                _maxHeight = value
+                InvalidateMeasure()
+            }
+        }
+
         /// <summary>含外边距的期望宽度（供容器排布使用）。</summary>
         public property OuterWidth: f32
         {
@@ -404,6 +481,26 @@ namespace System.UI
                 dh = _height
             }
 
+            if _minWidth > f32(0.0) && dw < _minWidth
+            {
+                dw = _minWidth
+            }
+
+            if _minHeight > f32(0.0) && dh < _minHeight
+            {
+                dh = _minHeight
+            }
+
+            if _maxWidth > f32(0.0) && dw > _maxWidth
+            {
+                dw = _maxWidth
+            }
+
+            if _maxHeight > f32(0.0) && dh > _maxHeight
+            {
+                dh = _maxHeight
+            }
+
             _contentDesired = new Size(dw, dh)
             SetDesired(dw + mx, dh + my)
         }
@@ -440,6 +537,16 @@ namespace System.UI
                 cw = innerW
             }
 
+            if _minWidth > f32(0.0) && cw < _minWidth
+            {
+                cw = _minWidth
+            }
+
+            if _maxWidth > f32(0.0) && cw > _maxWidth
+            {
+                cw = _maxWidth
+            }
+
             if cw > innerW
             {
                 cw = innerW
@@ -453,6 +560,16 @@ namespace System.UI
             else if _vAlign == VerticalAlignment.Stretch
             {
                 ch = innerH
+            }
+
+            if _minHeight > f32(0.0) && ch < _minHeight
+            {
+                ch = _minHeight
+            }
+
+            if _maxHeight > f32(0.0) && ch > _maxHeight
+            {
+                ch = _maxHeight
             }
 
             if ch > innerH

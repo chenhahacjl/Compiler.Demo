@@ -1090,6 +1090,17 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 验证：CodeAnalysis 2023/2023（单测偶发 KeyNotFound 复跑通过）、Integration 294/294；
         全部 UI 样例 + NativeUI（native x64）重建；BasicUI/AdvancedUI/DeclarativeUI/NativeUI 截图正常。
       - 限制：native 后端暂不支持保留式控件（跨库虚表），保留式使用 IL/managed；文档已标注。
+    - **切片 R6：DockPanel + NumericUpDown + TabControl + Min/Max（2026-12-09）**：
+      - `UIElement`：新增 `Dock`（Left/Top/Right/Bottom）与 `MinWidth/MinHeight/MaxWidth/MaxHeight`；
+        `MeasureIn` 按显式尺寸→Min/Max 钳制，`ArrangeIn` 在槽位内再按 Min/Max 与对齐定位。
+      - 新增 `DockPanel`：按 `Dock` 顺序占用剩余空间，`LastChildFill` 时最后子项填充。
+      - 新增 `NumericUpDown`：整数 `Minimum/Maximum/Value/Command`、-/+ 按钮、↑→/↓←、Home/End、滚轮。
+      - 新增 `TabControl`/`TabItem`：`Add(header, content)`、`SelectedIndex`、点击标签/←→ 切换，
+        仅挂接当前页内容。
+      - 样例 `samples/Samples/UI/DockUI`：顶部工具栏/底部状态栏/左侧 TreeView 停靠 + TabControl 填充；
+        数字步进 + Add 更新总进度，实机点击切换标签/加数正常。
+      - 测试 `RetainedDockTabTests`：Dock 停靠/填充坐标、NumericUpDown 点击+键盘、Tab 切换、Min/Max。
+      - 文档：RetainedUI 手册 R6 API/样例/路线；AGENT 记录。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，

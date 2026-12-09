@@ -1,0 +1,135 @@
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Skia
+
+// DockUI（R6）：DockPanel + TabControl + NumericUpDown + TreeView。
+// 顶部工具栏与底部状态栏停靠，左侧导航停靠，TabControl 填满剩余区域。
+
+class AddCommand extends ICommand
+{
+    private field _num: NumericUpDown
+    private field _total: i32[]
+    private field _status: TextBlock
+    private field _progress: ProgressBar
+
+    public constructor(num: NumericUpDown, total: i32[], status: TextBlock, progress: ProgressBar)
+    {
+        _num = num
+        _total = total
+        _status = status
+        _progress = progress
+    }
+
+    public function Execute(): void
+    {
+        _total[0] = _total[0] + _num.Value
+        _status.Text = "total = " + _total[0].ToString()
+        _progress.Value = f32(_total[0]) / f32(100.0)
+    }
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI DockUI"
+        Width = 680
+        Height = 520
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var dock = new DockPanel()
+
+        var header = new TextBlock()
+        header.Text = "DockPanel + TabControl + NumericUpDown"
+        header.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        header.Dock = DockPosition.Top
+        header.Margin = new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(8.0))
+        dock.Children.Add(header)
+
+        var total = new i32[1]
+        total[0] = 0
+        var status = new TextBlock()
+        status.Text = "total = 0"
+        var progress = new ProgressBar()
+        progress.Value = f32(0.0)
+
+        var num = new NumericUpDown()
+        num.Minimum = 0
+        num.Maximum = 20
+        num.Value = 1
+
+        var toolbar = new StackPanel()
+        toolbar.Orientation = Orientation.Horizontal
+        toolbar.Spacing = f32(8.0)
+        toolbar.Dock = DockPosition.Top
+        toolbar.Margin = new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(8.0))
+        toolbar.Children.Add(num)
+
+        var add = new Button()
+        add.Content = "Add"
+        add.Command = new AddCommand(num, total, status, progress)
+        toolbar.Children.Add(add)
+        toolbar.Children.Add(status)
+        dock.Children.Add(toolbar)
+
+        var footer = new TextBlock()
+        footer.Text = "Dock: header/toolbar Top, footer Bottom, tree Left, tabs Fill"
+        footer.Dock = DockPosition.Bottom
+        footer.Margin = new Thickness(f32(0.0), f32(8.0), f32(0.0), f32(0.0))
+        dock.Children.Add(footer)
+
+        var tree = new TreeView()
+        tree.Dock = DockPosition.Left
+        tree.Width = f32(170.0)
+        tree.Margin = new Thickness(f32(0.0), f32(0.0), f32(8.0), f32(0.0))
+        var inputs = tree.Add("Inputs")
+        inputs.Add("Buttons")
+        inputs.Add("Sliders")
+        var display = tree.Add("Display")
+        display.Add("Tabs")
+        display.Add("Progress")
+        dock.Children.Add(tree)
+
+        var tabs = new TabControl()
+        var textPage = new StackPanel()
+        textPage.Spacing = f32(8.0)
+        var label = new TextBlock()
+        label.Text = "TextBox inside a tab page"
+        textPage.Children.Add(label)
+        var box = new TextBox()
+        box.Text = "type here"
+        textPage.Children.Add(box)
+        var check = new CheckBox()
+        check.Content = "Enable option"
+        textPage.Children.Add(check)
+        tabs.Add("Text", textPage)
+
+        var sliderPage = new StackPanel()
+        sliderPage.Spacing = f32(8.0)
+        var value = new Slider()
+        value.Label = "Value"
+        value.Minimum = f32(0.0)
+        value.Maximum = f32(100.0)
+        value.Value = f32(35.0)
+        sliderPage.Children.Add(value)
+        sliderPage.Children.Add(progress)
+        var hint = new TextBlock()
+        hint.Text = "←/→ switches tabs when the tab strip is focused"
+        sliderPage.Children.Add(hint)
+        tabs.Add("Controls", sliderPage)
+
+        dock.Children.Add(tabs)
+
+        root.Content = dock
+        Content = root
+    }
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new MainWindow())
+}

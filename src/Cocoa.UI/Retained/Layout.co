@@ -57,6 +57,15 @@ namespace System.UI
         Star = 2,
     }
 
+    /// <summary>DockPanel 停靠方向。</summary>
+    public enum DockPosition
+    {
+        Left = 0,
+        Top = 1,
+        Right = 2,
+        Bottom = 3,
+    }
+
     /// <summary>行/列的尺寸：Auto 按内容、Pixel 固定、Star 按权重分配剩余空间。</summary>
     public class GridLength
     {

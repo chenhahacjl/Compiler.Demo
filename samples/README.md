@@ -72,6 +72,7 @@ System.UI 保留式控件树（WPF 风格，见 [`docs/RetainedUI手册.md`](../
 |------|---------|------|
 | RetainedUI | 保留式基础控件 + 文本编辑/下拉/滚动 | IL + Skia |
 | GridUI | Grid Auto/Star 布局 + Margin/对齐 | IL + Skia |
+| DockUI | DockPanel + TabControl + NumericUpDown + TreeView | IL + Skia |
 | Calculator | 保留式计算器（Grid 5×4 + 键盘钩子） | IL + Skia |
 | Designer | 窗体设计器（生成 `Form.Design.co`） | IL + Skia |
 | BasicUI | 保留式控件总览（Slider/ProgressBar/GroupBox/TreeView） | IL + Skia |

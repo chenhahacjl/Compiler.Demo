@@ -1,0 +1,307 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// TabControl / TabItem —— 标签页容器（WPF TabControl 最小面）：
+// 顶部标签条 + 选中页内容；点击标签或 ←→ 切换。
+
+namespace System.UI.Controls
+{
+    public class TabItem
+    {
+        private field _header: string
+        private field _content: UIElement
+
+        public constructor(header: string, content: UIElement)
+        {
+            _header = header
+            _content = content
+        }
+
+        public property Header: string
+        {
+            get
+            {
+                return _header
+            }
+            set
+            {
+                _header = value
+            }
+        }
+
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _content = value
+            }
+        }
+    }
+
+    public class TabItemCollection
+    {
+        private field _items: TabItem[]
+        private field _count: i32
+        private field _owner: TabControl
+
+        public constructor(owner: TabControl)
+        {
+            _items = new TabItem[4]
+            _count = 0
+            _owner = owner
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[index: i32]: TabItem
+        {
+            get
+            {
+                return _items[index]
+            }
+        }
+
+        public function Add(item: TabItem): void
+        {
+            if item == null
+            {
+                return
+            }
+
+            if _count >= _items.Length
+            {
+                var next = new TabItem[_items.Length * 2]
+                var i: i32 = 0
+                while i < _count
+                {
+                    next[i] = _items[i]
+                    i = i + 1
+                }
+
+                _items = next
+            }
+
+            _items[_count] = item
+            _count = _count + 1
+            _owner.OnItemsChanged()
+        }
+    }
+
+    public class TabControl extends Control
+    {
+        private field _items: TabItemCollection
+        private field _selectedIndex: i32
+
+        public constructor()
+        {
+            _items = new TabItemCollection(this)
+            _selectedIndex = 0
+        }
+
+        public property Items: TabItemCollection
+        {
+            get
+            {
+                return _items
+            }
+        }
+
+        public property SelectedIndex: i32
+        {
+            get
+            {
+                return _selectedIndex
+            }
+            set
+            {
+                var next = value
+                if next < 0
+                {
+                    next = 0
+                }
+
+                if next >= _items.Count
+                {
+                    next = _items.Count - 1
+                }
+
+                if next < 0
+                {
+                    next = 0
+                }
+
+                if next != _selectedIndex
+                {
+                    _selectedIndex = next
+                    SyncContent()
+                    InvalidateMeasure()
+                }
+            }
+        }
+
+        public function Add(header: string, content: UIElement): TabItem
+        {
+            var item = new TabItem(header, content)
+            _items.Add(item)
+            return item
+        }
+
+        /// <summary>集合变化回调（TabItemCollection.Add 调用）：修复越界并挂接当前页。</summary>
+        public function OnItemsChanged(): void
+        {
+            if _items.Count <= 0
+            {
+                _selectedIndex = 0
+            }
+            else if _selectedIndex >= _items.Count
+            {
+                _selectedIndex = _items.Count - 1
+            }
+
+            SyncContent()
+            InvalidateMeasure()
+        }
+
+        private function SyncContent(): void
+        {
+            _children.Clear()
+            if _selectedIndex >= 0 && _selectedIndex < _items.Count
+            {
+                let content = _items[_selectedIndex].Content
+                if content != null
+                {
+                    _children.Add(content)
+                }
+            }
+        }
+
+        private function StripHeight(): f32
+        {
+            return f32(28.0)
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var stripW = f32(8.0)
+            var i: i32 = 0
+            while i < _items.Count
+            {
+                stripW = stripW + MeasureText(_items[i].Header) + f32(24.0)
+                i = i + 1
+            }
+
+            var contentW = f32(0.0)
+            var contentH = f32(0.0)
+            if _selectedIndex >= 0 && _selectedIndex < _items.Count
+            {
+                let content = _items[_selectedIndex].Content
+                if content != null
+                {
+                    content.MeasureIn(availableW, availableH - StripHeight())
+                    contentW = content.DesiredSize.Width
+                    contentH = content.DesiredSize.Height
+                }
+            }
+
+            var needW = stripW
+            if contentW > needW
+            {
+                needW = contentW
+            }
+
+            SetDesired(needW, StripHeight() + contentH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _selectedIndex >= 0 && _selectedIndex < _items.Count
+            {
+                let content = _items[_selectedIndex].Content
+                if content != null
+                {
+                    content.ArrangeIn(x, y + StripHeight(), w, h - StripHeight())
+                }
+            }
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let hh = StripHeight()
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, hh, ctx.Color(10))
+
+            var tx = _bounds.X + f32(4.0)
+            var i: i32 = 0
+            while i < _items.Count
+            {
+                let tabW = MeasureText(_items[i].Header) + f32(24.0)
+                var fill = ctx.Color(7)
+                if i == _selectedIndex
+                {
+                    fill = ctx.Color(3)
+                }
+
+                ctx.FillRect(tx, _bounds.Y, tabW, hh, fill)
+                ctx.StrokeRect(tx, _bounds.Y, tabW, hh, ctx.Color(2))
+                ctx.Text(tx + f32(12.0), _bounds.Y + f32(5.0), ctx.Color(0), _items[i].Header)
+                tx = tx + tabW
+                i = i + 1
+            }
+
+            if IsFocused
+            {
+                ctx.StrokeRect(_bounds.X - f32(1.0), _bounds.Y - f32(1.0), _bounds.Width + f32(2.0), hh + f32(2.0), ctx.Color(12))
+            }
+
+            RenderChildren(ctx)
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if y > _bounds.Y + StripHeight()
+            {
+                return
+            }
+
+            var tx = _bounds.X + f32(4.0)
+            var i: i32 = 0
+            while i < _items.Count
+            {
+                let tabW = MeasureText(_items[i].Header) + f32(24.0)
+                if x >= tx && x < tx + tabW
+                {
+                    SelectedIndex = i
+                    return
+                }
+
+                tx = tx + tabW
+                i = i + 1
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if vk == 37
+            {
+                SelectedIndex = _selectedIndex - 1
+            }
+            else if vk == 39
+            {
+                SelectedIndex = _selectedIndex + 1
+            }
+        }
+    }
+}
