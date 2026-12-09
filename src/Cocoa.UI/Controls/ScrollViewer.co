@@ -4,17 +4,20 @@
 
 namespace System.UI.Controls
 {
-    public class ScrollViewer extends UIElement
+    public class ScrollViewer extends Control
     {
         private field _content: UIElement
         private field _offset: f32
         private field _viewHeight: f32
+        private field _dragging: bool
 
         public constructor()
         {
             _content = null
             _offset = f32(0.0)
             _viewHeight = f32(120.0)
+            _dragging = false
+            Focusable = false
         }
 
         public property Content: UIElement
@@ -99,7 +102,17 @@ namespace System.UI.Controls
             ClampOffset()
             if _content != null
             {
-                _content.ArrangeIn(x, y - _offset, w, _content.DesiredSize.Height)
+                var contentW = w
+                if MaxOffset() > f32(0.0)
+                {
+                    contentW = w - f32(10.0)
+                    if contentW < f32(0.0)
+                    {
+                        contentW = f32(0.0)
+                    }
+                }
+
+                _content.ArrangeIn(x, y - _offset, contentW, _content.DesiredSize.Height)
             }
         }
 
@@ -113,6 +126,7 @@ namespace System.UI.Controls
             ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
             RenderChildren(ctx)
             ctx.PopClip()
+            RenderScrollbar(ctx)
         }
 
         public override function OnMouseWheel(px: f32, py: f32, delta: f32): void
@@ -131,7 +145,7 @@ namespace System.UI.Controls
             ClampOffset()
         }
 
-        private function ClampOffset(): void
+        private function MaxOffset(): f32
         {
             var maxOffset = f32(0.0)
             if _content != null
@@ -144,6 +158,12 @@ namespace System.UI.Controls
                 maxOffset = f32(0.0)
             }
 
+            return maxOffset
+        }
+
+        private function ClampOffset(): void
+        {
+            let maxOffset = MaxOffset()
             if _offset > maxOffset
             {
                 _offset = maxOffset
@@ -153,6 +173,88 @@ namespace System.UI.Controls
             {
                 _offset = f32(0.0)
             }
+        }
+
+        private function ScrollbarX(): f32
+        {
+            return _bounds.X + _bounds.Width - f32(10.0)
+        }
+
+        private function RenderScrollbar(ctx: RenderContext): void
+        {
+            let maxOffset = MaxOffset()
+            if maxOffset <= f32(0.0) || _content == null
+            {
+                return
+            }
+
+            let sbx = ScrollbarX()
+            let viewH = _bounds.Height
+            var thumbH = viewH * viewH / _content.DesiredSize.Height
+            if thumbH < f32(20.0)
+            {
+                thumbH = f32(20.0)
+            }
+
+            if thumbH > viewH
+            {
+                thumbH = viewH
+            }
+
+            let span = viewH - thumbH
+            let t = _offset / maxOffset
+            let thumbY = _bounds.Y + span * t
+
+            ctx.FillRect(sbx, _bounds.Y, f32(10.0), viewH, ctx.Color(7))
+            ctx.FillRect(sbx + f32(2.0), thumbY + f32(2.0), f32(6.0), thumbH - f32(4.0), ctx.Color(8))
+            ctx.StrokeRect(sbx, _bounds.Y, f32(10.0), viewH, ctx.Color(2))
+        }
+
+        private function UpdateScrollFromY(y: f32): void
+        {
+            let maxOffset = MaxOffset()
+            if maxOffset <= f32(0.0) || _bounds.Height <= f32(0.0)
+            {
+                return
+            }
+
+            var t = (y - _bounds.Y) / _bounds.Height
+            if t < f32(0.0)
+            {
+                t = f32(0.0)
+            }
+
+            if t > f32(1.0)
+            {
+                t = f32(1.0)
+            }
+
+            _offset = t * maxOffset
+            ClampOffset()
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if x < ScrollbarX() || MaxOffset() <= f32(0.0)
+            {
+                return
+            }
+
+            _dragging = true
+            UpdateScrollFromY(y)
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if _dragging
+            {
+                UpdateScrollFromY(y)
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            _dragging = false
         }
     }
 }

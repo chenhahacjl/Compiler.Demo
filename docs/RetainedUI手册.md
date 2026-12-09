@@ -1,7 +1,7 @@
-# Retained UI 手册（WPF 风格，R6）
+# Retained UI 手册（WPF 风格，R7）
 
-> 状态：R6（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + 窗体设计器 +
-> 布局（Grid / DockPanel / Margin / 对齐 / Min-Max）+ **即时控件 API 已删除**。
+> 状态：R7（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器（滚动条）+ 悬停提示 +
+> 窗体设计器 + 布局（Grid / DockPanel / Margin / 对齐 / Min-Max）+ **即时控件 API 已删除**。
 > `ImGui`/`ImGuiDrawList`/平台/渲染后端保留为底层渲染与输入设施。
 
 ## 1. 架构
@@ -108,6 +108,7 @@ function Main(): i32
 | `DockPanel` | `LastChildFill`；子元素用 `Dock`（Left/Top/Right/Bottom）停靠 |
 | `Thickness` | 四边外边距（`new Thickness(l,t,r,b)` / `Thickness.Uniform(v)`） |
 | `Min/Max` | `UIElement.MinWidth/MinHeight/MaxWidth/MaxHeight`（0 = 不限制） |
+| `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
 | `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
 | `TextBlock` | `Text`、`Foreground` |
 | `Button` | `Content`、`Command`（`ICommand.Execute()`）、点击/Enter/Space 触发 |
@@ -115,7 +116,7 @@ function Main(): i32
 | `CheckBox` | `Content`/`IsChecked`；点击整行（含标签文字）或 Enter/Space 切换 |
 | `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`；同组互斥，点击整行或 Enter/Space 选中 |
 | `ComboBox` | `Items`/`SelectedIndex`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
-| `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮滚动（R2 无滚动条） |
+| `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮 + 竖向滚动条（点击/拖动） |
 | `Canvas` | 绝对定位容器：子元素按 `Left/Top` 排列，`Width/Height > 0` 用显式尺寸（设计器画布） |
 | `Separator` | 水平分隔线 |
 | `ProgressBar` | `Value`（0..1） |
@@ -138,7 +139,8 @@ function Main(): i32
   `Up/Down` 改选、`Enter` 确认、`Esc` 关闭，弹层内点击选择。
 - TextBox：点击落位并按拖动选区、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
   IME 组合预览（下划线）与组合内光标、超宽水平滚动；`Enter/Esc` 取消焦点。
-- ScrollViewer：滚轮在视口内滚动，内容裁剪绘制。
+- ScrollViewer：滚轮在视口内滚动，内容裁剪绘制；竖向滚动条可点击/拖动。
+- ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
 - `Tab` / `Shift+Tab`：按视觉树顺序循环焦点（`Window.FocusNext`）。
 - 应用级快捷键：设置 `Window.KeyHandler`（`IKeyHandler.OnKey(vk)`，在 Tab 处理之后、
   焦点控件之前调用；计算器用它接管数字/运算符键）。
@@ -174,6 +176,7 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
   `RetainedLayoutTests`（Grid 固定像素/Star 比例/跨格、Margin、六向对齐、StackPanel 回归、Window KeyHandler）、
   `RetainedNewControlsTests`（Slider 拖动、TreeView 展开、GroupBox 折叠、TextBox.ChangeCommand）、
   `RetainedDockTabTests`（DockPanel 停靠/填充、NumericUpDown 点击与键盘、TabControl 切换、Min/Max）、
+  `RetainedScrollToolTipTests`（滚动条拖动偏移、ToolTip 悬停延迟绘制）、
   `RetainedDesignTests`（设计模型 round-trip、生成代码编译运行、画布选择/拖动/删除）。
 - 回归：跨库基类 IL 发射（`CoaInheritanceThreeBackendTests.Il_E2e_CrossLibrary_Derived_BaseCtor`）。
 
@@ -237,7 +240,7 @@ namespace DesignerDemo
 - 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
 - Grid 支持 Auto/Pixel/Star 与 Span；暂无 `SharedSizeGroup/GridSplitter/自动换行`。
 - 布局支持 `Margin` 与 `HorizontalAlignment/VerticalAlignment`；暂无 `Min/MaxWidth/Height`。
-- ScrollViewer/ComboBox 暂无滚动条。
+- ComboBox 弹层暂无滚动条（最多 6 行）。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - NumericUpDown 通过按钮/键盘/滚轮步进，暂无直接键入数字。
 - 无 XAML。
@@ -268,3 +271,4 @@ namespace DesignerDemo
 | R5b | ✅ Calculator 迁移到保留式（Grid 5×4 + 命令对象 + `Window.KeyHandler`/`IKeyHandler` 键盘钩子）（2026-12-09） |
 | R5c | ✅ 新增 ProgressBar/Slider/GroupBox/TreeView/Separator；迁移 BasicUI/AdvancedUI/DeclarativeUI；删除即时控件 API；NativeUI 改低层样例（2026-12-09） |
 | R6 | ✅ DockPanel + NumericUpDown + TabControl + Min/Max 尺寸 + `DockUI` 样例（2026-12-09） |
+| R7 | ✅ ScrollViewer 竖向滚动条（拖动）+ UIElement.ToolTip 悬停提示（2026-12-09） |

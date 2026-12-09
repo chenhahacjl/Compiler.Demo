@@ -1101,6 +1101,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         数字步进 + Add 更新总进度，实机点击切换标签/加数正常。
       - 测试 `RetainedDockTabTests`：Dock 停靠/填充坐标、NumericUpDown 点击+键盘、Tab 切换、Min/Max。
       - 文档：RetainedUI 手册 R6 API/样例/路线；AGENT 记录。
+    - **切片 R7：ScrollViewer 滚动条 + ToolTip（2026-12-09）**：
+      - `ScrollViewer` 改为 extends `Control`（可接收指针事件，Focusable=false）；
+        可滚动时内容右侧预留 10px，绘制竖向轨道/滑块；点击/拖动滚动条更新偏移。
+      - `UIElement.ToolTip`；`Window` 记录鼠标位置与悬停时间，悬停 0.5s 后在鼠标附近绘制
+        提示框（弹层打开时跳过，自动贴边钳制）。
+      - 样例 DockUI 的 Add/NumericUpDown/TabControl 加 ToolTip；BasicUI 滚动区显示滚动条。
+      - 测试 `RetainedScrollToolTipTests`：点击滚动条后 VerticalOffset>0；悬停两帧后 DrawList
+        文本数增加（ToolTip 已绘制）。
+      - 验证：CodeAnalysis 2025/2025、Integration 294/294；全部 UI 样例 + NativeUI 重建；
+        ToolTip 与滚动条截图正常。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，

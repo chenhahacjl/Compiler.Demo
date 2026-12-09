@@ -15,7 +15,7 @@
 | [嵌入式引擎API](嵌入式引擎API.md) | `Cocoa.Engine` 宿主 API：C# 进程内执行 Co 脚本（Lua 式嵌入） | 📋 定稿未开工 |
 | [项目格式规范](项目格式规范.md) | `.coproj` / `.cosln` / `.coa` / 增量缓存 | ✅ |
 | [标准库API参考](标准库API参考.md) | System.Core / System.Collections 现行成员清单 | ✅ |
-| [RetainedUI手册](RetainedUI手册.md) | System.UI 保留式控件树（WPF 风格）+ Grid/Dock/Tab + 窗体设计器（现行） | ✅ R6 |
+| [RetainedUI手册](RetainedUI手册.md) | System.UI 保留式控件树（WPF 风格）+ Grid/Dock/Tab + 滚动条/ToolTip + 窗体设计器（现行） | ✅ R7 |
 | [UI库手册](UI库手册.md) | System.UI 底层设施（ImGui/DrawList/样式/后端）；即时控件 API 已删除 | 🗄️ 归档 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 架构总览 + 演进蓝图（服务与设计稿） | ✅ |
 | [文档格式规范](文档格式规范.md) | 本仓库 .md 写作约定 | ✅ |

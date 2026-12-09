@@ -61,6 +61,7 @@ class MainWindow extends Window
         num.Minimum = 0
         num.Maximum = 20
         num.Value = 1
+        num.ToolTip = "Step 0..20"
 
         var toolbar = new StackPanel()
         toolbar.Orientation = Orientation.Horizontal
@@ -71,6 +72,7 @@ class MainWindow extends Window
 
         var add = new Button()
         add.Content = "Add"
+        add.ToolTip = "Add NumericUpDown value to total"
         add.Command = new AddCommand(num, total, status, progress)
         toolbar.Children.Add(add)
         toolbar.Children.Add(status)
@@ -95,6 +97,7 @@ class MainWindow extends Window
         dock.Children.Add(tree)
 
         var tabs = new TabControl()
+        tabs.ToolTip = "Click a tab or use ←/→"
         var textPage = new StackPanel()
         textPage.Spacing = f32(8.0)
         var label = new TextBlock()

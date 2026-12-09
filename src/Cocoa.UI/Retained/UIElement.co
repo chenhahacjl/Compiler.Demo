@@ -34,6 +34,7 @@ namespace System.UI
         protected field _minHeight: f32
         protected field _maxWidth: f32
         protected field _maxHeight: f32
+        protected field _toolTip: string
 
         public constructor()
         {
@@ -62,6 +63,7 @@ namespace System.UI
             _minHeight = f32(0.0)
             _maxWidth = f32(0.0)
             _maxHeight = f32(0.0)
+            _toolTip = ""
         }
 
         public property Parent: UIElement
@@ -341,6 +343,19 @@ namespace System.UI
             {
                 _maxHeight = value
                 InvalidateMeasure()
+            }
+        }
+
+        /// <summary>悬停提示文字（空串 = 无提示）。</summary>
+        public property ToolTip: string
+        {
+            get
+            {
+                return _toolTip
+            }
+            set
+            {
+                _toolTip = value
             }
         }
 
