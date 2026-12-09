@@ -1111,6 +1111,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         文本数增加（ToolTip 已绘制）。
       - 验证：CodeAnalysis 2025/2025、Integration 294/294；全部 UI 样例 + NativeUI 重建；
         ToolTip 与滚动条截图正常。
+    - **修复：保留式窗口缺少标题栏/最小化/最大化/关闭（2026-12-09）**：
+      - 现象：保留式样例窗口无系统标题栏/按钮，客户区等于整窗。
+      - 根因：顶层窗口借用系统 `BUTTON` 类后用 `SetWindowLongPtrW` 子类化；自定义 WndProc
+        把非客户区消息交给 `DefWindowProcW` 而非原类过程，`WM_NCCALCSIZE` 把客户区算成整窗。
+      - 修复：`skia_shim.c` 的 DllMain 注册 `CocoaHostWindow` 窗口类（正常非客户区；
+        WM_PAINT/WM_ERASEBKGND 填暗色），`Win32Window.Create` 先 LoadLibrary 触发注册并用该类建窗，
+        失败/无 DLL 时回退 `BUTTON`；移除子类化/GetProcAddress/SetProp 逻辑。
+      - 边框缩放改为**非模态**：shim 吞掉边框 `WM_NCLBUTTONDOWN`（避免 DefWindowProc 的
+        模态 sizing 循环阻塞主循环）；`Win32PlatformWindow.HandleResize` 每帧按鼠标位置
+        `SetWindowPos`，缩放过程中控件持续重排/绘制（不再消失）。
+      - x64 shim 重建 + SHA256 更新；Calculator 实测窗口 320x300、client 304x261（标题栏恢复），
+        实时拖动缩放截图控件保持可见、无白屏；GDI 回退保留标题栏（系统模态缩放期间仍可能短暂空白）。
+      - 文档：RetainedUI 手册宿主说明更新。
     - **修复：窗口实时缩放白屏（2026-12-09）**：
       - 现象：拖动窗口边框实时缩放时，客户区变成白底按钮脸 + 居中窗口标题 + 虚线焦点框；
         松手后恢复。根因：顶层窗口借用系统 `BUTTON` 类，模态 resize 循环期间本进程不绘制，

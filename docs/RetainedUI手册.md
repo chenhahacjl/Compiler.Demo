@@ -253,8 +253,11 @@ namespace DesignerDemo
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
 - Avalonia IDE（`src/Cocoa.IDE`）已内置设计器：菜单「视图 > 窗体设计器…」或 `--designer` 启动；
   C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
-- 宿主：Skia 宿主经原生 WndProc 子类化，拖动边框实时缩放时填暗色（不再白屏）；
-  纯 GDI 回退缺少该 shim 导出时仍可能短暂显示按钮默认外观（松手恢复）。
+- 宿主：承载 `cocoa_ui_skia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
+  最小化/最大化/关闭）。边框缩放为非模态：每帧 `SetWindowPos`，缩放过程中控件持续
+  重排/绘制（不消失、不白屏）。
+  纯 GDI 回退（缺少该 DLL）退回内建 `BUTTON` 类：标题栏正常，但系统模态缩放期间可能
+  短暂空白/按钮默认外观（松手恢复）。
 - `string.Split` 的 IL facade 重定向已修复（`Split(char)` → BCL `Split(char[])` params 展开），
   设计器 reader 使用正常 `Split`；回归见 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
 

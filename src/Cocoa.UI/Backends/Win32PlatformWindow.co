@@ -12,12 +12,28 @@ namespace System.UI.Backends
         private field _hwnd: nint
         private field _width: i32
         private field _height: i32
+        private field _mouseWasDown: bool
+        private field _resizeEdges: i32
+        private field _startMouseX: i32
+        private field _startMouseY: i32
+        private field _startLeft: i32
+        private field _startTop: i32
+        private field _startWidth: i32
+        private field _startHeight: i32
 
         public constructor()
         {
             _hwnd = 0
             _width = 0
             _height = 0
+            _mouseWasDown = false
+            _resizeEdges = 0
+            _startMouseX = 0
+            _startMouseY = 0
+            _startLeft = 0
+            _startTop = 0
+            _startWidth = 0
+            _startHeight = 0
         }
 
         public function Create(title: string, width: i32, height: i32): bool
@@ -45,7 +61,162 @@ namespace System.UI.Backends
                 _height = rc[3]
             }
 
+            HandleResize(io)
             return alive
+        }
+
+        /// <summary>
+        /// 非模态边框缩放：原生 WndProc 已吞掉边框 WM_NCLBUTTONDOWN（避免系统模态 sizing 循环
+        /// 阻塞主循环），这里每帧按鼠标位置 SetWindowPos，让控件在缩放过程中持续重排/绘制。
+        /// </summary>
+        private function HandleResize(io: ImGuiIO): void
+        {
+            if User32.IsIconic(_hwnd) != 0
+            {
+                _mouseWasDown = false
+                _resizeEdges = 0
+                return
+            }
+
+            let down = io.IsMouseDown(0)
+            if down && !_mouseWasDown
+            {
+                BeginResize()
+            }
+
+            if down && _resizeEdges != 0
+            {
+                ApplyResize()
+            }
+
+            if !down
+            {
+                _resizeEdges = 0
+            }
+
+            _mouseWasDown = down
+        }
+
+        private function BeginResize(): void
+        {
+            let wr = new i32[4]
+            let cr = new i32[4]
+            let pt = new i32[2]
+            let origin = new i32[2]
+            User32.GetWindowRect(_hwnd, wr)
+            User32.GetClientRect(_hwnd, cr)
+            User32.GetCursorPos(pt)
+            // 客户区左上角屏幕坐标
+            User32.ClientToScreen(_hwnd, origin)
+
+            let outsideClient = pt[0] < origin[0] || pt[0] >= origin[0] + cr[2] || pt[1] < origin[1] || pt[1] >= origin[1] + cr[3]
+            if !outsideClient
+            {
+                return
+            }
+
+            let margin = 10
+            var edges = 0
+            if pt[0] <= wr[0] + margin
+            {
+                edges = edges | 1
+            }
+
+            if pt[0] >= wr[2] - margin
+            {
+                edges = edges | 2
+            }
+
+            if pt[1] <= wr[1] + margin
+            {
+                edges = edges | 4
+            }
+
+            if pt[1] >= wr[3] - margin
+            {
+                edges = edges | 8
+            }
+
+            if edges == 0
+            {
+                return
+            }
+
+            _resizeEdges = edges
+            _startMouseX = pt[0]
+            _startMouseY = pt[1]
+            _startLeft = wr[0]
+            _startTop = wr[1]
+            _startWidth = wr[2] - wr[0]
+            _startHeight = wr[3] - wr[1]
+        }
+
+        private function ApplyResize(): void
+        {
+            let pt = new i32[2]
+            User32.GetCursorPos(pt)
+            let dx = pt[0] - _startMouseX
+            let dy = pt[1] - _startMouseY
+
+            var nx = _startLeft
+            var ny = _startTop
+            var nw = _startWidth
+            var nh = _startHeight
+
+            if (_resizeEdges & 1) != 0
+            {
+                nx = _startLeft + dx
+                nw = _startWidth - dx
+            }
+
+            if (_resizeEdges & 2) != 0
+            {
+                nw = _startWidth + dx
+            }
+
+            if (_resizeEdges & 4) != 0
+            {
+                ny = _startTop + dy
+                nh = _startHeight - dy
+            }
+
+            if (_resizeEdges & 8) != 0
+            {
+                nh = _startHeight + dy
+            }
+
+            let minW = 160
+            let minH = 120
+            if nw < minW
+            {
+                if (_resizeEdges & 1) != 0
+                {
+                    nx = _startLeft + _startWidth - minW
+                }
+
+                nw = minW
+            }
+
+            if nh < minH
+            {
+                if (_resizeEdges & 4) != 0
+                {
+                    ny = _startTop + _startHeight - minH
+                }
+
+                nh = minH
+            }
+
+            // SWP_NOZORDER(0x0004) | SWP_NOACTIVATE(0x0010)
+            User32.SetWindowPos(_hwnd, 0, nx, ny, nw, nh, 0x0014)
+
+            let rc = new i32[4]
+            User32.GetClientRect(_hwnd, rc)
+            if rc[2] > 0 && rc[3] > 0
+            {
+                _width = rc[2]
+                _height = rc[3]
+            }
         }
 
         public function Width(): i32

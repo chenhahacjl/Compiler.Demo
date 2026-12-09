@@ -8,38 +8,28 @@ namespace System.UI.Backends
     public static class Win32Window
     {
         /// <summary>
-        /// 建顶层窗口（内建 "BUTTON" 类，规避 WNDCLASSEX 结构体；其 WndProc 不拦截非客户区，标题栏可用）；返回 HWND 或 0。
-        /// 用 BS_OWNERDRAW 关闭按钮类的默认外观：否则拖动边框实时缩放时（系统模态 resize 循环内本进程不绘制），
-        /// 按钮类会把客户区画成白底按钮脸 + 居中窗口标题 + 虚线焦点框。配合暗色类背景刷，缩放期间保持深色。
+        /// 建顶层窗口；返回 HWND 或 0。
+        /// 优先使用 cocoa_ui_skia.dll 注册的自建窗口类（正常标题栏/最小化/最大化/关闭，
+        /// WM_PAINT/WM_ERASEBKGND 由原生 WndProc 填暗色，模态缩放期间也不白屏）；
+        /// 缺少该 DLL（纯 GDI 回退）时退回内建 "BUTTON" 类。
         /// </summary>
         public static function Create(title: string, w: i32, h: i32): nint
         {
-            let hwnd = User32.CreateWindowExW(0, "BUTTON", title, 0x00CF0000 | 0x0000000B, 120, 120, w, h, 0, 0, 0, 0)
+            // LoadLibrary 只为触发 shim 的 DllMain 注册 "CocoaHostWindow" 类。
+            let lib = Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
+            var hwnd: nint = 0
+            if lib != 0
+            {
+                hwnd = User32.CreateWindowExW(0, "CocoaHostWindow", title, 0x00CF0000, 120, 120, w, h, 0, 0, 0, 0)
+            }
+
+            if hwnd == 0
+            {
+                hwnd = User32.CreateWindowExW(0, "BUTTON", title, 0x00CF0000 | 0x0000000B, 120, 120, w, h, 0, 0, 0, 0)
+            }
+
             if hwnd != 0
             {
-                // 若随包提供 Skia shim，则子类化窗口（原生 WndProc 在缩放期间填暗色，避免系统按钮脸）。
-                // 缺失 dll（纯 GDI 回退）时静默跳过，仅影响实时缩放的观感。
-                let lib = Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
-                if lib != 0
-                {
-                    // GetProcAddress 要 ANSI 名；本语言 string 默认按 LPWSTR 编组，故显式转 u8[] + NUL。
-                    let raw = StringSyscall.StringToBytes("cocoa_ui_host_wndproc")
-                    var nameBuf = new u8[raw.Length + 1]
-                    var ni: i32 = 0
-                    while ni < raw.Length
-                    {
-                        nameBuf[ni] = raw[ni]
-                        ni = ni + 1
-                    }
-
-                    nameBuf[raw.Length] = 0
-                    let proc = Kernel32.GetProcAddress(lib, nameBuf)
-                    if proc != 0
-                    {
-                        User32.SetWindowLongPtrW(hwnd, -4, proc)
-                    }
-                }
-
                 User32.ShowWindow(hwnd, 5)
                 User32.UpdateWindow(hwnd)
             }
@@ -71,7 +61,7 @@ namespace System.UI.Backends
                 }
 
                 // WM_PAINT(0x000F) / WM_ERASEBKGND(0x0014)：窗口内容由宿主每帧 BitBlt 自绘。
-                // 不能把这两个消息派发给内建窗口类（BUTTON），否则控件会按默认外观擦除/重画客户区，
+                // 不能把这两个消息派发给窗口类（BUTTON 回退路径），否则会按默认外观擦除/重画客户区，
                 // 鼠标移到/按下控件时出现白闪。WM_PAINT 只校验更新区，避免系统反复投递。
                 if m == 15
                 {
@@ -145,7 +135,7 @@ namespace System.UI.Backends
                     User32.SetFocus(hwnd)
                 }
 
-                // 客户区键鼠消息不派发给内建窗口类（BUTTON）：它收到 WM_LBUTTONDOWN/UP、WM_MOUSEMOVE、
+                // 客户区键鼠消息不派发给窗口类（BUTTON 回退路径）：它收到 WM_LBUTTONDOWN/UP、WM_MOUSEMOVE、
                 // WM_KEYDOWN 会 SetCapture/SetFocus、切换按下态并 InvalidateRect → 按默认外观重画客户区，
                 // 表现为点按钮时闪一下。输入统一由光标轮询 + GetAsyncKeyState + WM_CHAR 读取。
                 // 注意 WM_KEYDOWN 仍需 TranslateMessage 才会产生 WM_CHAR。

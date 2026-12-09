@@ -579,8 +579,21 @@ API int WINAPI cocoa_ui_last_error(void* handle, wchar_t* buffer, int capacity)
 // 顶层窗口若借用内建 BUTTON 类，会被系统画成白底按钮脸 + 居中标题 + 虚线焦点框。
 // 这里用暗色填客户区，避免该默认外观（其它消息交还 DefWindowProc）。
 // ---------------------------------------------------------------------------
+static const wchar_t* COCOA_HOST_CLASS = L"CocoaHostWindow";
+
 static LRESULT CALLBACK cocoa_host_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    // 边框缩放：吞掉非客户区按下，避免 DefWindowProc 进入模态 sizing 循环
+    // （期间主渲染循环被阻塞，控件会消失）。Co 主循环按帧 SetWindowPos 做非模态缩放。
+    if (msg == WM_NCLBUTTONDOWN)
+    {
+        UINT hit = (UINT)wParam;
+        if (hit >= HTLEFT && hit <= HTBOTTOMRIGHT)
+        {
+            return 0;
+        }
+    }
+
     if (msg == WM_ERASEBKGND)
     {
         HDC hdc = (HDC)wParam;
@@ -608,14 +621,24 @@ static LRESULT CALLBACK cocoa_host_wndproc(HWND hWnd, UINT msg, WPARAM wParam, L
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
-API void* WINAPI cocoa_ui_host_wndproc(void)
-{
-    return (void*)(WNDPROC)cocoa_host_wndproc;
-}
-
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
 {
-    (void)inst; (void)reserved;
-    if (reason == DLL_PROCESS_ATTACH) { /* 无 CRT 全局状态需要初始化 */ }
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        // 注册自建顶层窗口类：正常非客户区（标题栏/最小化/最大化/关闭），
+        // WM_PAINT/WM_ERASEBKGND 由 cocoa_host_wndproc 填暗色（模态缩放期间也保持深色）。
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.style = CS_HREDRAW | CS_VREDRAW;
+        wc.lpfnWndProc = cocoa_host_wndproc;
+        wc.hInstance = inst;
+        wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+        wc.hbrBackground = CreateSolidBrush(RGB(32, 32, 32));
+        wc.lpszClassName = COCOA_HOST_CLASS;
+        RegisterClassExW(&wc);
+    }
+
     return TRUE;
 }
