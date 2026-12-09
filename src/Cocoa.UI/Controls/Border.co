@@ -1,0 +1,121 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Border —— 单内容容器（WPF Border）：内边距 + 背景 + 边框。
+
+namespace System.UI.Controls
+{
+    public class Border extends UIElement
+    {
+        private field _content: UIElement
+        private field _padding: f32
+        private field _background: i32
+        private field _borderColor: i32
+
+        public constructor()
+        {
+            _content = null
+            _padding = f32(8.0)
+            _background = 0
+            _borderColor = 0
+        }
+
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _children.Clear()
+                _content = value
+                if value != null
+                {
+                    _children.Add(value)
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        public property Padding: f32
+        {
+            get
+            {
+                return _padding
+            }
+            set
+            {
+                _padding = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>背景色（0 = 透明）。</summary>
+        public property Background: i32
+        {
+            get
+            {
+                return _background
+            }
+            set
+            {
+                _background = value
+            }
+        }
+
+        /// <summary>边框色（0 = 主题 Border 色）。</summary>
+        public property BorderColor: i32
+        {
+            get
+            {
+                return _borderColor
+            }
+            set
+            {
+                _borderColor = value
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            let innerW = availableW - _padding * f32(2.0)
+            let innerH = availableH - _padding * f32(2.0)
+            var cw = f32(0.0)
+            var ch = f32(0.0)
+            if _content != null
+            {
+                _content.Measure(innerW, innerH)
+                cw = _content.DesiredSize.Width
+                ch = _content.DesiredSize.Height
+            }
+
+            SetDesired(cw + _padding * f32(2.0), ch + _padding * f32(2.0))
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _content != null
+            {
+                _content.Arrange(x + _padding, y + _padding, w - _padding * f32(2.0), h - _padding * f32(2.0))
+            }
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            var border = _borderColor
+            if border == 0
+            {
+                border = ctx.Color(2)
+            }
+
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, border)
+            RenderChildren(ctx)
+        }
+    }
+}

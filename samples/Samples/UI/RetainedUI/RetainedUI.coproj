@@ -1,0 +1,27 @@
+<Project Version="1">
+  <PropertyGroup Label="Language">
+    <Language>Cocoa</Language>
+  </PropertyGroup>
+  <PropertyGroup Label="Assembly">
+    <AssemblyName>RetainedUI</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Label="Target">
+    <Platform>anycpu</Platform>
+    <TargetFramework>net48</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup Label="Output">
+    <OutputType>Executable</OutputType>
+    <Subsystem>Windows</Subsystem>
+  </PropertyGroup>
+  <PropertyGroup Label="Build">
+  </PropertyGroup>
+  <ItemGroup>
+    <Source Include="*.co" />
+    <Reference Include="../../../../src/Cocoa.UI/System.UI.coproj" />
+    <Reference Include="../../../../src/Cocoa.UI.Skia/System.UI.Skia.coproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../../../src/Cocoa.UI.Skia/native/win-x64/cocoa_ui_skia.dll" CopyToOutput="true" />
+    <Content Include="../../../../src/Cocoa.UI.Skia/native/win-x64/libSkiaSharp.dll" CopyToOutput="true" />
+  </ItemGroup>
+</Project>

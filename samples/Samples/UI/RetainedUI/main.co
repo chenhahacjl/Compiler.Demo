@@ -1,0 +1,106 @@
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Skia
+
+// RetainedUI：保留式控件树（WPF 风格）R1 验收样例。
+// Window → Border → StackPanel → TextBlock/Button；命令对象驱动状态，Tab/Enter 可纯键盘操作。
+
+class Counter
+{
+    public field Value: i32
+
+    public constructor()
+    {
+        Value = 0
+    }
+}
+
+class IncrementCommand extends ICommand
+{
+    private field _state: Counter
+    private field _status: TextBlock
+
+    public constructor(state: Counter, status: TextBlock)
+    {
+        _state = state
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        _state.Value = _state.Value + 1
+        _status.Text = "clicks = " + _state.Value.ToString()
+    }
+}
+
+class ResetCommand extends ICommand
+{
+    private field _state: Counter
+    private field _status: TextBlock
+
+    public constructor(state: Counter, status: TextBlock)
+    {
+        _state = state
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        _state.Value = 0
+        _status.Text = "clicks = 0"
+    }
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI RetainedUI"
+        Width = 560
+        Height = 360
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(8.0)
+
+        var title = new TextBlock()
+        title.Text = "Retained UI (WPF-like)"
+        title.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        panel.Children.Add(title)
+
+        var hint = new TextBlock()
+        hint.Text = "Tab 切换焦点，Enter/Space 触发按钮。"
+        panel.Children.Add(hint)
+
+        var state = new Counter()
+        var status = new TextBlock()
+        status.Text = "clicks = 0"
+
+        var button = new Button()
+        button.Name = "clickButton"
+        button.Content = "Click Me"
+        button.Command = new IncrementCommand(state, status)
+        panel.Children.Add(button)
+
+        var reset = new Button()
+        reset.Name = "resetButton"
+        reset.Content = "Reset"
+        reset.Command = new ResetCommand(state, status)
+        panel.Children.Add(reset)
+
+        panel.Children.Add(status)
+
+        root.Content = panel
+        Content = root
+    }
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new MainWindow())
+}

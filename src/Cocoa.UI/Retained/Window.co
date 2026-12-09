@@ -1,0 +1,388 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// Window —— 根窗口（WPF Window 最小面）：标题/尺寸、内容、布局、输入路由、焦点。
+// 每帧：SetClientSize → HandleInput → Render（布局脏时才 Measure/Arrange）。
+
+using System.UI.Text
+
+namespace System.UI
+{
+    public class Window
+    {
+        private field _title: string
+        private field _width: i32
+        private field _height: i32
+        private field _content: UIElement
+        private field _style: ImGuiStyle
+        private field _textEngine: ITextEngine
+        private field _focused: Control
+        private field _captured: Control
+        private field _hovered: Control
+        private field _keyWasDown: bool[]
+        private field _mouseWasDown: bool
+        private field _layoutDirty: bool
+        private field _clientW: f32
+        private field _clientH: f32
+        private field _padding: f32
+        private field _background: i32
+        private field _focusList: Control[]
+        private field _focusCount: i32
+
+        public constructor()
+        {
+            _title = "Window"
+            _width = 640
+            _height = 420
+            _content = null
+            _style = new ImGuiStyle()
+            _style.MakeDark()
+            _textEngine = null
+            _focused = null
+            _captured = null
+            _hovered = null
+            _keyWasDown = new bool[256]
+            _mouseWasDown = false
+            _layoutDirty = true
+            _clientW = f32(0.0)
+            _clientH = f32(0.0)
+            _padding = f32(8.0)
+            _background = 0
+            _focusList = new Control[128]
+            _focusCount = 0
+        }
+
+        public property Title: string
+        {
+            get
+            {
+                return _title
+            }
+            set
+            {
+                _title = value
+            }
+        }
+
+        public property Width: i32
+        {
+            get
+            {
+                return _width
+            }
+            set
+            {
+                _width = value
+            }
+        }
+
+        public property Height: i32
+        {
+            get
+            {
+                return _height
+            }
+            set
+            {
+                _height = value
+            }
+        }
+
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _content = value
+                if value != null
+                {
+                    value.SetLayoutOwner(this)
+                    value.SetTextEngine(_textEngine)
+                }
+
+                MarkLayoutDirty()
+            }
+        }
+
+        public property Style: ImGuiStyle
+        {
+            get
+            {
+                return _style
+            }
+            set
+            {
+                _style = value
+            }
+        }
+
+        public property TextEngine: ITextEngine
+        {
+            get
+            {
+                return _textEngine
+            }
+            set
+            {
+                _textEngine = value
+                if _content != null
+                {
+                    _content.SetTextEngine(value)
+                }
+            }
+        }
+
+        /// <summary>内容区四周内边距。</summary>
+        public property Padding: f32
+        {
+            get
+            {
+                return _padding
+            }
+            set
+            {
+                _padding = value
+                MarkLayoutDirty()
+            }
+        }
+
+        /// <summary>窗口背景色（0 = 主题 WindowBg）。</summary>
+        public property Background: i32
+        {
+            get
+            {
+                return _background
+            }
+            set
+            {
+                _background = value
+            }
+        }
+
+        public property Focused: Control
+        {
+            get
+            {
+                return _focused
+            }
+        }
+
+        public property Hovered: Control
+        {
+            get
+            {
+                return _hovered
+            }
+        }
+
+        public function MarkLayoutDirty(): void
+        {
+            _layoutDirty = true
+        }
+
+        public function SetClientSize(w: i32, h: i32): void
+        {
+            if f32(w) != _clientW || f32(h) != _clientH
+            {
+                _clientW = f32(w)
+                _clientH = f32(h)
+                MarkLayoutDirty()
+            }
+        }
+
+        public function SetFocused(c: Control): void
+        {
+            if _focused == c
+            {
+                return
+            }
+
+            if _focused != null
+            {
+                _focused.SetFocusState(false)
+            }
+
+            _focused = c
+            if c != null
+            {
+                c.SetFocusState(true)
+            }
+        }
+
+        public function HitTest(px: f32, py: f32): Control
+        {
+            if _content == null
+            {
+                return null
+            }
+
+            return _content.HitTest(px, py)
+        }
+
+        /// <summary>Tab / Shift+Tab 焦点遍历（页面顺序 = 视觉树顺序）。</summary>
+        public function FocusNext(backward: bool): void
+        {
+            _focusCount = 0
+            if _content != null
+            {
+                _focusCount = _content.CollectFocus(_focusList, 0)
+            }
+
+            if _focusCount <= 0
+            {
+                return
+            }
+
+            var index: i32 = -1
+            var i: i32 = 0
+            while i < _focusCount
+            {
+                if _focusList[i] == _focused
+                {
+                    index = i
+                }
+
+                i = i + 1
+            }
+
+            if backward
+            {
+                index = index - 1
+                if index < 0
+                {
+                    index = _focusCount - 1
+                }
+            }
+            else
+            {
+                index = index + 1
+                if index >= _focusCount
+                {
+                    index = 0
+                }
+            }
+
+            SetFocused(_focusList[index])
+        }
+
+        public function HandleInput(io: ImGuiIO): void
+        {
+            if io == null
+            {
+                return
+            }
+
+            UpdateHover(io.MouseX, io.MouseY)
+
+            let down = io.IsMouseDown(0)
+            if down && !_mouseWasDown
+            {
+                PointerDown(io.MouseX, io.MouseY)
+            }
+
+            if !down && _mouseWasDown
+            {
+                PointerUp(io.MouseX, io.MouseY)
+            }
+
+            _mouseWasDown = down
+
+            var vk: i32 = 0
+            while vk < 256
+            {
+                let keyDown = io.IsKeyDown(vk)
+                if keyDown && !_keyWasDown[vk]
+                {
+                    KeyPressed(vk, io)
+                }
+
+                _keyWasDown[vk] = keyDown
+                vk = vk + 1
+            }
+        }
+
+        public function Render(drawList: ImGuiDrawList): void
+        {
+            if _layoutDirty && _content != null
+            {
+                let innerW = _clientW - _padding * f32(2.0)
+                let innerH = _clientH - _padding * f32(2.0)
+                _content.Measure(innerW, innerH)
+                _content.Arrange(_padding, _padding, innerW, innerH)
+                _layoutDirty = false
+            }
+
+            var bg = _background
+            if bg == 0
+            {
+                bg = _style.GetColor(1)
+            }
+
+            drawList.AddRectFilled(f32(0.0), f32(0.0), _clientW, _clientH, bg)
+            if _content != null
+            {
+                let ctx = new RenderContext(drawList, _style, _textEngine)
+                _content.Render(ctx)
+            }
+        }
+
+        private function UpdateHover(x: f32, y: f32): void
+        {
+            let hit = HitTest(x, y)
+            if hit == _hovered
+            {
+                return
+            }
+
+            if _hovered != null
+            {
+                _hovered.SetHoverState(false)
+            }
+
+            _hovered = hit
+            if hit != null
+            {
+                hit.SetHoverState(true)
+            }
+        }
+
+        private function PointerDown(x: f32, y: f32): void
+        {
+            let hit = HitTest(x, y)
+            _captured = hit
+            if hit != null
+            {
+                if hit.Focusable
+                {
+                    SetFocused(hit)
+                }
+
+                hit.OnPointerDown(x, y)
+            }
+        }
+
+        private function PointerUp(x: f32, y: f32): void
+        {
+            if _captured != null
+            {
+                _captured.OnPointerUp(x, y)
+                _captured = null
+            }
+        }
+
+        private function KeyPressed(vk: i32, io: ImGuiIO): void
+        {
+            if vk == 9
+            {
+                FocusNext(io.IsKeyDown(16))
+                return
+            }
+
+            if _focused != null
+            {
+                _focused.OnKeyPressed(vk)
+            }
+        }
+    }
+}

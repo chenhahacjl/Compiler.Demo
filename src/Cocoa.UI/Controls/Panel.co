@@ -1,0 +1,18 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Panel / Orientation —— 子元素容器基类与方向枚举（WPF Panel 最小面）。
+
+namespace System.UI.Controls
+{
+    public enum Orientation
+    {
+        Horizontal = 0,
+        Vertical = 1,
+    }
+
+    public abstract class Panel extends UIElement
+    {
+        public constructor()
+        {
+        }
+    }
+}

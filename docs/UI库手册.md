@@ -1,6 +1,6 @@
 # Cocoa System.UI 手册（立即模式 UI 库，阶段 5）
 
-> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）、U3 golden/输入回放测试、U1c 剪贴板/水平滚动、U1d IME 组合输入。
+> 状态：✅ 阶段 5（2026-09-13）——完整控件集 + 输入/滚动 + 主题/样式栈 + WinForms 命名 + **声明式语法糖（UIView/Body + VStack/HStack 组合子）**；IL 与 native 双后端可用；控件实现按 WinForms 惯例**一控件一文件**（`Widgets/*.co`，`partial class ImGui`）。后续切片：U1 焦点/键盘/文本编辑、U2 自动布局容器（VBox/HBox/ScrollView）、U3 golden/输入回放测试、U1c 剪贴板/水平滚动、U1d IME 组合输入。**保留式（WPF 风格）新架构见 `RetainedUI手册.md`（R1 已落地，将全量替换本手册的即时控件 API）。**
 > 渲染分层：S1 抽象 + GDI、S2 平台宿主 + 一行入口、**S3 Skia 软件后端 + 真实文本度量**（2026-12-09）。
 > 设计依据：[`docs-dev/plan/UI库规划.md`](../docs-dev/plan/UI库规划.md)；相关：[`docs/互操作手册.md`](互操作手册.md)。
 

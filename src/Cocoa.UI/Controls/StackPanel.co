@@ -1,0 +1,116 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// StackPanel —— 顺序堆叠布局（WPF StackPanel）：纵向按内容高度排列，横向按内容宽度排列。
+// 排列方向上的子元素取 DesiredSize，交叉方向拉伸到可用空间。
+
+namespace System.UI.Controls
+{
+    public class StackPanel extends Panel
+    {
+        private field _orientation: Orientation
+        private field _spacing: f32
+
+        public constructor()
+        {
+            _orientation = Orientation.Vertical
+            _spacing = f32(6.0)
+        }
+
+        public property Orientation: Orientation
+        {
+            get
+            {
+                return _orientation
+            }
+            set
+            {
+                _orientation = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property Spacing: f32
+        {
+            get
+            {
+                return _spacing
+            }
+            set
+            {
+                _spacing = value
+                InvalidateMeasure()
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            let big = f32(100000.0)
+            var totalW = f32(0.0)
+            var totalH = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                if _orientation == Orientation.Vertical
+                {
+                    child.Measure(availableW, big)
+                    if child.DesiredSize.Width > totalW
+                    {
+                        totalW = child.DesiredSize.Width
+                    }
+
+                    totalH = totalH + child.DesiredSize.Height
+                }
+                else
+                {
+                    child.Measure(big, availableH)
+                    if child.DesiredSize.Height > totalH
+                    {
+                        totalH = child.DesiredSize.Height
+                    }
+
+                    totalW = totalW + child.DesiredSize.Width
+                }
+
+                i = i + 1
+            }
+
+            if _children.Count > 1
+            {
+                let gaps = f32(_children.Count - 1) * _spacing
+                if _orientation == Orientation.Vertical
+                {
+                    totalH = totalH + gaps
+                }
+                else
+                {
+                    totalW = totalW + gaps
+                }
+            }
+
+            SetDesired(totalW, totalH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            var offset = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                if _orientation == Orientation.Vertical
+                {
+                    child.Arrange(x, y + offset, w, child.DesiredSize.Height)
+                    offset = offset + child.DesiredSize.Height + _spacing
+                }
+                else
+                {
+                    child.Arrange(x + offset, y, child.DesiredSize.Width, h)
+                    offset = offset + child.DesiredSize.Width + _spacing
+                }
+
+                i = i + 1
+            }
+        }
+    }
+}

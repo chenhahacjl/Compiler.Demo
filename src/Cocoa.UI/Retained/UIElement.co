@@ -1,0 +1,222 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// UIElement —— 视觉树基类（WPF UIElement 最小面）：
+// 子元素、测量/排列、渲染、命中测试、布局失效、字体度量。
+// 坐标统一为窗口客户区绝对坐标；控件自行设置 DesiredSize / Bounds。
+
+using System.UI.Text
+
+namespace System.UI
+{
+    public class UIElement
+    {
+        protected field _parent: UIElement
+        protected field _children: UIElementCollection
+        protected field _bounds: Rect
+        protected field _desired: Size
+        protected field _visible: bool
+        protected field _name: string
+        protected field _layoutOwner: Window
+        protected field _textEngine: ITextEngine
+
+        public constructor()
+        {
+            _parent = null
+            _children = new UIElementCollection(this)
+            _bounds = new Rect(f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+            _desired = new Size(f32(0.0), f32(0.0))
+            _visible = true
+            _name = ""
+            _layoutOwner = null
+            _textEngine = null
+        }
+
+        public property Parent: UIElement
+        {
+            get
+            {
+                return _parent
+            }
+        }
+
+        public property Children: UIElementCollection
+        {
+            get
+            {
+                return _children
+            }
+        }
+
+        public property Bounds: Rect
+        {
+            get
+            {
+                return _bounds
+            }
+        }
+
+        public property DesiredSize: Size
+        {
+            get
+            {
+                return _desired
+            }
+        }
+
+        /// <summary>设计器/事件绑定用的稳定名称（空串表示未命名）。</summary>
+        public property Name: string
+        {
+            get
+            {
+                return _name
+            }
+            set
+            {
+                _name = value
+            }
+        }
+
+        public property Visible: bool
+        {
+            get
+            {
+                return _visible
+            }
+            set
+            {
+                _visible = value
+                InvalidateMeasure()
+            }
+        }
+
+        public function SetParent(p: UIElement): void
+        {
+            _parent = p
+            if p != null
+            {
+                SetLayoutOwner(p._layoutOwner)
+                SetTextEngine(p._textEngine)
+            }
+        }
+
+        public function SetLayoutOwner(owner: Window): void
+        {
+            _layoutOwner = owner
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                _children[i].SetLayoutOwner(owner)
+                i = i + 1
+            }
+        }
+
+        public function SetTextEngine(engine: ITextEngine): void
+        {
+            _textEngine = engine
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                _children[i].SetTextEngine(engine)
+                i = i + 1
+            }
+        }
+
+        /// <summary>通知父级/窗口重新测量（WPF InvalidateMeasure 的简化版）。</summary>
+        public function InvalidateMeasure(): void
+        {
+            if _layoutOwner != null
+            {
+                _layoutOwner.MarkLayoutDirty()
+            }
+        }
+
+        protected function SetDesired(w: f32, h: f32): void
+        {
+            _desired = new Size(w, h)
+        }
+
+        protected function SetBounds(x: f32, y: f32, w: f32, h: f32): void
+        {
+            _bounds = new Rect(x, y, w, h)
+        }
+
+        protected function MeasureText(text: string): f32
+        {
+            if _textEngine == null
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            return _textEngine.Measure(text)
+        }
+
+        /// <summary>测量：子类按可用空间计算 DesiredSize。</summary>
+        public virtual function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(0.0), f32(0.0))
+        }
+
+        /// <summary>排列：子类设置自身 Bounds 并排列子元素。</summary>
+        public virtual function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+        }
+
+        /// <summary>渲染：子类先画自身，再调用 RenderChildren。</summary>
+        public virtual function Render(ctx: RenderContext): void
+        {
+            RenderChildren(ctx)
+        }
+
+        protected function RenderChildren(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                _children[i].Render(ctx)
+                i = i + 1
+            }
+        }
+
+        /// <summary>命中测试：返回最上层可交互控件（默认向下遍历子元素）。</summary>
+        public virtual function HitTest(px: f32, py: f32): Control
+        {
+            if !_visible
+            {
+                return null
+            }
+
+            var i = _children.Count - 1
+            while i >= 0
+            {
+                let hit = _children[i].HitTest(px, py)
+                if hit != null
+                {
+                    return hit
+                }
+
+                i = i - 1
+            }
+
+            return null
+        }
+
+        /// <summary>按视觉树顺序收集可聚焦控件（Control 覆写并追加自身）。</summary>
+        public virtual function CollectFocus(list: Control[], count: i32): i32
+        {
+            var c = count
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                c = _children[i].CollectFocus(list, c)
+                i = i + 1
+            }
+
+            return c
+        }
+    }
+}

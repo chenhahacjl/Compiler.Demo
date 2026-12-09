@@ -1,0 +1,144 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// Control —— 可交互元素基类：焦点、悬停、启用、指针/键盘钩子。
+// 命中测试返回自身（子元素优先），因此控件可嵌套子元素。
+
+namespace System.UI
+{
+    public class Control extends UIElement
+    {
+        protected field _focusable: bool
+        protected field _focused: bool
+        protected field _hovered: bool
+        protected field _enabled: bool
+
+        public constructor()
+        {
+            _focusable = true
+            _focused = false
+            _hovered = false
+            _enabled = true
+        }
+
+        public property Focusable: bool
+        {
+            get
+            {
+                return _focusable
+            }
+            set
+            {
+                _focusable = value
+            }
+        }
+
+        public property IsFocused: bool
+        {
+            get
+            {
+                return _focused
+            }
+        }
+
+        public property IsHovered: bool
+        {
+            get
+            {
+                return _hovered
+            }
+        }
+
+        public property IsEnabled: bool
+        {
+            get
+            {
+                return _enabled
+            }
+            set
+            {
+                _enabled = value
+            }
+        }
+
+        /// <summary>请求焦点（由布局宿主统一维护唯一焦点）。</summary>
+        public function Focus(): void
+        {
+            if _layoutOwner != null
+            {
+                _layoutOwner.SetFocused(this)
+            }
+        }
+
+        public function SetFocusState(value: bool): void
+        {
+            _focused = value
+        }
+
+        public function SetHoverState(value: bool): void
+        {
+            _hovered = value
+        }
+
+        /// <summary>指针按下（绝对客户区坐标；控件内部按 Bounds 换算）。</summary>
+        public virtual function OnPointerDown(x: f32, y: f32): void
+        {
+        }
+
+        public virtual function OnPointerUp(x: f32, y: f32): void
+        {
+        }
+
+        /// <summary>键盘按下边沿（仅当获得焦点时由 Window 派发）。</summary>
+        public virtual function OnKeyPressed(vk: i32): void
+        {
+        }
+
+        public override function HitTest(px: f32, py: f32): Control
+        {
+            if !_visible
+            {
+                return null
+            }
+
+            var i = _children.Count - 1
+            while i >= 0
+            {
+                let hit = _children[i].HitTest(px, py)
+                if hit != null
+                {
+                    return hit
+                }
+
+                i = i - 1
+            }
+
+            if px >= _bounds.X && px <= _bounds.X + _bounds.Width && py >= _bounds.Y && py <= _bounds.Y + _bounds.Height
+            {
+                return this
+            }
+
+            return null
+        }
+
+        public override function CollectFocus(list: Control[], count: i32): i32
+        {
+            var c = count
+            if _focusable && _visible
+            {
+                if c < 128
+                {
+                    list[c] = this
+                    c = c + 1
+                }
+            }
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                c = _children[i].CollectFocus(list, c)
+                i = i + 1
+            }
+
+            return c
+        }
+    }
+}

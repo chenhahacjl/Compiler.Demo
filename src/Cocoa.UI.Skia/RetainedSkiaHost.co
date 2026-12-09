@@ -1,0 +1,40 @@
+// Cocoa UI 库 · System.UI.Skia · Retained 模式
+// RetainedSkiaHost —— Win32 窗口 + Skia（失败回退 GDI）+ RetainedHost。
+
+using System.UI
+using System.UI.Backends
+using System.UI.Platform
+using System.UI.Rendering
+
+namespace System.UI.Skia
+{
+    public static class RetainedSkiaHost
+    {
+        public static function Run(window: Window): i32
+        {
+            return RunWith(window, 8192)
+        }
+
+        public static function RunWith(window: Window, capacity: i32): i32
+        {
+            var platform = new Win32PlatformWindow()
+            if !platform.Create(window.Title, window.Width, window.Height)
+            {
+                return 1
+            }
+
+            var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
+            var options = DesktopHost.DefaultOptions()
+            options.Backend = RenderBackendKind.Skia
+            var gdi = new GdiRenderBackend()
+            var backend = SkiaRenderBackend.TryCreate(target, options, gdi)
+            if backend.Kind() == RenderBackendKind.Skia
+            {
+                gdi.Dispose()
+            }
+
+            var host = new RetainedHost(window, platform, target, backend, options, capacity)
+            return host.Run()
+        }
+    }
+}

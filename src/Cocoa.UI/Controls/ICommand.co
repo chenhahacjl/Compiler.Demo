@@ -1,0 +1,11 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// ICommand —— 命令抽象（对齐 WPF ICommand 的最小面）。
+// Button.Command 持有该接口；Co 暂无多播 delegate/事件，故用命令对象而非函数字段。
+
+namespace System.UI.Controls
+{
+    public interface ICommand
+    {
+        function Execute(): void
+    }
+}

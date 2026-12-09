@@ -1,0 +1,65 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// RenderContext —— 控件绘制上下文（DrawList + 主题 + 字体度量）。
+// 控件只依赖该门面，不直接触碰 ImGui 状态机。
+
+using System.UI.Text
+
+namespace System.UI
+{
+    public class RenderContext
+    {
+        private field _drawList: ImGuiDrawList
+        private field _style: ImGuiStyle
+        private field _textEngine: ITextEngine
+
+        public constructor(drawList: ImGuiDrawList, style: ImGuiStyle, textEngine: ITextEngine)
+        {
+            _drawList = drawList
+            _style = style
+            _textEngine = textEngine
+        }
+
+        public property Style: ImGuiStyle
+        {
+            get
+            {
+                return _style
+            }
+        }
+
+        public function Color(idx: i32): i32
+        {
+            return _style.GetColor(idx)
+        }
+
+        public function FillRect(x: f32, y: f32, w: f32, h: f32, color: i32): void
+        {
+            _drawList.AddRectFilled(x, y, x + w, y + h, color)
+        }
+
+        public function StrokeRect(x: f32, y: f32, w: f32, h: f32, color: i32): void
+        {
+            _drawList.AddRect(x, y, x + w, y + h, color)
+        }
+
+        public function Text(x: f32, y: f32, color: i32, text: string): void
+        {
+            _drawList.AddText(x, y, color, text)
+        }
+
+        public function MeasureText(text: string): f32
+        {
+            if _textEngine == null
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            return _textEngine.Measure(text)
+        }
+
+        public function TextHeight(): f32
+        {
+            return f32(18.0)
+        }
+    }
+}

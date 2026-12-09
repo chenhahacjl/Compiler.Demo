@@ -19,6 +19,8 @@
     <Source Include="Rendering/*.co" />
     <Source Include="Platform/*.co" />
     <Source Include="Text/*.co" />
+    <Source Include="Retained/*.co" />
+    <Source Include="Controls/*.co" />
     <Source Include="Widgets/*.co" />
     <Source Include="Backends/*.co" />
   </ItemGroup>

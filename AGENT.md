@@ -948,6 +948,33 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`UiCoreTests` 新增 `ImGui_ImeComposition_Evaluator`（CodeAnalysis 2026/2026）；
         BasicUI 键盘输入与 Calculator `1+2=3` 回归通过；五样例重建。
       - 限制：候选框定位（COMPOSITIONFORM/CANDIDATEFORM）需结构体指针暂未支持；真实 IME 环境需手工验证。
+    - **编译器修复：跨库基类 Extends（2026-12-09）**：
+      - 现象：派生自引用库（`.coa`）类的用户类，IL 类型定义 `extends System.Object`，但构造链仍
+        `call 基类::.ctor()` → 对象未真正派生，基类字段写入越界，表现为 AV / 堆损坏 / 字符串读成垃圾。
+      - 根因：`IlEmitter.EmitClassDeclaration` 只在同一模块 `_classTypeDefs` 或 facade 中找基类 TypeDef/TypeRef，
+        coa 引用库基类两者都未命中 → 回落 `System.Object`。
+      - 修复：基类不在本模块且 `ContainingLibrary != null`（非值类型）时，用 `ToIlType(BaseType).Reference`
+        发射指向该库的 TypeRef。
+      - 回归：`CoaInheritanceThreeBackendTests.Il_E2e_CrossLibrary_Derived_BaseCtor`
+        （消费者派生带显式构造的库基类，验证基类字段/方法/构造链）。
+      - 验证：CodeAnalysis 2027/2027、CodeGen 1147/1147、Integration 294/294；五 UI 样例重建并截图正常。
+    - **切片 R1：Retained 控件树核心（WPF 风格，2026-12-09）**：
+      - 架构决策（用户确认）：全量替换即时模式（最终态）、不做 XAML、用同一语言写 WinForms 风格代码；
+        设计器排 R3（`.uidesign` 模型 + 生成 `*.Design.co`）。
+      - 新增 `src/Cocoa.UI/Retained/`：`Geometry(Size/Rect)`、`UIElementCollection`、`RenderContext`、
+        `UIElement`（视觉树/Measure/Arrange/Render/HitTest/CollectFocus/失效）、`Control`（焦点/悬停/指针/键盘）、
+        `Window`（内容/布局/输入路由/Tab/焦点/背景）。
+      - 新增 `src/Cocoa.UI/Controls/`：`Panel`（抽象）、`Orientation`、`StackPanel`、`Border`、`TextBlock`、
+        `Button`、`ICommand`（无多播 delegate，Click 以命令对象承载）。
+      - 宿主：`Backends/RetainedHost`（循环 + GDI 入口 `RetainedDesktopHost`）、
+        `System.UI.Skia.RetainedSkiaHost`（Skia 失败回退 GDI）。
+      - 控件集合 `UIElement.Children` 数组倍增；`Window.Content`/集合变更触发布局失效；布局脏时才 Measure/Arrange。
+      - 样例：`samples/Samples/UI/RetainedUI/`（Window→Border→StackPanel→TextBlock/Button + 命令计数，
+        Tab 焦点环、Enter/Space、鼠标点击均已实机验证）。
+      - 测试：`RetainedCoreTests.Retained_LayoutInputFocus_Evaluator`（布局顺序/文本/命中/Tab/键盘/鼠标/焦点；CodeAnalysis 2027/2027）。
+      - 文档：新增 `docs/RetainedUI手册.md`；UI库手册标注保留式新架构。
+      - 限制：R1 无 TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/Grid；无 XAML/绑定/裁剪/对齐/Margin；
+        下一步 R2 控件 + 样例迁移，R3 窗体编辑器。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

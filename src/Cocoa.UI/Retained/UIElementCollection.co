@@ -1,0 +1,107 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// UIElementCollection —— 视觉子元素集合（WPF Panel.Children 的最小面）。
+// 数组 + 倍增扩容；Add 时挂接父级并触发父布局失效。
+
+namespace System.UI
+{
+    public class UIElementCollection
+    {
+        private field _owner: UIElement
+        private field _items: UIElement[]
+        private field _count: i32
+
+        public constructor(owner: UIElement)
+        {
+            _owner = owner
+            _items = new UIElement[8]
+            _count = 0
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _count
+            }
+        }
+
+        public property this[index: i32]: UIElement
+        {
+            get
+            {
+                return _items[index]
+            }
+        }
+
+        public function Add(item: UIElement): void
+        {
+            if item == null
+            {
+                return
+            }
+
+            if _count >= _items.Length
+            {
+                var next = new UIElement[_items.Length * 2]
+                var i: i32 = 0
+                while i < _count
+                {
+                    next[i] = _items[i]
+                    i = i + 1
+                }
+
+                _items = next
+            }
+
+            _items[_count] = item
+            _count = _count + 1
+            item.SetParent(_owner)
+            _owner.InvalidateMeasure()
+        }
+
+        public function Clear(): void
+        {
+            var i: i32 = 0
+            while i < _count
+            {
+                _items[i].SetParent(null)
+                i = i + 1
+            }
+
+            _count = 0
+            _owner.InvalidateMeasure()
+        }
+
+        /// <summary>从集合移除（保持顺序）；未找到则无动作。</summary>
+        public function Remove(item: UIElement): void
+        {
+            var index: i32 = -1
+            var i: i32 = 0
+            while i < _count
+            {
+                if _items[i] == item
+                {
+                    index = i
+                }
+
+                i = i + 1
+            }
+
+            if index < 0
+            {
+                return
+            }
+
+            var k = index
+            while k < _count - 1
+            {
+                _items[k] = _items[k + 1]
+                k = k + 1
+            }
+
+            _count = _count - 1
+            item.SetParent(null)
+            _owner.InvalidateMeasure()
+        }
+    }
+}

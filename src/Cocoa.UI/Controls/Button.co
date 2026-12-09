@@ -1,0 +1,129 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Button —— 命令按钮（WPF/WinForms 语义）：指针按下并在内部抬起，或聚焦后 Enter/Space 触发。
+// Click 为单处理器函数值（Co 暂不支持多播 delegate）。
+
+namespace System.UI.Controls
+{
+    public class Button extends Control
+    {
+        private field _content: string
+        private field _command: ICommand
+        private field _pressed: bool
+
+        public constructor()
+        {
+            _content = ""
+            _command = null
+            _pressed = false
+        }
+
+        public property Content: string
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _content = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property Command: ICommand
+        {
+            get
+            {
+                return _command
+            }
+            set
+            {
+                _command = value
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(MeasureText(_content) + f32(24.0), f32(28.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            var fill = ctx.Color(3)
+            if _pressed || IsHovered
+            {
+                fill = ctx.Color(4)
+            }
+
+            if !IsEnabled
+            {
+                fill = ctx.Color(7)
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, fill)
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            if IsFocused
+            {
+                ctx.StrokeRect(_bounds.X - f32(2.0), _bounds.Y - f32(2.0), _bounds.Width + f32(4.0), _bounds.Height + f32(4.0), ctx.Color(12))
+            }
+
+            let tw = ctx.MeasureText(_content)
+            let tx = _bounds.X + (_bounds.Width - tw) * f32(0.5)
+            let ty = _bounds.Y + (_bounds.Height - f32(18.0)) * f32(0.5)
+            ctx.Text(tx, ty, ctx.Color(0), _content)
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if IsEnabled
+            {
+                _pressed = true
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            if !_pressed
+            {
+                return
+            }
+
+            _pressed = false
+            if !IsEnabled
+            {
+                return
+            }
+
+            if x >= _bounds.X && x <= _bounds.X + _bounds.Width && y >= _bounds.Y && y <= _bounds.Y + _bounds.Height
+            {
+                RaiseClick()
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if vk == 13 || vk == 32
+            {
+                RaiseClick()
+            }
+        }
+
+        private function RaiseClick(): void
+        {
+            if _command != null
+            {
+                _command.Execute()
+            }
+        }
+    }
+}
