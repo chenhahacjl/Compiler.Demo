@@ -27,6 +27,7 @@ namespace System.UI.Backends
             static stdcall function GetAsyncKeyState(vKey: i32): i16
             static stdcall function SetWindowTextW(hWnd: nint, lpString: string): i32
             static stdcall function InvalidateRect(hWnd: nint, lpRect: nint, bErase: i32): i32
+            static stdcall function ValidateRect(hWnd: nint, lpRect: nint): i32
             static stdcall function FillRect(hdc: nint, lprc: i32[], hbr: nint): i32
         }
     }

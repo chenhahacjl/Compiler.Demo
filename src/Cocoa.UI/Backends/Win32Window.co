@@ -41,10 +41,39 @@ namespace System.UI.Backends
                     return false
                 }
 
+                // WM_PAINT(0x000F) / WM_ERASEBKGND(0x0014)：窗口内容由宿主每帧 BitBlt 自绘。
+                // 不能把这两个消息派发给内建窗口类（BUTTON），否则控件会按默认外观擦除/重画客户区，
+                // 鼠标移到/按下控件时出现白闪。WM_PAINT 只校验更新区，避免系统反复投递。
+                if m == 15
+                {
+                    User32.ValidateRect(hwnd, 0)
+                    continue
+                }
+
+                if m == 20
+                {
+                    continue
+                }
+
                 // WM_CHAR(0x0102) → 字符输入（wParam 低位在 i32 索引 4）
                 if m == 258
                 {
                     io.AddInputCharacter(msg[4])
+                }
+
+                // 客户区键鼠消息不派发给内建窗口类（BUTTON）：它收到 WM_LBUTTONDOWN/UP、WM_MOUSEMOVE、
+                // WM_KEYDOWN 会 SetCapture/SetFocus、切换按下态并 InvalidateRect → 按默认外观重画客户区，
+                // 表现为点按钮时闪一下。输入统一由光标轮询 + GetAsyncKeyState + WM_CHAR 读取。
+                // 注意 WM_KEYDOWN 仍需 TranslateMessage 才会产生 WM_CHAR。
+                if m >= 256 && m <= 259
+                {
+                    User32.TranslateMessage(msg)
+                    continue
+                }
+
+                if m >= 512 && m <= 526
+                {
+                    continue
                 }
 
                 // WM_MOUSEWHEEL(0x020A) → 滚轮增量（wParam 高字，±120）；索引 5 为 wParam 高 dword

@@ -895,6 +895,9 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       ④ GUI 去控制台：`<Subsystem>Windows</Subsystem>` 从 native 扩展到托管（`ManagedPEWriter`/`IlEmitter`/
       `Compilation.Emit`/`ManagedBackend`/artifact cache key），netcore apphost 同步覆写 PE 子系统；
       UI 五个样例 coproj 均设置；集成测试新增 managed GUI/Console 两例。
+      ⑤ 点按钮闪烁修复：`Pump` 不再把 `WM_PAINT`/`WM_ERASEBKGND` 与客户区键鼠消息派发给内建 `BUTTON` 类
+      （否则控件会按默认外观擦除/重画、`SetCapture`/`SetFocus`）；`WM_PAINT` 仅 `ValidateRect`；
+      `WM_KEYDOWN` 仍 `TranslateMessage` 产生 `WM_CHAR`。客户区仍由宿主每帧 BitBlt 自绘，标题栏系统按钮不受影响。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 
