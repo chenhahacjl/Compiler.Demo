@@ -48,6 +48,21 @@ function Main(): i32
 
         private const string ExpectedOutput = "4\n-1\n7\n3\nhi\nhi\n11\no\nhello\nhello CO world\na-b-c\n";
 
+        // 回归：facade `String.Split(char)` → BCL `Split(char[])`（C# params 重载）。
+        // 精确解析会失败；IL 发射须把 char 提升为 1 元素 char[]，否则会回落 coa 调用
+        // `[System.Core.Managed]System.String::Split`（类型不存在 → TypeLoadException）。
+        private const string SplitSource = @"using System
+
+function Main(): i32
+{
+    var parts = ""a-b-c"".Split('-')
+    Console.WriteLine(parts.Length)
+    Console.WriteLine(parts[0] + ""|"" + parts[1] + ""|"" + parts[2])
+    return 0
+}";
+
+        private const string SplitExpected = "3\na|b|c\n";
+
         private static string RepoRoot()
         {
             var dir = AppContext.BaseDirectory;
@@ -119,6 +134,40 @@ function Main(): i32
             var stdout = Encoding.UTF8.GetString(output.ToArray()).Replace("\r\n", "\n").Replace("\r", "\n");
             Assert.Equal(0, process.ExitCode);
             Assert.Equal(ExpectedOutput, stdout);
+        }
+
+        [Fact]
+        public void IlE2e_StringSplit_ParamsFacade()
+        {
+            var stringCo = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Cocoa.SDK", "System.Core", "String.co"));
+            var trees = new[] { SyntaxTree.Parse(stringCo), SyntaxTree.Parse(SplitSource) };
+            var exePath = Path.Combine(Path.GetTempPath(), "cocoa-str-tests", "split-il-" + Guid.NewGuid().ToString("N") + ".exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(exePath)!);
+
+            var compilation = Compilation.Create("Main", References(), trees);
+            var diagnostics = compilation.Emit("split", References(), exePath, IlTarget.Parse("net9.0"));
+            Assert.Empty(string.Join("\n", diagnostics));
+            Assert.True(File.Exists(exePath));
+
+            var psi = new ProcessStartInfo("dotnet", $"\"{exePath}\"")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            };
+            using var process = Process.Start(psi)!;
+            using var output = new MemoryStream();
+            var outputTask = process.StandardOutput.BaseStream.CopyToAsync(output);
+
+            if (!process.WaitForExit(15000))
+            {
+                process.Kill();
+                throw new TimeoutException("IL exe did not exit in time.");
+            }
+
+            outputTask.Wait();
+            var stdout = Encoding.UTF8.GetString(output.ToArray()).Replace("\r\n", "\n").Replace("\r", "\n");
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal(SplitExpected, stdout);
         }
 
         [Fact]

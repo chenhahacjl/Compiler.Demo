@@ -202,9 +202,8 @@ namespace DesignerDemo
 - 无 XAML。
 - 设计器为 MVP：仅 Button/TextBlock/TextBox/CheckBox；无属性面板/层级树/撤销/多选/对齐吸附；
   代码回读为行级受限子集（只认设计器自己生成的形态）。
-- **`string.Split` 在 IL 后端存在 SDK 缺口**：facade `Split(char)` 无法重定向到 BCL `Split(char[])`，
-  且 facade 方法体不发射 → 运行时 `TypeLoadException`（解释器后端正常）。设计器 reader 已改为手工切行绕过；
-  其它用户代码暂勿依赖 `string.Split`，待编译器 facade 重定向补齐。
+- `string.Split` 的 IL facade 重定向已修复（`Split(char)` → BCL `Split(char[])` params 展开），
+  设计器 reader 使用正常 `Split`；回归见 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
 
 ## 8. 路线
 
@@ -213,4 +212,4 @@ namespace DesignerDemo
 | R2 | ✅ 输入控件（TextBox/CheckBox/RadioButton/ComboBox）+ ScrollViewer + 样例（2026-12-09） |
 | R3 | ✅ 窗体设计器 MVP：`System.UI.Design` 模型/生成/回读 + `DesignSurface` + Designer 样例（2026-12-09） |
 | R4 | 设计器增强：属性面板、层级树、撤销/重做、多选/对齐、更多控件、嵌入 IDE |
-| 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层）；补齐 `string.Split` facade 重定向 |
+| 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层） |

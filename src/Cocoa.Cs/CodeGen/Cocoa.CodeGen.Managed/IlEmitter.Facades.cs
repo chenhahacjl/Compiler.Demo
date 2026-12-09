@@ -203,9 +203,13 @@ private bool IsFacadeRedirect(NamedTypeSymbol classType)
             // facade 实例方法已降级为静态（首参 = this）；真正静态方法无 this 首参。
             // this 标记经 .coa 序列化保留（IsThisParameter ⇔ IsReadOnly）。
             var isInstance = fn.Parameters.Length > 0 && fn.Parameters[0].IsThisParameter;
-            var methodArgs = isInstance ? node.Arguments.Skip(1) : node.Arguments;
+            var methodArgs = (isInstance ? node.Arguments.Skip(1) : node.Arguments).ToList();
 
             IlMethodRef? methodRef;
+            // BCL `params` 重载适配：facade 形参可能写成单值（如 String.Split(char)），
+            // 而 BCL 只有 `Split(char[])`（C# params 展开）。精确解析失败时，把 char/string 实参
+            // 提升为 1 元素数组再匹配；命中则记录哪些实参需要按数组发射。
+            bool[]? wrappedParams = null;
             if (cc is InstantiatedTypeSymbol inst)
             {
                 // 泛型 facade：直构 MemberRef（绕过 MetadataReader 对 GENERICINST 的解析缺口）
@@ -213,8 +217,30 @@ private bool IsFacadeRedirect(NamedTypeSymbol classType)
             }
             else
             {
-                var argTypeNames = GetFacadeArgumentIlTypes(fn, isInstance, methodArgs).Select(t => t.FullName).ToArray();
-                methodRef = _framework.FindMethod(FacadeBclFullName(cc), fn.Name, argTypeNames);
+                var argTypes = GetFacadeArgumentIlTypes(fn, isInstance, methodArgs);
+                methodRef = _framework.FindMethod(FacadeBclFullName(cc), fn.Name, argTypes.Select(t => t.FullName).ToArray());
+                if (methodRef == null && argTypes.Length > 0)
+                {
+                    for (var i = 0; i < argTypes.Length; i++)
+                    {
+                        var arg = methodArgs[i];
+                        if (arg.Type != TypeSymbol.Char && arg.Type != TypeSymbol.String)
+                        {
+                            continue;
+                        }
+
+                        var candidate = (IlType[])argTypes.Clone();
+                        candidate[i] = IlType.SzArrayOf(candidate[i]);
+                        var paramsRef = _framework.FindMethod(FacadeBclFullName(cc), fn.Name, candidate.Select(t => t.FullName).ToArray());
+                        if (paramsRef != null)
+                        {
+                            methodRef = paramsRef;
+                            wrappedParams = new bool[argTypes.Length];
+                            wrappedParams[i] = true;
+                            break;
+                        }
+                    }
+                }
             }
 
             if (methodRef == null)
@@ -226,7 +252,17 @@ private bool IsFacadeRedirect(NamedTypeSymbol classType)
 
             if (isInstance) EmitFacadeInstanceReceiver(il, node.Arguments[0]);
 
-            foreach (var a in methodArgs) EmitExpression(il, a);
+            for (var i = 0; i < methodArgs.Count; i++)
+            {
+                if (wrappedParams != null && wrappedParams[i])
+                {
+                    EmitSingleElementArray(il, methodArgs[i]);
+                }
+                else
+                {
+                    EmitExpression(il, methodArgs[i]);
+                }
+            }
             var callOp = !isInstance || IsValueTypeSymbol(node.Arguments[0].Type) ? "Call" : "Callvirt";
             il.Emit(IlOpCodeTable.Get(callOp), methodRef);
             // 6e：BCL 方法带回值但 Cocoa facade 声明为 void 时（Directory.CreateDirectory → DirectoryInfo），
@@ -236,6 +272,29 @@ private bool IsFacadeRedirect(NamedTypeSymbol classType)
                 il.Emit(IlOpCodeTable.Get("Pop"));
             }
             return true;
+        }
+
+        /// <summary>
+        /// 把单值实参包成 1 元素数组（BCL `params` 重载适配，如 String.Split(char) → Split(char[])）。
+        /// char/string 之外的实参不会走到这里（调用点只对这两种提升）。
+        /// </summary>
+        private void EmitSingleElementArray(IlAssembler il, BoundExpression argument)
+        {
+            var elementType = argument.Type;
+            il.Emit(IlOpCodeTable.Get("Ldc_I4_1"));
+            if (elementType == TypeSymbol.Char)
+            {
+                il.Emit(IlOpCodeTable.Get("Newarr"), _framework.RequireType("System.Char"));
+            }
+            else
+            {
+                il.Emit(IlOpCodeTable.Get("Newarr"), OperandForTypeToken(ToIlType(elementType)));
+            }
+
+            il.Emit(IlOpCodeTable.Get("Dup"));
+            il.Emit(IlOpCodeTable.Get("Ldc_I4_0"));
+            EmitExpression(il, argument);
+            EmitElementStore(il, elementType);
         }
 
         private IlMethodRef? ResolveFacadeGenericMethodRef(InstantiatedTypeSymbol inst, FunctionSymbol fn, IEnumerable<BoundExpression> methodArgs, bool isInstance)

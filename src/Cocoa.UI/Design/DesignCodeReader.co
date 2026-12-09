@@ -12,9 +12,7 @@ namespace System.UI.Design
         public static function FromCode(text: string): DesignDocument
         {
             var doc = new DesignDocument()
-            // 不用 string.Split：IL 后端对 facade Split(char) 的重定向有缺口（解析不到 BCL 重载，
-            // 又无 facade 方法体 → TypeLoadException）。这里手工按 '\n' 切行，走已验证的 char 索引 + Slice。
-            var lines = SplitLines(text)
+            var lines = text.Split('\n')
             var inInit = false
             var current: DesignItem = null
             var currentName = ""
@@ -103,39 +101,6 @@ namespace System.UI.Design
             }
 
             return doc
-        }
-
-        /// <summary>按 '\n' 切行（保留空行，调用方自行 Trim）。</summary>
-        private static function SplitLines(text: string): string[]
-        {
-            var lines = new string[text.Length + 1]
-            var count = 0
-            var start = 0
-            var i = 0
-            while i < text.Length
-            {
-                if text[i] == '\n'
-                {
-                    lines[count] = Slice(text, start, i)
-                    count = count + 1
-                    start = i + 1
-                }
-
-                i = i + 1
-            }
-
-            lines[count] = Slice(text, start, text.Length)
-            count = count + 1
-
-            var result = new string[count]
-            var j = 0
-            while j < count
-            {
-                result[j] = lines[j]
-                j = j + 1
-            }
-
-            return result
         }
 
         private static function KindOf(type: string): DesignItemKind
