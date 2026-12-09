@@ -33,6 +33,7 @@ namespace System.UI.Skia
                 gdi.Dispose()
             }
 
+            window.Clipboard = new Win32Clipboard(platform.NativeHandle())
             var host = new RetainedHost(window, platform, target, backend, options, capacity)
             return host.Run()
         }

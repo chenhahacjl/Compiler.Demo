@@ -42,6 +42,11 @@ namespace System.UI
             _drawList.AddRect(x, y, x + w, y + h, color)
         }
 
+        public function CircleFilled(cx: f32, cy: f32, radius: f32, color: i32): void
+        {
+            _drawList.AddCircleFilled(cx, cy, radius, color)
+        }
+
         public function Text(x: f32, y: f32, color: i32, text: string): void
         {
             _drawList.AddText(x, y, color, text)
@@ -55,6 +60,16 @@ namespace System.UI
             }
 
             return _textEngine.Measure(text)
+        }
+
+        public function PushClip(x: f32, y: f32, w: f32, h: f32): void
+        {
+            _drawList.PushClipRect(x, y, x + w, y + h)
+        }
+
+        public function PopClip(): void
+        {
+            _drawList.PopClipRect()
         }
 
         public function TextHeight(): f32

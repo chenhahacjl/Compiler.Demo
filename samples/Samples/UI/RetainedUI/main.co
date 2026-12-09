@@ -3,8 +3,9 @@ using System.UI
 using System.UI.Controls
 using System.UI.Skia
 
-// RetainedUI：保留式控件树（WPF 风格）R1 验收样例。
-// Window → Border → StackPanel → TextBlock/Button；命令对象驱动状态，Tab/Enter 可纯键盘操作。
+// RetainedUI：保留式控件树（WPF 风格）R1/R2 验收样例。
+// Window → Border → StackPanel → TextBlock/TextBox/Button/CheckBox/RadioButton；
+// 命令对象驱动状态，Tab/Enter/鼠标可操作，TextBox 支持编辑/选区/剪贴板/IME。
 
 class Counter
 {
@@ -52,13 +53,30 @@ class ResetCommand extends ICommand
     }
 }
 
+class ApplyCommand extends ICommand
+{
+    private field _box: TextBox
+    private field _status: TextBlock
+
+    public constructor(box: TextBox, status: TextBlock)
+    {
+        _box = box
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        _status.Text = "text = " + _box.Text
+    }
+}
+
 class MainWindow extends Window
 {
     public constructor()
     {
         Title = "Cocoa.UI RetainedUI"
         Width = 560
-        Height = 360
+        Height = 560
 
         var root = new Border()
         root.Padding = f32(12.0)
@@ -74,18 +92,35 @@ class MainWindow extends Window
         panel.Children.Add(title)
 
         var hint = new TextBlock()
-        hint.Text = "Tab 切换焦点，Enter/Space 触发按钮。"
+        hint.Text = "Tab 切换焦点；Enter/Space 触发；TextBox 支持编辑/选区/剪贴板。"
         panel.Children.Add(hint)
+
+        var nameLabel = new TextBlock()
+        nameLabel.Text = "Name"
+        panel.Children.Add(nameLabel)
+
+        var nameBox = new TextBox()
+        nameBox.Name = "nameBox"
+        nameBox.Text = "Cocoa"
+        panel.Children.Add(nameBox)
 
         var state = new Counter()
         var status = new TextBlock()
         status.Text = "clicks = 0"
+        var textStatus = new TextBlock()
+        textStatus.Text = "text = Cocoa"
 
         var button = new Button()
         button.Name = "clickButton"
         button.Content = "Click Me"
         button.Command = new IncrementCommand(state, status)
         panel.Children.Add(button)
+
+        var apply = new Button()
+        apply.Name = "applyButton"
+        apply.Content = "Apply"
+        apply.Command = new ApplyCommand(nameBox, textStatus)
+        panel.Children.Add(apply)
 
         var reset = new Button()
         reset.Name = "resetButton"
@@ -94,10 +129,57 @@ class MainWindow extends Window
         panel.Children.Add(reset)
 
         panel.Children.Add(status)
+        panel.Children.Add(textStatus)
+
+        var enable = new CheckBox()
+        enable.Content = "Enable"
+        enable.Name = "enableBox"
+        panel.Children.Add(enable)
+
+        var group = new RadioGroup()
+        var low = new RadioButton()
+        low.Content = "Low"
+        low.Group = group
+        var high = new RadioButton()
+        high.Content = "High"
+        high.Group = group
+        group.Select(high)
+        panel.Children.Add(low)
+        panel.Children.Add(high)
+
+        var pick = new ComboBox()
+        pick.Name = "pickBox"
+        pick.Items = Options()
+        panel.Children.Add(pick)
+
+        var scroll = new ScrollViewer()
+        scroll.ViewportHeight = f32(90.0)
+        var lines = new StackPanel()
+        lines.Spacing = f32(2.0)
+        var n: i32 = 0
+        while n < 8
+        {
+            var line = new TextBlock()
+            line.Text = "scroll line " + n.ToString()
+            lines.Children.Add(line)
+            n = n + 1
+        }
+        scroll.Content = lines
+        panel.Children.Add(scroll)
 
         root.Content = panel
         Content = root
     }
+}
+
+function Options(): string[]
+{
+    var items = new string[4]
+    items[0] = "Alpha"
+    items[1] = "Beta"
+    items[2] = "Gamma"
+    items[3] = "Delta"
+    return items
 }
 
 function Main(): i32

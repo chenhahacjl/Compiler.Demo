@@ -3,6 +3,7 @@
 // 每帧：SetClientSize → HandleInput → Render（布局脏时才 Measure/Arrange）。
 
 using System.UI.Text
+using System.UI.Platform
 
 namespace System.UI
 {
@@ -26,6 +27,11 @@ namespace System.UI
         private field _background: i32
         private field _focusList: Control[]
         private field _focusCount: i32
+        private field _clipboard: IClipboard
+        private field _ctrlDown: bool
+        private field _shiftDown: bool
+        private field _time: f32
+        private field _popup: Control
 
         public constructor()
         {
@@ -48,6 +54,11 @@ namespace System.UI
             _background = 0
             _focusList = new Control[128]
             _focusCount = 0
+            _clipboard = null
+            _ctrlDown = false
+            _shiftDown = false
+            _time = f32(0.0)
+            _popup = null
         }
 
         public property Title: string
@@ -176,6 +187,57 @@ namespace System.UI
             }
         }
 
+        /// <summary>剪贴板（宿主注入；TextBox 的 Ctrl+C/V/X 使用）。</summary>
+        public property Clipboard: IClipboard
+        {
+            get
+            {
+                return _clipboard
+            }
+            set
+            {
+                _clipboard = value
+            }
+        }
+
+        public property CtrlDown: bool
+        {
+            get
+            {
+                return _ctrlDown
+            }
+        }
+
+        public property ShiftDown: bool
+        {
+            get
+            {
+                return _shiftDown
+            }
+        }
+
+        /// <summary>累计帧时间（光标闪烁等动画用）。</summary>
+        public property Time: f32
+        {
+            get
+            {
+                return _time
+            }
+        }
+
+        /// <summary>当前弹层（ComboBox/菜单等）；Window 在整棵树之后绘制并优先接收点击。</summary>
+        public property Popup: Control
+        {
+            get
+            {
+                return _popup
+            }
+            set
+            {
+                _popup = value
+            }
+        }
+
         public function MarkLayoutDirty(): void
         {
             _layoutDirty = true
@@ -208,6 +270,11 @@ namespace System.UI
             {
                 c.SetFocusState(true)
             }
+        }
+
+        public function ClearFocus(): void
+        {
+            SetFocused(null)
         }
 
         public function HitTest(px: f32, py: f32): Control
@@ -275,6 +342,10 @@ namespace System.UI
 
             UpdateHover(io.MouseX, io.MouseY)
 
+            _ctrlDown = io.IsKeyDown(17)
+            _shiftDown = io.IsKeyDown(16)
+            _time = _time + io.DeltaTime
+
             let down = io.IsMouseDown(0)
             if down && !_mouseWasDown
             {
@@ -284,6 +355,11 @@ namespace System.UI
             if !down && _mouseWasDown
             {
                 PointerUp(io.MouseX, io.MouseY)
+            }
+
+            if down && _mouseWasDown && _captured != null
+            {
+                _captured.OnPointerMove(io.MouseX, io.MouseY)
             }
 
             _mouseWasDown = down
@@ -300,6 +376,25 @@ namespace System.UI
                 _keyWasDown[vk] = keyDown
                 vk = vk + 1
             }
+
+            if _focused != null
+            {
+                var ci: i32 = 0
+                while ci < io.CharCount
+                {
+                    _focused.OnTextInput(io.CharAt(ci))
+                    ci = ci + 1
+                }
+
+                _focused.OnComposition(io.CompositionText, io.CompositionCaret)
+            }
+
+            if _content != null && io.MouseWheel != f32(0.0)
+            {
+                _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+            }
+
+            io.ClearChars()
         }
 
         public function Render(drawList: ImGuiDrawList): void
@@ -324,6 +419,10 @@ namespace System.UI
             {
                 let ctx = new RenderContext(drawList, _style, _textEngine)
                 _content.Render(ctx)
+                if _popup != null
+                {
+                    _popup.RenderOverlay(ctx)
+                }
             }
         }
 
@@ -349,6 +448,20 @@ namespace System.UI
 
         private function PointerDown(x: f32, y: f32): void
         {
+            if _popup != null
+            {
+                if _popup.PopupHitTest(x, y)
+                {
+                    _popup.PopupPointerDown(x, y)
+                    _captured = null
+                    return
+                }
+
+                let closing = _popup
+                _popup = null
+                closing.ClosePopup()
+            }
+
             let hit = HitTest(x, y)
             _captured = hit
             if hit != null

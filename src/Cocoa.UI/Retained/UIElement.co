@@ -205,6 +205,22 @@ namespace System.UI
             return null
         }
 
+        /// <summary>滚轮：默认向内层传递（滚动容器覆写）。</summary>
+        public virtual function OnMouseWheel(px: f32, py: f32, delta: f32): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                _children[i].OnMouseWheel(px, py, delta)
+                i = i + 1
+            }
+        }
+
         /// <summary>按视觉树顺序收集可聚焦控件（Control 覆写并追加自身）。</summary>
         public virtual function CollectFocus(list: Control[], count: i32): i32
         {

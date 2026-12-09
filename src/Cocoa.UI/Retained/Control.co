@@ -92,6 +92,42 @@ namespace System.UI
         {
         }
 
+        /// <summary>文本输入（WM_CHAR / IME 结果；仅焦点控件接收）。</summary>
+        public virtual function OnTextInput(c: i32): void
+        {
+        }
+
+        /// <summary>IME 组合更新（空串表示无组合）。</summary>
+        public virtual function OnComposition(text: string, caret: i32): void
+        {
+        }
+
+        /// <summary>指针移动（仅按住并捕获时由 Window 派发；用于拖选）。</summary>
+        public virtual function OnPointerMove(x: f32, y: f32): void
+        {
+        }
+
+        /// <summary>弹出层命中测试（默认无弹层）。</summary>
+        public virtual function PopupHitTest(x: f32, y: f32): bool
+        {
+            return false
+        }
+
+        /// <summary>弹层内按下（返回 true 表示已消费）。</summary>
+        public virtual function PopupPointerDown(x: f32, y: f32): bool
+        {
+            return false
+        }
+
+        public virtual function ClosePopup(): void
+        {
+        }
+
+        /// <summary>弹层绘制（Window 在整棵树之后调用，保证覆盖）。</summary>
+        public virtual function RenderOverlay(ctx: RenderContext): void
+        {
+        }
+
         public override function HitTest(px: f32, py: f32): Control
         {
             if !_visible

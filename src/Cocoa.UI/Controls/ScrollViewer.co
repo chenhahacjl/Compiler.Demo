@@ -1,0 +1,158 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// ScrollViewer —— 滚动容器（WPF ScrollViewer 最小面）：内容按 DesiredSize 排列、裁剪绘制、滚轮滚动。
+// R2 暂不绘制滚动条（仅滚轮/程序化滚动）。
+
+namespace System.UI.Controls
+{
+    public class ScrollViewer extends UIElement
+    {
+        private field _content: UIElement
+        private field _offset: f32
+        private field _viewHeight: f32
+
+        public constructor()
+        {
+            _content = null
+            _offset = f32(0.0)
+            _viewHeight = f32(120.0)
+        }
+
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _children.Clear()
+                _content = value
+                _offset = f32(0.0)
+                if value != null
+                {
+                    _children.Add(value)
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>视口高度（<= 0 时取可用高度）。</summary>
+        public property ViewportHeight: f32
+        {
+            get
+            {
+                return _viewHeight
+            }
+            set
+            {
+                _viewHeight = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property VerticalOffset: f32
+        {
+            get
+            {
+                return _offset
+            }
+            set
+            {
+                _offset = value
+                ClampOffset()
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var contentW = f32(0.0)
+            var contentH = f32(0.0)
+            if _content != null
+            {
+                _content.Measure(availableW, f32(100000.0))
+                contentW = _content.DesiredSize.Width
+                contentH = _content.DesiredSize.Height
+            }
+
+            var vh = _viewHeight
+            if vh <= f32(0.0)
+            {
+                vh = availableH
+                if vh > f32(1000.0)
+                {
+                    vh = f32(200.0)
+                }
+            }
+
+            if contentH < vh
+            {
+                _offset = f32(0.0)
+            }
+
+            SetDesired(contentW, vh)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            ClampOffset()
+            if _content != null
+            {
+                _content.Arrange(x, y - _offset, w, _content.DesiredSize.Height)
+            }
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
+            RenderChildren(ctx)
+            ctx.PopClip()
+        }
+
+        public override function OnMouseWheel(px: f32, py: f32, delta: f32): void
+        {
+            if !_visible || _content == null
+            {
+                return
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            _offset = _offset - delta * f32(30.0)
+            ClampOffset()
+        }
+
+        private function ClampOffset(): void
+        {
+            var maxOffset = f32(0.0)
+            if _content != null
+            {
+                maxOffset = _content.DesiredSize.Height - _bounds.Height
+            }
+
+            if maxOffset < f32(0.0)
+            {
+                maxOffset = f32(0.0)
+            }
+
+            if _offset > maxOffset
+            {
+                _offset = maxOffset
+            }
+
+            if _offset < f32(0.0)
+            {
+                _offset = f32(0.0)
+            }
+        }
+    }
+}

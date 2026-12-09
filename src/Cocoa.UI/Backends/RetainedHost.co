@@ -97,6 +97,7 @@ namespace System.UI.Backends
 
             var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
             var backend: IRenderBackend = new GdiRenderBackend()
+            window.Clipboard = new Win32Clipboard(platform.NativeHandle())
             var host = new RetainedHost(window, platform, target, backend, options, capacity)
             return host.Run()
         }

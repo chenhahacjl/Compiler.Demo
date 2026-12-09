@@ -1,0 +1,631 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// TextBox —— 单行文本输入（WPF TextBox 最小面）：
+// 点击落位/拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
+// IME 组合预览、超宽水平滚动、焦点边框。
+
+using System.Syscall
+
+namespace System.UI.Controls
+{
+    public class TextBox extends Control
+    {
+        private field _buffer: char[]
+        private field _length: i32
+        private field _caret: i32
+        private field _sel: i32
+        private field _anchor: i32
+        private field _scroll: f32
+        private field _dragging: bool
+        private field _composition: string
+        private field _compositionCaret: i32
+        private field _maxLength: i32
+
+        public constructor()
+        {
+            _buffer = new char[128]
+            _length = 0
+            _caret = 0
+            _sel = 0
+            _anchor = 0
+            _scroll = f32(0.0)
+            _dragging = false
+            _composition = ""
+            _compositionCaret = 0
+            _maxLength = 128
+        }
+
+        public property MaxLength: i32
+        {
+            get
+            {
+                return _maxLength
+            }
+            set
+            {
+                var m = value
+                if m < 0
+                {
+                    m = 0
+                }
+
+                if m > _buffer.Length
+                {
+                    m = _buffer.Length
+                }
+
+                _maxLength = m
+            }
+        }
+
+        /// <summary>当前 IME 组合串（只读；测试/诊断用）。</summary>
+        public property CompositionText: string
+        {
+            get
+            {
+                return _composition
+            }
+        }
+
+        public property Text: string
+        {
+            get
+            {
+                return RangeText(0, _length)
+            }
+            set
+            {
+                var n = value.Length
+                if n > _maxLength
+                {
+                    n = _maxLength
+                }
+
+                var i: i32 = 0
+                while i < n
+                {
+                    _buffer[i] = value[i]
+                    i = i + 1
+                }
+
+                _length = n
+                _caret = n
+                _sel = n
+                _anchor = n
+                _scroll = f32(0.0)
+                InvalidateMeasure()
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(200.0), f32(24.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
+            ctx.FillRect(x, y, w, h, ctx.Color(7))
+
+            var comp = ""
+            var compCaret = 0
+            if IsFocused
+            {
+                comp = _composition
+                compCaret = ClampValue(_compositionCaret, 0, comp.Length)
+            }
+
+            let inner = w - f32(8.0)
+            let caretX = MeasurePrefix(_caret)
+            let totalW = MeasurePrefix(_length)
+            let compW = ctx.MeasureText(comp)
+            var scroll = _scroll
+            if caretX + compW - scroll > inner
+            {
+                scroll = caretX + compW - inner
+            }
+
+            if caretX - scroll < f32(0.0)
+            {
+                scroll = caretX
+            }
+
+            var maxScroll = totalW - inner
+            if maxScroll < f32(0.0)
+            {
+                maxScroll = f32(0.0)
+            }
+
+            if scroll > maxScroll
+            {
+                scroll = maxScroll
+            }
+
+            if scroll < f32(0.0)
+            {
+                scroll = f32(0.0)
+            }
+
+            _scroll = scroll
+            ctx.PushClip(x + f32(2.0), y + f32(1.0), w - f32(4.0), h - f32(2.0))
+
+            if _caret != _sel
+            {
+                let a = MinValue(_caret, _sel)
+                let b = MaxValue(_caret, _sel)
+                let xa = x + f32(4.0) + MeasurePrefix(a) - scroll
+                let xb = x + f32(4.0) + MeasurePrefix(b) - scroll
+                ctx.FillRect(xa, y + f32(3.0), xb - xa, h - f32(6.0), ctx.Color(5))
+            }
+
+            ctx.Text(x + f32(4.0) - scroll, y + f32(3.0), ctx.Color(0), RangeText(0, _length))
+
+            if comp.Length > 0
+            {
+                let compX = x + f32(4.0) + caretX - scroll
+                ctx.Text(compX, y + f32(3.0), ctx.Color(0), comp)
+                ctx.FillRect(compX, y + h - f32(3.0), compW, f32(1.0), ctx.Color(5))
+            }
+
+            if IsFocused
+            {
+                let cx = x + f32(4.0) + caretX - scroll + ctx.MeasureText(PrefixText(comp, compCaret))
+                ctx.FillRect(cx, y + f32(3.0), f32(1.0), h - f32(6.0), ctx.Color(0))
+            }
+
+            ctx.PopClip()
+
+            var border = ctx.Color(2)
+            if IsFocused
+            {
+                border = ctx.Color(5)
+            }
+
+            ctx.StrokeRect(x, y, w, h, border)
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            Focus()
+            var rel = x - _bounds.X - f32(4.0) + _scroll
+            _caret = CaretFromX(rel)
+            _sel = _caret
+            _anchor = _caret
+            _dragging = true
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if !_dragging
+            {
+                return
+            }
+
+            var rel = x - _bounds.X - f32(4.0) + _scroll
+            _caret = CaretFromX(rel)
+            _sel = _anchor
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            _dragging = false
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            let ctrl = _layoutOwner != null && _layoutOwner.CtrlDown
+            let shift = _layoutOwner != null && _layoutOwner.ShiftDown
+
+            if vk == 13 || vk == 27
+            {
+                if _layoutOwner != null
+                {
+                    _layoutOwner.ClearFocus()
+                }
+
+                return
+            }
+
+            if ctrl && vk == 65
+            {
+                _sel = 0
+                _caret = _length
+                _anchor = 0
+                return
+            }
+
+            if ctrl && vk == 67
+            {
+                CopySelection()
+                return
+            }
+
+            if ctrl && vk == 88
+            {
+                CopySelection()
+                DeleteSelection()
+                return
+            }
+
+            if ctrl && vk == 86
+            {
+                Paste()
+                return
+            }
+
+            if vk == 37
+            {
+                if _caret > 0
+                {
+                    _caret = _caret - 1
+                }
+
+                if !shift
+                {
+                    _sel = _caret
+                    _anchor = _caret
+                }
+                else
+                {
+                    _sel = _anchor
+                }
+            }
+
+            if vk == 39
+            {
+                if _caret < _length
+                {
+                    _caret = _caret + 1
+                }
+
+                if !shift
+                {
+                    _sel = _caret
+                    _anchor = _caret
+                }
+                else
+                {
+                    _sel = _anchor
+                }
+            }
+
+            if vk == 36
+            {
+                _caret = 0
+                if !shift
+                {
+                    _sel = 0
+                    _anchor = 0
+                }
+                else
+                {
+                    _sel = _anchor
+                }
+            }
+
+            if vk == 35
+            {
+                _caret = _length
+                if !shift
+                {
+                    _sel = _length
+                    _anchor = _length
+                }
+                else
+                {
+                    _sel = _anchor
+                }
+            }
+
+            if vk == 8
+            {
+                if _caret != _sel
+                {
+                    DeleteSelection()
+                }
+                else if _caret > 0
+                {
+                    DeleteRange(_caret - 1, 1)
+                    _caret = _caret - 1
+                    _sel = _caret
+                    _anchor = _caret
+                }
+            }
+
+            if vk == 46
+            {
+                if _caret != _sel
+                {
+                    DeleteSelection()
+                }
+                else if _caret < _length
+                {
+                    DeleteRange(_caret, 1)
+                }
+            }
+        }
+
+        public override function OnTextInput(c: i32): void
+        {
+            if c < 32 || c == 127
+            {
+                return
+            }
+
+            if _length >= _maxLength && _caret == _sel
+            {
+                return
+            }
+
+            DeleteSelection()
+            if _length < _maxLength
+            {
+                InsertAt(_caret, c)
+                _caret = _caret + 1
+                _sel = _caret
+                _anchor = _caret
+            }
+        }
+
+        public override function OnComposition(text: string, caret: i32): void
+        {
+            _composition = text
+            _compositionCaret = caret
+        }
+
+        // ─── 编辑辅助 ───
+
+        private function InsertAt(pos: i32, c: i32): void
+        {
+            var p = pos
+            if p < 0
+            {
+                p = 0
+            }
+
+            if p > _length
+            {
+                p = _length
+            }
+
+            var i = _length
+            while i > p
+            {
+                _buffer[i] = _buffer[i - 1]
+                i = i - 1
+            }
+
+            _buffer[p] = (char)c
+            _length = _length + 1
+        }
+
+        private function DeleteRange(start: i32, count: i32): void
+        {
+            if start < 0
+            {
+                start = 0
+            }
+
+            if start >= _length || count <= 0
+            {
+                return
+            }
+
+            var n = count
+            if start + n > _length
+            {
+                n = _length - start
+            }
+
+            var i = start
+            while i < _length - n
+            {
+                _buffer[i] = _buffer[i + n]
+                i = i + 1
+            }
+
+            _length = _length - n
+            if _caret > _length
+            {
+                _caret = _length
+            }
+
+            if _sel > _length
+            {
+                _sel = _length
+            }
+
+            if _anchor > _length
+            {
+                _anchor = _length
+            }
+        }
+
+        private function DeleteSelection(): void
+        {
+            if _caret == _sel
+            {
+                return
+            }
+
+            let a = MinValue(_caret, _sel)
+            let b = MaxValue(_caret, _sel)
+            DeleteRange(a, b - a)
+            _caret = a
+            _sel = a
+            _anchor = a
+        }
+
+        private function CopySelection(): void
+        {
+            if _caret == _sel || _layoutOwner == null || _layoutOwner.Clipboard == null
+            {
+                return
+            }
+
+            let a = MinValue(_caret, _sel)
+            let b = MaxValue(_caret, _sel)
+            _layoutOwner.Clipboard.SetText(RangeText(a, b - a))
+        }
+
+        private function Paste(): void
+        {
+            if _layoutOwner == null || _layoutOwner.Clipboard == null
+            {
+                return
+            }
+
+            let text = _layoutOwner.Clipboard.GetText()
+            if text.Length <= 0
+            {
+                return
+            }
+
+            DeleteSelection()
+            var i: i32 = 0
+            while i < text.Length && _length < _maxLength
+            {
+                let ch = i32(text[i])
+                if ch >= 32 && ch != 127
+                {
+                    InsertAt(_caret, ch)
+                    _caret = _caret + 1
+                }
+
+                i = i + 1
+            }
+
+            _sel = _caret
+            _anchor = _caret
+        }
+
+        private function RangeText(start: i32, count: i32): string
+        {
+            var n = count
+            if n <= 0
+            {
+                return ""
+            }
+
+            if start < 0
+            {
+                start = 0
+            }
+
+            if start + n > _length
+            {
+                n = _length - start
+            }
+
+            if n <= 0
+            {
+                return ""
+            }
+
+            var buf = new char[n]
+            var i: i32 = 0
+            while i < n
+            {
+                buf[i] = _buffer[start + i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        private function PrefixText(text: string, count: i32): string
+        {
+            var n = count
+            if n <= 0
+            {
+                return ""
+            }
+
+            if n > text.Length
+            {
+                n = text.Length
+            }
+
+            var buf = new char[n]
+            var i: i32 = 0
+            while i < n
+            {
+                buf[i] = text[i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        private function MeasurePrefix(count: i32): f32
+        {
+            return MeasureText(RangeText(0, count))
+        }
+
+        private function CaretFromX(rel: f32): i32
+        {
+            if rel <= f32(0.0)
+            {
+                return 0
+            }
+
+            var caret: i32 = 0
+            var i: i32 = 0
+            while i < _length
+            {
+                let w = MeasurePrefix(i + 1)
+                if w <= rel
+                {
+                    caret = i + 1
+                }
+
+                i = i + 1
+            }
+
+            return caret
+        }
+
+        private function MinValue(a: i32, b: i32): i32
+        {
+            if a < b
+            {
+                return a
+            }
+
+            return b
+        }
+
+        private function MaxValue(a: i32, b: i32): i32
+        {
+            if a > b
+            {
+                return a
+            }
+
+            return b
+        }
+
+        private function ClampValue(v: i32, min: i32, max: i32): i32
+        {
+            var r = v
+            if r < min
+            {
+                r = min
+            }
+
+            if r > max
+            {
+                r = max
+            }
+
+            return r
+        }
+    }
+}

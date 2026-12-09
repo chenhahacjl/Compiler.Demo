@@ -291,6 +291,45 @@ namespace System.UI
             AddIndex(start + 3)
         }
 
+        /// <summary>实心圆（16 边形近似；RadioButton 用）。</summary>
+        public function AddCircleFilled(cx: f32, cy: f32, r: f32, col: i32): void
+        {
+            if r <= f32(0.0)
+            {
+                return
+            }
+
+            if _hasClip && (cx + r < _clipX0 || cx - r > _clipX1 || cy + r < _clipY0 || cy - r > _clipY1)
+            {
+                return
+            }
+
+            let start = _vtxCount
+            AddVertex(cx, cy, f32(0.5), f32(0.5), col)
+            var vx = f32(1.0)
+            var vy = f32(0.0)
+            let cosStep = f32(0.9238795)
+            let sinStep = f32(0.3826834)
+            var i: i32 = 0
+            while i < 17
+            {
+                AddVertex(cx + vx * r, cy + vy * r, f32(0.0), f32(0.0), col)
+                let nx = vx * cosStep - vy * sinStep
+                vy = vx * sinStep + vy * cosStep
+                vx = nx
+                i = i + 1
+            }
+
+            i = 0
+            while i < 16
+            {
+                AddIndex(start)
+                AddIndex(start + 1 + i)
+                AddIndex(start + 2 + i)
+                i = i + 1
+            }
+        }
+
         /// <summary>矩形边框（四。1px 实心边）。/summary>
         public function AddRect(minX: f32, minY: f32, maxX: f32, maxY: f32, col: i32): void
         {

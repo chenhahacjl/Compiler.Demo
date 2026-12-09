@@ -1,0 +1,140 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// RadioButton —— 单选按钮：同 RadioGroup 内互斥（点击或聚焦后 Enter/Space 选中）。
+// 圆形用 16 边形近似（RenderContext.CircleFilled）。
+
+namespace System.UI.Controls
+{
+    public class RadioButton extends Control
+    {
+        private field _content: string
+        private field _group: RadioGroup
+        private field _checked: bool
+
+        public constructor()
+        {
+            _content = ""
+            _group = null
+            _checked = false
+        }
+
+        public property Content: string
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _content = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>所属互斥分组；null 时退化为独立布尔选中状态。</summary>
+        public property Group: RadioGroup
+        {
+            get
+            {
+                return _group
+            }
+            set
+            {
+                _group = value
+            }
+        }
+
+        public property IsChecked: bool
+        {
+            get
+            {
+                if _group != null
+                {
+                    return _group.Selected == this
+                }
+
+                return _checked
+            }
+            set
+            {
+                if value
+                {
+                    SelectSelf()
+                }
+                else if _group == null
+                {
+                    _checked = false
+                }
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(16.0) + f32(4.0) + MeasureText(_content), f32(18.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let r = f32(7.0)
+            let cx = x + r
+            let cy = y + r
+            if IsFocused
+            {
+                ctx.CircleFilled(cx, cy, r + f32(2.0), ctx.Color(12))
+            }
+
+            ctx.CircleFilled(cx, cy, r, ctx.Color(2))
+            ctx.CircleFilled(cx, cy, r - f32(1.0), ctx.Color(7))
+            if IsChecked
+            {
+                ctx.CircleFilled(cx, cy, r - f32(3.0), ctx.Color(6))
+            }
+
+            ctx.Text(x + f32(16.0) + f32(4.0), y, ctx.Color(0), _content)
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if x >= _bounds.X && x <= _bounds.X + _bounds.Width && y >= _bounds.Y && y <= _bounds.Y + _bounds.Height
+            {
+                SelectSelf()
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if vk == 13 || vk == 32
+            {
+                SelectSelf()
+            }
+        }
+
+        private function SelectSelf(): void
+        {
+            if _group != null
+            {
+                _group.Select(this)
+            }
+            else
+            {
+                _checked = true
+            }
+        }
+    }
+}

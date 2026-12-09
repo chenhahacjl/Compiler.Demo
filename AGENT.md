@@ -975,6 +975,20 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 文档：新增 `docs/RetainedUI手册.md`；UI库手册标注保留式新架构。
       - 限制：R1 无 TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/Grid；无 XAML/绑定/裁剪/对齐/Margin；
         下一步 R2 控件 + 样例迁移，R3 窗体编辑器。
+    - **切片 R2：Retained 输入控件 + 滚动容器（2026-12-09）**：
+      - 输入路由：`Window` 向焦点控件派发字符/IME（`OnTextInput`/`OnComposition`）、按住时 `OnPointerMove`（拖选）、
+        滚轮 `OnMouseWheel`；新增 `Clipboard`（宿主注入 `Win32Clipboard`）与 `CtrlDown/ShiftDown/Time`。
+      - `TextBox`：点击落位/拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
+        IME 组合预览+组合内光标、水平滚动、焦点边框（`using System.Syscall` 自建 char[] 缓冲）。
+      - `CheckBox`/`RadioButton`+`RadioGroup`：框+标签整行点击切换（WinForms 习惯）、Enter/Space 切换、
+        指定事件单处理器场景用命令对象；RadioButton 圆形用 DrawList 16 边形 `AddCircleFilled`。
+      - `ComboBox`：`Items/SelectedIndex`、键盘 Up/Down/Enter/Space/Esc、点击展开；
+        `Window.Popup` 弹层在整棵树之后绘制并优先接收点击（`PopupHitTest/PopupPointerDown/ClosePopup/RenderOverlay`）。
+      - `ScrollViewer`：内容测量/裁剪绘制/滚轮偏移（R2 无滚动条）。
+      - 样例 `RetainedUI` 扩展 TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer；实机验证编辑、Apply、勾选、单选、下拉选择。
+      - 测试：`RetainedControlsTests.Retained_TextBoxCheckBoxRadio_Evaluator`（含标签点击）、
+        `Retained_ComboBoxScrollViewer_Evaluator`；CodeAnalysis 2029/2029；五样例 + NativeUI 重建。
+      - 限制：无 Grid/Dock/TabControl/ToolTip；无样式/绑定/对齐/Margin；ComboBox 弹层最多 6 行；无滚动条；R3 窗体编辑器。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

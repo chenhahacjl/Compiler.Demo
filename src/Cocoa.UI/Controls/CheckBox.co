@@ -1,0 +1,103 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// CheckBox —— 复选框：点击/Enter/Space 切换，返回可读 IsChecked。
+
+namespace System.UI.Controls
+{
+    public class CheckBox extends Control
+    {
+        private field _content: string
+        private field _checked: bool
+
+        public constructor()
+        {
+            _content = ""
+            _checked = false
+        }
+
+        public property Content: string
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _content = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property IsChecked: bool
+        {
+            get
+            {
+                return _checked
+            }
+            set
+            {
+                _checked = value
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(16.0) + f32(6.0) + MeasureText(_content), f32(18.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let box = f32(14.0)
+            ctx.FillRect(x, y, box, box, ctx.Color(7))
+            ctx.StrokeRect(x, y, box, box, ctx.Color(2))
+            if _checked
+            {
+                ctx.FillRect(x + f32(3.0), y + f32(3.0), box - f32(6.0), box - f32(6.0), ctx.Color(6))
+            }
+
+            if IsFocused
+            {
+                ctx.StrokeRect(x - f32(2.0), y - f32(2.0), box + f32(4.0), box + f32(4.0), ctx.Color(12))
+            }
+
+            ctx.Text(x + box + f32(6.0), y, ctx.Color(0), _content)
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if x >= _bounds.X && x <= _bounds.X + _bounds.Width && y >= _bounds.Y && y <= _bounds.Y + _bounds.Height
+            {
+                Toggle()
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if vk == 13 || vk == 32
+            {
+                Toggle()
+            }
+        }
+
+        private function Toggle(): void
+        {
+            _checked = !_checked
+        }
+    }
+}

@@ -1,0 +1,33 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// RadioGroup —— 互斥分组（持有当前选中的 RadioButton；null 表示未选）。
+
+namespace System.UI.Controls
+{
+    public class RadioGroup
+    {
+        private field _selected: RadioButton
+
+        public constructor()
+        {
+            _selected = null
+        }
+
+        public property Selected: RadioButton
+        {
+            get
+            {
+                return _selected
+            }
+        }
+
+        public function Select(item: RadioButton): void
+        {
+            _selected = item
+        }
+
+        public function Clear(): void
+        {
+            _selected = null
+        }
+    }
+}
