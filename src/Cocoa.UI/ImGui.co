@@ -19,9 +19,18 @@ namespace System.UI
         private field _lastHovered: bool
         private field _indent: i32
 
+        private field _keyWasDown: bool[]
+        private field _focusOrder: i32[]
+        private field _focusCount: i32
+        private field _idStack: i32[]
+        private field _idStackCount: i32
+        private field _time: f32
+
         private field _textIds: i32[]
         private field _textLens: i32[]
         private field _textChars: char[]
+        private field _textCarets: i32[]
+        private field _textSels: i32[]
         private field _textCapacity: i32
         private field _textMaxLen: i32
         private field _focusId: i32
@@ -52,11 +61,20 @@ namespace System.UI
             _lastHovered = false
             _indent = 0
 
+            _keyWasDown = new bool[256]
+            _focusOrder = new i32[256]
+            _focusCount = 0
+            _idStack = new i32[32]
+            _idStackCount = 0
+            _time = f32(0.0)
+
             _textCapacity = 16
             _textMaxLen = 64
             _textIds = new i32[_textCapacity]
             _textLens = new i32[_textCapacity]
             _textChars = new char[_textCapacity * _textMaxLen]
+            _textCarets = new i32[_textCapacity]
+            _textSels = new i32[_textCapacity]
             _focusId = 0
             _inChild = false
             _childW = f32(0.0)
@@ -156,17 +174,217 @@ namespace System.UI
             _io = io
             _drawList.Clear()
             _lastHovered = false
+            if _io != null
+            {
+                _time = _time + _io.DeltaTime
+            }
+
+            // 用上一帧的焦点顺序处理 Tab/Shift+Tab（本帧控件随后重新注册）。
+            HandleFocusNavigation()
+            _focusCount = 0
         }
 
         public function Render(): ImGuiDrawList
         {
-            _mouseWasDown = _io.IsMouseDown(0)
             if _io != null
             {
+                _mouseWasDown = _io.IsMouseDown(0)
                 _io.MouseWheel = f32(0.0)
+                var k: i32 = 0
+                while k < 256
+                {
+                    _keyWasDown[k] = _io.IsKeyDown(k)
+                    k = k + 1
+                }
+
+                // 未被任何 TextBox 消费的字符不跨帧累积。
+                _io.ClearChars()
             }
 
             return _drawList
+        }
+
+        /// <summary>按键当前是否按住（Tab/Shift/方向键/快捷键用；VK 码 0..255）。</summary>
+        public function KeyDown(vk: i32): bool
+        {
+            if _io == null || vk < 0 || vk >= 256
+            {
+                return false
+            }
+
+            return _io.IsKeyDown(vk)
+        }
+
+        /// <summary>本帧是否刚按下（边沿；帧末由 Render 记录上一帧状态）。</summary>
+        public function KeyPressed(vk: i32): bool
+        {
+            if _io == null || vk < 0 || vk >= 256
+            {
+                return false
+            }
+
+            return _io.IsKeyDown(vk) && !_keyWasDown[vk]
+        }
+
+        /// <summary>控件 id 是否持有键盘焦点。</summary>
+        public function IsFocused(id: i32): bool
+        {
+            return id != 0 && id == _focusId
+        }
+
+        /// <summary>请求把键盘焦点交给指定 id（0 = 清除焦点）。</summary>
+        public function SetFocus(id: i32): void
+        {
+            _focusId = id
+        }
+
+        /// <summary>当前焦点 id（0 = 无焦点）。</summary>
+        public function FocusID(): i32
+        {
+            return _focusId
+        }
+
+        /// <summary>压入 ID 栈（嵌套控件用：同标签不同作用域得到不同 id）。</summary>
+        public function PushID(id: i32): void
+        {
+            if _idStackCount < 32
+            {
+                _idStack[_idStackCount] = id
+                _idStackCount = _idStackCount + 1
+            }
+        }
+
+        public function PopID(): void
+        {
+            if _idStackCount > 0
+            {
+                _idStackCount = _idStackCount - 1
+            }
+        }
+
+        /// <summary>标签 → id（叠加当前 ID 栈；没有显式 id 的控件用）。</summary>
+        public function GetID(label: string): i32
+        {
+            var seed: i32 = -2128831035
+            if _idStackCount > 0
+            {
+                seed = _idStack[_idStackCount - 1]
+            }
+
+            return ImGuiID.HashStringSeed(label, seed)
+        }
+
+        /// <summary>控件自动 id：标签哈希混合落位坐标（同帧同标签不同位置不冲突）。</summary>
+        private function GetItemID(label: string, x: f32, y: f32): i32
+        {
+            var id = GetID(label)
+            id = ImGuiID.Xor(id, (i32(x) << 16) + i32(y))
+            if id == 0
+            {
+                id = 1
+            }
+
+            return id
+        }
+
+        /// <summary>登记可聚焦控件（本帧 Tab 顺序 = 登记顺序）。</summary>
+        private function RegisterFocusable(id: i32): void
+        {
+            if id == 0
+            {
+                return
+            }
+
+            var i: i32 = 0
+            while i < _focusCount
+            {
+                if _focusOrder[i] == id
+                {
+                    return
+                }
+
+                i = i + 1
+            }
+
+            if _focusCount < 256
+            {
+                _focusOrder[_focusCount] = id
+                _focusCount = _focusCount + 1
+            }
+        }
+
+        /// <summary>Tab / Shift+Tab 在上一帧登记顺序中前后移动焦点。</summary>
+        private function HandleFocusNavigation(): void
+        {
+            if _io == null
+            {
+                return
+            }
+
+            if _focusId != 0
+            {
+                var found = false
+                var i: i32 = 0
+                while i < _focusCount
+                {
+                    if _focusOrder[i] == _focusId
+                    {
+                        found = true
+                    }
+
+                    i = i + 1
+                }
+
+                if !found
+                {
+                    _focusId = 0
+                }
+            }
+
+            if !KeyPressed(9) || _focusCount == 0
+            {
+                return
+            }
+
+            var current: i32 = -1
+            var j: i32 = 0
+            while j < _focusCount
+            {
+                if _focusOrder[j] == _focusId
+                {
+                    current = j
+                }
+
+                j = j + 1
+            }
+
+            var next: i32 = 0
+            if current >= 0
+            {
+                next = current + 1
+                if next >= _focusCount
+                {
+                    next = 0
+                }
+            }
+
+            if _io.IsKeyDown(16)
+            {
+                if current >= 0
+                {
+                    next = current - 1
+                    if next < 0
+                    {
+                        next = _focusCount - 1
+                    }
+                }
+                else
+                {
+                    next = _focusCount - 1
+                }
+            }
+
+            _focusId = _focusOrder[next]
         }
 
         public function Begin(title: string, x: f32, y: f32, w: f32, h: f32): bool
@@ -383,6 +601,8 @@ namespace System.UI
                 {
                     _textIds[i] = id
                     _textLens[i] = 0
+                    _textCarets[i] = 0
+                    _textSels[i] = 0
                     return i
                 }
 

@@ -147,13 +147,34 @@ gui.PopStyleVar()
 布局为逐项自动换行：每个控件在绘制前落位（未声明 `SameLine` 则从新行开始），因此行尾控件不会溢到上一行；
 多行网格可在行末调用 `gui.NewLine()` 显式换行（`BeginHorizontal/EndHorizontal` 用于整段水平容器）。
 
+### 焦点与键盘
+
+```cocoa
+if gui.KeyPressed(13) { /* Enter 边沿 */ }
+if gui.KeyDown(16) { /* Shift 按住 */ }
+
+gui.Button("OK")                      // 鼠标点击 / 获得焦点后 Enter·Space 均返回 true
+gui.ButtonID(1001, "OK")              // 显式 id（跨帧稳定、同名按钮不冲突）
+gui.PushID(7)                         // 给嵌套控件加作用域，GetID(label) 叠加栈顶
+gui.Label("scoped")
+gui.PopID()
+
+if gui.IsFocused(1001) { /* 焦点环由控件自动绘制 */ }
+gui.SetFocus(0)                       // 清除焦点
+```
+
+- Tab / Shift+Tab 按控件登记顺序移动焦点；焦点 id 不在本帧列表时自动回退。
+- 可聚焦控件：`Button/ButtonSized/CheckBox/TrackBar/TrackBarFloat/TextBox`；`Focus` 颜色见 `ImGuiCol.Focus`。
+- `TextBox`：点击聚焦并按点击位置落光标；Left/Right/Home/End、Shift 选择、Backspace/Delete、Ctrl+A；Enter/Esc 结束编辑。
+- 未接任何 `TextBox` 的字符帧末自动丢弃，不跨帧累积。
+
 ### 控件命名对照（WinForms）
 
 | System.UI（现行） | WinForms 对应 | 说明 |
 |-------------------|---------------|------|
-| `Button` / `ButtonSized` | Button | `ButtonSized` 为固定尺寸按钮（网格/工具栏） |
+| `Button` / `ButtonSized` | Button | `ButtonSized` 为固定尺寸按钮（网格/工具栏）；`ButtonID`/`ButtonSizedID` 用显式 id |
 | `Label` / `LabelColored` | Label（ForeColor） | 带色变体对应 ForeColor |
-| `TextBox` | TextBox | 单行输入 |
+| `TextBox` | TextBox | 单行输入（点击聚焦/光标/选区） |
 | `CheckBox` | CheckBox | 同 |
 | `TrackBar` / `TrackBarFloat` | TrackBar | WinForms TrackBar 为整型；`TrackBarFloat` 为浮点扩展 |
 | `ProgressBar` | ProgressBar | 同 |
@@ -167,10 +188,10 @@ gui.PopStyleVar()
 
 | 组件 | 说明 |
 |------|------|
-| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
+| `ImGui` | 立即模式门面：`NewFrame`/`Begin`/`End`/`Render` + 控件（`Label`/`LabelColored`/`Button`/`ButtonID`/`ButtonSized`/`CheckBox`/`TrackBar`/`TrackBarFloat`/`ProgressBar`/`Separator`/`SameLine`/`NewLine`/`Dummy`/`Spacing`/`Indent`/`Unindent`/`GroupBox`/`TreeView`/`EndTreeView`/`TextBox`/`IsItemHovered`）+ 焦点/键盘（`KeyDown`/`KeyPressed`/`IsFocused`/`SetFocus`/`FocusID`/`PushID`/`PopID`/`GetID`）+ 子区（`BeginPanel`/`EndPanel`）+ 样式栈（`PushStyleColor`/`PopStyleColor`/`PushStyleVar`/`PopStyleVar`） |
 | `ImGuiIO` | 每帧输入：`MouseX/Y`、`SetMouseButton`/`IsMouseDown`、`SetKeyDown`/`IsKeyDown`、`MouseWheel`、字符队列（`AddInputCharacter`/`CharAt`/`CharCount`/`ClearChars`）、`DisplayWidth/Height`、`DeltaTime` |
 | `ImGuiStorage` | id→i32/bool/f32 持久状态（`GetInt/SetInt` 等；控件第二参为 id） |
-| `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
+| `ImGuiStyle` | 颜色（`ImGuiCol` + `Abgr` 打包，含 `Focus` 焦点色）+ 间距/圆角；预设 `MakeDark()`/`MakeLight()`/`MakeClassic()`（可运行期切换） |
 | `ImGuiStyleVar` | 可临时覆盖的样式变量枚举（`FramePaddingX/Y`、`ItemSpacingX/Y`、`FrameRounding`、`Alpha`） |
 | `ImGuiDrawList` | 顶点/索引 + 文本命令缓冲；`SetClipRect`/`ClearClip` 轴对齐裁剪 |
 | `ImTypes` | `ImVec2`/`ImVec4` 值类型 |
@@ -264,7 +285,9 @@ src/Cocoa.UI.Skia/native/
   NativeUI 本轮保持 native + GDI，待虚槽表落地后再切 Skia。
 - 滚轮仅在 `BeginPanel` 内生效（每帧一次，`Render` 清零）；窗口可缩放/最大化，客户区尺寸变化时后端重建缓冲。
 - 样式栈为 LIFO 覆盖（`PushStyleColor`/`PushStyleVar` 不跨帧）；`ImGuiStyleVar.Alpha` 已登记但当前扁平渲染后端未应用全局透明度。
-- 无 `PushID/PopID` 的 ID 栈；`Begin` 仅单根窗口，无多窗口浮动/停靠。
+- `PushID/PopID` 提供嵌套作用域；`Begin` 仅单根窗口，无多窗口浮动/停靠。
+- 文本输入暂未实现：剪贴板（Ctrl+C/V/X）、IME/中文组合输入、长文本水平滚动；`Shift` 选择、方向键/Home/End/退格/Delete 已可用。
+- 键盘操作按“本帧可见控件”登记：动态增删控件后焦点可能回退到 0；方向键调整滑块需重复按键（暂无按住连发）。
 - 消息经 `PeekMessage → TranslateMessage → DispatchMessageW` 派发：标题栏最小化/最大化/关闭、非客户区拖动与 Alt+F4 生效；
   顶层窗口借用内建 `BUTTON` 类（其 WndProc 不接管非客户区，规避 WNDCLASSEX 指针），关闭按钮触发 `WM_CLOSE` 后由宿主先释放后端再销毁窗口；ESC 仍可退出。
 - native extern 编组覆盖 `string` 与值类型数组；`string[]`/引用类型数组、结构体按值尚未编组。
@@ -279,6 +302,7 @@ src/Cocoa.UI.Skia/native/
 - `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7），`SkiaHost.Run` 启动。
 - `samples/Samples/UI/Calculator/`：计算器示例，`ButtonSized` 组成 4×5 按钮网格，状态收进 `UIView` 字段；
   支持四则运算、百分比、正负号、退格、清除（`SkiaHost.Run` 启动，Skia 默认 / GDI 回退）。
+  键盘：`0-9` / `.` / `+ - × ÷` / `Enter`（无焦点时等价 `=`）/ `Backspace` / `C` / `Shift+5`（%），`Tab` 在按钮间移动焦点。
   采用 WinForms 式三文件结构：`Program.co`（入口）+ `CalcForm.co`（状态/事件处理）+ `CalcForm.Design.co`
   （`BuildUI(gui)` 布局；立即模式下每帧调用，不是持久控件树）。
 - `samples/Samples/UI/NativeUI/`：`-b native --platform x64` 最小示例（Label/Button/CheckBox/TrackBar/TrackBarFloat/ProgressBar/GroupBox/Panel）；保持 native + GDI。

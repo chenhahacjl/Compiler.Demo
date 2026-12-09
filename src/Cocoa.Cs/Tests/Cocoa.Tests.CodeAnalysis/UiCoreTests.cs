@@ -602,6 +602,143 @@ function Main(): i32
             AssertExpected(trees, TextAndDrawListExpected);
         }
 
+        private const string FocusKeyboardHarness = @"using System
+using System.UI
+
+function Main(): i32
+{
+    var gui = new ImGui(512, 16)
+    var io = new ImGuiIO()
+
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+    Console.WriteLine(gui.IsFocused(101))
+
+    io.SetKeyDown(9, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+    Console.WriteLine(gui.IsFocused(101))
+    Console.WriteLine(gui.IsFocused(102))
+    io.SetKeyDown(9, false)
+
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+
+    io.SetKeyDown(9, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+    Console.WriteLine(gui.IsFocused(102))
+    io.SetKeyDown(9, false)
+
+    io.SetKeyDown(32, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    var b = gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+    Console.WriteLine(b)
+    io.SetKeyDown(32, false)
+
+    io.SetKeyDown(16, true)
+    io.SetKeyDown(9, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    gui.ButtonID(101, ""A"")
+    gui.ButtonID(102, ""B"")
+    gui.End()
+    gui.Render()
+    Console.WriteLine(gui.IsFocused(101))
+    return 0
+}";
+
+        private const string FocusKeyboardExpected = "False\nTrue\nFalse\nTrue\nTrue\nTrue\n";
+
+        [Fact]
+        public void ImGui_FocusKeyboard_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(FocusKeyboardHarness));
+            AssertExpected(trees, FocusKeyboardExpected);
+        }
+
+        private const string TextBoxEditingHarness = @"using System
+using System.UI
+
+function Main(): i32
+{
+    var gui = new ImGui(512, 16)
+    var io = new ImGuiIO()
+    io.MouseX = f32(50.0)
+    io.MouseY = f32(12.0)
+    io.SetMouseButton(0, true)
+
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    Console.WriteLine(gui.TextBox(""T"", 7, 16))
+    gui.End()
+    gui.Render()
+    io.SetMouseButton(0, false)
+
+    io.AddInputCharacter(65)
+    io.AddInputCharacter(66)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    Console.WriteLine(gui.TextBox(""T"", 7, 16))
+    gui.End()
+    gui.Render()
+
+    io.SetKeyDown(37, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    Console.WriteLine(gui.TextBox(""T"", 7, 16))
+    gui.End()
+    gui.Render()
+    io.SetKeyDown(37, false)
+
+    io.SetKeyDown(8, true)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    Console.WriteLine(gui.TextBox(""T"", 7, 16))
+    gui.End()
+    gui.Render()
+    io.SetKeyDown(8, false)
+
+    io.AddInputCharacter(67)
+    gui.NewFrame(io)
+    gui.Begin(""W"", f32(0.0), f32(0.0), f32(300.0), f32(200.0))
+    Console.WriteLine(gui.TextBox(""T"", 7, 16))
+    gui.End()
+    gui.Render()
+    return 0
+}";
+
+        private const string TextBoxEditingExpected = "\nAB\nAB\nB\nCB\n";
+
+        [Fact]
+        public void ImGui_TextBoxEditing_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(TextBoxEditingHarness));
+            AssertExpected(trees, TextBoxEditingExpected);
+        }
+
         private static void AssertExpected(List<SyntaxTree> trees, string expected)
         {
             var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };

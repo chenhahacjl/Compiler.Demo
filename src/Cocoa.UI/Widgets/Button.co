@@ -9,19 +9,49 @@ namespace System.UI
             let y = ItemY()
             let w = MeasureText(label) + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX) * f32(2.0)
             let h = f32(22.0)
-            return ButtonCore(x, y, w, h, label)
+            return ButtonCore(GetItemID(label, x, y), x, y, w, h, label)
+        }
+
+        /// <summary>显式 id 版本（需要跨帧稳定焦点/同名按钮时用）。</summary>
+        public function ButtonID(id: i32, label: string): bool
+        {
+            let x = ItemX()
+            let y = ItemY()
+            let w = MeasureText(label) + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX) * f32(2.0)
+            let h = f32(22.0)
+            return ButtonCore(id, x, y, w, h, label)
         }
 
         /// <summary>固定尺寸按钮（计算器/工具栏网格用）：文本水平与垂直居中。</summary>
         public function ButtonSized(label: string, w: f32, h: f32): bool
         {
-            return ButtonCore(ItemX(), ItemY(), w, h, label)
+            let x = ItemX()
+            let y = ItemY()
+            return ButtonCore(GetItemID(label, x, y), x, y, w, h, label)
         }
 
-        private function ButtonCore(x: f32, y: f32, w: f32, h: f32, label: string): bool
+        /// <summary>显式 id 的固定尺寸按钮。</summary>
+        public function ButtonSizedID(id: i32, label: string, w: f32, h: f32): bool
         {
+            return ButtonCore(id, ItemX(), ItemY(), w, h, label)
+        }
+
+        private function ButtonCore(id: i32, x: f32, y: f32, w: f32, h: f32, label: string): bool
+        {
+            RegisterFocusable(id)
             let hovered = HitTest(x, y, w, h)
             _lastHovered = hovered
+
+            var activated = Clicked(hovered)
+            if activated
+            {
+                _focusId = id
+            }
+
+            if IsFocused(id) && (KeyPressed(13) || KeyPressed(32))
+            {
+                activated = true
+            }
 
             var col = ColorOf(3)
             if hovered
@@ -31,6 +61,11 @@ namespace System.UI
 
             _drawList.AddRectFilled(x, y, x + w, y + h, col)
             _drawList.AddRect(x, y, x + w, y + h, ColorOf(2))
+            if IsFocused(id)
+            {
+                _drawList.AddRect(x - f32(2.0), y - f32(2.0), x + w + f32(2.0), y + h + f32(2.0), ColorOf(12))
+            }
+
             let tw = MeasureText(label)
             var tx = x + (w - tw) * f32(0.5)
             if tx < x + VarOf(ImGuiStyleVar.FramePaddingX, _style.FramePaddingX)
@@ -46,7 +81,7 @@ namespace System.UI
 
             _drawList.AddText(tx, ty, ColorOf(0), label)
             ImGuiLayout.ItemSize(_window, w, h + VarOf(ImGuiStyleVar.ItemSpacingY, _style.ItemSpacingY))
-            return Clicked(hovered)
+            return activated
         }
     }
 }

@@ -898,6 +898,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       ⑤ 点按钮闪烁修复：`Pump` 不再把 `WM_PAINT`/`WM_ERASEBKGND` 与客户区键鼠消息派发给内建 `BUTTON` 类
       （否则控件会按默认外观擦除/重画、`SetCapture`/`SetFocus`）；`WM_PAINT` 仅 `ValidateRect`；
       `WM_KEYDOWN` 仍 `TranslateMessage` 产生 `WM_CHAR`。客户区仍由宿主每帧 BitBlt 自绘，标题栏系统按钮不受影响。
+    - **切片 U1：焦点 / 键盘 / 文本编辑（2026-12-09）**：
+      - 输入：`Win32Window.Pump` 读 `WM_KEYDOWN/UP` → `ImGuiIO.SetKeyDown`；失焦/切后台清空按键；
+        客户区 `WM_LBUTTONDOWN` 手动 `SetFocus/SetForegroundWindow`（跳过派发后保证键盘焦点）。
+      - `ImGui`：`_keyWasDown` 边沿（`KeyPressed/KeyDown`）、`_time`、ID 栈（`PushID/PopID/GetID`）、
+        焦点顺序 + Tab/Shift+Tab、`IsFocused/SetFocus/FocusID`、`ImGuiCol.Focus`；
+        `ButtonID/ButtonSizedID` 显式 id（重载解析暂用独立名），自动 id = 标签哈希 + 落位坐标。
+      - 控件：Button/CheckBox 支持鼠标或 Enter/Space；TrackBar/TrackBarFloat 支持方向键/Home/End；
+        TextBox 支持点击落位、光标/选区（Shift）、Left/Right/Home/End、Backspace/Delete、Ctrl+A、
+        非 ASCII 字符与闪烁光标；`Render` 帧末丢弃未消费字符。
+      - 样例：Calculator 键盘 `0-9 / . / + - × ÷ / Enter / Backspace / C / Shift+5`；BasicUI 文本编辑验证。
+      - 验证：`UiCoreTests` 新增 `ImGui_FocusKeyboard_Evaluator`、`ImGui_TextBoxEditing_Evaluator`（2020/2020）；
+        Calculator 键盘 `1+2=3`、Tab 焦点环、Space 清屏；五样例重建。
+      - 限制：剪贴板、IME/中文组合输入、长文本水平滚动未实现（U1c 后续）。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

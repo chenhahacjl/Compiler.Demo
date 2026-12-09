@@ -23,7 +23,82 @@ public partial class CalcForm extends UIView
 
     public override function Body(gui: ImGui): void
     {
+        HandleKeyboard(gui)
         BuildUI(gui)
+    }
+
+    /// <summary>键盘映射：0-9 / . / + - × ÷ / Enter / Backspace / C / %(Shift+5)。</summary>
+    private function HandleKeyboard(gui: ImGui): void
+    {
+        var k: i32 = 48
+        while k <= 57
+        {
+            if gui.KeyPressed(k)
+            {
+                Digit(DigitText(k))
+            }
+
+            k = k + 1
+        }
+
+        if gui.KeyPressed(8)
+        {
+            Backspace()
+        }
+
+        if gui.KeyPressed(13) && gui.FocusID() == 0
+        {
+            PressEquals()
+        }
+
+        if gui.KeyPressed(67)
+        {
+            Clear()
+        }
+
+        if gui.KeyPressed(190) || gui.KeyPressed(110)
+        {
+            Dot()
+        }
+
+        if gui.KeyPressed(107) || gui.KeyPressed(187)
+        {
+            PressOp("+")
+        }
+
+        if gui.KeyPressed(109) || gui.KeyPressed(189)
+        {
+            PressOp("-")
+        }
+
+        if gui.KeyPressed(106)
+        {
+            PressOp("×")
+        }
+
+        if gui.KeyPressed(111) || gui.KeyPressed(191)
+        {
+            PressOp("÷")
+        }
+
+        if gui.KeyPressed(53) && gui.KeyDown(16)
+        {
+            Percent()
+        }
+    }
+
+    private function DigitText(k: i32): string
+    {
+        if k == 48 { return "0" }
+        if k == 49 { return "1" }
+        if k == 50 { return "2" }
+        if k == 51 { return "3" }
+        if k == 52 { return "4" }
+        if k == 53 { return "5" }
+        if k == 54 { return "6" }
+        if k == 55 { return "7" }
+        if k == 56 { return "8" }
+        return "9"
     }
 
     private function Clear(): void

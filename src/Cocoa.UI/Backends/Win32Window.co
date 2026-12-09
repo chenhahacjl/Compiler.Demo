@@ -61,6 +61,41 @@ namespace System.UI.Backends
                     io.AddInputCharacter(msg[4])
                 }
 
+                // WM_KEYDOWN(0x0100)/WM_KEYUP(0x0101) → 按键状态（Tab/Shift/Enter/方向键/快捷键）。
+                // 系统键（WM_SYSKEY*) 仍派发，保留 Alt+F4 / Alt+Space 默认行为。
+                if m == 256
+                {
+                    io.SetKeyDown(msg[4] & 255, true)
+                }
+
+                if m == 257
+                {
+                    io.SetKeyDown(msg[4] & 255, false)
+                }
+
+                // 失焦/切换到后台时清空按键状态，避免 Shift/Tab 等“卡住”。
+                if m == 7
+                {
+                    ClearKeys(io)
+                }
+
+                if m == 6 && (msg[4] & 65535) == 0
+                {
+                    ClearKeys(io)
+                }
+
+                // WM_LBUTTONDOWN(0x0201)：客户区点击不再派发给窗口类，这里手动把键盘焦点交给窗口，
+                // 否则从其它程序切回来后按键（Tab/文本框）收不到输入。
+                if m == 513
+                {
+                    if User32.GetForegroundWindow() != hwnd
+                    {
+                        User32.SetForegroundWindow(hwnd)
+                    }
+
+                    User32.SetFocus(hwnd)
+                }
+
                 // 客户区键鼠消息不派发给内建窗口类（BUTTON）：它收到 WM_LBUTTONDOWN/UP、WM_MOUSEMOVE、
                 // WM_KEYDOWN 会 SetCapture/SetFocus、切换按下态并 InvalidateRect → 按默认外观重画客户区，
                 // 表现为点按钮时闪一下。输入统一由光标轮询 + GetAsyncKeyState + WM_CHAR 读取。
@@ -128,6 +163,16 @@ namespace System.UI.Backends
             if hwnd != 0
             {
                 User32.DestroyWindow(hwnd)
+            }
+        }
+
+        private static function ClearKeys(io: ImGuiIO): void
+        {
+            var k: i32 = 0
+            while k < 256
+            {
+                io.SetKeyDown(k, false)
+                k = k + 1
             }
         }
 

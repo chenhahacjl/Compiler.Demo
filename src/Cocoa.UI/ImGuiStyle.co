@@ -17,6 +17,7 @@ namespace System.UI
         SliderGrabActive = 9,
         TitleBg = 10,
         Separator = 11,
+        Focus = 12,
     }
 
     /// <summary>可临时覆盖（PushStyleVar）的样式变量。</summary>
@@ -41,7 +42,7 @@ namespace System.UI
 
         public constructor()
         {
-            _colors = new i32[12]
+            _colors = new i32[13]
             _framePaddingX = f32(6.0)
             _framePaddingY = f32(3.0)
             _itemSpacingX = f32(8.0)
@@ -120,6 +121,7 @@ namespace System.UI
             _colors[9] = Abgr(0, 122, 204, 255)
             _colors[10] = Abgr(45, 45, 48, 255)
             _colors[11] = Abgr(63, 63, 70, 255)
+            _colors[12] = Abgr(0, 122, 204, 255)
         }
 
         /// <summary>VS Light 风预设。</summary>
@@ -137,6 +139,7 @@ namespace System.UI
             _colors[9] = Abgr(0, 122, 204, 255)
             _colors[10] = Abgr(229, 229, 229, 255)
             _colors[11] = Abgr(208, 208, 208, 255)
+            _colors[12] = Abgr(0, 122, 204, 255)
         }
 
         /// <summary>Dear ImGui Classic 风预设（深底 + 灰阶控件）。</summary>
@@ -154,6 +157,7 @@ namespace System.UI
             _colors[9] = Abgr(230, 230, 230, 255)
             _colors[10] = Abgr(0, 0, 0, 255)
             _colors[11] = Abgr(128, 128, 128, 255)
+            _colors[12] = Abgr(255, 255, 255, 255)
         }
     }
 }

@@ -15,6 +15,9 @@ namespace System.UI.Backends
             static stdcall function ShowWindow(hWnd: nint, nCmdShow: i32): i32
             static stdcall function UpdateWindow(hWnd: nint): i32
             static stdcall function IsWindow(hWnd: nint): i32
+            static stdcall function GetForegroundWindow(): nint
+            static stdcall function SetForegroundWindow(hWnd: nint): i32
+            static stdcall function SetFocus(hWnd: nint): nint
             static stdcall function GetDC(hWnd: nint): nint
             static stdcall function ReleaseDC(hWnd: nint, hDC: nint): i32
             static stdcall function GetClientRect(hWnd: nint, lpRect: i32[]): i32
