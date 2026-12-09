@@ -989,6 +989,20 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`RetainedControlsTests.Retained_TextBoxCheckBoxRadio_Evaluator`（含标签点击）、
         `Retained_ComboBoxScrollViewer_Evaluator`；CodeAnalysis 2029/2029；五样例 + NativeUI 重建。
       - 限制：无 Grid/Dock/TabControl/ToolTip；无样式/绑定/对齐/Margin；ComboBox 弹层最多 6 行；无滚动条；R3 窗体编辑器。
+    - **切片 R3：窗体设计器 MVP（2026-12-09）**：
+      - 保存方式（用户确认）：**B 代码即模型** —— 设计器直接读写 `Form.Design.co`（独占生成文件），
+        无 sidecar，用户业务代码放另一个 partial 文件。
+      - 布局：`UIElement` 增加 `Left/Top/Width/Height`；新增 `Canvas`（绝对定位容器，设计器画布）。
+      - `src/Cocoa.UI/Design/`：`DesignItem`/`DesignItemKind`、`DesignDocument`（类名/标题/尺寸 + 控件列表）、
+        `DesignCodeWriter`（生成 `partial Window` + `InitializeComponent()`）、`DesignCodeReader`（行级受限回读）、
+        `DesignSurface`（网格/选中/拖动/右下缩放/Delete/方向键/AddItem）。
+      - 样例：`samples/Samples/UI/Designer/`（工具箱 Button/Label/TextBox/CheckBox、Delete、Save、Load；
+        画布选择/拖动/缩放；Save→`Form1.Design.co`、Load 回读重建，实机验证）。
+      - 测试：`RetainedDesignTests`（模型↔代码 round-trip、生成代码可编译运行且坐标正确、画布选择/拖动/删除）；
+        CodeAnalysis 2032/2032；六样例 + Designer + NativeUI 重建。
+      - 发现并绕过：**IL 后端 `string.Split` 缺口**（facade `Split(char)` 无法重定向 BCL `Split(char[])`，
+        facade 方法体不发射 → `TypeLoadException`；解释器正常）。reader 改手工切行；编译器 facade 重定向待补。
+      - 限制：设计器仅 4 种控件；无属性面板/层级树/撤销/多选/对齐/吸附；回读只认设计器生成的形态。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

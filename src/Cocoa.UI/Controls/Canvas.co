@@ -1,0 +1,76 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Canvas —— 绝对定位容器（WPF Canvas 最小面）：子元素按 Left/Top 排列，
+// Width/Height > 0 时使用显式尺寸，否则用 DesiredSize。窗体设计器使用该面板。
+
+namespace System.UI.Controls
+{
+    public class Canvas extends Panel
+    {
+        public constructor()
+        {
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var needW = f32(0.0)
+            var needH = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                child.Measure(availableW, availableH)
+                var cw = child.Width
+                if cw <= f32(0.0)
+                {
+                    cw = child.DesiredSize.Width
+                }
+
+                var ch = child.Height
+                if ch <= f32(0.0)
+                {
+                    ch = child.DesiredSize.Height
+                }
+
+                let right = child.Left + cw
+                let bottom = child.Top + ch
+                if right > needW
+                {
+                    needW = right
+                }
+
+                if bottom > needH
+                {
+                    needH = bottom
+                }
+
+                i = i + 1
+            }
+
+            SetDesired(needW, needH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                var cw = child.Width
+                if cw <= f32(0.0)
+                {
+                    cw = child.DesiredSize.Width
+                }
+
+                var ch = child.Height
+                if ch <= f32(0.0)
+                {
+                    ch = child.DesiredSize.Height
+                }
+
+                child.Arrange(x + child.Left, y + child.Top, cw, ch)
+                i = i + 1
+            }
+        }
+    }
+}

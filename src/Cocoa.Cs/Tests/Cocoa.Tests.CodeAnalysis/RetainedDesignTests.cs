@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Cocoa.CodeAnalysis;
+using Cocoa.CodeAnalysis.Symbols;
+using Cocoa.CodeAnalysis.Syntax;
+using Xunit;
+
+namespace Cocoa.Tests.CodeAnalysis
+{
+    /// <summary>
+    /// R3 窗体设计器核心：DesignDocument 代码生成/回读、生成代码可编译可运行、DesignSurface 选择/拖动/删除。
+    /// </summary>
+    public class RetainedDesignTests
+    {
+        private static string RepoRoot()
+        {
+            var dir = AppContext.BaseDirectory;
+            while (dir != null && !File.Exists(Path.Combine(dir, "src", "Cocoa.SDK", "System.Core", "Exception.co")))
+            {
+                dir = Path.GetDirectoryName(dir);
+            }
+
+            Assert.NotNull(dir);
+            return dir!;
+        }
+
+        private static string[] CoreSources()
+        {
+            var root = Path.Combine(RepoRoot(), "src", "Cocoa.UI");
+            var files = new List<string>
+            {
+                Path.Combine(root, "ImTypes.co"),
+                Path.Combine(root, "ImGuiID.co"),
+                Path.Combine(root, "ImGuiStorage.co"),
+                Path.Combine(root, "ImGuiDrawList.co"),
+                Path.Combine(root, "ImGuiStyle.co"),
+                Path.Combine(root, "ImGuiIO.co"),
+                Path.Combine(root, "ImGuiWindow.co"),
+                Path.Combine(root, "ImGui.co"),
+                Path.Combine(root, "Declarative.co"),
+            };
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Rendering"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Platform"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Text"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Retained"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Controls"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Design"), "*.co"));
+            files.AddRange(Directory.GetFiles(Path.Combine(root, "Widgets"), "*.co"));
+            return files.ToArray();
+        }
+
+        private static string Run(List<SyntaxTree> trees)
+        {
+            var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
+            var compilation = Compilation.Create("Main", references, trees.ToArray());
+            var original = Console.Out;
+            using var writer = new StringWriter();
+            try
+            {
+                Console.SetOut(writer);
+                var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
+                Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+                return writer.ToString().Replace("\r\n", "\n");
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+        }
+
+        private const string RoundTripHarness = @"
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Design
+
+function Main(): i32
+{
+    var doc = new DesignDocument()
+    doc.Namespace = ""DesignerDemo""
+    doc.ClassName = ""Form2""
+    doc.Title = ""Demo""
+    doc.Width = 800
+    doc.Height = 600
+
+    var b = doc.AddItem(DesignItemKind.Button)
+    b.Left = 10
+    b.Top = 12
+    b.Width = 90
+    b.Height = 30
+    b.Text = ""OK""
+
+    var t = doc.AddItem(DesignItemKind.TextBox)
+    t.Left = 40
+    t.Top = 60
+    t.Width = 150
+    t.Height = 24
+    t.Text = ""hello""
+
+    var code = DesignCodeWriter.ToCode(doc)
+    var back = DesignCodeReader.FromCode(code)
+    Console.WriteLine(back.ClassName + ""|"" + back.Title + ""|"" + back.Width.ToString() + ""|"" + back.Height.ToString() + ""|"" + back.Count.ToString())
+    var i: i32 = 0
+    while i < back.Count
+    {
+        var item = back.Item(i)
+        Console.WriteLine(item.Name + ""|"" + i32(item.Kind).ToString() + ""|"" + item.Left.ToString() + ""|"" + item.Top.ToString() + ""|"" + item.Width.ToString() + ""|"" + item.Height.ToString() + ""|"" + item.Text)
+        i = i + 1
+    }
+
+    Console.WriteLine(code.Contains(""partial class Form2 extends Window"").ToString())
+    Console.WriteLine(code.Contains(""InitializeComponent()"").ToString())
+    return 0
+}";
+
+        private const string RoundTripExpected =
+            "Form2|Demo|800|600|2\n" +
+            "button1|0|10|12|90|30|OK\n" +
+            "textBox2|2|40|60|150|24|hello\n" +
+            "True\n" +
+            "True\n";
+
+        [Fact]
+        public void Design_CodeWriterReader_RoundTrip_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(RoundTripHarness));
+            Assert.Equal(RoundTripExpected, Run(trees));
+        }
+
+        private const string CodeOnlyHarness = @"
+using System
+using System.UI
+using System.UI.Design
+
+function Main(): i32
+{
+    var doc = new DesignDocument()
+    doc.Namespace = ""DesignerDemo""
+    doc.ClassName = ""Form2""
+    doc.Title = ""Demo""
+    doc.Width = 800
+    doc.Height = 600
+    var b = doc.AddItem(DesignItemKind.Button)
+    b.Left = 20
+    b.Top = 20
+    b.Width = 120
+    b.Height = 28
+    b.Text = ""OK""
+    var t = doc.AddItem(DesignItemKind.TextBox)
+    t.Left = 128
+    t.Top = 78
+    t.Width = 160
+    t.Height = 24
+    Console.Write(DesignCodeWriter.ToCode(doc))
+    return 0
+}";
+
+        private const string GeneratedConsumer = @"
+using System
+using System.UI
+using DesignerDemo
+
+function Main(): i32
+{
+    var f = new Form2()
+    Console.WriteLine(f.Title)
+    f.SetClientSize(640, 480)
+    var dl = new ImGuiDrawList(1024)
+    f.Render(dl)
+    var c0 = f.Content.Children[0]
+    var c1 = f.Content.Children[1]
+    Console.WriteLine(i32(c0.Bounds.X).ToString() + ""|"" + i32(c0.Bounds.Y).ToString())
+    Console.WriteLine(i32(c1.Bounds.X).ToString() + ""|"" + i32(c1.Bounds.Y).ToString())
+    Console.WriteLine(f.Content.Children.Count.ToString())
+    return 0
+}";
+
+        [Fact]
+        public void Design_GeneratedCode_CompilesAndRuns()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(CodeOnlyHarness));
+            var code = Run(trees);
+
+            var compiled = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            compiled.Add(SyntaxTree.Parse(code));
+            compiled.Add(SyntaxTree.Parse(GeneratedConsumer));
+            Assert.Equal("Demo\n20|20\n128|78\n2\n", Run(compiled));
+        }
+
+        private const string SurfaceHarness = @"
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Design
+
+function Main(): i32
+{
+    var surface = new DesignSurface()
+    var w = new Window()
+    w.Content = surface
+    w.SetClientSize(500, 420)
+    surface.AddItem(DesignItemKind.Button)
+    surface.AddItem(DesignItemKind.TextBox)
+    var dl = new ImGuiDrawList(2048)
+    w.Render(dl)
+
+    var io = new ImGuiIO()
+    let ix = surface.Bounds.X + f32(25.0)
+    let iy = surface.Bounds.Y + f32(22.0)
+    io.MouseX = ix
+    io.MouseY = iy
+    io.SetMouseButton(0, true)
+    w.HandleInput(io)
+    io.SetMouseButton(0, false)
+    w.HandleInput(io)
+    Console.WriteLine(""sel="" + surface.SelectedIndex.ToString())
+
+    io.MouseX = ix
+    io.MouseY = iy
+    io.SetMouseButton(0, true)
+    w.HandleInput(io)
+    io.MouseX = ix + f32(40.0)
+    io.MouseY = iy + f32(20.0)
+    w.HandleInput(io)
+    io.SetMouseButton(0, false)
+    w.HandleInput(io)
+    var item = surface.Document.Item(0)
+    Console.WriteLine(""move="" + item.Left.ToString() + "","" + item.Top.ToString())
+
+    io.SetKeyDown(46, true)
+    w.HandleInput(io)
+    io.SetKeyDown(46, false)
+    w.HandleInput(io)
+    Console.WriteLine(""count="" + surface.Document.Count.ToString())
+    return 0
+}";
+
+        private const string SurfaceExpected = "sel=0\nmove=60,40\ncount=1\n";
+
+        [Fact]
+        public void Design_Surface_SelectDragDelete_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(SurfaceHarness));
+            Assert.Equal(SurfaceExpected, Run(trees));
+        }
+    }
+}

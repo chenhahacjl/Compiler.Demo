@@ -17,6 +17,10 @@ namespace System.UI
         protected field _name: string
         protected field _layoutOwner: Window
         protected field _textEngine: ITextEngine
+        protected field _left: f32
+        protected field _top: f32
+        protected field _width: f32
+        protected field _height: f32
 
         public constructor()
         {
@@ -28,6 +32,10 @@ namespace System.UI
             _name = ""
             _layoutOwner = null
             _textEngine = null
+            _left = f32(0.0)
+            _top = f32(0.0)
+            _width = f32(0.0)
+            _height = f32(0.0)
         }
 
         public property Parent: UIElement
@@ -84,6 +92,60 @@ namespace System.UI
             set
             {
                 _visible = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>Canvas 绝对布局：左/上坐标（其它布局忽略）。</summary>
+        public property Left: f32
+        {
+            get
+            {
+                return _left
+            }
+            set
+            {
+                _left = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property Top: f32
+        {
+            get
+            {
+                return _top
+            }
+            set
+            {
+                _top = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>显式宽/高（&lt;= 0 表示按内容 DesiredSize）。</summary>
+        public property Width: f32
+        {
+            get
+            {
+                return _width
+            }
+            set
+            {
+                _width = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property Height: f32
+        {
+            get
+            {
+                return _height
+            }
+            set
+            {
+                _height = value
                 InvalidateMeasure()
             }
         }

@@ -1,0 +1,98 @@
+// Cocoa UI 库 · System.UI.Design · 设计器模型
+// DesignItem —— 设计期控件快照（类型/名称/绝对坐标/文本）。
+// 设计器读写 Form.Design.co；模型仅存在于内存，保存时生成代码。
+
+namespace System.UI.Design
+{
+    public enum DesignItemKind
+    {
+        Button = 0,
+        TextBlock = 1,
+        TextBox = 2,
+        CheckBox = 3,
+    }
+
+    public class DesignItem
+    {
+        private field _name: string
+        private field _kind: DesignItemKind
+        private field _left: i32
+        private field _top: i32
+        private field _width: i32
+        private field _height: i32
+        private field _text: string
+
+        public constructor()
+        {
+            _name = ""
+            _kind = DesignItemKind.Button
+            _left = 0
+            _top = 0
+            _width = 100
+            _height = 28
+            _text = ""
+        }
+
+        public property Name: string
+        {
+            get { return _name }
+            set { _name = value }
+        }
+
+        public property Kind: DesignItemKind
+        {
+            get { return _kind }
+            set { _kind = value }
+        }
+
+        public property Left: i32
+        {
+            get { return _left }
+            set { _left = value }
+        }
+
+        public property Top: i32
+        {
+            get { return _top }
+            set { _top = value }
+        }
+
+        public property Width: i32
+        {
+            get { return _width }
+            set { _width = value }
+        }
+
+        public property Height: i32
+        {
+            get { return _height }
+            set { _height = value }
+        }
+
+        public property Text: string
+        {
+            get { return _text }
+            set { _text = value }
+        }
+
+        public function TypeName(): string
+        {
+            if _kind == DesignItemKind.TextBlock
+            {
+                return "TextBlock"
+            }
+
+            if _kind == DesignItemKind.TextBox
+            {
+                return "TextBox"
+            }
+
+            if _kind == DesignItemKind.CheckBox
+            {
+                return "CheckBox"
+            }
+
+            return "Button"
+        }
+    }
+}

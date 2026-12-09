@@ -1,0 +1,169 @@
+using System
+using System.IO
+using System.UI
+using System.UI.Controls
+using System.UI.Design
+using System.UI.Skia
+
+// Designer：R3 窗体编辑器 MVP。
+// 设计画布选择/拖动/缩放；工具箱添加控件；Delete 删除；保存/加载 Form1.Design.co（代码即模型）。
+
+class AddItemCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _kind: DesignItemKind
+
+    public constructor(surface: DesignSurface, kind: DesignItemKind)
+    {
+        _surface = surface
+        _kind = kind
+    }
+
+    public function Execute(): void
+    {
+        _surface.AddItem(_kind)
+    }
+}
+
+class DeleteItemCommand extends ICommand
+{
+    private field _surface: DesignSurface
+
+    public constructor(surface: DesignSurface)
+    {
+        _surface = surface
+    }
+
+    public function Execute(): void
+    {
+        _surface.RemoveSelected()
+    }
+}
+
+class SaveCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, status: TextBlock)
+    {
+        _surface = surface
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        var code = DesignCodeWriter.ToCode(_surface.Document)
+        File.WriteAllText("Form1.Design.co", code)
+        _status.Text = "saved Form1.Design.co"
+    }
+}
+
+class LoadCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, status: TextBlock)
+    {
+        _surface = surface
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if !File.Exists("Form1.Design.co")
+        {
+            _status.Text = "Form1.Design.co not found"
+            return
+        }
+
+        var code = File.ReadAllText("Form1.Design.co")
+        _surface.Document = DesignCodeReader.FromCode(code)
+        _status.Text = "loaded Form1.Design.co"
+    }
+}
+
+class DesignWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI Designer (R3 MVP)"
+        Width = 820
+        Height = 640
+
+        var root = new Border()
+        root.Padding = f32(10.0)
+        root.Background = ImGuiStyle.Abgr(40, 40, 40, 255)
+
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(8.0)
+
+        var title = new TextBlock()
+        title.Text = "Form1.Design.co"
+        title.Foreground = ImGuiStyle.Abgr(120, 190, 255, 255)
+        panel.Children.Add(title)
+
+        var hint = new TextBlock()
+        hint.Text = "点击选中，拖动移动，右下角缩放；Delete 删除；方向键微调；Save/Load 读写 Design.co。"
+        panel.Children.Add(hint)
+
+        var surface = new DesignSurface()
+        surface.Name = "designSurface"
+        panel.Children.Add(surface)
+
+        var status = new TextBlock()
+        status.Text = "ready"
+
+        var tools = new StackPanel()
+        tools.Orientation = Orientation.Horizontal
+        tools.Spacing = f32(6.0)
+
+        var addButton = new Button()
+        addButton.Content = "Button"
+        addButton.Command = new AddItemCommand(surface, DesignItemKind.Button)
+        tools.Children.Add(addButton)
+
+        var addLabel = new Button()
+        addLabel.Content = "Label"
+        addLabel.Command = new AddItemCommand(surface, DesignItemKind.TextBlock)
+        tools.Children.Add(addLabel)
+
+        var addBox = new Button()
+        addBox.Content = "TextBox"
+        addBox.Command = new AddItemCommand(surface, DesignItemKind.TextBox)
+        tools.Children.Add(addBox)
+
+        var addCheck = new Button()
+        addCheck.Content = "CheckBox"
+        addCheck.Command = new AddItemCommand(surface, DesignItemKind.CheckBox)
+        tools.Children.Add(addCheck)
+
+        var del = new Button()
+        del.Content = "Delete"
+        del.Command = new DeleteItemCommand(surface)
+        tools.Children.Add(del)
+
+        var save = new Button()
+        save.Content = "Save"
+        save.Command = new SaveCommand(surface, status)
+        tools.Children.Add(save)
+
+        var load = new Button()
+        load.Content = "Load"
+        load.Command = new LoadCommand(surface, status)
+        tools.Children.Add(load)
+
+        panel.Children.Add(tools)
+        panel.Children.Add(status)
+
+        root.Content = panel
+        Content = root
+    }
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new DesignWindow())
+}

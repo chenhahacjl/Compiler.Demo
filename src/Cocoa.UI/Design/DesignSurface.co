@@ -1,0 +1,298 @@
+// Cocoa UI 库 · System.UI.Design · 设计画布
+// DesignSurface —— 设计期画布：网格、控件快照、选中框、拖动移动、右下角缩放、Delete/方向键。
+// 仅设计期使用；保存时由 DesignCodeWriter 生成 Form.Design.co。
+
+namespace System.UI.Design
+{
+    public class DesignSurface extends Control
+    {
+        private field _doc: DesignDocument
+        private field _selected: i32
+        private field _dragging: bool
+        private field _resizing: bool
+        private field _startX: f32
+        private field _startY: f32
+        private field _origLeft: i32
+        private field _origTop: i32
+        private field _origWidth: i32
+        private field _origHeight: i32
+
+        public constructor()
+        {
+            _doc = new DesignDocument()
+            _selected = -1
+            _dragging = false
+            _resizing = false
+            _startX = f32(0.0)
+            _startY = f32(0.0)
+            _origLeft = 0
+            _origTop = 0
+            _origWidth = 0
+            _origHeight = 0
+        }
+
+        public property Document: DesignDocument
+        {
+            get
+            {
+                return _doc
+            }
+            set
+            {
+                _doc = value
+                _selected = -1
+            }
+        }
+
+        public property SelectedIndex: i32
+        {
+            get
+            {
+                return _selected
+            }
+            set
+            {
+                var v = value
+                if v < -1
+                {
+                    v = -1
+                }
+
+                if v >= _doc.Count
+                {
+                    v = _doc.Count - 1
+                }
+
+                _selected = v
+            }
+        }
+
+        public function SelectedItem(): DesignItem
+        {
+            if _selected < 0 || _selected >= _doc.Count
+            {
+                return null
+            }
+
+            return _doc.Item(_selected)
+        }
+
+        public function AddItem(kind: DesignItemKind): void
+        {
+            _doc.AddItem(kind)
+            _selected = _doc.Count - 1
+        }
+
+        public function RemoveSelected(): void
+        {
+            if _selected < 0 || _selected >= _doc.Count
+            {
+                return
+            }
+
+            _doc.RemoveAt(_selected)
+            if _selected >= _doc.Count
+            {
+                _selected = _doc.Count - 1
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var w = availableW
+            if w < f32(200.0)
+            {
+                w = f32(480.0)
+            }
+
+            SetDesired(w, f32(320.0))
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(7))
+
+            var gx = _bounds.X
+            while gx < _bounds.X + _bounds.Width
+            {
+                ctx.FillRect(gx, _bounds.Y, f32(1.0), _bounds.Height, ctx.Color(11))
+                gx = gx + f32(20.0)
+            }
+
+            var gy = _bounds.Y
+            while gy < _bounds.Y + _bounds.Height
+            {
+                ctx.FillRect(_bounds.X, gy, _bounds.Width, f32(1.0), ctx.Color(11))
+                gy = gy + f32(20.0)
+            }
+
+            if IsFocused
+            {
+                ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(5))
+            }
+
+            var i: i32 = 0
+            while i < _doc.Count
+            {
+                let item = _doc.Item(i)
+                let ix = _bounds.X + f32(item.Left)
+                let iy = _bounds.Y + f32(item.Top)
+                let iw = f32(item.Width)
+                let ih = f32(item.Height)
+                var fill = ctx.Color(3)
+                if i == _selected
+                {
+                    fill = ctx.Color(4)
+                }
+
+                ctx.FillRect(ix, iy, iw, ih, fill)
+                ctx.StrokeRect(ix, iy, iw, ih, ctx.Color(2))
+                ctx.Text(ix + f32(6.0), iy + f32(4.0), ctx.Color(0), item.Text)
+                if i == _selected
+                {
+                    ctx.StrokeRect(ix - f32(1.0), iy - f32(1.0), iw + f32(2.0), ih + f32(2.0), ctx.Color(12))
+                    ctx.StrokeRect(ix + iw - f32(8.0), iy + ih - f32(8.0), f32(8.0), f32(8.0), ctx.Color(12))
+                }
+
+                i = i + 1
+            }
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            _startX = x
+            _startY = y
+            var hit = HitItem(x, y)
+            if hit >= 0
+            {
+                _selected = hit
+                let item = _doc.Item(hit)
+                let ix = _bounds.X + f32(item.Left)
+                let iy = _bounds.Y + f32(item.Top)
+                let iw = f32(item.Width)
+                let ih = f32(item.Height)
+                _origLeft = item.Left
+                _origTop = item.Top
+                _origWidth = item.Width
+                _origHeight = item.Height
+                _dragging = true
+                _resizing = x >= ix + iw - f32(10.0) && y >= iy + ih - f32(10.0)
+            }
+            else
+            {
+                _selected = -1
+            }
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if !_dragging || _selected < 0 || _selected >= _doc.Count
+            {
+                return
+            }
+
+            let item = _doc.Item(_selected)
+            let dx = i32(x - _startX)
+            let dy = i32(y - _startY)
+            if _resizing
+            {
+                var w = _origWidth + dx
+                var h = _origHeight + dy
+                if w < 16
+                {
+                    w = 16
+                }
+
+                if h < 12
+                {
+                    h = 12
+                }
+
+                item.Width = w
+                item.Height = h
+            }
+            else
+            {
+                var l = _origLeft + dx
+                var t = _origTop + dy
+                if l < 0
+                {
+                    l = 0
+                }
+
+                if t < 0
+                {
+                    t = 0
+                }
+
+                item.Left = l
+                item.Top = t
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            _dragging = false
+            _resizing = false
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if _selected < 0 || _selected >= _doc.Count
+            {
+                return
+            }
+
+            let item = _doc.Item(_selected)
+            if vk == 46
+            {
+                RemoveSelected()
+                return
+            }
+
+            if vk == 37 && item.Left > 0
+            {
+                item.Left = item.Left - 1
+            }
+
+            if vk == 38 && item.Top > 0
+            {
+                item.Top = item.Top - 1
+            }
+
+            if vk == 39
+            {
+                item.Left = item.Left + 1
+            }
+
+            if vk == 40
+            {
+                item.Top = item.Top + 1
+            }
+        }
+
+        private function HitItem(x: f32, y: f32): i32
+        {
+            var i = _doc.Count - 1
+            while i >= 0
+            {
+                let item = _doc.Item(i)
+                let ix = _bounds.X + f32(item.Left)
+                let iy = _bounds.Y + f32(item.Top)
+                if x >= ix && x <= ix + f32(item.Width) && y >= iy && y <= iy + f32(item.Height)
+                {
+                    return i
+                }
+
+                i = i - 1
+            }
+
+            return -1
+        }
+    }
+}

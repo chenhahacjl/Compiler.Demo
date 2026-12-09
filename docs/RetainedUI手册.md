@@ -1,7 +1,7 @@
-# Retained UI 手册（WPF 风格，R1）
+# Retained UI 手册（WPF 风格，R3）
 
-> 状态：R2（2026-12-09）——保留式控件树：视觉树、测量/排列、渲染、命中、焦点、Tab、键盘/鼠标、命令；
-> 输入控件（TextBox/CheckBox/RadioButton/ComboBox）与 ScrollViewer 已落地。
+> 状态：R3（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + **窗体设计器 MVP**
+> （`System.UI.Design`：模型 / 代码生成 / 代码回读 / 设计画布；保存形态为 `Form.Design.co`）。
 > 目标：最终全量替换立即模式控件 API；`ImGui`/`ImGuiDrawList`/后端保留为底层渲染与输入设施。
 
 ## 1. 架构
@@ -96,7 +96,7 @@ function Main(): i32
 | 类型 | 说明 |
 |------|------|
 | `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`Focused/Hovered`、`HandleInput`/`Render` |
-| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Measure/Arrange/Render/HitTest/CollectFocus` |
+| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Measure/Arrange/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、指针/键盘钩子 |
 | `Panel` | 抽象容器基类 |
 | `StackPanel` | `Orientation`（纵向/横向）、`Spacing` |
@@ -108,6 +108,7 @@ function Main(): i32
 | `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`；同组互斥，点击整行或 Enter/Space 选中 |
 | `ComboBox` | `Items`/`SelectedIndex`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
 | `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮滚动（R2 无滚动条） |
+| `Canvas` | 绝对定位容器：子元素按 `Left/Top` 排列，`Width/Height > 0` 用显式尺寸（设计器画布） |
 | `ICommand` | 命令接口（Co 暂不支持多播 delegate/事件，故对齐 WPF `ICommand`） |
 
 集合：`UIElement.Children` 为 `UIElementCollection`（`Add/Remove/Clear/Count` + `this[i]`）。
@@ -132,27 +133,84 @@ function Main(): i32
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p src\Cocoa.UI\System.UI.coproj --no-incremental
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p src\Cocoa.UI.Skia\System.UI.Skia.coproj --no-incremental
 dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samples\Samples\UI\RetainedUI\RetainedUI.coproj --no-incremental
+dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samples\Samples\UI\Designer\Designer.coproj --no-incremental
 ```
 
 - 样例：`samples/Samples/UI/RetainedUI/`（Window → Border → StackPanel → TextBlock/TextBox/Button/CheckBox/RadioButton/ComboBox/ScrollViewer；
   命令更新计数/文本，Tab/Enter/Space/鼠标/文本编辑/剪贴板/组合框弹层/滚动均已验证）。
+- 样例：`samples/Samples/UI/Designer/`（R3 窗体设计器：工具箱、画布选择/拖动/缩放、Delete、Save/Load）。
 - 测试：`RetainedCoreTests`（布局顺序/渲染文本/命中/Tab/键盘/鼠标/焦点）、
-  `RetainedControlsTests`（TextBox 编辑/选区/剪贴板/IME、CheckBox/RadioButton 含**标签点击**、ComboBox 弹层、ScrollViewer 滚轮）。
+  `RetainedControlsTests`（TextBox 编辑/选区/剪贴板/IME、CheckBox/RadioButton 含**标签点击**、ComboBox 弹层、ScrollViewer 滚轮）、
+  `RetainedDesignTests`（设计模型 round-trip、生成代码编译运行、画布选择/拖动/删除）。
 - 回归：跨库基类 IL 发射（`CoaInheritanceThreeBackendTests.Il_E2e_CrossLibrary_Derived_BaseCtor`）。
 
-## 6. 已知限制（R2）
+## 6. 窗体设计器（R3）
+
+保存方式采用 **B 方案：代码即模型**（最接近 WinForms）：
+
+- 设计器直接读写 `Form.Design.co`（设计器独占生成文件），用户业务代码放在另一个 partial 文件。
+- 没有 sidecar 模型文件；打开时由 `DesignCodeReader` 解析 `Form.Design.co`，保存时由
+  `DesignCodeWriter` 整体重写（`partial class` + `InitializeComponent()`）。
+
+`System.UI.Design`：
+
+| 类型 | 说明 |
+|------|------|
+| `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height` + 控件列表、`AddItem(kind)`/`RemoveAt` |
+| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text`（`Kind` 为 `DesignItemKind`） |
+| `DesignCodeWriter` | 生成 `Form.Design.co`（`partial Window` + `InitializeComponent()`，只用 `Canvas` + `Left/Top/Width/Height`） |
+| `DesignCodeReader` | 行级受限解析回读生成文件（不做完整 Co 语法分析） |
+| `DesignSurface` | 设计画布（`Control`）：网格、控件快照、选中框、拖动移动、右下角缩放、Delete/方向键、`AddItem` |
+
+生成代码形态：
+
+```cocoa
+namespace DesignerDemo
+{
+    public partial class Form1 extends Window
+    {
+        public constructor() { InitializeComponent() }
+
+        private function InitializeComponent(): void
+        {
+            Title = "Form1"
+            Width = 640
+            Height = 480
+            Padding = f32(0.0)
+            var canvas = new Canvas()
+            Content = canvas
+            var button1 = new Button()
+            button1.Left = f32(20.0)
+            ...
+            canvas.Children.Add(button1)
+        }
+    }
+}
+```
+
+- 样例：`samples/Samples/UI/Designer/`（工具箱 Button/Label/TextBox/CheckBox、Delete、Save、Load；
+  画布选择/拖动/缩放；Save→`Form1.Design.co`，Load 回读重建）。
+- 测试：`RetainedDesignTests`（模型→代码→回读 round-trip、生成代码可编译运行且坐标正确、设计画布选择/拖动/删除）。
+- 生成的 `Form.Design.co` + 一个 `main.co`（`new Form1()` + `RetainedSkiaHost.Run`）可直接编译成独立窗体程序。
+
+## 7. 已知限制（R3）
 
 - 控件集：尚无 `Grid/DockPanel/TabControl/ToolTip/NumericUpDown` 等（后续切片）。
 - 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
 - 无对齐（Horizontal/VerticalAlignment）、无 Margin；ScrollViewer/ComboBox 暂无滚动条。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - 无 XAML。
-- 设计器为 R3：`.uidesign` 模型 + 生成 `*.Design.co`（`InitializeComponent()`，设计器独占生成文件）。
+- 设计器为 MVP：仅 Button/TextBlock/TextBox/CheckBox；无属性面板/层级树/撤销/多选/对齐吸附；
+  代码回读为行级受限子集（只认设计器自己生成的形态）。
+- **`string.Split` 在 IL 后端存在 SDK 缺口**：facade `Split(char)` 无法重定向到 BCL `Split(char[])`，
+  且 facade 方法体不发射 → 运行时 `TypeLoadException`（解释器后端正常）。设计器 reader 已改为手工切行绕过；
+  其它用户代码暂勿依赖 `string.Split`，待编译器 facade 重定向补齐。
 
-## 7. 路线
+## 8. 路线
 
 | 切片 | 内容 |
 |------|------|
 | R2 | ✅ 输入控件（TextBox/CheckBox/RadioButton/ComboBox）+ ScrollViewer + 样例（2026-12-09） |
-| R3 | 窗体编辑器 MVP：工具箱、画布选择/拖拽/缩放、属性面板、层级树、撤销、预览、生成 `*.Design.co` |
-| 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层） |
+| R3 | ✅ 窗体设计器 MVP：`System.UI.Design` 模型/生成/回读 + `DesignSurface` + Designer 样例（2026-12-09） |
+| R4 | 设计器增强：属性面板、层级树、撤销/重做、多选/对齐、更多控件、嵌入 IDE |
+| 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层）；补齐 `string.Split` facade 重定向 |

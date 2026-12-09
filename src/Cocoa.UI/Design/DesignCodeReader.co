@@ -1,0 +1,253 @@
+// Cocoa UI 库 · System.UI.Design · 设计器代码读取
+// DesignCodeReader —— 解析 DesignCodeWriter 生成的 `Form.Design.co`（行级、受限子集）：
+// 读取 partial class 名、Title/Width/Height、`var x = new Type()` 与 x.Left/Top/Width/Height/Content/Text。
+// 不做完整 Co 语法分析；设计器独占生成文件，手写其它代码不会进入该文件。
+
+using System.Syscall
+
+namespace System.UI.Design
+{
+    public static class DesignCodeReader
+    {
+        public static function FromCode(text: string): DesignDocument
+        {
+            var doc = new DesignDocument()
+            // 不用 string.Split：IL 后端对 facade Split(char) 的重定向有缺口（解析不到 BCL 重载，
+            // 又无 facade 方法体 → TypeLoadException）。这里手工按 '\n' 切行，走已验证的 char 索引 + Slice。
+            var lines = SplitLines(text)
+            var inInit = false
+            var current: DesignItem = null
+            var currentName = ""
+
+            var i: i32 = 0
+            while i < lines.Length
+            {
+                let line = lines[i].Trim()
+                if line.Contains("class ") && line.Contains(" extends ")
+                {
+                    doc.ClassName = Between(line, "class ", " extends ")
+                }
+
+                if line.Contains("InitializeComponent(): void")
+                {
+                    inInit = true
+                    i = i + 1
+                    continue
+                }
+
+                if inInit
+                {
+                    if line == "}"
+                    {
+                        break
+                    }
+
+                    if line.StartsWith("Title = ")
+                    {
+                        doc.Title = Unquote(AfterEquals(line))
+                    }
+                    else if line.StartsWith("Width = ")
+                    {
+                        doc.Width = i32.Parse(AfterEquals(line))
+                    }
+                    else if line.StartsWith("Height = ")
+                    {
+                        doc.Height = i32.Parse(AfterEquals(line))
+                    }
+                    else if line.StartsWith("var ") && line.Contains(" = new ")
+                    {
+                        let name = Between(line, "var ", " = new ")
+                        let type = Between(line, " = new ", "()")
+                        if type != "Canvas"
+                        {
+                            var item = new DesignItem()
+                            item.Name = name
+                            item.Kind = KindOf(type)
+                            item.Width = 120
+                            item.Height = 28
+                            doc.Add(item)
+                            current = item
+                            currentName = name
+                        }
+                    }
+                    else if current != null && line.StartsWith(currentName + ".")
+                    {
+                        if line.Contains(".Name = ")
+                        {
+                            current.Name = Unquote(AfterEquals(line))
+                        }
+                        else if line.Contains(".Content = ") || line.Contains(".Text = ")
+                        {
+                            current.Text = Unquote(AfterEquals(line))
+                        }
+                        else if line.Contains(".Left = ")
+                        {
+                            current.Left = I32Value(line)
+                        }
+                        else if line.Contains(".Top = ")
+                        {
+                            current.Top = I32Value(line)
+                        }
+                        else if line.Contains(".Width = ")
+                        {
+                            current.Width = I32Value(line)
+                        }
+                        else if line.Contains(".Height = ")
+                        {
+                            current.Height = I32Value(line)
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return doc
+        }
+
+        /// <summary>按 '\n' 切行（保留空行，调用方自行 Trim）。</summary>
+        private static function SplitLines(text: string): string[]
+        {
+            var lines = new string[text.Length + 1]
+            var count = 0
+            var start = 0
+            var i = 0
+            while i < text.Length
+            {
+                if text[i] == '\n'
+                {
+                    lines[count] = Slice(text, start, i)
+                    count = count + 1
+                    start = i + 1
+                }
+
+                i = i + 1
+            }
+
+            lines[count] = Slice(text, start, text.Length)
+            count = count + 1
+
+            var result = new string[count]
+            var j = 0
+            while j < count
+            {
+                result[j] = lines[j]
+                j = j + 1
+            }
+
+            return result
+        }
+
+        private static function KindOf(type: string): DesignItemKind
+        {
+            if type == "TextBlock"
+            {
+                return DesignItemKind.TextBlock
+            }
+
+            if type == "TextBox"
+            {
+                return DesignItemKind.TextBox
+            }
+
+            if type == "CheckBox"
+            {
+                return DesignItemKind.CheckBox
+            }
+
+            return DesignItemKind.Button
+        }
+
+        private static function Between(s: string, startToken: string, endToken: string): string
+        {
+            var start = s.IndexOf(startToken)
+            if start < 0
+            {
+                return ""
+            }
+
+            start = start + startToken.Length
+            let rest = Slice(s, start, s.Length)
+            let end = rest.IndexOf(endToken)
+            if end < 0
+            {
+                return rest
+            }
+
+            return Slice(rest, 0, end)
+        }
+
+        private static function AfterEquals(line: string): string
+        {
+            let i = line.IndexOf(" = ")
+            if i < 0
+            {
+                return ""
+            }
+
+            return Slice(line, i + 3, line.Length).Trim()
+        }
+
+        private static function Unquote(text: string): string
+        {
+            var t = text.Trim()
+            if t.Length >= 2 && t[0] == '"' && t[t.Length - 1] == '"'
+            {
+                t = Slice(t, 1, t.Length - 1)
+            }
+
+            t = t.Replace("\\\\", "\\")
+            t = t.Replace("\\\"", "\"")
+            return t
+        }
+
+        /// <summary>取 `f32(123.0)` 的整数部分。</summary>
+        private static function I32Value(line: string): i32
+        {
+            let i = line.IndexOf("f32(")
+            if i < 0
+            {
+                return 0
+            }
+
+            let rest = Slice(line, i + 4, line.Length)
+            let dot = rest.IndexOf('.')
+            if dot < 0
+            {
+                return i32.Parse(rest.Trim())
+            }
+
+            return i32.Parse(Slice(rest, 0, dot).Trim())
+        }
+
+        private static function Slice(s: string, start: i32, end: i32): string
+        {
+            var a = start
+            var b = end
+            if a < 0
+            {
+                a = 0
+            }
+
+            if b > s.Length
+            {
+                b = s.Length
+            }
+
+            if b <= a
+            {
+                return ""
+            }
+
+            var buf = new char[b - a]
+            var i: i32 = 0
+            while i < b - a
+            {
+                buf[i] = s[a + i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+    }
+}

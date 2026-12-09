@@ -1,0 +1,163 @@
+// Cocoa UI 库 · System.UI.Design · 设计器模型
+// DesignDocument —— 窗体设计期文档（类名/标题/尺寸 + 控件列表）。
+// 不落盘为独立模型文件：保存时由 DesignCodeWriter 生成 Form.Design.co，加载时由
+// DesignCodeReader 解析该代码文件（WinForms 式“代码即模型”）。
+
+namespace System.UI.Design
+{
+    public class DesignDocument
+    {
+        private field _namespace: string
+        private field _className: string
+        private field _title: string
+        private field _width: i32
+        private field _height: i32
+        private field _items: DesignItem[]
+        private field _count: i32
+
+        public constructor()
+        {
+            _namespace = "DesignerDemo"
+            _className = "Form1"
+            _title = "Form1"
+            _width = 640
+            _height = 480
+            _items = new DesignItem[16]
+            _count = 0
+        }
+
+        public property Namespace: string
+        {
+            get { return _namespace }
+            set { _namespace = value }
+        }
+
+        public property ClassName: string
+        {
+            get { return _className }
+            set { _className = value }
+        }
+
+        public property Title: string
+        {
+            get { return _title }
+            set { _title = value }
+        }
+
+        public property Width: i32
+        {
+            get { return _width }
+            set { _width = value }
+        }
+
+        public property Height: i32
+        {
+            get { return _height }
+            set { _height = value }
+        }
+
+        public property Count: i32
+        {
+            get { return _count }
+        }
+
+        public function Item(index: i32): DesignItem
+        {
+            return _items[index]
+        }
+
+        public function Clear(): void
+        {
+            _count = 0
+        }
+
+        public function Add(item: DesignItem): void
+        {
+            if _count >= _items.Length
+            {
+                var next = new DesignItem[_items.Length * 2]
+                var i: i32 = 0
+                while i < _count
+                {
+                    next[i] = _items[i]
+                    i = i + 1
+                }
+
+                _items = next
+            }
+
+            _items[_count] = item
+            _count = _count + 1
+        }
+
+        public function RemoveAt(index: i32): void
+        {
+            if index < 0 || index >= _count
+            {
+                return
+            }
+
+            var i = index
+            while i < _count - 1
+            {
+                _items[i] = _items[i + 1]
+                i = i + 1
+            }
+
+            _count = _count - 1
+        }
+
+        /// <summary>按类型前缀生成唯一名称（button1/textBlock1/textBox1/checkBox1）。</summary>
+        public function NextName(kind: DesignItemKind): string
+        {
+            var prefix = "button"
+            if kind == DesignItemKind.TextBlock
+            {
+                prefix = "textBlock"
+            }
+            else if kind == DesignItemKind.TextBox
+            {
+                prefix = "textBox"
+            }
+            else if kind == DesignItemKind.CheckBox
+            {
+                prefix = "checkBox"
+            }
+
+            return prefix + (_count + 1).ToString()
+        }
+
+        public function AddItem(kind: DesignItemKind): DesignItem
+        {
+            var item = new DesignItem()
+            item.Kind = kind
+            item.Name = NextName(kind)
+            item.Left = 20 + _count * 8
+            item.Top = 20 + _count * 8
+            item.Width = 120
+            item.Height = 28
+            item.Text = "Button"
+            if kind == DesignItemKind.TextBlock
+            {
+                item.Text = "Label"
+                item.Width = 100
+                item.Height = 18
+            }
+            else if kind == DesignItemKind.TextBox
+            {
+                item.Text = ""
+                item.Width = 160
+                item.Height = 24
+            }
+            else if kind == DesignItemKind.CheckBox
+            {
+                item.Text = "Check"
+                item.Width = 100
+                item.Height = 18
+            }
+
+            Add(item)
+            return item
+        }
+    }
+}

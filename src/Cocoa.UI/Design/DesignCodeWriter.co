@@ -1,0 +1,76 @@
+// Cocoa UI 库 · System.UI.Design · 设计器代码生成
+// DesignCodeWriter —— 把 DesignDocument 生成 `Form.Design.co`（partial Window + InitializeComponent()）。
+// 生成代码只使用保留式控件 API（Canvas + Left/Top/Width/Height），可被 DesignCodeReader 回读。
+
+namespace System.UI.Design
+{
+    public static class DesignCodeWriter
+    {
+        public static function ToCode(doc: DesignDocument): string
+        {
+            var s = "using System\n"
+            s = s + "using System.UI\n"
+            s = s + "using System.UI.Controls\n"
+            s = s + "\n"
+            s = s + "namespace " + doc.Namespace + "\n"
+            s = s + "{\n"
+            s = s + "    public partial class " + doc.ClassName + " extends Window\n"
+            s = s + "    {\n"
+            s = s + "        public constructor()\n"
+            s = s + "        {\n"
+            s = s + "            InitializeComponent()\n"
+            s = s + "        }\n"
+            s = s + "\n"
+            s = s + "        private function InitializeComponent(): void\n"
+            s = s + "        {\n"
+            s = s + "            Title = " + Quote(doc.Title) + "\n"
+            s = s + "            Width = " + doc.Width.ToString() + "\n"
+            s = s + "            Height = " + doc.Height.ToString() + "\n"
+            s = s + "            Padding = f32(0.0)\n"
+            s = s + "\n"
+            s = s + "            var canvas = new Canvas()\n"
+            s = s + "            Content = canvas\n"
+
+            var i: i32 = 0
+            while i < doc.Count
+            {
+                let item = doc.Item(i)
+                s = s + "\n"
+                s = s + "            var " + item.Name + " = new " + item.TypeName() + "()\n"
+                s = s + "            " + item.Name + ".Name = " + Quote(item.Name) + "\n"
+                s = s + "            " + item.Name + ".Left = " + F32(item.Left) + "\n"
+                s = s + "            " + item.Name + ".Top = " + F32(item.Top) + "\n"
+                s = s + "            " + item.Name + ".Width = " + F32(item.Width) + "\n"
+                s = s + "            " + item.Name + ".Height = " + F32(item.Height) + "\n"
+                if item.Kind == DesignItemKind.TextBlock || item.Kind == DesignItemKind.TextBox
+                {
+                    s = s + "            " + item.Name + ".Text = " + Quote(item.Text) + "\n"
+                }
+                else
+                {
+                    s = s + "            " + item.Name + ".Content = " + Quote(item.Text) + "\n"
+                }
+
+                s = s + "            canvas.Children.Add(" + item.Name + ")\n"
+                i = i + 1
+            }
+
+            s = s + "        }\n"
+            s = s + "    }\n"
+            s = s + "}\n"
+            return s
+        }
+
+        private static function F32(value: i32): string
+        {
+            return "f32(" + value.ToString() + ".0)"
+        }
+
+        private static function Quote(text: string): string
+        {
+            var r = text.Replace("\\", "\\\\")
+            r = r.Replace("\"", "\\\"")
+            return "\"" + r + "\""
+        }
+    }
+}
