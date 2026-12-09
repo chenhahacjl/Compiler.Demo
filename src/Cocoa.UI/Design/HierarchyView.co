@@ -1,16 +1,22 @@
 // Cocoa UI 库 · System.UI.Design · 设计器层级列表
-// HierarchyView —— 设计期控件层级（按文档顺序渲染名称；点击行选中）。
-// 每帧从 DesignSurface.Document 读取，天然跟随撤销/添加/删除，无需事件。
+// HierarchyView —— 设计期控件层级：按文档顺序渲染名称；点击选中（Ctrl 多选）、
+// 上下拖动重排。每帧从 DesignSurface.Document 读取，天然跟随撤销/添加/删除。
 
 namespace System.UI.Design
 {
     public class HierarchyView extends Control
     {
         private field _surface: DesignSurface
+        private field _dragFrom: i32
+        private field _dragActive: bool
+        private field _downY: f32
 
         public constructor()
         {
             _surface = null
+            _dragFrom = -1
+            _dragActive = false
+            _downY = f32(0.0)
             Focusable = false
         }
 
@@ -58,12 +64,12 @@ namespace System.UI.Design
             }
 
             let doc = _surface.Document
-            let row = f32(18.0)
+            let row = RowHeight()
             var y = _bounds.Y + f32(2.0)
             var i: i32 = 0
             while i < doc.Count && y + row <= _bounds.Y + _bounds.Height
             {
-                if i == _surface.SelectedIndex
+                if _surface.IsSelected(i)
                 {
                     ctx.FillRect(_bounds.X + f32(1.0), y, _bounds.Width - f32(2.0), row, ctx.Color(4))
                 }
@@ -87,14 +93,82 @@ namespace System.UI.Design
                 return
             }
 
-            let row = f32(18.0)
+            _downY = y
+            _dragActive = false
+            var index = RowAt(y)
+            var ctrl = _layoutOwner != null && _layoutOwner.CtrlDown
+            if index < 0
+            {
+                _surface.ClearSelection()
+                _dragFrom = -1
+                return
+            }
+
+            if ctrl
+            {
+                _surface.ToggleSelected(index)
+                _dragFrom = -1
+            }
+            else
+            {
+                _surface.SelectOnly(index)
+                _dragFrom = index
+            }
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if _surface == null || _dragFrom < 0
+            {
+                return
+            }
+
+            let dy = y - _downY
+            if dy > f32(4.0) || dy < f32(-4.0)
+            {
+                _dragActive = true
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            if _surface == null || _dragFrom < 0
+            {
+                _dragFrom = -1
+                _dragActive = false
+                return
+            }
+
+            if _dragActive
+            {
+                var target = RowAt(y)
+                if target < 0
+                {
+                    target = _surface.Document.Count - 1
+                }
+
+                _surface.MoveItem(_dragFrom, target)
+            }
+
+            _dragFrom = -1
+            _dragActive = false
+        }
+
+        private function RowHeight(): f32
+        {
+            return f32(18.0)
+        }
+
+        private function RowAt(y: f32): i32
+        {
+            let row = RowHeight()
             var index = i32((y - _bounds.Y - f32(2.0)) / row)
             if index < 0 || index >= _surface.Document.Count
             {
-                index = -1
+                return -1
             }
 
-            _surface.SelectedIndex = index
+            return index
         }
     }
 }

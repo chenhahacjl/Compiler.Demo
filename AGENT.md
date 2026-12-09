@@ -1017,6 +1017,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`RetainedDesignTests.Design_History_UndoRedoClone_Evaluator`（撤销/重做/深拷贝/删除恢复）；
         CodeAnalysis 2033/2033；六样例 + Designer + NativeUI 重建。
       - 限制：无多选/对齐吸附/层级拖拽重排/嵌入 IDE。
+    - **切片 R4b-1：多选/吸附/对齐/层级重排 + RadioButton（2026-12-09）**：
+      - `DesignSurface`：多选集合（`SelectOnly/ToggleSelected/SelectAll/ClearSelection/IsSelected/SelectedCount`）、
+        框选（marquee）、网格吸附（`SnapEnabled/GridSize`）、六向对齐（`AlignLeft/Top/Right/Bottom/CenterH/V`）、
+        `MoveItem`、批量微调/删除；拖动按主选中项吸附后整组应用。
+      - `DesignDocument.Move`：层级重排（注意 `to` 是关键字，参数命名 `sourceIndex/targetIndex`）。
+      - `HierarchyView`：Ctrl 多选、上下拖动重排（`OnPointerMove/Up`）。
+      - `PropertyView`：多选显示 `Selected: N`。
+      - 新控件：`DesignItemKind.RadioButton`（生成 `.Content`，reader 可回读）。
+      - 样例：Radio 按钮、第二工具行（Align L/T/R/B、Center H/V、Snap）；实机验证框选 3 个、
+        Align L 全部贴左、层级拖拽 0→2 重排。
+      - 测试：`RetainedDesignTests.Design_MultiSelectAlignReorder_Evaluator`；round-trip 增加 RadioButton；
+        CodeAnalysis 2034/2034；六样例 + Designer + NativeUI 重建。
+      - 限制：ComboBox/ScrollViewer 等带 Items/嵌套内容控件未进设计器；未嵌入 Avalonia IDE。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 

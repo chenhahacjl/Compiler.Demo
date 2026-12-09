@@ -1,38 +1,62 @@
 // Cocoa UI 库 · System.UI.Design · 设计画布
-// DesignSurface —— 设计期画布：网格、控件快照、选中框、拖动移动、右下角缩放、Delete/方向键。
-// 仅设计期使用；保存时由 DesignCodeWriter 生成 Form.Design.co。
+// DesignSurface —— 设计期画布：网格、多选/框选、拖动移动、右下角缩放、网格吸附、
+// 对齐、Delete/方向键、层级重排。仅设计期使用；保存时由 DesignCodeWriter 生成 Form.Design.co。
 
 namespace System.UI.Design
 {
     public class DesignSurface extends Control
     {
         private field _doc: DesignDocument
+        private field _sel: i32[]
+        private field _selCount: i32
         private field _selected: i32
         private field _dragging: bool
         private field _resizing: bool
+        private field _marquee: bool
         private field _startX: f32
         private field _startY: f32
+        private field _marqueeX0: f32
+        private field _marqueeY0: f32
+        private field _marqueeX1: f32
+        private field _marqueeY1: f32
         private field _origLeft: i32
         private field _origTop: i32
         private field _origWidth: i32
         private field _origHeight: i32
+        private field _origSelLeft: i32[]
+        private field _origSelTop: i32[]
+        private field _origSelCount: i32
         private field _history: DesignHistory
         private field _dragRecorded: bool
+        private field _snap: bool
+        private field _grid: i32
 
         public constructor()
         {
             _doc = new DesignDocument()
-            _history = null
-            _dragRecorded = false
+            _sel = new i32[16]
+            _selCount = 0
             _selected = -1
             _dragging = false
             _resizing = false
+            _marquee = false
             _startX = f32(0.0)
             _startY = f32(0.0)
+            _marqueeX0 = f32(0.0)
+            _marqueeY0 = f32(0.0)
+            _marqueeX1 = f32(0.0)
+            _marqueeY1 = f32(0.0)
             _origLeft = 0
             _origTop = 0
             _origWidth = 0
             _origHeight = 0
+            _origSelLeft = new i32[16]
+            _origSelTop = new i32[16]
+            _origSelCount = 0
+            _history = null
+            _dragRecorded = false
+            _snap = true
+            _grid = 5
         }
 
         public property Document: DesignDocument
@@ -44,10 +68,11 @@ namespace System.UI.Design
             set
             {
                 _doc = value
-                _selected = -1
+                ClearSelection()
             }
         }
 
+        /// <summary>主选中项（多选时为最后点击的一项；-1 表示无选中）。</summary>
         public property SelectedIndex: i32
         {
             get
@@ -56,18 +81,55 @@ namespace System.UI.Design
             }
             set
             {
-                var v = value
-                if v < -1
+                if value < 0
                 {
-                    v = -1
+                    ClearSelection()
+                    return
                 }
 
+                var v = value
                 if v >= _doc.Count
                 {
                     v = _doc.Count - 1
                 }
 
-                _selected = v
+                SelectOnly(v)
+            }
+        }
+
+        public property SelectedCount: i32
+        {
+            get
+            {
+                return _selCount
+            }
+        }
+
+        /// <summary>网格吸附（拖动时对齐到 GridSize 的倍数）。</summary>
+        public property SnapEnabled: bool
+        {
+            get
+            {
+                return _snap
+            }
+            set
+            {
+                _snap = value
+            }
+        }
+
+        public property GridSize: i32
+        {
+            get
+            {
+                return _grid
+            }
+            set
+            {
+                if value > 0
+                {
+                    _grid = value
+                }
             }
         }
 
@@ -82,6 +144,67 @@ namespace System.UI.Design
             {
                 _history = value
             }
+        }
+
+        public function IsSelected(index: i32): bool
+        {
+            var k: i32 = 0
+            while k < _selCount
+            {
+                if _sel[k] == index
+                {
+                    return true
+                }
+
+                k = k + 1
+            }
+
+            return false
+        }
+
+        public function SelectOnly(index: i32): void
+        {
+            ClearSelection()
+            AddToSelection(index)
+        }
+
+        public function ToggleSelected(index: i32): void
+        {
+            if IsSelected(index)
+            {
+                RemoveFromSelection(index)
+            }
+            else
+            {
+                AddToSelection(index)
+            }
+        }
+
+        public function ClearSelection(): void
+        {
+            _selCount = 0
+            _selected = -1
+        }
+
+        public function SelectAll(): void
+        {
+            ClearSelection()
+            var i: i32 = 0
+            while i < _doc.Count
+            {
+                AddToSelection(i)
+                i = i + 1
+            }
+        }
+
+        public function SelectedItem(): DesignItem
+        {
+            if _selected < 0 || _selected >= _doc.Count
+            {
+                return null
+            }
+
+            return _doc.Item(_selected)
         }
 
         /// <summary>记录一次修改前快照（编辑前调用；成组修改只记一次）。</summary>
@@ -107,7 +230,7 @@ namespace System.UI.Design
             }
 
             _doc = previous
-            ClampSelection()
+            ClearSelection()
             return true
         }
 
@@ -125,42 +248,85 @@ namespace System.UI.Design
             }
 
             _doc = next
-            ClampSelection()
+            ClearSelection()
             return true
         }
 
-        /// <summary>方向键/按钮微调选中控件位置（一次调用一条撤销记录）。</summary>
-        public function NudgeSelected(dx: i32, dy: i32): void
+        public function AddItem(kind: DesignItemKind): void
         {
-            let item = SelectedItem()
-            if item == null
-            {
-                return
-            }
+            BeginEdit()
+            _doc.AddItem(kind)
+            SelectOnly(_doc.Count - 1)
+        }
 
-            var l = item.Left + dx
-            var t = item.Top + dy
-            if l < 0
-            {
-                l = 0
-            }
-
-            if t < 0
-            {
-                t = 0
-            }
-
-            if l == item.Left && t == item.Top
+        /// <summary>删除全部选中项（Delete）。</summary>
+        public function RemoveSelected(): void
+        {
+            if _selCount <= 0
             {
                 return
             }
 
             BeginEdit()
-            item.Left = l
-            item.Top = t
+            var i = _doc.Count - 1
+            while i >= 0
+            {
+                if IsSelected(i)
+                {
+                    _doc.RemoveAt(i)
+                }
+
+                i = i - 1
+            }
+
+            ClearSelection()
         }
 
-        /// <summary>调整选中控件尺寸（最小 16x12）。</summary>
+        /// <summary>层级重排：把 sourceIndex 移到 targetIndex（撤销一次）。</summary>
+        public function MoveItem(sourceIndex: i32, targetIndex: i32): void
+        {
+            if sourceIndex < 0 || sourceIndex >= _doc.Count || targetIndex < 0 || targetIndex >= _doc.Count || sourceIndex == targetIndex
+            {
+                return
+            }
+
+            BeginEdit()
+            _doc.Move(sourceIndex, targetIndex)
+            SelectOnly(targetIndex)
+        }
+
+        /// <summary>方向键/按钮微调所有选中项位置（一次调用一条撤销记录）。</summary>
+        public function NudgeSelected(dx: i32, dy: i32): void
+        {
+            if _selCount <= 0
+            {
+                return
+            }
+
+            BeginEdit()
+            var k: i32 = 0
+            while k < _selCount
+            {
+                let item = _doc.Item(_sel[k])
+                var l = item.Left + dx
+                var t = item.Top + dy
+                if l < 0
+                {
+                    l = 0
+                }
+
+                if t < 0
+                {
+                    t = 0
+                }
+
+                item.Left = l
+                item.Top = t
+                k = k + 1
+            }
+        }
+
+        /// <summary>调整主选中项尺寸（最小 16x12）。</summary>
         public function ResizeSelected(dw: i32, dh: i32): void
         {
             let item = SelectedItem()
@@ -215,35 +381,107 @@ namespace System.UI.Design
             item.Name = name
         }
 
-        public function SelectedItem(): DesignItem
-        {
-            if _selected < 0 || _selected >= _doc.Count
-            {
-                return null
-            }
+        // ---------------------------------------------------------------- 对齐（需 >= 2 选中）
 
-            return _doc.Item(_selected)
+        public function AlignLeft(): void
+        {
+            Align(0)
         }
 
-        public function AddItem(kind: DesignItemKind): void
+        public function AlignTop(): void
         {
-            BeginEdit()
-            _doc.AddItem(kind)
-            _selected = _doc.Count - 1
+            Align(1)
         }
 
-        public function RemoveSelected(): void
+        public function AlignRight(): void
         {
-            if _selected < 0 || _selected >= _doc.Count
+            Align(2)
+        }
+
+        public function AlignBottom(): void
+        {
+            Align(3)
+        }
+
+        public function AlignCenterH(): void
+        {
+            Align(4)
+        }
+
+        public function AlignCenterV(): void
+        {
+            Align(5)
+        }
+
+        private function Align(mode: i32): void
+        {
+            if _selCount < 2
             {
                 return
             }
 
-            BeginEdit()
-            _doc.RemoveAt(_selected)
-            if _selected >= _doc.Count
+            var minL = 100000000
+            var minT = 100000000
+            var maxR = -100000000
+            var maxB = -100000000
+            var k: i32 = 0
+            while k < _selCount
             {
-                _selected = _doc.Count - 1
+                let item = _doc.Item(_sel[k])
+                if item.Left < minL
+                {
+                    minL = item.Left
+                }
+
+                if item.Top < minT
+                {
+                    minT = item.Top
+                }
+
+                if item.Left + item.Width > maxR
+                {
+                    maxR = item.Left + item.Width
+                }
+
+                if item.Top + item.Height > maxB
+                {
+                    maxB = item.Top + item.Height
+                }
+
+                k = k + 1
+            }
+
+            BeginEdit()
+            k = 0
+            while k < _selCount
+            {
+                let item = _doc.Item(_sel[k])
+                if mode == 0
+                {
+                    item.Left = minL
+                }
+                else if mode == 1
+                {
+                    item.Top = minT
+                }
+                else if mode == 2
+                {
+                    item.Left = maxR - item.Width
+                }
+                else if mode == 3
+                {
+                    item.Top = maxB - item.Height
+                }
+                else if mode == 4
+                {
+                    item.Left = (minL + maxR - item.Width) / 2
+                }
+                else if mode == 5
+                {
+                    item.Top = (minT + maxB - item.Height) / 2
+                }
+
+                k = k + 1
             }
         }
 
@@ -305,7 +543,7 @@ namespace System.UI.Design
                 let iw = f32(item.Width)
                 let ih = f32(item.Height)
                 var fill = ctx.Color(3)
-                if i == _selected
+                if IsSelected(i)
                 {
                     fill = ctx.Color(4)
                 }
@@ -313,13 +551,26 @@ namespace System.UI.Design
                 ctx.FillRect(ix, iy, iw, ih, fill)
                 ctx.StrokeRect(ix, iy, iw, ih, ctx.Color(2))
                 ctx.Text(ix + f32(6.0), iy + f32(4.0), ctx.Color(0), item.Text)
-                if i == _selected
+                if IsSelected(i)
                 {
                     ctx.StrokeRect(ix - f32(1.0), iy - f32(1.0), iw + f32(2.0), ih + f32(2.0), ctx.Color(12))
+                }
+
+                if i == _selected
+                {
                     ctx.StrokeRect(ix + iw - f32(8.0), iy + ih - f32(8.0), f32(8.0), f32(8.0), ctx.Color(12))
                 }
 
                 i = i + 1
+            }
+
+            if _marquee
+            {
+                let mx = Min(_marqueeX0, _marqueeX1)
+                let my = Min(_marqueeY0, _marqueeY1)
+                let mw = Max(_marqueeX0, _marqueeX1) - mx
+                let mh = Max(_marqueeY0, _marqueeY1) - my
+                ctx.StrokeRect(mx, my, mw, mh, ctx.Color(12))
             }
         }
 
@@ -328,31 +579,61 @@ namespace System.UI.Design
             _startX = x
             _startY = y
             _dragRecorded = false
+            var ctrl = _layoutOwner != null && _layoutOwner.CtrlDown
             var hit = HitItem(x, y)
             if hit >= 0
             {
-                _selected = hit
-                let item = _doc.Item(hit)
+                if ctrl
+                {
+                    ToggleSelected(hit)
+                    return
+                }
+
+                if !IsSelected(hit)
+                {
+                    SelectOnly(hit)
+                }
+                else
+                {
+                    _selected = hit
+                }
+
+                CaptureDragOriginals()
+                let item = _doc.Item(_selected)
                 let ix = _bounds.X + f32(item.Left)
                 let iy = _bounds.Y + f32(item.Top)
                 let iw = f32(item.Width)
                 let ih = f32(item.Height)
-                _origLeft = item.Left
-                _origTop = item.Top
                 _origWidth = item.Width
                 _origHeight = item.Height
                 _dragging = true
-                _resizing = x >= ix + iw - f32(10.0) && y >= iy + ih - f32(10.0)
+                _resizing = _selCount == 1 && x >= ix + iw - f32(10.0) && y >= iy + ih - f32(10.0)
             }
             else
             {
-                _selected = -1
+                if !ctrl
+                {
+                    ClearSelection()
+                }
+
+                _marquee = true
+                _marqueeX0 = x
+                _marqueeY0 = y
+                _marqueeX1 = x
+                _marqueeY1 = y
             }
         }
 
         public override function OnPointerMove(x: f32, y: f32): void
         {
-            if !_dragging || _selected < 0 || _selected >= _doc.Count
+            if _marquee
+            {
+                _marqueeX1 = x
+                _marqueeY1 = y
+                return
+            }
+
+            if !_dragging || _selCount <= 0
             {
                 return
             }
@@ -364,11 +645,11 @@ namespace System.UI.Design
                 _dragRecorded = true
             }
 
-            let item = _doc.Item(_selected)
             let dx = i32(x - _startX)
             let dy = i32(y - _startY)
             if _resizing
             {
+                let item = _doc.Item(_selected)
                 var w = _origWidth + dx
                 var h = _origHeight + dy
                 if w < 16
@@ -383,11 +664,27 @@ namespace System.UI.Design
 
                 item.Width = w
                 item.Height = h
+                return
             }
-            else
+
+            var ddx = dx
+            var ddy = dy
+            if _snap
             {
-                var l = _origLeft + dx
-                var t = _origTop + dy
+                let slot = PrimarySlot()
+                if slot >= 0
+                {
+                    ddx = SnapValue(_origSelLeft[slot] + dx) - _origSelLeft[slot]
+                    ddy = SnapValue(_origSelTop[slot] + dy) - _origSelTop[slot]
+                }
+            }
+
+            var k: i32 = 0
+            while k < _selCount
+            {
+                let item = _doc.Item(_sel[k])
+                var l = _origSelLeft[k] + ddx
+                var t = _origSelTop[k] + ddy
                 if l < 0
                 {
                     l = 0
@@ -400,11 +697,22 @@ namespace System.UI.Design
 
                 item.Left = l
                 item.Top = t
+                k = k + 1
             }
         }
 
         public override function OnPointerUp(x: f32, y: f32): void
         {
+            if _marquee
+            {
+                _marquee = false
+                SelectInRect(
+                    Min(_marqueeX0, _marqueeX1),
+                    Min(_marqueeY0, _marqueeY1),
+                    Max(_marqueeX0, _marqueeX1),
+                    Max(_marqueeY0, _marqueeY1))
+            }
+
             _dragging = false
             _resizing = false
         }
@@ -414,6 +722,18 @@ namespace System.UI.Design
             if vk == 46
             {
                 RemoveSelected()
+                return
+            }
+
+            if vk == 27
+            {
+                ClearSelection()
+                return
+            }
+
+            if vk == 65 && _layoutOwner != null && _layoutOwner.CtrlDown
+            {
+                SelectAll()
                 return
             }
 
@@ -438,17 +758,140 @@ namespace System.UI.Design
             }
         }
 
-        private function ClampSelection(): void
+        private function AddToSelection(index: i32): void
         {
-            if _selected >= _doc.Count
+            if index < 0 || index >= _doc.Count
             {
-                _selected = _doc.Count - 1
+                return
             }
 
-            if _selected < -1
+            _selected = index
+            if IsSelected(index)
             {
-                _selected = -1
+                return
             }
+
+            EnsureSelCapacity()
+            _sel[_selCount] = index
+            _selCount = _selCount + 1
+        }
+
+        private function RemoveFromSelection(index: i32): void
+        {
+            var k: i32 = 0
+            while k < _selCount
+            {
+                if _sel[k] == index
+                {
+                    var j = k
+                    while j < _selCount - 1
+                    {
+                        _sel[j] = _sel[j + 1]
+                        j = j + 1
+                    }
+
+                    _selCount = _selCount - 1
+                    if _selected == index
+                    {
+                        if _selCount > 0
+                        {
+                            _selected = _sel[_selCount - 1]
+                        }
+                        else
+                        {
+                            _selected = -1
+                        }
+                    }
+
+                    return
+                }
+
+                k = k + 1
+            }
+        }
+
+        private function EnsureSelCapacity(): void
+        {
+            if _selCount < _sel.Length
+            {
+                return
+            }
+
+            var next = new i32[_sel.Length * 2]
+            var i: i32 = 0
+            while i < _sel.Length
+            {
+                next[i] = _sel[i]
+                i = i + 1
+            }
+
+            _sel = next
+        }
+
+        private function CaptureDragOriginals(): void
+        {
+            _origSelCount = _selCount
+            if _origSelLeft.Length < _selCount
+            {
+                _origSelLeft = new i32[_selCount * 2]
+                _origSelTop = new i32[_selCount * 2]
+            }
+
+            var k: i32 = 0
+            while k < _selCount
+            {
+                let item = _doc.Item(_sel[k])
+                _origSelLeft[k] = item.Left
+                _origSelTop[k] = item.Top
+                k = k + 1
+            }
+        }
+
+        private function PrimarySlot(): i32
+        {
+            var k: i32 = 0
+            while k < _selCount
+            {
+                if _sel[k] == _selected
+                {
+                    return k
+                }
+
+                k = k + 1
+            }
+
+            return -1
+        }
+
+        private function SelectInRect(x0: f32, y0: f32, x1: f32, y1: f32): void
+        {
+            var i: i32 = 0
+            while i < _doc.Count
+            {
+                let item = _doc.Item(i)
+                let l = _bounds.X + f32(item.Left)
+                let t = _bounds.Y + f32(item.Top)
+                let r = l + f32(item.Width)
+                let b = t + f32(item.Height)
+                if l <= x1 && r >= x0 && t <= y1 && b >= y0 && !IsSelected(i)
+                {
+                    AddToSelection(i)
+                }
+
+                i = i + 1
+            }
+        }
+
+        private function SnapValue(v: i32): i32
+        {
+            if !_snap || _grid <= 0
+            {
+                return v
+            }
+
+            var half = _grid / 2
+            var r = (v + half) / _grid
+            return r * _grid
         }
 
         private function HitItem(x: f32, y: f32): i32
@@ -468,6 +911,26 @@ namespace System.UI.Design
             }
 
             return -1
+        }
+
+        private function Min(a: f32, b: f32): f32
+        {
+            if a < b
+            {
+                return a
+            }
+
+            return b
+        }
+
+        private function Max(a: f32, b: f32): f32
+        {
+            if a > b
+            {
+                return a
+            }
+
+            return b
         }
     }
 }

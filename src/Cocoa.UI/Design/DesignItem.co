@@ -10,6 +10,7 @@ namespace System.UI.Design
         TextBlock = 1,
         TextBox = 2,
         CheckBox = 3,
+        RadioButton = 4,
     }
 
     public class DesignItem
@@ -104,6 +105,11 @@ namespace System.UI.Design
             if _kind == DesignItemKind.CheckBox
             {
                 return "CheckBox"
+            }
+
+            if _kind == DesignItemKind.RadioButton
+            {
+                return "RadioButton"
             }
 
             return "Button"

@@ -139,6 +139,82 @@ class ResizeCommand extends ICommand
     }
 }
 
+class AlignCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _mode: i32
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, mode: i32, status: TextBlock)
+    {
+        _surface = surface
+        _mode = mode
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if _surface.SelectedCount < 2
+        {
+            _status.Text = "select 2+ for align"
+            return
+        }
+
+        if _mode == 0
+        {
+            _surface.AlignLeft()
+        }
+        else if _mode == 1
+        {
+            _surface.AlignTop()
+        }
+        else if _mode == 2
+        {
+            _surface.AlignRight()
+        }
+        else if _mode == 3
+        {
+            _surface.AlignBottom()
+        }
+        else if _mode == 4
+        {
+            _surface.AlignCenterH()
+        }
+        else
+        {
+            _surface.AlignCenterV()
+        }
+
+        _status.Text = "aligned"
+    }
+}
+
+class ToggleSnapCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, status: TextBlock)
+    {
+        _surface = surface
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if _surface.SnapEnabled
+        {
+            _surface.SnapEnabled = false
+            _status.Text = "snap off"
+        }
+        else
+        {
+            _surface.SnapEnabled = true
+            _status.Text = "snap on"
+        }
+    }
+}
+
 class ApplyCommand extends ICommand
 {
     private field _surface: DesignSurface
@@ -241,7 +317,7 @@ class DesignWindow extends Window
         panel.Children.Add(title)
 
         var hint = new TextBlock()
-        hint.Text = "画布选中/拖动/缩放；Delete 删除；方向键微调；右侧微调/Apply 编辑属性；Undo/Redo 历史；Save/Load。"
+        hint.Text = "点击选中，Ctrl 多选/框选，拖动/缩放（网格吸附）；层级拖动重排；Delete 删除；对齐按钮；Undo/Redo；Save/Load。"
         panel.Children.Add(hint)
 
         var status = new TextBlock()
@@ -293,6 +369,11 @@ class DesignWindow extends Window
         addCheck.Content = "CheckBox"
         addCheck.Command = new AddItemCommand(surface, DesignItemKind.CheckBox, status)
         tools.Children.Add(addCheck)
+
+        var addRadio = new Button()
+        addRadio.Content = "Radio"
+        addRadio.Command = new AddItemCommand(surface, DesignItemKind.RadioButton, status)
+        tools.Children.Add(addRadio)
 
         var del = new Button()
         del.Content = "Delete"
@@ -398,7 +479,48 @@ class DesignWindow extends Window
 
         main.Children.Add(propertyColumn)
 
+        // ---- 工具行 2：对齐 / 吸附 ----
+        var alignTools = new StackPanel()
+        alignTools.Orientation = Orientation.Horizontal
+        alignTools.Spacing = f32(6.0)
+
+        var alignLeft = new Button()
+        alignLeft.Content = "Align L"
+        alignLeft.Command = new AlignCommand(surface, 0, status)
+        alignTools.Children.Add(alignLeft)
+
+        var alignTop = new Button()
+        alignTop.Content = "Align T"
+        alignTop.Command = new AlignCommand(surface, 1, status)
+        alignTools.Children.Add(alignTop)
+
+        var alignRight = new Button()
+        alignRight.Content = "Align R"
+        alignRight.Command = new AlignCommand(surface, 2, status)
+        alignTools.Children.Add(alignRight)
+
+        var alignBottom = new Button()
+        alignBottom.Content = "Align B"
+        alignBottom.Command = new AlignCommand(surface, 3, status)
+        alignTools.Children.Add(alignBottom)
+
+        var alignCenterH = new Button()
+        alignCenterH.Content = "Center H"
+        alignCenterH.Command = new AlignCommand(surface, 4, status)
+        alignTools.Children.Add(alignCenterH)
+
+        var alignCenterV = new Button()
+        alignCenterV.Content = "Center V"
+        alignCenterV.Command = new AlignCommand(surface, 5, status)
+        alignTools.Children.Add(alignCenterV)
+
+        var snap = new Button()
+        snap.Content = "Snap"
+        snap.Command = new ToggleSnapCommand(surface, status)
+        alignTools.Children.Add(snap)
+
         panel.Children.Add(tools)
+        panel.Children.Add(alignTools)
         panel.Children.Add(main)
         panel.Children.Add(status)
 

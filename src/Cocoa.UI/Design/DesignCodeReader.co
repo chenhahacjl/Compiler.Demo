@@ -120,6 +120,11 @@ namespace System.UI.Design
                 return DesignItemKind.CheckBox
             }
 
+            if type == "RadioButton"
+            {
+                return DesignItemKind.RadioButton
+            }
+
             return DesignItemKind.Button
         }
 

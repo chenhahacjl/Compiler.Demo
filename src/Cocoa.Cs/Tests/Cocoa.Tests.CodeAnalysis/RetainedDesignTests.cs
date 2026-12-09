@@ -99,6 +99,13 @@ function Main(): i32
     t.Height = 24
     t.Text = ""hello""
 
+    var r = doc.AddItem(DesignItemKind.RadioButton)
+    r.Left = 200
+    r.Top = 12
+    r.Width = 100
+    r.Height = 18
+    r.Text = ""R1""
+
     var code = DesignCodeWriter.ToCode(doc)
     var back = DesignCodeReader.FromCode(code)
     Console.WriteLine(back.ClassName + ""|"" + back.Title + ""|"" + back.Width.ToString() + ""|"" + back.Height.ToString() + ""|"" + back.Count.ToString())
@@ -116,9 +123,10 @@ function Main(): i32
 }";
 
         private const string RoundTripExpected =
-            "Form2|Demo|800|600|2\n" +
+            "Form2|Demo|800|600|3\n" +
             "button1|0|10|12|90|30|OK\n" +
             "textBox2|2|40|60|150|24|hello\n" +
+            "radioButton3|4|200|12|100|18|R1\n" +
             "True\n" +
             "True\n";
 
@@ -296,6 +304,54 @@ function Main(): i32
             var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
             trees.Add(SyntaxTree.Parse(HistoryHarness));
             Assert.Equal(HistoryExpected, Run(trees));
+        }
+
+        private const string MultiHarness = @"
+using System
+using System.UI
+using System.UI.Design
+
+function Main(): i32
+{
+    var surface = new DesignSurface()
+    surface.History = new DesignHistory()
+
+    surface.AddItem(DesignItemKind.Button)
+    surface.AddItem(DesignItemKind.Button)
+    surface.AddItem(DesignItemKind.Button)
+
+    surface.ClearSelection()
+    surface.SelectOnly(0)
+    surface.ToggleSelected(1)
+    surface.ToggleSelected(2)
+    Console.WriteLine(""sel="" + surface.SelectedCount.ToString())
+
+    surface.AlignLeft()
+    var a = surface.Document.Item(0)
+    var b = surface.Document.Item(1)
+    var c = surface.Document.Item(2)
+    Console.WriteLine(""left="" + a.Left.ToString() + "","" + b.Left.ToString() + "","" + c.Left.ToString())
+
+    surface.AlignTop()
+    Console.WriteLine(""top="" + a.Top.ToString() + "","" + b.Top.ToString() + "","" + c.Top.ToString())
+
+    surface.MoveItem(0, 2)
+    Console.WriteLine(""order="" + surface.Document.Item(0).Name + "","" + surface.Document.Item(1).Name + "","" + surface.Document.Item(2).Name)
+
+    surface.Undo()
+    Console.WriteLine(""undoOrder="" + surface.Document.Item(0).Name + "","" + surface.Document.Item(1).Name + "","" + surface.Document.Item(2).Name)
+    return 0
+}";
+
+        private const string MultiExpected =
+            "sel=3\nleft=20,20,20\ntop=20,20,20\norder=button2,button3,button1\nundoOrder=button1,button2,button3\n";
+
+        [Fact]
+        public void Design_MultiSelectAlignReorder_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(MultiHarness));
+            Assert.Equal(MultiExpected, Run(trees));
         }
     }
 }

@@ -67,6 +67,12 @@ namespace System.UI.Design
             let x = _bounds.X + f32(6.0)
             let row = f32(18.0)
             var y = _bounds.Y + f32(4.0)
+            if _surface.SelectedCount > 1
+            {
+                ctx.Text(x, y, ctx.Color(0), "Selected: " + _surface.SelectedCount.ToString())
+                y = y + row
+            }
+
             ctx.Text(x, y, ctx.Color(0), "Name: " + item.Name)
             y = y + row
             ctx.Text(x, y, ctx.Color(0), "Type: " + item.TypeName())

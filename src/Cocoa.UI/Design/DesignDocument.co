@@ -107,6 +107,37 @@ namespace System.UI.Design
             _count = _count - 1
         }
 
+        /// <summary>层级重排：把 sourceIndex 处的控件移动到 targetIndex（其余顺序相应前移/后移）。</summary>
+        public function Move(sourceIndex: i32, targetIndex: i32): void
+        {
+            if sourceIndex < 0 || sourceIndex >= _count || targetIndex < 0 || targetIndex >= _count || sourceIndex == targetIndex
+            {
+                return
+            }
+
+            var item = _items[sourceIndex]
+            if sourceIndex < targetIndex
+            {
+                var i = sourceIndex
+                while i < targetIndex
+                {
+                    _items[i] = _items[i + 1]
+                    i = i + 1
+                }
+            }
+            else
+            {
+                var i = sourceIndex
+                while i > targetIndex
+                {
+                    _items[i] = _items[i - 1]
+                    i = i - 1
+                }
+            }
+
+            _items[targetIndex] = item
+        }
+
         /// <summary>按类型前缀生成唯一名称（button1/textBlock1/textBox1/checkBox1）。</summary>
         public function NextName(kind: DesignItemKind): string
         {
@@ -122,6 +153,10 @@ namespace System.UI.Design
             else if kind == DesignItemKind.CheckBox
             {
                 prefix = "checkBox"
+            }
+            else if kind == DesignItemKind.RadioButton
+            {
+                prefix = "radioButton"
             }
 
             return prefix + (_count + 1).ToString()
@@ -171,6 +206,12 @@ namespace System.UI.Design
             else if kind == DesignItemKind.CheckBox
             {
                 item.Text = "Check"
+                item.Width = 100
+                item.Height = 18
+            }
+            else if kind == DesignItemKind.RadioButton
+            {
+                item.Text = "Radio"
                 item.Width = 100
                 item.Height = 18
             }
