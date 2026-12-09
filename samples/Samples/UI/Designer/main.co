@@ -5,38 +5,170 @@ using System.UI.Controls
 using System.UI.Design
 using System.UI.Skia
 
-// Designer：R3 窗体编辑器 MVP。
-// 设计画布选择/拖动/缩放；工具箱添加控件；Delete 删除；保存/加载 Form1.Design.co（代码即模型）。
+// Designer：R4 窗体编辑器 MVP（属性面板 + 层级列表 + 撤销/重做）。
+// 画布选择/拖动/缩放；工具箱添加控件；Delete 删除；微调/Apply 编辑属性；
+// Undo/Redo 快照历史；Save/Load 读写 Form1.Design.co（代码即模型）。
 
 class AddItemCommand extends ICommand
 {
     private field _surface: DesignSurface
     private field _kind: DesignItemKind
+    private field _status: TextBlock
 
-    public constructor(surface: DesignSurface, kind: DesignItemKind)
+    public constructor(surface: DesignSurface, kind: DesignItemKind, status: TextBlock)
     {
         _surface = surface
         _kind = kind
+        _status = status
     }
 
     public function Execute(): void
     {
         _surface.AddItem(_kind)
+        _status.Text = "added " + _surface.SelectedItem().Name
     }
 }
 
 class DeleteItemCommand extends ICommand
 {
     private field _surface: DesignSurface
+    private field _status: TextBlock
 
-    public constructor(surface: DesignSurface)
+    public constructor(surface: DesignSurface, status: TextBlock)
     {
         _surface = surface
+        _status = status
     }
 
     public function Execute(): void
     {
+        if _surface.SelectedItem() == null
+        {
+            _status.Text = "no selection"
+            return
+        }
+
         _surface.RemoveSelected()
+        _status.Text = "deleted"
+    }
+}
+
+class UndoCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, status: TextBlock)
+    {
+        _surface = surface
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if _surface.Undo()
+        {
+            _status.Text = "undo"
+        }
+        else
+        {
+            _status.Text = "nothing to undo"
+        }
+    }
+}
+
+class RedoCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, status: TextBlock)
+    {
+        _surface = surface
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if _surface.Redo()
+        {
+            _status.Text = "redo"
+        }
+        else
+        {
+            _status.Text = "nothing to redo"
+        }
+    }
+}
+
+class NudgeCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _dx: i32
+    private field _dy: i32
+
+    public constructor(surface: DesignSurface, dx: i32, dy: i32)
+    {
+        _surface = surface
+        _dx = dx
+        _dy = dy
+    }
+
+    public function Execute(): void
+    {
+        _surface.NudgeSelected(_dx, _dy)
+    }
+}
+
+class ResizeCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _dw: i32
+    private field _dh: i32
+
+    public constructor(surface: DesignSurface, dw: i32, dh: i32)
+    {
+        _surface = surface
+        _dw = dw
+        _dh = dh
+    }
+
+    public function Execute(): void
+    {
+        _surface.ResizeSelected(_dw, _dh)
+    }
+}
+
+class ApplyCommand extends ICommand
+{
+    private field _surface: DesignSurface
+    private field _nameBox: TextBox
+    private field _textBox: TextBox
+    private field _status: TextBlock
+
+    public constructor(surface: DesignSurface, nameBox: TextBox, textBox: TextBox, status: TextBlock)
+    {
+        _surface = surface
+        _nameBox = nameBox
+        _textBox = textBox
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        if _surface.SelectedItem() == null
+        {
+            _status.Text = "no selection"
+            return
+        }
+
+        if _nameBox.Text.Length > 0
+        {
+            _surface.SetSelectedName(_nameBox.Text)
+        }
+
+        _surface.SetSelectedText(_textBox.Text)
+        _status.Text = "applied"
     }
 }
 
@@ -62,11 +194,13 @@ class SaveCommand extends ICommand
 class LoadCommand extends ICommand
 {
     private field _surface: DesignSurface
+    private field _history: DesignHistory
     private field _status: TextBlock
 
-    public constructor(surface: DesignSurface, status: TextBlock)
+    public constructor(surface: DesignSurface, history: DesignHistory, status: TextBlock)
     {
         _surface = surface
+        _history = history
         _status = status
     }
 
@@ -80,6 +214,7 @@ class LoadCommand extends ICommand
 
         var code = File.ReadAllText("Form1.Design.co")
         _surface.Document = DesignCodeReader.FromCode(code)
+        _history.Clear()
         _status.Text = "loaded Form1.Design.co"
     }
 }
@@ -88,9 +223,9 @@ class DesignWindow extends Window
 {
     public constructor()
     {
-        Title = "Cocoa.UI Designer (R3 MVP)"
-        Width = 820
-        Height = 640
+        Title = "Cocoa.UI Designer (R4 MVP)"
+        Width = 900
+        Height = 660
 
         var root = new Border()
         root.Padding = f32(10.0)
@@ -98,7 +233,7 @@ class DesignWindow extends Window
 
         var panel = new StackPanel()
         panel.Orientation = Orientation.Vertical
-        panel.Spacing = f32(8.0)
+        panel.Spacing = f32(6.0)
 
         var title = new TextBlock()
         title.Text = "Form1.Design.co"
@@ -106,44 +241,73 @@ class DesignWindow extends Window
         panel.Children.Add(title)
 
         var hint = new TextBlock()
-        hint.Text = "点击选中，拖动移动，右下角缩放；Delete 删除；方向键微调；Save/Load 读写 Design.co。"
+        hint.Text = "画布选中/拖动/缩放；Delete 删除；方向键微调；右侧微调/Apply 编辑属性；Undo/Redo 历史；Save/Load。"
         panel.Children.Add(hint)
-
-        var surface = new DesignSurface()
-        surface.Name = "designSurface"
-        panel.Children.Add(surface)
 
         var status = new TextBlock()
         status.Text = "ready"
 
+        var surface = new DesignSurface()
+        surface.Name = "designSurface"
+        surface.Width = f32(430.0)
+        surface.Height = f32(350.0)
+        var history = new DesignHistory()
+        surface.History = history
+
+        var hierarchy = new HierarchyView()
+        hierarchy.Surface = surface
+        hierarchy.Width = f32(170.0)
+        hierarchy.Height = f32(350.0)
+
+        var properties = new PropertyView()
+        properties.Surface = surface
+        properties.Width = f32(200.0)
+        properties.Height = f32(150.0)
+
+        var nameBox = new TextBox()
+        nameBox.Text = ""
+        var textBox = new TextBox()
+        textBox.Text = ""
+
+        // ---- 工具行 1：添加 / 删除 / 撤销 / 保存 ----
         var tools = new StackPanel()
         tools.Orientation = Orientation.Horizontal
         tools.Spacing = f32(6.0)
 
         var addButton = new Button()
         addButton.Content = "Button"
-        addButton.Command = new AddItemCommand(surface, DesignItemKind.Button)
+        addButton.Command = new AddItemCommand(surface, DesignItemKind.Button, status)
         tools.Children.Add(addButton)
 
         var addLabel = new Button()
         addLabel.Content = "Label"
-        addLabel.Command = new AddItemCommand(surface, DesignItemKind.TextBlock)
+        addLabel.Command = new AddItemCommand(surface, DesignItemKind.TextBlock, status)
         tools.Children.Add(addLabel)
 
         var addBox = new Button()
         addBox.Content = "TextBox"
-        addBox.Command = new AddItemCommand(surface, DesignItemKind.TextBox)
+        addBox.Command = new AddItemCommand(surface, DesignItemKind.TextBox, status)
         tools.Children.Add(addBox)
 
         var addCheck = new Button()
         addCheck.Content = "CheckBox"
-        addCheck.Command = new AddItemCommand(surface, DesignItemKind.CheckBox)
+        addCheck.Command = new AddItemCommand(surface, DesignItemKind.CheckBox, status)
         tools.Children.Add(addCheck)
 
         var del = new Button()
         del.Content = "Delete"
-        del.Command = new DeleteItemCommand(surface)
+        del.Command = new DeleteItemCommand(surface, status)
         tools.Children.Add(del)
+
+        var undo = new Button()
+        undo.Content = "Undo"
+        undo.Command = new UndoCommand(surface, status)
+        tools.Children.Add(undo)
+
+        var redo = new Button()
+        redo.Content = "Redo"
+        redo.Command = new RedoCommand(surface, status)
+        tools.Children.Add(redo)
 
         var save = new Button()
         save.Content = "Save"
@@ -152,10 +316,90 @@ class DesignWindow extends Window
 
         var load = new Button()
         load.Content = "Load"
-        load.Command = new LoadCommand(surface, status)
+        load.Command = new LoadCommand(surface, history, status)
         tools.Children.Add(load)
 
+        // ---- 主区：层级 | 画布 | 属性 ----
+        var main = new StackPanel()
+        main.Orientation = Orientation.Horizontal
+        main.Spacing = f32(8.0)
+
+        var hierarchyColumn = new StackPanel()
+        hierarchyColumn.Orientation = Orientation.Vertical
+        hierarchyColumn.Spacing = f32(4.0)
+        var hierarchyTitle = new TextBlock()
+        hierarchyTitle.Text = "Hierarchy"
+        hierarchyColumn.Children.Add(hierarchyTitle)
+        hierarchyColumn.Children.Add(hierarchy)
+        main.Children.Add(hierarchyColumn)
+
+        main.Children.Add(surface)
+
+        var propertyColumn = new StackPanel()
+        propertyColumn.Orientation = Orientation.Vertical
+        propertyColumn.Spacing = f32(4.0)
+        var propertyTitle = new TextBlock()
+        propertyTitle.Text = "Properties"
+        propertyColumn.Children.Add(propertyTitle)
+        propertyColumn.Children.Add(properties)
+        propertyColumn.Children.Add(nameBox)
+        propertyColumn.Children.Add(textBox)
+
+        var applyRow = new StackPanel()
+        applyRow.Orientation = Orientation.Horizontal
+        applyRow.Spacing = f32(4.0)
+        var apply = new Button()
+        apply.Content = "Apply"
+        apply.Command = new ApplyCommand(surface, nameBox, textBox, status)
+        applyRow.Children.Add(apply)
+        propertyColumn.Children.Add(applyRow)
+
+        var nudgeRow1 = new StackPanel()
+        nudgeRow1.Orientation = Orientation.Horizontal
+        nudgeRow1.Spacing = f32(4.0)
+        var leftMinus = new Button()
+        leftMinus.Content = "L-"
+        leftMinus.Command = new NudgeCommand(surface, -1, 0)
+        nudgeRow1.Children.Add(leftMinus)
+        var leftPlus = new Button()
+        leftPlus.Content = "L+"
+        leftPlus.Command = new NudgeCommand(surface, 1, 0)
+        nudgeRow1.Children.Add(leftPlus)
+        var topMinus = new Button()
+        topMinus.Content = "T-"
+        topMinus.Command = new NudgeCommand(surface, 0, -1)
+        nudgeRow1.Children.Add(topMinus)
+        var topPlus = new Button()
+        topPlus.Content = "T+"
+        topPlus.Command = new NudgeCommand(surface, 0, 1)
+        nudgeRow1.Children.Add(topPlus)
+        propertyColumn.Children.Add(nudgeRow1)
+
+        var nudgeRow2 = new StackPanel()
+        nudgeRow2.Orientation = Orientation.Horizontal
+        nudgeRow2.Spacing = f32(4.0)
+        var wMinus = new Button()
+        wMinus.Content = "W-"
+        wMinus.Command = new ResizeCommand(surface, -1, 0)
+        nudgeRow2.Children.Add(wMinus)
+        var wPlus = new Button()
+        wPlus.Content = "W+"
+        wPlus.Command = new ResizeCommand(surface, 1, 0)
+        nudgeRow2.Children.Add(wPlus)
+        var hMinus = new Button()
+        hMinus.Content = "H-"
+        hMinus.Command = new ResizeCommand(surface, 0, -1)
+        nudgeRow2.Children.Add(hMinus)
+        var hPlus = new Button()
+        hPlus.Content = "H+"
+        hPlus.Command = new ResizeCommand(surface, 0, 1)
+        nudgeRow2.Children.Add(hPlus)
+        propertyColumn.Children.Add(nudgeRow2)
+
+        main.Children.Add(propertyColumn)
+
         panel.Children.Add(tools)
+        panel.Children.Add(main)
         panel.Children.Add(status)
 
         root.Content = panel

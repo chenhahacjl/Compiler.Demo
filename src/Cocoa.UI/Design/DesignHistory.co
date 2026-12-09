@@ -1,0 +1,124 @@
+// Cocoa UI 库 · System.UI.Design · 设计器撤销/重做
+// DesignHistory —— 基于文档快照的撤销/重做（MVP：整文档深拷贝，不做命令差异）。
+// DesignSurface 在每次修改前 Record 当前文档；Undo/Redo 返回恢复后的文档。
+
+namespace System.UI.Design
+{
+    public class DesignHistory
+    {
+        private field _undo: DesignDocument[]
+        private field _redo: DesignDocument[]
+        private field _undoCount: i32
+        private field _redoCount: i32
+
+        public constructor()
+        {
+            _undo = new DesignDocument[16]
+            _redo = new DesignDocument[16]
+            _undoCount = 0
+            _redoCount = 0
+        }
+
+        public property CanUndo: bool
+        {
+            get
+            {
+                return _undoCount > 0
+            }
+        }
+
+        public property CanRedo: bool
+        {
+            get
+            {
+                return _redoCount > 0
+            }
+        }
+
+        public property UndoCount: i32
+        {
+            get
+            {
+                return _undoCount
+            }
+        }
+
+        public property RedoCount: i32
+        {
+            get
+            {
+                return _redoCount
+            }
+        }
+
+        public function Clear(): void
+        {
+            _undoCount = 0
+            _redoCount = 0
+        }
+
+        /// <summary>记录修改前快照；任何新编辑都会清空 redo 栈。</summary>
+        public function Record(doc: DesignDocument): void
+        {
+            if _undoCount >= _undo.Length
+            {
+                _undo = Grow(_undo)
+            }
+
+            _undo[_undoCount] = doc.Clone()
+            _undoCount = _undoCount + 1
+            _redoCount = 0
+        }
+
+        /// <summary>撤销：当前文档进 redo，返回上一个快照；无快照返回 null。</summary>
+        public function Undo(current: DesignDocument): DesignDocument
+        {
+            if _undoCount <= 0
+            {
+                return null
+            }
+
+            if _redoCount >= _redo.Length
+            {
+                _redo = Grow(_redo)
+            }
+
+            _redo[_redoCount] = current.Clone()
+            _redoCount = _redoCount + 1
+            _undoCount = _undoCount - 1
+            return _undo[_undoCount]
+        }
+
+        /// <summary>重做：当前文档回 undo，返回 redo 快照；无快照返回 null。</summary>
+        public function Redo(current: DesignDocument): DesignDocument
+        {
+            if _redoCount <= 0
+            {
+                return null
+            }
+
+            if _undoCount >= _undo.Length
+            {
+                _undo = Grow(_undo)
+            }
+
+            _undo[_undoCount] = current.Clone()
+            _undoCount = _undoCount + 1
+            _redoCount = _redoCount - 1
+            return _redo[_redoCount]
+        }
+
+        private function Grow(items: DesignDocument[]): DesignDocument[]
+        {
+            var next = new DesignDocument[items.Length * 2]
+            var i: i32 = 0
+            while i < items.Length
+            {
+                next[i] = items[i]
+                i = i + 1
+            }
+
+            return next
+        }
+    }
+}

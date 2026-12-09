@@ -1,0 +1,100 @@
+// Cocoa UI 库 · System.UI.Design · 设计器层级列表
+// HierarchyView —— 设计期控件层级（按文档顺序渲染名称；点击行选中）。
+// 每帧从 DesignSurface.Document 读取，天然跟随撤销/添加/删除，无需事件。
+
+namespace System.UI.Design
+{
+    public class HierarchyView extends Control
+    {
+        private field _surface: DesignSurface
+
+        public constructor()
+        {
+            _surface = null
+            Focusable = false
+        }
+
+        public property Surface: DesignSurface
+        {
+            get
+            {
+                return _surface
+            }
+            set
+            {
+                _surface = value
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var w = Width
+            if w <= f32(0.0)
+            {
+                w = f32(150.0)
+            }
+
+            var h = Height
+            if h <= f32(0.0)
+            {
+                h = f32(320.0)
+            }
+
+            SetDesired(w, h)
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(7))
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            if _surface == null
+            {
+                return
+            }
+
+            let doc = _surface.Document
+            let row = f32(18.0)
+            var y = _bounds.Y + f32(2.0)
+            var i: i32 = 0
+            while i < doc.Count && y + row <= _bounds.Y + _bounds.Height
+            {
+                if i == _surface.SelectedIndex
+                {
+                    ctx.FillRect(_bounds.X + f32(1.0), y, _bounds.Width - f32(2.0), row, ctx.Color(4))
+                }
+
+                let item = doc.Item(i)
+                ctx.Text(_bounds.X + f32(6.0), y + f32(2.0), ctx.Color(0), item.Name + " (" + item.TypeName() + ")")
+                y = y + row
+                i = i + 1
+            }
+
+            if doc.Count == 0
+            {
+                ctx.Text(_bounds.X + f32(6.0), _bounds.Y + f32(6.0), ctx.Color(0), "(empty)")
+            }
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if _surface == null
+            {
+                return
+            }
+
+            let row = f32(18.0)
+            var index = i32((y - _bounds.Y - f32(2.0)) / row)
+            if index < 0 || index >= _surface.Document.Count
+            {
+                index = -1
+            }
+
+            _surface.SelectedIndex = index
+        }
+    }
+}

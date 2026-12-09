@@ -16,10 +16,14 @@ namespace System.UI.Design
         private field _origTop: i32
         private field _origWidth: i32
         private field _origHeight: i32
+        private field _history: DesignHistory
+        private field _dragRecorded: bool
 
         public constructor()
         {
             _doc = new DesignDocument()
+            _history = null
+            _dragRecorded = false
             _selected = -1
             _dragging = false
             _resizing = false
@@ -67,6 +71,150 @@ namespace System.UI.Design
             }
         }
 
+        /// <summary>撤销/重做历史（可选；为 null 时禁用撤销）。</summary>
+        public property History: DesignHistory
+        {
+            get
+            {
+                return _history
+            }
+            set
+            {
+                _history = value
+            }
+        }
+
+        /// <summary>记录一次修改前快照（编辑前调用；成组修改只记一次）。</summary>
+        public function BeginEdit(): void
+        {
+            if _history != null
+            {
+                _history.Record(_doc)
+            }
+        }
+
+        public function Undo(): bool
+        {
+            if _history == null || !_history.CanUndo
+            {
+                return false
+            }
+
+            var previous = _history.Undo(_doc)
+            if previous == null
+            {
+                return false
+            }
+
+            _doc = previous
+            ClampSelection()
+            return true
+        }
+
+        public function Redo(): bool
+        {
+            if _history == null || !_history.CanRedo
+            {
+                return false
+            }
+
+            var next = _history.Redo(_doc)
+            if next == null
+            {
+                return false
+            }
+
+            _doc = next
+            ClampSelection()
+            return true
+        }
+
+        /// <summary>方向键/按钮微调选中控件位置（一次调用一条撤销记录）。</summary>
+        public function NudgeSelected(dx: i32, dy: i32): void
+        {
+            let item = SelectedItem()
+            if item == null
+            {
+                return
+            }
+
+            var l = item.Left + dx
+            var t = item.Top + dy
+            if l < 0
+            {
+                l = 0
+            }
+
+            if t < 0
+            {
+                t = 0
+            }
+
+            if l == item.Left && t == item.Top
+            {
+                return
+            }
+
+            BeginEdit()
+            item.Left = l
+            item.Top = t
+        }
+
+        /// <summary>调整选中控件尺寸（最小 16x12）。</summary>
+        public function ResizeSelected(dw: i32, dh: i32): void
+        {
+            let item = SelectedItem()
+            if item == null
+            {
+                return
+            }
+
+            var w = item.Width + dw
+            var h = item.Height + dh
+            if w < 16
+            {
+                w = 16
+            }
+
+            if h < 12
+            {
+                h = 12
+            }
+
+            if w == item.Width && h == item.Height
+            {
+                return
+            }
+
+            BeginEdit()
+            item.Width = w
+            item.Height = h
+        }
+
+        public function SetSelectedText(text: string): void
+        {
+            let item = SelectedItem()
+            if item == null || item.Text == text
+            {
+                return
+            }
+
+            BeginEdit()
+            item.Text = text
+        }
+
+        public function SetSelectedName(name: string): void
+        {
+            let item = SelectedItem()
+            if item == null || item.Name == name
+            {
+                return
+            }
+
+            BeginEdit()
+            item.Name = name
+        }
+
         public function SelectedItem(): DesignItem
         {
             if _selected < 0 || _selected >= _doc.Count
@@ -79,6 +227,7 @@ namespace System.UI.Design
 
         public function AddItem(kind: DesignItemKind): void
         {
+            BeginEdit()
             _doc.AddItem(kind)
             _selected = _doc.Count - 1
         }
@@ -90,6 +239,7 @@ namespace System.UI.Design
                 return
             }
 
+            BeginEdit()
             _doc.RemoveAt(_selected)
             if _selected >= _doc.Count
             {
@@ -99,13 +249,23 @@ namespace System.UI.Design
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            var w = availableW
-            if w < f32(200.0)
+            var w = Width
+            if w <= f32(0.0)
             {
-                w = f32(480.0)
+                w = availableW
+                if w < f32(200.0)
+                {
+                    w = f32(480.0)
+                }
             }
 
-            SetDesired(w, f32(320.0))
+            var h = Height
+            if h <= f32(0.0)
+            {
+                h = f32(320.0)
+            }
+
+            SetDesired(w, h)
         }
 
         public override function Render(ctx: RenderContext): void
@@ -167,6 +327,7 @@ namespace System.UI.Design
         {
             _startX = x
             _startY = y
+            _dragRecorded = false
             var hit = HitItem(x, y)
             if hit >= 0
             {
@@ -194,6 +355,13 @@ namespace System.UI.Design
             if !_dragging || _selected < 0 || _selected >= _doc.Count
             {
                 return
+            }
+
+            // 拖动/缩放第一次真正改值时记录一条撤销快照（避免“只点击选择”也入栈）。
+            if !_dragRecorded
+            {
+                BeginEdit()
+                _dragRecorded = true
             }
 
             let item = _doc.Item(_selected)
@@ -243,36 +411,43 @@ namespace System.UI.Design
 
         public override function OnKeyPressed(vk: i32): void
         {
-            if _selected < 0 || _selected >= _doc.Count
-            {
-                return
-            }
-
-            let item = _doc.Item(_selected)
             if vk == 46
             {
                 RemoveSelected()
                 return
             }
 
-            if vk == 37 && item.Left > 0
+            if vk == 37
             {
-                item.Left = item.Left - 1
+                NudgeSelected(-1, 0)
             }
 
-            if vk == 38 && item.Top > 0
+            if vk == 38
             {
-                item.Top = item.Top - 1
+                NudgeSelected(0, -1)
             }
 
             if vk == 39
             {
-                item.Left = item.Left + 1
+                NudgeSelected(1, 0)
             }
 
             if vk == 40
             {
-                item.Top = item.Top + 1
+                NudgeSelected(0, 1)
+            }
+        }
+
+        private function ClampSelection(): void
+        {
+            if _selected >= _doc.Count
+            {
+                _selected = _doc.Count - 1
+            }
+
+            if _selected < -1
+            {
+                _selected = -1
             }
         }
 

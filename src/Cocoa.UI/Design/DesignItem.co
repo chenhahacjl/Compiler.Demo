@@ -75,6 +75,20 @@ namespace System.UI.Design
             set { _text = value }
         }
 
+        /// <summary>深拷贝（撤销/重做快照用）。</summary>
+        public function Clone(): DesignItem
+        {
+            var copy = new DesignItem()
+            copy.Name = _name
+            copy.Kind = _kind
+            copy.Left = _left
+            copy.Top = _top
+            copy.Width = _width
+            copy.Height = _height
+            copy.Text = _text
+            return copy
+        }
+
         public function TypeName(): string
         {
             if _kind == DesignItemKind.TextBlock

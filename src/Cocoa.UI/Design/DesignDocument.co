@@ -127,6 +127,25 @@ namespace System.UI.Design
             return prefix + (_count + 1).ToString()
         }
 
+        /// <summary>深拷贝文档（撤销/重做快照用）。</summary>
+        public function Clone(): DesignDocument
+        {
+            var copy = new DesignDocument()
+            copy.Namespace = _namespace
+            copy.ClassName = _className
+            copy.Title = _title
+            copy.Width = _width
+            copy.Height = _height
+            var i: i32 = 0
+            while i < _count
+            {
+                copy.Add(_items[i].Clone())
+                i = i + 1
+            }
+
+            return copy
+        }
+
         public function AddItem(kind: DesignItemKind): DesignItem
         {
             var item = new DesignItem()

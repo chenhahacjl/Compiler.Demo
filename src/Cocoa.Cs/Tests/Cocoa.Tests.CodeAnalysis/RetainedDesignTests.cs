@@ -248,5 +248,54 @@ function Main(): i32
             trees.Add(SyntaxTree.Parse(SurfaceHarness));
             Assert.Equal(SurfaceExpected, Run(trees));
         }
+
+        private const string HistoryHarness = @"
+using System
+using System.UI
+using System.UI.Design
+
+function Main(): i32
+{
+    var surface = new DesignSurface()
+    var history = new DesignHistory()
+    surface.History = history
+
+    surface.AddItem(DesignItemKind.Button)
+    surface.AddItem(DesignItemKind.TextBox)
+    Console.WriteLine(""count="" + surface.Document.Count.ToString())
+
+    Console.WriteLine(""undo="" + surface.Undo().ToString())
+    Console.WriteLine(""afterUndo="" + surface.Document.Count.ToString())
+
+    Console.WriteLine(""redo="" + surface.Redo().ToString())
+    Console.WriteLine(""afterRedo="" + surface.Document.Count.ToString())
+
+    surface.SelectedIndex = 0
+    surface.NudgeSelected(5, 3)
+    var item = surface.Document.Item(0)
+    Console.WriteLine(""moved="" + item.Left.ToString() + "","" + item.Top.ToString())
+
+    var clone = surface.Document.Clone()
+    clone.Item(0).Left = 999
+    Console.WriteLine(""indep="" + (surface.Document.Item(0).Left != 999).ToString())
+
+    surface.SelectedIndex = 0
+    surface.RemoveSelected()
+    Console.WriteLine(""removed="" + surface.Document.Count.ToString())
+    Console.WriteLine(""undoRemove="" + surface.Undo().ToString())
+    Console.WriteLine(""restored="" + surface.Document.Count.ToString())
+    return 0
+}";
+
+        private const string HistoryExpected =
+            "count=2\nundo=True\nafterUndo=1\nredo=True\nafterRedo=2\nmoved=25,23\nindep=True\nremoved=1\nundoRemove=True\nrestored=2\n";
+
+        [Fact]
+        public void Design_History_UndoRedoClone_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(HistoryHarness));
+            Assert.Equal(HistoryExpected, Run(trees));
+        }
     }
 }

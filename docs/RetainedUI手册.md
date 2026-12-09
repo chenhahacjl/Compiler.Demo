@@ -1,7 +1,8 @@
-# Retained UI 手册（WPF 风格，R3）
+# Retained UI 手册（WPF 风格，R4a）
 
-> 状态：R3（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + **窗体设计器 MVP**
-> （`System.UI.Design`：模型 / 代码生成 / 代码回读 / 设计画布；保存形态为 `Form.Design.co`）。
+> 状态：R4a（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器 + **窗体设计器**
+> （`System.UI.Design`：模型 / 代码生成 / 代码回读 / 设计画布 / 层级列表 / 属性面板 / 撤销重做；
+> 保存形态为 `Form.Design.co`）。
 > 目标：最终全量替换立即模式控件 API；`ImGui`/`ImGuiDrawList`/后端保留为底层渲染与输入设施。
 
 ## 1. 架构
@@ -160,7 +161,10 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 | `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text`（`Kind` 为 `DesignItemKind`） |
 | `DesignCodeWriter` | 生成 `Form.Design.co`（`partial Window` + `InitializeComponent()`，只用 `Canvas` + `Left/Top/Width/Height`） |
 | `DesignCodeReader` | 行级受限解析回读生成文件（不做完整 Co 语法分析） |
-| `DesignSurface` | 设计画布（`Control`）：网格、控件快照、选中框、拖动移动、右下角缩放、Delete/方向键、`AddItem` |
+| `DesignSurface` | 设计画布（`Control`）：网格、控件快照、选中框、拖动移动、右下角缩放、Delete/方向键、`AddItem`、`Undo/Redo`、`NudgeSelected/ResizeSelected` |
+| `DesignHistory` | 文档快照撤销/重做栈（`Record/Undo/Redo`，新编辑清空 redo） |
+| `HierarchyView` | 层级列表（`Control`）：按文档顺序列出控件，点击行选中 |
+| `PropertyView` | 属性只读面板（`Control`）：每帧显示选中控件的 Name/Type/Left/Top/Width/Height/Text |
 
 生成代码形态：
 
@@ -188,20 +192,22 @@ namespace DesignerDemo
 }
 ```
 
-- 样例：`samples/Samples/UI/Designer/`（工具箱 Button/Label/TextBox/CheckBox、Delete、Save、Load；
-  画布选择/拖动/缩放；Save→`Form1.Design.co`，Load 回读重建）。
-- 测试：`RetainedDesignTests`（模型→代码→回读 round-trip、生成代码可编译运行且坐标正确、设计画布选择/拖动/删除）。
+- 样例：`samples/Samples/UI/Designer/`（工具箱 Button/Label/TextBox/CheckBox、Delete、Undo/Redo、Save、Load；
+  画布选择/拖动/缩放；层级列表点击选中；属性面板实时显示；微调/Apply 编辑属性；
+  Save→`Form1.Design.co`，Load 回读重建）。
+- 测试：`RetainedDesignTests`（模型→代码→回读 round-trip、生成代码可编译运行且坐标正确、
+  设计画布选择/拖动/删除、撤销/重做与文档深拷贝）。
 - 生成的 `Form.Design.co` + 一个 `main.co`（`new Form1()` + `RetainedSkiaHost.Run`）可直接编译成独立窗体程序。
 
-## 7. 已知限制（R3）
+## 7. 已知限制（R4）
 
 - 控件集：尚无 `Grid/DockPanel/TabControl/ToolTip/NumericUpDown` 等（后续切片）。
 - 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
 - 无对齐（Horizontal/VerticalAlignment）、无 Margin；ScrollViewer/ComboBox 暂无滚动条。
 - ComboBox 弹层最多 6 行；无虚拟化；`Window.Popup` 一次仅一个弹层。
 - 无 XAML。
-- 设计器为 MVP：仅 Button/TextBlock/TextBox/CheckBox；无属性面板/层级树/撤销/多选/对齐吸附；
-  代码回读为行级受限子集（只认设计器自己生成的形态）。
+- 设计器为 MVP：仅 Button/TextBlock/TextBox/CheckBox；已有层级列表、属性只读面板、撤销/重做、
+  微调/Apply 编辑；仍无多选/对齐吸附/拖拽层级重排/嵌入 IDE；代码回读为行级受限子集（只认设计器自己生成的形态）。
 - `string.Split` 的 IL facade 重定向已修复（`Split(char)` → BCL `Split(char[])` params 展开），
   设计器 reader 使用正常 `Split`；回归见 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
 
@@ -211,5 +217,6 @@ namespace DesignerDemo
 |------|------|
 | R2 | ✅ 输入控件（TextBox/CheckBox/RadioButton/ComboBox）+ ScrollViewer + 样例（2026-12-09） |
 | R3 | ✅ 窗体设计器 MVP：`System.UI.Design` 模型/生成/回读 + `DesignSurface` + Designer 样例（2026-12-09） |
-| R4 | 设计器增强：属性面板、层级树、撤销/重做、多选/对齐、更多控件、嵌入 IDE |
+| R4a | ✅ 设计器增强：层级列表、属性面板、撤销/重做、微调/Apply 编辑（2026-12-09） |
+| R4b | 多选/对齐吸附、拖拽层级重排、更多控件、嵌入 IDE |
 | 收尾 | 迁移 Calculator/BasicUI 等，删除即时模式控件 API（保留 `ImGui` 作为底层） |

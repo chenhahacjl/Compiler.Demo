@@ -1,0 +1,85 @@
+// Cocoa UI 库 · System.UI.Design · 设计器属性只读面板
+// PropertyView —— 每帧读取选中控件并绘制 Name/Type/Left/Top/Width/Height/Text。
+// 编辑通过外部工具栏（微调/Apply）完成，本视图只负责即时反映当前值。
+
+namespace System.UI.Design
+{
+    public class PropertyView extends Control
+    {
+        private field _surface: DesignSurface
+
+        public constructor()
+        {
+            _surface = null
+            Focusable = false
+        }
+
+        public property Surface: DesignSurface
+        {
+            get
+            {
+                return _surface
+            }
+            set
+            {
+                _surface = value
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var w = Width
+            if w <= f32(0.0)
+            {
+                w = f32(190.0)
+            }
+
+            var h = Height
+            if h <= f32(0.0)
+            {
+                h = f32(320.0)
+            }
+
+            SetDesired(w, h)
+        }
+
+        public override function Render(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(7))
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            if _surface == null
+            {
+                return
+            }
+
+            let item = _surface.SelectedItem()
+            if item == null
+            {
+                ctx.Text(_bounds.X + f32(6.0), _bounds.Y + f32(6.0), ctx.Color(0), "(no selection)")
+                return
+            }
+
+            let x = _bounds.X + f32(6.0)
+            let row = f32(18.0)
+            var y = _bounds.Y + f32(4.0)
+            ctx.Text(x, y, ctx.Color(0), "Name: " + item.Name)
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Type: " + item.TypeName())
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Left: " + item.Left.ToString())
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Top: " + item.Top.ToString())
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Width: " + item.Width.ToString())
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Height: " + item.Height.ToString())
+            y = y + row
+            ctx.Text(x, y, ctx.Color(0), "Text: " + item.Text)
+        }
+    }
+}

@@ -1005,6 +1005,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         `[System.Core.Managed]System.String::Split`）；reader 使用正常 `Split`；
         回归 `StringMembersTests.IlE2e_StringSplit_ParamsFacade`。
       - 限制：设计器仅 4 种控件；无属性面板/层级树/撤销/多选/对齐/吸附；回读只认设计器生成的形态。
+    - **切片 R4a：设计器层级/属性/撤销重做（2026-12-09）**：
+      - 模型：`DesignItem.Clone` / `DesignDocument.Clone`（深拷贝快照）。
+      - `DesignHistory`：文档快照撤销/重做栈（`Record/Undo/Redo`；新编辑清空 redo）。
+      - `DesignSurface`：`History` 属性；`BeginEdit`/`Undo`/`Redo`；`NudgeSelected`/`ResizeSelected`/
+        `SetSelectedText`/`SetSelectedName`；拖动/缩放首次改值时记一次快照；方向键改走微调（可撤销）。
+      - `HierarchyView`：层级列表（每帧读取文档，点击行选中）。
+      - `PropertyView`：属性只读面板（每帧显示选中控件的 Name/Type/Left/Top/Width/Height/Text）。
+      - 样例 Designer 改为 R4 布局：层级 | 画布 | 属性；工具栏 Undo/Redo；属性列微调按钮 + Apply；
+        实机验证添加/层级选中/属性联动/撤销/重做/微调。
+      - 测试：`RetainedDesignTests.Design_History_UndoRedoClone_Evaluator`（撤销/重做/深拷贝/删除恢复）；
+        CodeAnalysis 2033/2033；六样例 + Designer + NativeUI 重建。
+      - 限制：无多选/对齐吸附/层级拖拽重排/嵌入 IDE。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
 
