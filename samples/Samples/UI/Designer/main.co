@@ -263,7 +263,15 @@ class SaveCommand extends ICommand
     {
         var code = DesignCodeWriter.ToCode(_surface.Document)
         File.WriteAllText("Form1.Design.co", code)
-        _status.Text = "saved Form1.Design.co"
+        if !File.Exists("Form1.co")
+        {
+            File.WriteAllText("Form1.co", DesignCodeWriter.ToUserCode(_surface.Document))
+            _status.Text = "saved Form1.Design.co + Form1.co"
+        }
+        else
+        {
+            _status.Text = "saved Form1.Design.co"
+        }
     }
 }
 

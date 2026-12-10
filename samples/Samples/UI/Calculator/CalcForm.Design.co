@@ -8,7 +8,7 @@ using System.UI.Controls
 
 public partial class CalcForm
 {
-    private function BuildUI(): void
+    private function InitializeComponent(): void
     {
         Title = "Cocoa Calculator"
         Width = 320

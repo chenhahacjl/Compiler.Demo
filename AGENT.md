@@ -1273,6 +1273,19 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：新增 `RetainedPaintTests`（ControlStyles/OnPaint/Paint/Invalidate 并集）。
       - 验证：CodeAnalysis 2038/2038、Integration 294/294、CodeGen Il 173/173；
         System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟；RetainedUI 截图无回归。
+    - **P5：设计器分层（.Design.co 与用户 partial 分离）（2026-12-10）**：
+      - `DesignCodeWriter.ToCode` 改为 WinForms Form.Designer.cs 形态：`public partial class X`
+        （不含 `extends`/构造函数）+ 控件 `private field` + `InitializeComponent()`，
+        内含 `SuspendLayout/ResumeLayout`；控件字段可直接被用户代码引用。
+      - 新增 `DesignCodeWriter.ToUserCode`：生成用户 partial 骨架（`extends Window` +
+        构造函数调用 `InitializeComponent()`）；Designer 样例 Save 时仅在 `Form1.co` 不存在时写入。
+      - `DesignCodeReader`：类名解析兼容新格式（`partial class X`）与旧格式（`extends Window`）；
+        控件识别兼容 `x = new T()` 与旧 `var x = new T()`。
+      - `Calculator` 样例统一命名：`CalcForm.Design.co` 的 `BuildUI` → `InitializeComponent`。
+      - 测试：`RetainedDesignTests` 更新 round-trip 断言（无基类/构造函数、含字段与
+        Suspend/Resume）与生成代码可编译运行（设计器代码 + `ToUserCode` 合并编译）。
+      - 验证：CodeAnalysis 2038/2038、Integration 294/294、CodeGen Il 173/173；
+        System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟。
     - **P6-A：Linux 平台审计（2026-12-10）**：
       - 新增 `docs/Linux平台审计.md`：分层/依赖清单、Win32 API 泄漏点、SDL3 后端选型、
         呈现路径（CPU 光栅 → SDL texture，后续 GPU）、M1–M5 里程碑与风险。

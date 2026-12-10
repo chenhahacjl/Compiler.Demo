@@ -131,8 +131,13 @@ function Main(): i32
         i = i + 1
     }
 
-    Console.WriteLine(code.Contains(""partial class Form2 extends Window"").ToString())
+    Console.WriteLine(code.Contains(""public partial class Form2"").ToString())
+    Console.WriteLine((!code.Contains("" extends Window"")).ToString())
+    Console.WriteLine(code.Contains(""private field button1: Button"").ToString())
+    Console.WriteLine(code.Contains(""public constructor()"").ToString())
     Console.WriteLine(code.Contains(""InitializeComponent()"").ToString())
+    Console.WriteLine(code.Contains(""SuspendLayout()"").ToString())
+    Console.WriteLine(code.Contains(""ResumeLayout()"").ToString())
     return 0
 }";
 
@@ -143,8 +148,7 @@ function Main(): i32
             "radioButton3|4|200|12|100|18|R1\n" +
             "comboBox4|5|10|100|140|24|A;B;C\n" +
             "scrollViewer5|6|20|140|180|80|scroll\n" +
-            "True\n" +
-            "True\n";
+            "True\nTrue\nTrue\nFalse\nTrue\nTrue\nTrue\n";
 
         [Fact]
         public void Design_CodeWriterReader_RoundTrip_Evaluator()
@@ -191,6 +195,8 @@ function Main(): i32
     s.Height = 80
     s.Text = ""scroll""
     Console.Write(DesignCodeWriter.ToCode(doc))
+    Console.Write(""\n//===USER===\n"")
+    Console.Write(DesignCodeWriter.ToUserCode(doc))
     return 0
 }";
 
@@ -225,8 +231,16 @@ function Main(): i32
             trees.Add(SyntaxTree.Parse(CodeOnlyHarness));
             var code = Run(trees);
 
+            // 分层校验：设计器生成 .Design.co 与用户 partial 分开输出，合并编译。
+            const string marker = "\n//===USER===\n";
+            var index = code.IndexOf(marker, StringComparison.Ordinal);
+            Assert.True(index >= 0, code);
+            var designCode = code.Substring(0, index);
+            var userCode = code.Substring(index + marker.Length);
+
             var compiled = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
-            compiled.Add(SyntaxTree.Parse(code));
+            compiled.Add(SyntaxTree.Parse(designCode));
+            compiled.Add(SyntaxTree.Parse(userCode));
             compiled.Add(SyntaxTree.Parse(GeneratedConsumer));
             Assert.Equal("Demo\n20|20\n128|78\n20|100\n20|140\n4\n", Run(compiled));
         }

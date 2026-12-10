@@ -1,6 +1,9 @@
 // Cocoa UI 库 · System.UI.Design · 设计器代码生成
-// DesignCodeWriter —— 把 DesignDocument 生成 `Form.Design.co`（partial Window + InitializeComponent()）。
-// 生成代码只使用保留式控件 API（Canvas + Left/Top/Width/Height），可被 DesignCodeReader 回读。
+// DesignCodeWriter —— 把 DesignDocument 生成 `Form.Design.co`（partial 类 + InitializeComponent）。
+// 分层规则（P5，对齐 WinForms Form.Designer.cs）：
+//   * 设计器只生成 `.Design.co`：字段声明 + InitializeComponent()，不含构造函数/基类/事件逻辑；
+//   * 用户代码在另一 partial 文件：声明基类、构造函数调用 InitializeComponent()、事件/业务逻辑；
+//   * 生成代码只使用保留式控件 API（Canvas + Left/Top/Width/Height），可被 DesignCodeReader 回读。
 // 带 Items/嵌套内容的控件用生成类内的小助手承载（SplitItems/MakeLabel），保持回读简单。
 
 namespace System.UI.Design
@@ -13,17 +16,28 @@ namespace System.UI.Design
             s = s + "using System.UI\n"
             s = s + "using System.UI.Controls\n"
             s = s + "\n"
+            s = s + "// 此文件由设计器生成（" + doc.ClassName + ".Design.co），请勿手改。\n"
+            s = s + "// 用户代码（基类/构造函数/事件/业务逻辑）在另一 partial 文件中。\n"
+            s = s + "\n"
             s = s + "namespace " + doc.Namespace + "\n"
             s = s + "{\n"
-            s = s + "    public partial class " + doc.ClassName + " extends Window\n"
+            s = s + "    public partial class " + doc.ClassName + "\n"
             s = s + "    {\n"
-            s = s + "        public constructor()\n"
-            s = s + "        {\n"
-            s = s + "            InitializeComponent()\n"
-            s = s + "        }\n"
+
+            // 字段：设计器声明的控件（供用户代码直接引用，对应 WinForms 的 private Button button1;）
+            var i: i32 = 0
+            while i < doc.Count
+            {
+                let item = doc.Item(i)
+                s = s + "        private field " + item.Name + ": " + item.TypeName() + "\n"
+                i = i + 1
+            }
+
             s = s + "\n"
             s = s + "        private function InitializeComponent(): void\n"
             s = s + "        {\n"
+            s = s + "            SuspendLayout()\n"
+            s = s + "\n"
             s = s + "            Title = " + Quote(doc.Title) + "\n"
             s = s + "            Width = " + doc.Width.ToString() + "\n"
             s = s + "            Height = " + doc.Height.ToString() + "\n"
@@ -34,12 +48,12 @@ namespace System.UI.Design
 
             var needSplit = false
             var needLabel = false
-            var i: i32 = 0
+            i = 0
             while i < doc.Count
             {
                 let item = doc.Item(i)
                 s = s + "\n"
-                s = s + "            var " + item.Name + " = new " + item.TypeName() + "()\n"
+                s = s + "            " + item.Name + " = new " + item.TypeName() + "()\n"
                 s = s + "            " + item.Name + ".Name = " + Quote(item.Name) + "\n"
                 s = s + "            " + item.Name + ".Left = " + F32(item.Left) + "\n"
                 s = s + "            " + item.Name + ".Top = " + F32(item.Top) + "\n"
@@ -70,6 +84,8 @@ namespace System.UI.Design
                 i = i + 1
             }
 
+            s = s + "\n"
+            s = s + "            ResumeLayout()\n"
             s = s + "        }\n"
 
             if needSplit
@@ -92,6 +108,32 @@ namespace System.UI.Design
                 s = s + "        }\n"
             }
 
+            s = s + "    }\n"
+            s = s + "}\n"
+            return s
+        }
+
+        /// <summary>
+        /// 生成用户 partial 文件骨架（仅在文件不存在时由设计器写入）。
+        /// 用户在此文件声明基类、构造函数与事件处理；设计器不会改写它。
+        /// </summary>
+        public static function ToUserCode(doc: DesignDocument): string
+        {
+            var s = "using System\n"
+            s = s + "using System.UI\n"
+            s = s + "using System.UI.Controls\n"
+            s = s + "\n"
+            s = s + "// 用户代码（对应 WinForms 的 Form.cs）：基类、构造函数、事件处理、业务逻辑。\n"
+            s = s + "// 设计器只改写 " + doc.ClassName + ".Design.co，不会改动本文件。\n"
+            s = s + "\n"
+            s = s + "namespace " + doc.Namespace + "\n"
+            s = s + "{\n"
+            s = s + "    public partial class " + doc.ClassName + " extends Window\n"
+            s = s + "    {\n"
+            s = s + "        public constructor()\n"
+            s = s + "        {\n"
+            s = s + "            InitializeComponent()\n"
+            s = s + "        }\n"
             s = s + "    }\n"
             s = s + "}\n"
             return s

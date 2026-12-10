@@ -21,9 +21,9 @@ namespace System.UI.Design
             while i < lines.Length
             {
                 let line = lines[i].Trim()
-                if line.Contains("class ") && line.Contains(" extends ")
+                if line.Contains("partial class ")
                 {
-                    doc.ClassName = Between(line, "class ", " extends ")
+                    doc.ClassName = TokenAfter(line, "partial class ")
                 }
 
                 if line.Contains("InitializeComponent(): void")
@@ -52,12 +52,17 @@ namespace System.UI.Design
                     {
                         doc.Height = i32.Parse(AfterEquals(line))
                     }
-                    else if line.StartsWith("var ") && line.Contains(" = new ") && line.EndsWith("()")
+                    else if line.Contains(" = new ") && line.EndsWith("()")
                     {
-                        let name = Between(line, "var ", " = new ")
                         let type = Between(line, " = new ", "()")
                         if type != "Canvas"
                         {
+                            var name = BeforeToken(line, " = new ")
+                            if name.StartsWith("var ")
+                            {
+                                name = Slice(name, 4, name.Length).Trim()
+                            }
+
                             var item = new DesignItem()
                             item.Name = name
                             item.Kind = KindOf(type)
@@ -166,6 +171,45 @@ namespace System.UI.Design
             }
 
             return Unquote(Slice(line, first, last + 1))
+        }
+
+        /// <summary>取 token 之前的文本（去首尾空白）。</summary>
+        private static function BeforeToken(s: string, token: string): string
+        {
+            let i = s.IndexOf(token)
+            if i < 0
+            {
+                return ""
+            }
+
+            return Slice(s, 0, i).Trim()
+        }
+
+        /// <summary>取 token 之后的第一个标识符（到空格/花括号/尖括号/制表符为止）。</summary>
+        private static function TokenAfter(s: string, token: string): string
+        {
+            let i = s.IndexOf(token)
+            if i < 0
+            {
+                return ""
+            }
+
+            let rest = Slice(s, i + token.Length, s.Length).Trim()
+            var end = rest.Length
+            var k: i32 = 0
+            while k < rest.Length
+            {
+                let c = rest[k]
+                if c == ' ' || c == '{' || c == '<' || c == '\t' || c == '\r'
+                {
+                    end = k
+                    break
+                }
+
+                k = k + 1
+            }
+
+            return Slice(rest, 0, end)
         }
 
         private static function Between(s: string, startToken: string, endToken: string): string

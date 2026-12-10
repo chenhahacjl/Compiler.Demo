@@ -229,45 +229,68 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 |------|------|
 | `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height` + 控件列表、`AddItem(kind)`/`RemoveAt` |
 | `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton） |
-| `DesignCodeWriter` | 生成 `Form.Design.co`（`partial Window` + `InitializeComponent()`，只用 `Canvas` + `Left/Top/Width/Height`） |
-| `DesignCodeReader` | 行级受限解析回读生成文件（不做完整 Co 语法分析） |
+| `DesignCodeWriter` | 生成 `Form.Design.co`（`partial class` + 控件字段 + `InitializeComponent()`；不含基类/构造函数/事件） |
+| `DesignCodeWriter.ToUserCode` | 生成用户 partial 骨架（基类 + 构造函数调用 `InitializeComponent()`），仅在文件不存在时写入 |
+| `DesignCodeReader` | 行级受限解析回读（兼容新分层格式与旧 `extends Window`/`var` 格式） |
 | `DesignSurface` | 设计画布（`Control`）：网格、**多选/框选**、拖动移动、右下角缩放、**网格吸附**、**对齐**、Delete/方向键、`AddItem`、`MoveItem`、`Undo/Redo`、`NudgeSelected/ResizeSelected` |
 | `DesignHistory` | 文档快照撤销/重做栈（`Record/Undo/Redo`，新编辑清空 redo） |
 | `HierarchyView` | 层级列表（`Control`）：按文档顺序列出控件，点击选中（Ctrl 多选）、**上下拖动重排** |
 | `PropertyView` | 属性只读面板（`Control`）：每帧显示主选中控件的字段；多选时显示 `Selected: N` |
 
-生成代码形态：
+生成代码形态（P5 分层：设计器文件与用户文件分离）：
 
 ```cocoa
+// Form1.Design.co（设计器生成，勿手改）
 namespace DesignerDemo
 {
-    public partial class Form1 extends Window
+    public partial class Form1
     {
-        public constructor() { InitializeComponent() }
+        private field button1: Button
 
         private function InitializeComponent(): void
         {
+            SuspendLayout()
             Title = "Form1"
             Width = 640
             Height = 480
             Padding = f32(0.0)
             var canvas = new Canvas()
             Content = canvas
-            var button1 = new Button()
+            button1 = new Button()
             button1.Left = f32(20.0)
             ...
             canvas.Children.Add(button1)
+            ResumeLayout()
         }
     }
 }
 ```
+
+```cocoa
+// Form1.co（用户代码，设计器不改写）
+namespace DesignerDemo
+{
+    public partial class Form1 extends Window
+    {
+        public constructor()
+        {
+            InitializeComponent()
+        }
+    }
+}
+```
+
+- 基类 `extends Window`、构造函数、事件处理都只在用户 partial 中；`.Design.co` 不含这些内容。
+- 首次 Save 时若 `Form1.co` 不存在，设计器写入 `ToUserCode` 骨架；已存在则不改动。
+- 因此 `.Design.co` 单独不构成可编译类（设计使然），需与用户 partial 配对。
 
 - 样例：`samples/Samples/UI/Designer/`（工具箱 Button/Label/TextBox/CheckBox/Radio、Delete、Undo/Redo、Save、Load；
   画布选择/拖动/缩放/框选/Ctrl 多选/网格吸附；对齐（L/T/R/B/CH/CV）；层级列表点击选中与拖动重排；
   属性面板实时显示；微调/Apply 编辑属性；Save→`Form1.Design.co`，Load 回读重建）。
 - 测试：`RetainedDesignTests`（模型→代码→回读 round-trip、生成代码可编译运行且坐标正确、
   设计画布选择/拖动/删除、撤销/重做与文档深拷贝、多选/对齐/层级重排）。
-- 生成的 `Form.Design.co` + 一个 `main.co`（`new Form1()` + `RetainedSkiaHost.Run`）可直接编译成独立窗体程序。
+- 生成的 `Form.Design.co` + 用户 partial（`Form.co`）+ `main.co`（`new Form1()` + `RetainedSkiaHost.Run`）可直接编译成独立窗体程序。
+- `Calculator` 已迁移为同一分层命名：用户 `CalcForm.co`（基类/构造函数/逻辑）+ `CalcForm.Design.co`（`InitializeComponent`）。
 
 ## 7. 已知限制（R5c）
 
@@ -323,6 +346,7 @@ namespace DesignerDemo
 | P3 | ✅ 布局门面：`LayoutEngine`/`LayoutEventArgs` + `PerformLayout`/`SuspendLayout`/`ResumeLayout`/`OnLayout` + `DisplayRectangle`/`AutoSize` + `DockStyle`/`Anchor`（默认 `Panel`）+ 实例成员重载解析修复（2026-12-10） |
 | P3.5 | ✅ 移除 GDI 后端（`GdiRenderBackend`/`GdiTextEngine`/`Win32GDIBackend`/`RetainedDesktopHost`），Skia 成为唯一渲染器；NativeUI 改为 managed + Skia（2026-12-10） |
 | P4 | ✅ 绘制门面：`ControlStyles` + `OnPaint(PaintEventArgs)` + `Paint` 事件 + `Invalidate(Rect)` 脏矩形（2026-12-10） |
+| P5 | ✅ 设计器分层：`.Design.co` 仅含控件字段 + `InitializeComponent`（无基类/构造函数）；用户 partial 承载基类/构造函数/事件；Save 自动补用户骨架（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
