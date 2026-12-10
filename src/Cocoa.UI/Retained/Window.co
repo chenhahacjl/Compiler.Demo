@@ -746,8 +746,10 @@ namespace System.UI
                 return
             }
 
+            FormClosing(this, new EventArgs())
             _closed = true
             Invalidate()
+            FormClosed(this, new EventArgs())
         }
 
         public function IsClosed(): bool
@@ -768,6 +770,26 @@ namespace System.UI
         public function EndModal(): void
         {
             _modal = false
+        }
+
+        /// <summary>
+        /// 窗口首次显示后触发（WinForms Form.Load / WPF Loaded）：
+        /// Application 在宿主 Start 成功、客户区尺寸就绪后调用一次。
+        /// </summary>
+        public event Load: (Object, EventArgs) -> void
+
+        /// <summary>窗口首次显示后触发（WinForms Form.Shown，紧接 Load 之后）。</summary>
+        public event Shown: (Object, EventArgs) -> void
+
+        /// <summary>窗口关闭前/后（WinForms FormClosing/FormClosed）。</summary>
+        public event FormClosing: (Object, EventArgs) -> void
+        public event FormClosed: (Object, EventArgs) -> void
+
+        /// <summary>由 Application 在首次显示后调用：触发 Load 与 Shown。</summary>
+        public virtual function OnLoad(): void
+        {
+            Load(this, new EventArgs())
+            Shown(this, new EventArgs())
         }
 
         public function HandleInput(io: ImGuiIO): void

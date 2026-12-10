@@ -21,6 +21,7 @@ namespace Cocoa.CodeAnalysis.Symbols
             new BuiltinSpec(BuiltinKind.Sleep, "Sleep", TypeSymbol.Void, new[] { ("ms", TypeSymbol.Int32) }),
             new BuiltinSpec(BuiltinKind.TickCount, "TickCount", TypeSymbol.Int32, System.Array.Empty<(string, TypeSymbol)>()),
             new BuiltinSpec(BuiltinKind.UtcNowTicks, "UtcNowTicks", TypeSymbol.Int64, System.Array.Empty<(string, TypeSymbol)>()),
+            new BuiltinSpec(BuiltinKind.LocalNowTicks, "LocalNowTicks", TypeSymbol.Int64, System.Array.Empty<(string, TypeSymbol)>()),
             new BuiltinSpec(BuiltinKind.Exit, "Exit", TypeSymbol.Void, new[] { ("code", TypeSymbol.Int32) }),
             new BuiltinSpec(BuiltinKind.Sqrt, "Sqrt", TypeSymbol.Double, new[] { ("x", TypeSymbol.Double) }),
             new BuiltinSpec(BuiltinKind.Beep, "Beep", TypeSymbol.Void, new[] { ("frequency", TypeSymbol.Int32), ("duration", TypeSymbol.Int32) }),
@@ -109,6 +110,11 @@ namespace Cocoa.CodeAnalysis.Symbols
         public static readonly FunctionSymbol UtcNowTicks = Create(BuiltinKind.UtcNowTicks);
 
         /// <summary>
+        /// 当前本地时间（100ns tick 数，i64）：`i64 LocalNowTicks()` → `DateTime.Now.Ticks`。
+        /// </summary>
+        public static readonly FunctionSymbol LocalNowTicks = Create(BuiltinKind.LocalNowTicks);
+
+        /// <summary>
         /// 退出进程: void Exit(int code)
         /// </summary>
         public static readonly FunctionSymbol Exit = Create(BuiltinKind.Exit);
@@ -184,6 +190,7 @@ namespace Cocoa.CodeAnalysis.Symbols
                 BuiltinKind.Sleep => Sleep,
                 BuiltinKind.TickCount => TickCount,
                 BuiltinKind.UtcNowTicks => UtcNowTicks,
+                BuiltinKind.LocalNowTicks => LocalNowTicks,
                 BuiltinKind.Exit => Exit,
                 BuiltinKind.Sqrt => Sqrt,
                 BuiltinKind.Beep => Beep,

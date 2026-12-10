@@ -1,8 +1,8 @@
 @echo off
 rem ============================================================================
 rem System.UI.Skia C shim build: src/Cocoa.UI.Skia/native/skia_shim.c
-rem   x64 -> native/win-x64/cocoa_ui_skia.dll  (MinGW-w64 gcc)
-rem   x86 -> native/win-x86/cocoa_ui_skia.dll  (zig cc -target x86-windows-gnu,
+rem   x64 -> native/win-x64/libCocoaUISkia.dll  (MinGW-w64 gcc)
+rem   x86 -> native/win-x86/libCocoaUISkia.dll  (zig cc -target x86-windows-gnu,
 rem          or i686 MinGW via MINGW32_BIN)
 rem Only Windows SDK headers (windows.h) are required; the shim resolves
 rem libSkiaSharp.dll at runtime via LoadLibraryW + GetProcAddress.
@@ -16,8 +16,8 @@ setlocal enableextensions
 set "ROOT=%~dp0.."
 set "SRC=%ROOT%\src\Cocoa.UI.Skia\native\skia_shim.c"
 set "DEF=%ROOT%\src\Cocoa.UI.Skia\native\skia_shim.def"
-set "OUT64=%ROOT%\src\Cocoa.UI.Skia\native\win-x64\cocoa_ui_skia.dll"
-set "OUT32=%ROOT%\src\Cocoa.UI.Skia\native\win-x86\cocoa_ui_skia.dll"
+set "OUT64=%ROOT%\src\Cocoa.UI.Skia\native\win-x64\libCocoaUISkia.dll"
+set "OUT32=%ROOT%\src\Cocoa.UI.Skia\native\win-x86\libCocoaUISkia.dll"
 
 if not exist "%SRC%" (
     echo error: shim source not found: %SRC%

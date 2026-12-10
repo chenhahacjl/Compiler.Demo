@@ -138,6 +138,13 @@ function Main(): i32
     if now.Year < 2024 { return 27 }
     if DateTime.Compare(now, midnight) != 1 { return 28 }
 
+    let local = DateTime.Now()
+    if local.Year < 2024 { return 29 }
+    let offset = local.Ticks - now.Ticks
+    if offset < i64(-864000000000) || offset > i64(864000000000) { return 30 }
+    let today = DateTime.Today()
+    if today.Hour != 0 { return 31 }
+
     return 42
 }";
             Assert.Equal(42, EmitAndRun(source, "DateTimeBasic"));

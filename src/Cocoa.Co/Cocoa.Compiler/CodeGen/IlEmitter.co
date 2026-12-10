@@ -4517,6 +4517,29 @@ private field _pendingCount: i32
                         return
                     }
 
+                    // 时钟原语：ClockSyscall.LocalNowTicks() → DateTime.get_Now() → 临时局部 → ldloca → get_Ticks()。
+                    // 发射形态与 UtcNowTicks 完全一致，只是取时属性换成 BCL 的本地时间 get_Now。
+                    if fullName == "ClockSyscall.LocalNowTicks"
+                    {
+                        let localNowTok = BclToken("DateTime.get_Now0")
+                        let localTicksTok = BclToken("DateTime.get_Ticks0")
+                        if localNowTok < 0 || localTicksTok < 0
+                        {
+                            _error = "Unresolved bcl member: DateTime.get_Now/get_Ticks"
+                            return
+                        }
+
+                        let nowSlot = AllocLocalTyped("$now" + string(_vtTmpSeq), _dateTimeTypeDesc)
+                        _vtTmpSeq = _vtTmpSeq + 1
+                        let nowCallIdx = _assembler.EmitOperand("Call", 7, localNowTok, -1)
+                        _assembler.SetCallDelta(nowCallIdx, 1)
+                        _assembler.EmitOperand("Stloc", 12, nowSlot, -1)
+                        _assembler.EmitOperand("Ldloca", 12, nowSlot, -1)
+                        let nowTickIdx = _assembler.EmitOperand("Call", 7, localTicksTok, -1)
+                        _assembler.SetCallDelta(nowTickIdx, 0)
+                        return
+                    }
+
                     let sArgTypes = CallArgTypesOf(expr)
                     let sKey = ClassStaticKeyFor(fullName, sArgTypes)
                     let staticToken = ClassStaticToken(sKey)

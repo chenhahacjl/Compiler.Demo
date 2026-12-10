@@ -24,6 +24,14 @@ namespace System.UI
         /// <summary>WinForms Paint 事件：默认绘制（RenderCore）之前触发。</summary>
         public event Paint: (UIElement, PaintEventArgs) -> void
 
+        /// <summary>鼠标进入/离开（WinForms MouseEnter/MouseLeave）。</summary>
+        public event MouseEnter: (Object, EventArgs) -> void
+        public event MouseLeave: (Object, EventArgs) -> void
+
+        /// <summary>获得/失去焦点（WinForms GotFocus/LostFocus）。</summary>
+        public event GotFocus: (Object, EventArgs) -> void
+        public event LostFocus: (Object, EventArgs) -> void
+
         /// <summary>设置 ControlStyles 位标志（WinForms SetStyle）。</summary>
         public function SetStyle(styles: i32, value: bool): void
         {
@@ -173,12 +181,38 @@ namespace System.UI
 
         public function SetFocusState(value: bool): void
         {
+            if _focused == value
+            {
+                return
+            }
+
             _focused = value
+            if value
+            {
+                GotFocus(this, new EventArgs())
+            }
+            else
+            {
+                LostFocus(this, new EventArgs())
+            }
         }
 
         public function SetHoverState(value: bool): void
         {
+            if _hovered == value
+            {
+                return
+            }
+
             _hovered = value
+            if value
+            {
+                MouseEnter(this, new EventArgs())
+            }
+            else
+            {
+                MouseLeave(this, new EventArgs())
+            }
         }
 
         /// <summary>指针按下（绝对客户区坐标；控件内部按 Bounds 换算）。</summary>

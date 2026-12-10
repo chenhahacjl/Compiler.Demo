@@ -1,12 +1,12 @@
 // Cocoa UI 库 · System.UI.Skia
-// SkiaImports —— cocoa_ui_skia.dll 的 extern 声明（shim 内部动态加载 libSkiaSharp.dll）。
-// 所有导出使用 stdcall（x86；x64 统一），与 native/win-*/cocoa_ui_skia.dll 一致。
+// SkiaImports —— libCocoaUISkia.dll 的 extern 声明（shim 内部动态加载 libSkiaSharp.dll）。
+// 所有导出使用 stdcall（x86；x64 统一），与 native/win-*/libCocoaUISkia.dll 一致。
 
 namespace System.UI.Skia
 {
     public static class SkiaImports
     {
-        import cocoa_ui_skia.dll
+        import libCocoaUISkia.dll
         {
             static stdcall function cocoa_ui_create(hwnd: nint, width: i32, height: i32): nint
             static stdcall function cocoa_ui_destroy(handle: nint): void

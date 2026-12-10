@@ -1,4 +1,4 @@
-LIBRARY cocoa_ui_skia
+LIBRARY libCocoaUISkia
 EXPORTS
     cocoa_ui_create
     cocoa_ui_destroy

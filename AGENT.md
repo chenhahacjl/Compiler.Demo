@@ -866,7 +866,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
        `ImGui.TextEngine` + `MeasureText` 分派、`IRenderBackend.TextEngine()`、`UiHost` 初始化后注入；
        `ImGuiDrawList` 增加 `U/V` 与 `CopyVertexData`/`CopyIndexData` 批量访问器。
      - 原生资产（方案 A 入库）：`native/skia_shim.c` + `skia_shim.def`、SkiaSharp 2.88.9
-       `win-x64/win-x86` 的 `libSkiaSharp.dll` 与 `cocoa_ui_skia.dll`、许可/SHA256/README；
+       `win-x64/win-x86` 的 `libSkiaSharp.dll` 与 `libCocoaUISkia.dll`、许可/SHA256/README；
        `tools/build-ui-shim.cmd`（x64 MinGW；x86 zig/pip ziglang，`.def` 去 stdcall `@N` 修饰）。
        `.gitignore` 为 `native/win-*/` 的 DLL 开口子。
      - 跨库消费编译器修复（S3 暴露）：① `.coa` 写侧不复制引用库类型/函数（ContainingLibrary

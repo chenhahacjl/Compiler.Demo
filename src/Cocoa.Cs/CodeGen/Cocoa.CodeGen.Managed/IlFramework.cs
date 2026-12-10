@@ -87,6 +87,7 @@ namespace Cocoa.CodeGen.Managed
             // 时钟原语：UtcNowTicks = DateTime.get_UtcNow() → 临时局部 → DateTime.get_Ticks()
             DateTimeType = RequireType("System.DateTime");
             DateTimeUtcNow = RequireMethod("System.DateTime", "get_UtcNow", Array.Empty<string>());
+            DateTimeNow = RequireMethod("System.DateTime", "get_Now", Array.Empty<string>());
             DateTimeTicks = RequireMethod("System.DateTime", "get_Ticks", Array.Empty<string>());
             ObjectCtor = RequireMethod("System.Object", ".ctor", Array.Empty<string>());
             DebuggableAttributeCtor = RequireMethod("System.Diagnostics.DebuggableAttribute", ".ctor", new[] { "System.Boolean", "System.Boolean" });
@@ -126,6 +127,7 @@ namespace Cocoa.CodeGen.Managed
         public IlTypeRef StringType { get; }
         public IlTypeRef DateTimeType { get; }
         public IlMethodRef DateTimeUtcNow { get; }
+        public IlMethodRef DateTimeNow { get; }
         public IlMethodRef DateTimeTicks { get; }
         public IlTypeRef ConsoleKeyInfoType { get; }
         public IlMethodRef ObjectCtor { get; }

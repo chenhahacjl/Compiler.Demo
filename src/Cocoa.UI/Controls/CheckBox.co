@@ -14,6 +14,8 @@ namespace System.UI.Controls
             _checked = false
         }
 
+        public event CheckedChanged: (Object, EventArgs) -> void
+
         public property Content: string
         {
             get
@@ -35,8 +37,12 @@ namespace System.UI.Controls
             }
             set
             {
-                _checked = value
-                InvalidateVisual()
+                if _checked != value
+                {
+                    _checked = value
+                    InvalidateVisual()
+                    CheckedChanged(this, new EventArgs())
+                }
             }
         }
 
@@ -100,6 +106,7 @@ namespace System.UI.Controls
         {
             _checked = !_checked
             InvalidateVisual()
+            CheckedChanged(this, new EventArgs())
         }
     }
 }

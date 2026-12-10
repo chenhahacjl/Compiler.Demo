@@ -1,21 +1,30 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace Cocoa.IDE.Design;
 
 /// <summary>
 /// IDE 内窗体设计器（Avalonia/C#）：加载/保存 `.Design.co`，工具箱、层级、画布拖拽、
 /// 属性编辑、对齐、网格吸附、撤销/重做。与 Co 侧 System.UI.Design 的代码格式互通。
+/// 既作为标签页内容（本类），也可由 <see cref="DesignerWindow"/> 独立弹出。
 /// </summary>
-public sealed class DesignerWindow : Window
+public sealed class DesignerView : UserControl
 {
     private static readonly IBrush CanvasBg = new SolidColorBrush(Color.Parse("#1E1E1E"));
     private static readonly IBrush ItemFill = new SolidColorBrush(Color.Parse("#3A3A3A"));
@@ -27,7 +36,7 @@ public sealed class DesignerWindow : Window
     private readonly DesignHistory _history = new();
     private readonly Canvas _canvas = new();
     private readonly ListBox _hierarchy = new();
-    private readonly List<Border> _borders = new();
+    private readonly List<DesignItemPreview> _borders = new();
     private readonly HashSet<int> _selection = new();
     private readonly TextBox _nameBox = new();
     private readonly TextBox _leftBox = new();
@@ -36,7 +45,9 @@ public sealed class DesignerWindow : Window
     private readonly TextBox _hBox = new();
     private readonly TextBox _textBox = new();
     private readonly TextBox _selBox = new();
-    private readonly TextBox _pathBox = new();
+    private readonly TextBox _commandBox = new();
+    private readonly CheckBox _focusBox = new() { Content = "Focusable", IsChecked = true };
+    private string _filePath = "Form1.Design.co";
     private readonly TextBlock _status = new() { Text = "ready" };
 
     private int _primary = -1;
@@ -48,82 +59,394 @@ public sealed class DesignerWindow : Window
     private int _dragPrimaryOrigY;
     private readonly Dictionary<int, (int X, int Y)> _dragOrig = new();
     private bool _syncing;
+    private bool _foreignFormat;
 
-    public DesignerWindow()
+    private readonly TextBox _toolboxSearch = new();
+    private readonly ListBox _toolbox = new();
+    private readonly TextBlock _propHeader = new()
     {
-        Title = "窗体设计器 (.Design.co)";
-        Width = 1040;
-        Height = 720;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        FontSize = 13,
+        FontWeight = FontWeight.SemiBold,
+        Margin = new Thickness(8, 6, 8, 6),
+    };
+    private readonly StackPanel _propRows = new();
+    private readonly TextBlock _propDescription = new()
+    {
+        Text = "选择控件或窗体查看属性说明。",
+        FontSize = 11,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(8, 4, 8, 6),
+        Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
+    };
+    private readonly TextBox _formTitleBox = new();
+    private readonly TextBox _formWBox = new();
+    private readonly TextBox _formHBox = new();
+    private bool _alphaSort = true;
+    private double _zoom = 1.0;
+    private LayoutTransformControl? _formScale;
+    private readonly List<DesignItem> _clipboard = new();
+
+    private bool _marqueeActive;
+    private Point _marqueeStart;
+    private Border? _marqueeRect;
+    private readonly List<int> _marqueeBase = new();
+    private bool _marqueeAdditive;
+
+    private Button? _snapButton;
+    private ComboBox? _zoomBox;
+    private Control? _toolbar;
+    private ToggleButton? _propTabProperties;
+    private ToggleButton? _propTabEvents;
+    private bool _showEvents;
+    private readonly Dictionary<string, TextBox> _eventBoxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TextBlock _formTitle = new()
+    {
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(10, 0, 0, 0),
+        FontSize = 12,
+        Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
+    };
+
+    private static readonly ToolboxEntry[] ToolboxItems =
+    {
+        new("Button", "按钮", DesignItemKind.Button),
+        new("Label", "标签", DesignItemKind.TextBlock),
+        new("TextBox", "文本框", DesignItemKind.TextBox),
+        new("CheckBox", "复选框", DesignItemKind.CheckBox),
+        new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
+        new("ComboBox", "下拉框", DesignItemKind.ComboBox),
+        new("ScrollViewer", "滚动容器", DesignItemKind.ScrollViewer),
+    };
+
+    private List<ToolboxEntry> _toolboxFiltered = new();
+
+    private sealed record ToolboxEntry(string English, string Chinese, DesignItemKind Kind)
+    {
+        public bool Matches(string query) =>
+            English.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            Chinese.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind);
+
+    private static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#4C9AFF"));
+    private static readonly IBrush GuideBrush = new SolidColorBrush(Color.Parse("#FFD166"));
+    /// <summary>每个选中控件一套 8 个手柄（多选时每个都显示控制框）。</summary>
+    private readonly Dictionary<int, Border[]> _handleSets = new();
+    private readonly List<Control> _guideLines = new();
+    private bool _resizeActive;
+    private int _resizeIndex = -1;
+    private int _resizeHandle;
+    private (int Left, int Top, int Width, int Height) _resizeOrig;
+    private Point _resizeStart;
+
+    private Border? _formSurface;
+    private Canvas? _formHandleLayer;
+    private Border? _formSelectionRect;
+    private readonly List<Border> _formHandles = new();
+    private bool _formResizeActive;
+    private int _formResizeHandle;
+    private (int Width, int Height) _formResizeOrig;
+    private Point _formResizeStart;
+
+    private const int TitleBarHeight = 28;
+
+    /// <summary>自绘 ListBoxItem 容器主题：背景直连 Background 属性，选中/悬停颜色完全由设计器控制，
+    /// 不受系统强调色（Fluent 默认选中色）影响。</summary>
+    private static readonly ControlTheme ListItemTheme = CreateListItemTheme();
+
+    private static ControlTheme CreateListItemTheme()
+    {
+        var theme = new ControlTheme(typeof(ListBoxItem));
+        theme.Setters.Add(new Setter(TemplatedControl.PaddingProperty, new Thickness(0)));
+        theme.Setters.Add(new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent));
+        theme.Setters.Add(new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        theme.Setters.Add(new Setter(ContentControl.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+        theme.Setters.Add(new Setter(Layoutable.HeightProperty, 24.0));
+        theme.Setters.Add(new Setter(TemplatedControl.TemplateProperty,
+            new FuncControlTemplate<ListBoxItem>((item, _) =>
+            {
+                var presenter = new ContentPresenter();
+                presenter.Bind(ContentPresenter.ContentProperty,
+                    new Binding(nameof(ContentControl.Content))
+                    {
+                        RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+                    });
+                presenter.Bind(ContentPresenter.ContentTemplateProperty,
+                    new Binding(nameof(ContentControl.ContentTemplate))
+                    {
+                        RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+                    });
+
+                var border = new Border { Name = "PART_Root", Child = presenter };
+                border.Bind(Border.BackgroundProperty,
+                    new Binding(nameof(TemplatedControl.Background))
+                    {
+                        RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent),
+                    });
+                return border;
+            })));
+        return theme;
+    }
+
+    /// <summary>F7：请求打开对应窗体代码（`X.Design.co` → `X.co`）。</summary>
+    public event Action<string>? CodeRequested;
+
+    /// <summary>双击控件/事件：请求打开代码文件并定位到处理器函数。</summary>
+    public event Action<string, string>? CodeNavigateRequested;
+
+    /// <summary>宿主（IDE）有真实代码编辑器：代码模式切到代码标签，而不是内嵌文本框。</summary>
+    public bool ExternalCodeEditor { get; set; }
+
+    public DesignerView(string? designFilePath = null)
+    {
+        // 工具箱 / 文档大纲的悬停与选中样式（VS 风格高亮）。
+        Styles.Add(new Style(x => x.OfType<ListBoxItem>())
+        {
+            Setters =
+            {
+                new Setter(ListBoxItem.PaddingProperty, new Thickness(0)),
+                new Setter(ListBoxItem.MinHeightProperty, 22.0),
+                new Setter(ListBoxItem.HorizontalContentAlignmentProperty, Avalonia.Layout.HorizontalAlignment.Stretch),
+                new Setter(ListBoxItem.BorderThicknessProperty, new Thickness(0)),
+            },
+        });
+        Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":pointerover"))
+        {
+            Setters =
+            {
+                new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.Parse("#2E3440"))),
+                new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.Parse("#FFFFFF"))),
+            },
+        });
+        Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected"))
+        {
+            Setters =
+            {
+                new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.Parse("#35507A"))),
+                new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.Parse("#FFFFFF"))),
+            },
+        });
 
         var root = new DockPanel();
 
-        var toolbar = new StackPanel { Spacing = 4, Margin = new Thickness(8) };
+        _status.FontSize = 11;
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        _status.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;
+        _status.MaxWidth = 120;
 
-        var addRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        addRow.Children.Add(MakeButton("Button", () => Add(DesignItemKind.Button)));
-        addRow.Children.Add(MakeButton("Label", () => Add(DesignItemKind.TextBlock)));
-        addRow.Children.Add(MakeButton("TextBox", () => Add(DesignItemKind.TextBox)));
-        addRow.Children.Add(MakeButton("CheckBox", () => Add(DesignItemKind.CheckBox)));
-        addRow.Children.Add(MakeButton("Radio", () => Add(DesignItemKind.RadioButton)));
-        addRow.Children.Add(MakeButton("Combo", () => Add(DesignItemKind.ComboBox)));
-        addRow.Children.Add(MakeButton("Scroll", () => Add(DesignItemKind.ScrollViewer)));
-        addRow.Children.Add(MakeButton("Delete", DeleteSelected));
-        addRow.Children.Add(MakeButton("Undo", Undo));
-        addRow.Children.Add(MakeButton("Redo", Redo));
-        toolbar.Children.Add(addRow);
-
-        var alignRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        alignRow.Children.Add(MakeButton("Align L", () => Align(0)));
-        alignRow.Children.Add(MakeButton("Align T", () => Align(1)));
-        alignRow.Children.Add(MakeButton("Align R", () => Align(2)));
-        alignRow.Children.Add(MakeButton("Align B", () => Align(3)));
-        alignRow.Children.Add(MakeButton("Center H", () => Align(4)));
-        alignRow.Children.Add(MakeButton("Center V", () => Align(5)));
-        alignRow.Children.Add(MakeButton("Snap: on", ToggleSnap));
-        alignRow.Children.Add(MakeButton("Save", Save));
-        alignRow.Children.Add(MakeButton("Load", Load));
-        toolbar.Children.Add(alignRow);
-
-        DockPanel.SetDock(toolbar, Dock.Top);
-        root.Children.Add(toolbar);
-
-        var pathBar = new StackPanel
+        // 左：工具箱（垂直铺满）。
+        var left = new DockPanel { Margin = new Thickness(8, 0, 4, 8), Width = 210 };
+        var toolboxHeader = new TextBlock
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Margin = new Thickness(8, 0, 8, 6),
+            Text = "工具箱",
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            Margin = new Thickness(2, 0, 0, 4),
         };
-        pathBar.Children.Add(new TextBlock { Text = "文件", VerticalAlignment = VerticalAlignment.Center });
-        _pathBox.Text = "Form1.Design.co";
-        _pathBox.Width = 320;
-        pathBar.Children.Add(_pathBox);
-        pathBar.Children.Add(_status);
-        DockPanel.SetDock(pathBar, Dock.Top);
-        root.Children.Add(pathBar);
-
-        var left = new StackPanel { Spacing = 4, Margin = new Thickness(8, 0, 4, 8), Width = 200 };
-        left.Children.Add(new TextBlock { Text = "层级" });
-        _hierarchy.Height = 520;
-        _hierarchy.SelectionChanged += (_, _) => OnHierarchySelectionChanged();
-        left.Children.Add(_hierarchy);
+        DockPanel.SetDock(toolboxHeader, Dock.Top);
+        left.Children.Add(toolboxHeader);
+        _toolboxSearch.Watermark = "搜索工具箱";
+        _toolboxSearch.TextChanged += (_, _) => ApplyToolboxFilter();
+        DockPanel.SetDock(_toolboxSearch, Dock.Top);
+        left.Children.Add(_toolboxSearch);
+        _toolbox.DoubleTapped += (_, _) => AddSelectedTool();
+        _toolbox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { AddSelectedTool(); e.Handled = true; }
+        };
+        left.Children.Add(_toolbox);
         DockPanel.SetDock(left, Dock.Left);
         root.Children.Add(left);
 
-        var right = new StackPanel { Spacing = 4, Margin = new Thickness(4, 0, 8, 8), Width = 220 };
-        right.Children.Add(new TextBlock { Text = "属性" });
-        right.Children.Add(Field("Name", _nameBox));
-        right.Children.Add(Field("Left", _leftBox));
-        right.Children.Add(Field("Top", _topBox));
-        right.Children.Add(Field("Width", _wBox));
-        right.Children.Add(Field("Height", _hBox));
-        right.Children.Add(Field("Text/Items", _textBox));
-        right.Children.Add(Field("SelectedIndex", _selBox));
-        var apply = new Button { Content = "Apply", HorizontalAlignment = HorizontalAlignment.Stretch };
-        apply.Click += (_, _) => ApplyProperties();
-        right.Children.Add(apply);
+        // 右：属性（上）+ 文档大纲（下）——VS 同款右侧布局。
+        var right = new Grid
+        {
+            Margin = new Thickness(4, 0, 8, 8),
+            Width = 288,
+            RowDefinitions = new RowDefinitions("1.25*,5,1*"),
+        };
+
+        var propPanel = new DockPanel();
+
+        var propHeader = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
+            Child = _propHeader,
+        };
+        DockPanel.SetDock(propHeader, Dock.Top);
+        propPanel.Children.Add(propHeader);
+
+        var propTools = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            Margin = new Thickness(6, 4, 6, 4),
+        };
+        propTools.Children.Add(MakeButton("A-Z", () =>
+        {
+            _alphaSort = !_alphaSort;
+            RefreshPropertyGrid();
+        }));
+        propTools.Children.Add(MakeButton("刷新", UpdatePropertyFields));
+        DockPanel.SetDock(propTools, Dock.Top);
+        propPanel.Children.Add(propTools);
+
+        // 属性 / 事件 两个页签（VS 属性窗口同款）。
+        _propTabProperties = new ToggleButton
+        {
+            Content = "属性",
+            IsChecked = true,
+            Padding = new Thickness(12, 2, 12, 2),
+            MinHeight = 22,
+            FontSize = 12,
+        };
+        _propTabEvents = new ToggleButton
+        {
+            Content = "事件",
+            Padding = new Thickness(12, 2, 12, 2),
+            MinHeight = 22,
+            FontSize = 12,
+        };
+        _propTabProperties.Click += (_, _) => SetPropertyTab(false);
+        _propTabEvents.Click += (_, _) => SetPropertyTab(true);
+        var propTabs = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            Margin = new Thickness(6, 0, 6, 4),
+        };
+        propTabs.Children.Add(_propTabProperties);
+        propTabs.Children.Add(_propTabEvents);
+        DockPanel.SetDock(propTabs, Dock.Top);
+        propPanel.Children.Add(propTabs);
+
+        var propDesc = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#252526")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = _propDescription,
+        };
+        DockPanel.SetDock(propDesc, Dock.Bottom);
+        propPanel.Children.Add(propDesc);
+
+        propPanel.Children.Add(new ScrollViewer
+        {
+            Content = _propRows,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        });
+        Grid.SetRow(propPanel, 0);
+        right.Children.Add(propPanel);
+
+        var rowsSplitter = new GridSplitter
+        {
+            ResizeDirection = GridResizeDirection.Rows,
+            Background = new SolidColorBrush(Color.Parse("#3F3F46")),
+            Height = 5,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetRow(rowsSplitter, 1);
+        right.Children.Add(rowsSplitter);
+
+        var outlinePanel = new DockPanel();
+        var outlineHeader = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
+            Child = new TextBlock
+            {
+                Text = "文档大纲",
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                Margin = new Thickness(8, 4, 8, 4),
+            },
+        };
+        DockPanel.SetDock(outlineHeader, Dock.Top);
+        outlinePanel.Children.Add(outlineHeader);
+        _hierarchy.SelectionChanged += (_, _) => OnHierarchySelectionChanged();
+        outlinePanel.Children.Add(_hierarchy);
+        Grid.SetRow(outlinePanel, 2);
+        right.Children.Add(outlinePanel);
+
         DockPanel.SetDock(right, Dock.Right);
         root.Children.Add(right);
+
+        // 窗体外观：标题栏 + 边框 + 客户区画布（VS 设计器里 Form 的样子）。
+        var titleBar = new Grid { Height = 28, Background = new SolidColorBrush(Color.Parse("#3A3A3A")) };
+        titleBar.Children.Add(_formTitle);
+        var captionButtons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Spacing = 10,
+            Margin = new Thickness(0, 0, 10, 0),
+        };
+        foreach (var glyph in new[] { "—", "□", "✕" })
+            captionButtons.Children.Add(new TextBlock
+            {
+                Text = glyph,
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        titleBar.Children.Add(captionButtons);
+
+        // 点窗体标题栏 = 选中窗体根节点；双击 = 生成/跳转 Load。
+        titleBar.PointerPressed += (_, e) =>
+        {
+            if (e.ClickCount == 2)
+            {
+                AutoGenerateFormEvent("Load");
+                return;
+            }
+
+            ClearSelection();
+        };
+
+        _formSurface = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#202020")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#7A7A7A")),
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    titleBar,
+                    _canvas,
+                },
+            },
+        };
+
+        _formHandleLayer = new Canvas { IsHitTestVisible = true };
+        var formWrapper = new Grid
+        {
+            Margin = new Thickness(24),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        formWrapper.Children.Add(_formSurface);
+        formWrapper.Children.Add(_formHandleLayer);
+        // 窗体选中框画在手柄层（不参与布局，避免改变边框粗细导致窗体内容位移）。
+        _formSelectionRect = new Border
+        {
+            BorderBrush = ItemStrokeSelected,
+            BorderThickness = new Thickness(2),
+            IsHitTestVisible = false,
+            IsVisible = false,
+        };
+        _formHandleLayer.Children.Add(_formSelectionRect);
+        CreateFormHandles();
+
+        _formScale = new LayoutTransformControl
+        {
+            Child = formWrapper,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
 
         var canvasHost = new Border
         {
@@ -135,37 +458,383 @@ public sealed class DesignerWindow : Window
             {
                 HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                Content = _canvas,
+                Content = new StackPanel
+                {
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Children = { _formScale },
+                },
             },
         };
         _canvas.Background = CanvasBg;
         _canvas.Width = _doc.Width;
         _canvas.Height = _doc.Height;
-        _canvas.PointerPressed += (_, e) =>
-        {
-            if (ReferenceEquals(e.Source, _canvas))
-            {
-                ClearSelection();
-            }
-        };
+        _canvas.PointerPressed += OnCanvasPointerPressed;
+        _canvas.PointerMoved += OnCanvasPointerMoved;
+        _canvas.PointerReleased += OnCanvasPointerReleased;
         root.Children.Add(canvasHost);
 
         Content = root;
+
+        // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox })
+        {
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                ApplyProperties();
+                e.Handled = true;
+            };
+            box.LostFocus += (_, _) => ApplyProperties();
+        }
+        _focusBox.Click += (_, _) => ApplyProperties();
+
+        foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox })
+        {
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                ApplyFormProperties();
+                e.Handled = true;
+            };
+            box.LostFocus += (_, _) => ApplyFormProperties();
+        }
+
+        _toolbox.ItemContainerTheme = ListItemTheme;
+        _hierarchy.ItemContainerTheme = ListItemTheme;
+        _toolbox.ItemTemplate = new FuncDataTemplate<ToolboxEntry>((entry, _) => BuildToolboxRow(entry));
+        _hierarchy.ItemTemplate = new FuncDataTemplate<OutlineRow>((row, _) => BuildOutlineRow(row));
+
+        ApplyToolboxFilter();
         Refresh();
+        KeyDown += OnDesignerKeyDown;
+
+        // 让设计器本身拿焦点，F7 等快捷键无需先点一下画布。
+        Focusable = true;
+        AttachedToVisualTree += (_, _) => Focus();
+
+        // 从解决方案树打开时：载入指定 `.Design.co`（不存在的路径仅预填，便于新建另存）。
+        if (!string.IsNullOrWhiteSpace(designFilePath))
+        {
+            _filePath = designFilePath;
+            if (File.Exists(designFilePath))
+                Load();
+            else
+                _status.Text = "新文件：" + designFilePath;
+        }
+    }
+
+    /// <summary>F7：从设计器跳到对应窗体代码（`X.Design.co` → `X.co`）。</summary>
+    private void OnDesignerKeyDown(object? sender, KeyEventArgs e)
+    {
+        // 设计器常用快捷键：Delete / Ctrl+Z / Ctrl+Y / 方向键微调（Shift ×10）。
+        if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
+        {
+            DeleteSelected();
+            e.Handled = true;
+            return;
+        }
+
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (ctrl && e.Key == Key.Z)
+        {
+            Undo();
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.Y)
+        {
+            Redo();
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.C)
+        {
+            CopySelection();
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && e.Key == Key.V)
+        {
+            PasteSelection();
+            e.Handled = true;
+            return;
+        }
+
+        if (_primary >= 0 && _primary < _doc.Count &&
+            e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+            _history.Record(_doc);
+            var item = _doc[_primary];
+            if (e.Key == Key.Left) item.Left -= step;
+            else if (e.Key == Key.Right) item.Left += step;
+            else if (e.Key == Key.Up) item.Top -= step;
+            else item.Top += step;
+            e.Handled = true;
+            Refresh();
+            return;
+        }
+
+        if (e.Key != Key.F7 || e.KeyModifiers != KeyModifiers.None)
+            return;
+
+        OpenCodeBehind();
+        e.Handled = true;
+    }
+
+    /// <summary>F7：打开执行代码（`X.co`）。`.Design.co` 本身的文本可直接在解决方案树里双击打开。</summary>
+    private void OpenCodeBehind()
+    {
+        var path = CodeFilePath();
+        if (path != null) CodeRequested?.Invoke(path);
+    }
+
+    private string? CodeFilePath()
+    {
+        var path = _filePath.Trim();
+        if (string.IsNullOrEmpty(path))
+            return null;
+
+        return path.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase)
+            ? path[..^".Design.co".Length] + ".co"
+            : path;
+    }
+
+    private static TextBlock Category(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        FontWeight = FontWeight.SemiBold,
+        Foreground = new SolidColorBrush(Color.Parse("#4C9AFF")),
+        Margin = new Thickness(0, 8, 0, 2),
+    };
+
+    private void ApplyToolboxFilter()
+    {
+        var query = _toolboxSearch.Text?.Trim() ?? "";
+        _toolboxFiltered = ToolboxItems
+            .Where(t => query.Length == 0 || t.Matches(query))
+            .ToList();
+        _toolbox.ItemsSource = _toolboxFiltered;
+        _toolbox.SelectedIndex = _toolboxFiltered.Count > 0 ? 0 : -1;
+    }
+
+    /// <summary>工具箱行：图标 + 英文类型名 + 中文名。</summary>
+    private static Control BuildToolboxRow(ToolboxEntry entry)
+    {
+        var grid = new Grid
+        {
+            Height = 24,
+            ColumnDefinitions = new ColumnDefinitions("24,*,Auto"),
+            Margin = new Thickness(6, 0, 8, 0),
+        };
+
+        var icon = DesignIcons.Create(entry.Kind);
+        icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
+
+        var english = new TextBlock
+        {
+            Text = entry.English,
+            FontSize = 12,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        Grid.SetColumn(english, 1);
+        grid.Children.Add(english);
+
+        var chinese = new TextBlock
+        {
+            Text = entry.Chinese,
+            FontSize = 12,
+            Margin = new Thickness(8, 0, 0, 0),
+            Foreground = new SolidColorBrush(Color.Parse("#9C9C9C")),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        Grid.SetColumn(chinese, 2);
+        grid.Children.Add(chinese);
+
+        return grid;
+    }
+
+    /// <summary>文档大纲行：层级缩进引导线 + 图标 + 名称 + 类型。</summary>
+    private static Control BuildOutlineRow(OutlineRow row)
+    {
+        var indent = 10 + row.Indent * 14;
+
+        var grid = new Grid
+        {
+            Height = 24,
+            ColumnDefinitions = new ColumnDefinitions($"{indent},22,*,Auto"),
+        };
+
+        // 层级引导线：竖线贯穿整行（相邻行首尾相接），再画一小段横向连接线。
+        if (row.Indent > 0)
+        {
+            var guide = new SolidColorBrush(Color.Parse("#3F3F46"));
+            var indentArea = new Panel { ClipToBounds = true };
+            indentArea.Children.Add(new Border
+            {
+                Width = 1,
+                Background = guide,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+                Margin = new Thickness(indent - 14, 0, 0, 0),
+            });
+            indentArea.Children.Add(new Border
+            {
+                Width = 7,
+                Height = 1,
+                Background = guide,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Margin = new Thickness(indent - 14, 0, 0, 0),
+            });
+            Grid.SetColumn(indentArea, 0);
+            grid.Children.Add(indentArea);
+        }
+
+        var icon = row.Kind is { } kind ? DesignIcons.Create(kind) : DesignIcons.Window();
+        icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        Grid.SetColumn(icon, 1);
+        grid.Children.Add(icon);
+
+        var name = new TextBlock
+        {
+            Text = row.Name,
+            FontSize = 12,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        Grid.SetColumn(name, 2);
+        grid.Children.Add(name);
+
+        var type = new TextBlock
+        {
+            Text = row.TypeName,
+            FontSize = 11,
+            Margin = new Thickness(8, 0, 8, 0),
+            Foreground = new SolidColorBrush(Color.Parse("#8A8A8A")),
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        Grid.SetColumn(type, 3);
+        grid.Children.Add(type);
+
+        return grid;
+    }
+
+    private void AddSelectedTool()
+    {
+        var index = _toolbox.SelectedIndex;
+        if (index >= 0 && index < _toolboxFiltered.Count)
+            Add(_toolboxFiltered[index].Kind);
     }
 
     private static Button MakeButton(string text, Action action)
     {
-        var button = new Button { Content = text };
+        var button = new Button
+        {
+            Content = text,
+            Padding = new Thickness(7, 2, 7, 2),
+            MinHeight = 24,
+            FontSize = 12,
+            Margin = new Thickness(0, 0, 4, 0),
+            Background = new SolidColorBrush(Color.Parse("#333337")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#4A4A50")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
         button.Click += (_, _) => action();
         return button;
     }
 
-    private static Control Field(string label, TextBox box)
+    private static Control MakeSeparator() => new Border
+    {
+        Width = 1,
+        Height = 18,
+        Margin = new Thickness(4, 0, 4, 0),
+        Background = new SolidColorBrush(Color.Parse("#3F3F46")),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    /// <summary>设计器工具栏：由 IDE 主工具栏或独立设计器窗口承载（VS 同款上下文工具栏）。</summary>
+    /// <remarks>缓存实例：多次进入设计器时不能把 _status 重新挂到新父级（Avalonia 会抛“已有父级”）。</remarks>
+    public Control CreateToolbar() => _toolbar ??= BuildToolbar();
+
+    private Control BuildToolbar()
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal };
+
+        row.Children.Add(MakeButton("删除", DeleteSelected));
+        row.Children.Add(MakeButton("撤销", Undo));
+        row.Children.Add(MakeButton("重做", Redo));
+        row.Children.Add(MakeSeparator());
+        row.Children.Add(MakeButton("左", () => Align(0)));
+        row.Children.Add(MakeButton("上", () => Align(1)));
+        row.Children.Add(MakeButton("右", () => Align(2)));
+        row.Children.Add(MakeButton("下", () => Align(3)));
+        row.Children.Add(MakeButton("横中", () => Align(4)));
+        row.Children.Add(MakeButton("纵中", () => Align(5)));
+        row.Children.Add(MakeSeparator());
+        row.Children.Add(MakeButton("同宽", MakeSameWidth));
+        row.Children.Add(MakeButton("同高", MakeSameHeight));
+        row.Children.Add(MakeButton("同尺寸", MakeSameSize));
+        row.Children.Add(MakeSeparator());
+        row.Children.Add(MakeButton("水平", () => SpaceEvenly(true)));
+        row.Children.Add(MakeButton("垂直", () => SpaceEvenly(false)));
+        row.Children.Add(MakeSeparator());
+        _snapButton = MakeButton(_snap ? "吸附 开" : "吸附 关", ToggleSnap);
+        row.Children.Add(_snapButton);
+
+        var zoomBox = new ComboBox
+        {
+            ItemsSource = new[] { "50%", "75%", "100%", "125%", "150%" },
+            SelectedIndex = _zoom switch
+            {
+                0.5 => 0,
+                0.75 => 1,
+                1.0 => 2,
+                1.25 => 3,
+                _ => 4,
+            },
+            Width = 78,
+            MinHeight = 24,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        zoomBox.SelectionChanged += (_, _) => SetZoom(zoomBox.SelectedIndex);
+        _zoomBox = zoomBox;
+        row.Children.Add(zoomBox);
+
+        row.Children.Add(MakeSeparator());
+        row.Children.Add(MakeButton("保存", Save));
+        row.Children.Add(MakeButton("载入", Load));
+
+        // 工具栏右侧挂状态（文件名已在标签页头，不再单独占一行）。
+        _status.Margin = new Thickness(10, 0, 4, 0);
+        var host = new DockPanel();
+        DockPanel.SetDock(_status, Dock.Right);
+        host.Children.Add(_status);
+        host.Children.Add(row);
+        return host;
+    }
+
+    private Control Field(string label, TextBox box)
     {
         var panel = new StackPanel { Spacing = 2 };
         panel.Children.Add(new TextBlock { Text = label, FontSize = 11 });
         panel.Children.Add(box);
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            ApplyProperties();
+            e.Handled = true;
+        };
         return panel;
     }
 
@@ -214,6 +883,9 @@ public sealed class DesignerWindow : Window
         _doc.Title = doc.Title;
         _doc.Width = doc.Width;
         _doc.Height = doc.Height;
+        _doc.Events.Clear();
+        foreach (var pair in doc.Events)
+            _doc.Events[pair.Key] = pair.Value;
         _doc.Clear();
         foreach (var item in doc.Items) _doc.Add(item.Clone());
         ClearSelection();
@@ -223,7 +895,144 @@ public sealed class DesignerWindow : Window
     private void ToggleSnap()
     {
         _snap = !_snap;
+        if (_snapButton != null)
+            _snapButton.Content = _snap ? "吸附 开" : "吸附 关";
         _status.Text = _snap ? "snap on" : "snap off";
+    }
+
+    private void MakeSameWidth()
+    {
+        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
+        _history.Record(_doc);
+        var width = _doc[_primary].Width;
+        foreach (var index in _selection)
+            if (index >= 0 && index < _doc.Count)
+                _doc[index].Width = width;
+        _status.Text = "same width";
+        Refresh();
+    }
+
+    private void MakeSameHeight()
+    {
+        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
+        _history.Record(_doc);
+        var height = _doc[_primary].Height;
+        foreach (var index in _selection)
+            if (index >= 0 && index < _doc.Count)
+                _doc[index].Height = height;
+        _status.Text = "same height";
+        Refresh();
+    }
+
+    private void MakeSameSize()
+    {
+        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
+        _history.Record(_doc);
+        var width = _doc[_primary].Width;
+        var height = _doc[_primary].Height;
+        foreach (var index in _selection)
+        {
+            if (index < 0 || index >= _doc.Count) continue;
+            _doc[index].Width = width;
+            _doc[index].Height = height;
+        }
+        _status.Text = "same size";
+        Refresh();
+    }
+
+    /// <summary>水平/垂直等距（VS 布局工具栏的 Space Evenly）。</summary>
+    private void SpaceEvenly(bool horizontal)
+    {
+        if (_selection.Count < 3) { _status.Text = "select 3+ controls"; return; }
+
+        var ordered = _selection
+            .Where(i => i >= 0 && i < _doc.Count)
+            .OrderBy(i => horizontal ? _doc[i].Left : _doc[i].Top)
+            .ToList();
+        if (ordered.Count < 3) return;
+
+        _history.Record(_doc);
+        var first = _doc[ordered[0]];
+        var last = _doc[ordered[^1]];
+        var start = horizontal ? first.Left : first.Top;
+        var end = horizontal ? last.Left + last.Width : last.Top + last.Height;
+        var total = ordered.Sum(i => horizontal ? _doc[i].Width : _doc[i].Height);
+        var gap = (end - start - total) / (ordered.Count - 1);
+
+        var cursor = start;
+        foreach (var index in ordered)
+        {
+            if (horizontal) _doc[index].Left = cursor;
+            else _doc[index].Top = cursor;
+            cursor += (horizontal ? _doc[index].Width : _doc[index].Height) + gap;
+        }
+
+        _status.Text = horizontal ? "space horizontally" : "space vertically";
+        Refresh();
+    }
+
+    private void SetZoom(int index)
+    {
+        _zoom = index switch
+        {
+            0 => 0.5,
+            1 => 0.75,
+            2 => 1.0,
+            3 => 1.25,
+            _ => 1.5,
+        };
+        if (_formScale != null)
+            _formScale.LayoutTransform = new ScaleTransform(_zoom, _zoom);
+        _status.Text = $"zoom {_zoom * 100:0}%";
+    }
+
+    private void CopySelection()
+    {
+        _clipboard.Clear();
+        foreach (var index in _selection.OrderBy(i => i))
+        {
+            if (index >= 0 && index < _doc.Count)
+                _clipboard.Add(_doc[index].Clone());
+        }
+        _status.Text = $"copied {_clipboard.Count}";
+    }
+
+    private void PasteSelection()
+    {
+        if (_clipboard.Count == 0) return;
+
+        _history.Record(_doc);
+        _selection.Clear();
+        for (var i = 0; i < _clipboard.Count; i++)
+        {
+            var copy = _clipboard[i].Clone();
+            copy.Left += 10;
+            copy.Top += 10;
+            copy.Name = MakeUniqueName(copy.Name);
+            _doc.Add(copy);
+            _selection.Add(_doc.Count - 1);
+            // 连续粘贴继续偏移，避免完全重叠。
+            _clipboard[i] = copy.Clone();
+        }
+
+        _primary = _doc.Count - 1;
+        Refresh();
+        _status.Text = $"pasted {_clipboard.Count}";
+    }
+
+    private string MakeUniqueName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            name = "item";
+
+        var candidate = name;
+        var suffix = 2;
+        while (_doc.Items.Any(it => string.Equals(it.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+        {
+            candidate = name + suffix;
+            suffix++;
+        }
+        return candidate;
     }
 
     private void Align(int mode)
@@ -264,98 +1073,109 @@ public sealed class DesignerWindow : Window
         item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
         item.Text = _textBox.Text ?? "";
         item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
+        item.Command = _commandBox.Text?.Trim() ?? "";
+        item.Focusable = _focusBox.IsChecked == true;
         _status.Text = "applied";
         Refresh();
     }
 
+    /// <summary>Ctrl+S / 工具栏保存：把设计写回 `.Design.co`。</summary>
+    public void SaveFile() => Save();
+
     private void Save()
     {
-        var path = string.IsNullOrWhiteSpace(_pathBox.Text) ? "Form1.Design.co" : _pathBox.Text!.Trim();
+        if (_foreignFormat)
+        {
+            _status.Text = "该文件不是设计器格式（手写布局），已阻止保存以免覆盖";
+            return;
+        }
+
+        var path = string.IsNullOrWhiteSpace(_filePath) ? "Form1.Design.co" : _filePath.Trim();
         File.WriteAllText(path, DesignCodec.Write(_doc));
         _status.Text = "saved " + path;
     }
 
     private void Load()
     {
-        var path = string.IsNullOrWhiteSpace(_pathBox.Text) ? "Form1.Design.co" : _pathBox.Text!.Trim();
+        var path = string.IsNullOrWhiteSpace(_filePath) ? "Form1.Design.co" : _filePath.Trim();
         if (!File.Exists(path)) { _status.Text = path + " not found"; return; }
-        var doc = DesignCodec.Read(File.ReadAllText(path));
+        var text = File.ReadAllText(path);
+        // 设计器生成的格式以 Canvas 为根；手写 DockPanel/Grid 布局无法往返，禁止保存覆盖。
+        _foreignFormat = !text.Contains("Content = canvas", StringComparison.Ordinal) &&
+                         !text.Contains("new Canvas()", StringComparison.Ordinal);
+        var doc = DesignCodec.Read(text);
         _history.Clear();
         Replace(doc);
-        _status.Text = "loaded " + path;
+        _status.Text = _foreignFormat
+            ? "已加载（手写布局，只读预览）: " + path
+            : "loaded " + path;
     }
 
     private void Refresh()
     {
         _canvas.Width = _doc.Width;
         _canvas.Height = _doc.Height;
+        _formTitle.Text = _doc.Title;
         _canvas.Children.Clear();
         _borders.Clear();
+        _handleSets.Clear();
+        _guideLines.Clear();
+        _marqueeActive = false;
+        _marqueeRect = null;
 
         for (var i = 0; i < _doc.Count; i++)
         {
             var index = i;
             var item = _doc[i];
-            var border = new Border
+            var preview = new DesignItemPreview(item)
             {
                 Width = item.Width,
                 Height = item.Height,
-                Background = _selection.Contains(i) ? ItemFillSelected : ItemFill,
-                BorderBrush = _selection.Contains(i) ? ItemStrokeSelected : ItemStroke,
-                BorderThickness = new Thickness(1),
-                Child = new TextBlock
-                {
-                    Text = Preview(item),
-                    FontSize = 12,
-                    Margin = new Thickness(4, 0, 4, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
+                IsSelected = _selection.Contains(i),
             };
-            Canvas.SetLeft(border, item.Left);
-            Canvas.SetTop(border, item.Top);
-            border.PointerPressed += (_, e) => OnItemPressed(index, border, e);
-            border.PointerMoved += (_, e) => { if (_dragActive) UpdateDrag(e); };
-            border.PointerReleased += (_, e) =>
+            Canvas.SetLeft(preview, item.Left);
+            Canvas.SetTop(preview, item.Top);
+            preview.PointerPressed += (_, e) => OnItemPressed(index, preview, e);
+            preview.PointerMoved += (_, e) => { if (_dragActive) UpdateDrag(e); };
+            preview.PointerEntered += (_, _) => preview.IsHovered = true;
+            preview.PointerExited += (_, _) => preview.IsHovered = false;
+            preview.PointerReleased += (_, e) =>
             {
                 _dragActive = false;
                 _dragOrig.Clear();
+                ClearGuides();
                 e.Pointer.Capture(null);
+                UpdateHandles();
                 UpdatePropertyFields();
             };
-            _canvas.Children.Add(border);
-            _borders.Add(border);
+            _canvas.Children.Add(preview);
+            _borders.Add(preview);
         }
 
+        UpdateHandles();
+
+        var rows = new List<OutlineRow>
+        {
+            new(0, _doc.ClassName, "Window", null),
+        };
+        rows.AddRange(_doc.Items.Select(it => new OutlineRow(1, it.Name, it.TypeName, it.Kind)));
+
         _syncing = true;
-        _hierarchy.ItemsSource = _doc.Items.Select((it, i) => $"{i}: {it.Name} ({it.TypeName})").ToList();
-        _hierarchy.SelectedIndex = _primary >= 0 && _primary < _doc.Count ? _primary : -1;
+        _hierarchy.ItemsSource = rows;
+        _hierarchy.SelectedIndex = _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0;
         _syncing = false;
 
         UpdatePropertyFields();
-    }
-
-    private static string Preview(DesignItem item)
-    {
-        return item.Kind switch
-        {
-            DesignItemKind.ComboBox => item.Text.Split(';').FirstOrDefault() ?? "",
-            DesignItemKind.ScrollViewer => "[scroll] " + item.Text,
-            _ => item.Text,
-        };
     }
 
     private void UpdatePropertyFields()
     {
         if (_primary < 0 || _primary >= _doc.Count)
         {
-            _nameBox.Text = "";
-            _leftBox.Text = "";
-            _topBox.Text = "";
-            _wBox.Text = "";
-            _hBox.Text = "";
-            _textBox.Text = "";
-            _selBox.Text = "";
+            _formTitleBox.Text = _doc.Title;
+            _formWBox.Text = _doc.Width.ToString(CultureInfo.InvariantCulture);
+            _formHBox.Text = _doc.Height.ToString(CultureInfo.InvariantCulture);
+            RefreshPropertyGrid();
             return;
         }
 
@@ -367,10 +1187,644 @@ public sealed class DesignerWindow : Window
         _hBox.Text = item.Height.ToString(CultureInfo.InvariantCulture);
         _textBox.Text = item.Text;
         _selBox.Text = item.SelectedIndex.ToString(CultureInfo.InvariantCulture);
+        _commandBox.Text = item.Command;
+        _focusBox.IsChecked = item.Focusable;
+        RefreshPropertyGrid();
     }
 
-    private void OnItemPressed(int index, Border border, PointerPressedEventArgs e)
+    /// <summary>按 VS 属性窗口的方式重建属性行：对象头 + A-Z/分类排序 + 底部说明。</summary>
+    private void RefreshPropertyGrid()
     {
+        if (_propRows == null) return;
+        _propRows.Children.Clear();
+
+        if (_showEvents)
+        {
+            RefreshEventGrid();
+            return;
+        }
+
+        var rows = new List<(string Name, Control Editor, string Description)>();
+
+        if (_primary >= 0 && _primary < _doc.Count)
+        {
+            var item = _doc[_primary];
+            _propHeader.Text = $"{item.Name}  System.UI.Controls.{item.TypeName}";
+
+            rows.Add(("(Name)", _nameBox, "控件字段名（生成到 .Design.co 的 private field）。"));
+            rows.Add(("Left", _leftBox, "相对窗体客户区左边距（像素）。"));
+            rows.Add(("Top", _topBox, "相对窗体客户区上边距（像素）。"));
+            rows.Add(("Width", _wBox, "控件宽度（像素）。"));
+            rows.Add(("Height", _hBox, "控件高度（像素）。"));
+
+            if (item.Kind is DesignItemKind.TextBlock or DesignItemKind.TextBox or DesignItemKind.Button
+                or DesignItemKind.CheckBox or DesignItemKind.RadioButton)
+            {
+                rows.Add(("Text", _textBox, "显示文本（Button 为 Content）。"));
+            }
+
+            if (item.Kind == DesignItemKind.ComboBox)
+            {
+                rows.Add(("Items", _textBox, "候选项，用 ';' 分隔。"));
+                rows.Add(("SelectedIndex", _selBox, "默认选中项下标（0 起）。"));
+            }
+
+            if (item.Kind == DesignItemKind.Button)
+            {
+                rows.Add(("Focusable", _focusBox, "false 时按钮不抢焦点，键盘统一由窗体处理。"));
+            }
+            else
+            {
+                rows.Add(("Focusable", _focusBox, "控件是否可获得键盘焦点。"));
+            }
+        }
+        else
+        {
+            _propHeader.Text = $"{_doc.ClassName}  System.UI.Window";
+            rows.Add(("Title", _formTitleBox, "窗体标题。"));
+            rows.Add(("Width", _formWBox, "窗体客户区宽度（像素）。"));
+            rows.Add(("Height", _formHBox, "窗体客户区高度（像素）。"));
+        }
+
+        if (_alphaSort)
+            rows.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+
+        foreach (var row in rows)
+            _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+
+        _propDescription.Text = _primary >= 0 && _primary < _doc.Count
+            ? "编辑后按 Enter 或点击别处提交；拖动控件可移动，拖白色/蓝色手柄可改尺寸。"
+            : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
+    }
+
+    private void SetPropertyTab(bool events)
+    {
+        _showEvents = events;
+        if (_propTabProperties != null) _propTabProperties.IsChecked = !events;
+        if (_propTabEvents != null) _propTabEvents.IsChecked = events;
+        RefreshPropertyGrid();
+    }
+
+    /// <summary>事件页：填函数名，生成 `控件.事件 += 函数名`（签名 sender/e）。</summary>
+    private void RefreshEventGrid()
+    {
+        _eventBoxes.Clear();
+        var rows = new List<(string Name, Control Editor, string Description)>();
+        string description;
+
+        if (_primary >= 0 && _primary < _doc.Count)
+        {
+            var item = _doc[_primary];
+            _propHeader.Text = $"{item.Name}  System.UI.Controls.{item.TypeName}";
+
+            foreach (var (eventName, eventDescription) in EventsFor(item.Kind))
+            {
+                var box = new TextBox
+                {
+                    Text = item.Events.TryGetValue(eventName, out var handler) ? handler : "",
+                    Watermark = "函数名，如 " + DefaultHandlerName(item, eventName),
+                    FontSize = 12,
+                };
+                var name = eventName;
+                box.KeyDown += (_, e) =>
+                {
+                    if (e.Key != Key.Enter) return;
+                    CommitEvent(name);
+                    e.Handled = true;
+                };
+                box.LostFocus += (_, _) => CommitEvent(name);
+                box.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+                {
+                    if (e.ClickCount != 2) return;
+                    if (string.IsNullOrWhiteSpace(box.Text))
+                    {
+                        box.Text = DefaultHandlerName(item, name);
+                        CommitEvent(name);
+                    }
+                    NavigateToHandler(box.Text?.Trim());
+                    e.Handled = true;
+                }, RoutingStrategies.Tunnel);
+                _eventBoxes[name] = box;
+                rows.Add((eventName, box, eventDescription));
+            }
+
+            if (rows.Count == 0)
+                rows.Add(("事件", Hint("该控件暂无事件"), "当前设计模型没有该控件的公开事件。"));
+
+            description = "事件页：只填函数名，生成 `控件.事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
+        }
+        else
+        {
+            _propHeader.Text = $"{_doc.ClassName}  System.UI.Window";
+            foreach (var (eventName, eventDescription) in FormEvents)
+            {
+                var box = new TextBox
+                {
+                    Text = _doc.Events.TryGetValue(eventName, out var handler) ? handler : "",
+                    Watermark = "函数名，如 OnForm" + eventName,
+                    FontSize = 12,
+                };
+                var name = eventName;
+                box.KeyDown += (_, e) =>
+                {
+                    if (e.Key != Key.Enter) return;
+                    CommitFormEvent(name);
+                    e.Handled = true;
+                };
+                box.LostFocus += (_, _) => CommitFormEvent(name);
+                box.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
+                {
+                    if (e.ClickCount != 2) return;
+                    if (string.IsNullOrWhiteSpace(box.Text))
+                    {
+                        box.Text = DefaultFormHandlerName(_doc.ClassName, name);
+                        CommitFormEvent(name);
+                    }
+                    NavigateToHandler(box.Text?.Trim());
+                    e.Handled = true;
+                }, RoutingStrategies.Tunnel);
+                _eventBoxes[name] = box;
+                rows.Add((eventName, box, eventDescription));
+            }
+            description = "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
+        }
+
+        foreach (var row in rows)
+            _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+        _propDescription.Text = description;
+    }
+
+    private static (string Name, string Description)[] EventsFor(DesignItemKind kind)
+    {
+        var events = new List<(string Name, string Description)>(6);
+        switch (kind)
+        {
+            case DesignItemKind.Button:
+                events.Add(("Click", "点击事件：生成 `btn.Click += 函数名`，签名 (sender: Object, e: EventArgs)。"));
+                break;
+            case DesignItemKind.TextBox:
+                events.Add(("TextChanged", "文本变化事件（sender: Object, e: EventArgs）。"));
+                break;
+            case DesignItemKind.CheckBox:
+            case DesignItemKind.RadioButton:
+                events.Add(("CheckedChanged", "勾选/选中状态变化事件（sender: Object, e: EventArgs）。"));
+                break;
+            case DesignItemKind.ComboBox:
+                events.Add(("SelectedIndexChanged", "选中项变化事件（sender: Object, e: EventArgs）。"));
+                break;
+        }
+
+        // 所有 Control（除纯展示的 TextBlock）都有的通用事件。
+        if (kind != DesignItemKind.TextBlock)
+        {
+            events.Add(("MouseEnter", "鼠标进入控件（sender: Object, e: EventArgs）。"));
+            events.Add(("MouseLeave", "鼠标离开控件（sender: Object, e: EventArgs）。"));
+            events.Add(("GotFocus", "控件获得焦点（sender: Object, e: EventArgs）。"));
+            events.Add(("LostFocus", "控件失去焦点（sender: Object, e: EventArgs）。"));
+        }
+
+        return events.ToArray();
+    }
+
+    private static readonly (string Name, string Description)[] FormEvents =
+    {
+        ("Load", "窗体首次加载（生成 `Load += 函数名`，sender/e）。"),
+        ("Shown", "窗体首次显示（sender/e）。"),
+        ("FormClosing", "窗体关闭前（sender/e）。"),
+        ("FormClosed", "窗体关闭后（sender/e）。"),
+    };
+
+    private static string DefaultHandlerName(DesignItem item, string eventName)
+    {
+        var baseName = SanitizeIdentifier(item.Name, "Control");
+        return baseName + "_" + eventName;
+    }
+
+    private static string DefaultFormHandlerName(string className, string eventName) =>
+        SanitizeIdentifier(className, "Form") + "_" + eventName;
+
+    /// <summary>字段名 → WinForms 风格处理器前缀：`_btnBack` → `BtnBack`。</summary>
+    private static string SanitizeIdentifier(string? name, string fallback)
+    {
+        var text = (name ?? "").Trim().TrimStart('_');
+        var builder = new StringBuilder(text.Length + 1);
+        foreach (var c in text)
+            builder.Append(char.IsLetterOrDigit(c) || c == '_' ? c : '_');
+
+        if (builder.Length == 0)
+            builder.Append(fallback);
+        if (!char.IsLetter(builder[0]) && builder[0] != '_')
+            builder.Insert(0, '_');
+
+        var result = builder.ToString();
+        return char.ToUpperInvariant(result[0]) + result.Substring(1);
+    }
+
+    /// <summary>双击控件时默认生成的事件（WinForms 默认事件）。</summary>
+    private static string? PrimaryEvent(DesignItemKind kind) => kind switch
+    {
+        DesignItemKind.Button => "Click",
+        DesignItemKind.TextBox => "TextChanged",
+        DesignItemKind.CheckBox or DesignItemKind.RadioButton => "CheckedChanged",
+        DesignItemKind.ComboBox => "SelectedIndexChanged",
+        _ => null,
+    };
+
+    /// <summary>提交事件处理器名，并在代码文件里自动补一个空处理器（不存在时）。</summary>
+    private void CommitEvent(string eventName)
+    {
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        if (!_eventBoxes.TryGetValue(eventName, out var box)) return;
+
+        var item = _doc[_primary];
+        var handler = box.Text?.Trim() ?? "";
+        var previous = item.Events.TryGetValue(eventName, out var value) ? value : "";
+        if (string.Equals(handler, previous, StringComparison.Ordinal)) return;
+
+        _history.Record(_doc);
+        if (handler.Length == 0)
+        {
+            item.Events.Remove(eventName);
+            _status.Text = "已清除事件 " + eventName;
+        }
+        else
+        {
+            item.Events[eventName] = handler;
+            _status.Text = eventName + " → " + handler;
+            EnsureHandler(handler);
+        }
+    }
+
+    private void CommitFormEvent(string eventName)
+    {
+        if (_primary >= 0) return;
+        if (!_eventBoxes.TryGetValue(eventName, out var box)) return;
+
+        var handler = box.Text?.Trim() ?? "";
+        var previous = _doc.Events.TryGetValue(eventName, out var value) ? value : "";
+        if (string.Equals(handler, previous, StringComparison.Ordinal)) return;
+
+        _history.Record(_doc);
+        if (handler.Length == 0)
+        {
+            _doc.Events.Remove(eventName);
+            _status.Text = "已清除窗体事件 " + eventName;
+        }
+        else
+        {
+            _doc.Events[eventName] = handler;
+            _status.Text = eventName + " → " + handler;
+            EnsureHandler(handler);
+        }
+    }
+
+    /// <summary>双击控件：没有绑定就生成默认处理器（`_btnBack` → `BtnBack_Click`），然后跳到代码。</summary>
+    private void AutoGenerateEvent(int index, DesignItemKind kind)
+    {
+        if (index < 0 || index >= _doc.Count) return;
+
+        var eventName = PrimaryEvent(kind);
+        if (eventName == null)
+        {
+            _status.Text = "该控件没有默认事件";
+            return;
+        }
+
+        var item = _doc[index];
+        _selection.Clear();
+        _selection.Add(index);
+        _primary = index;
+        ApplySelectionVisuals();
+
+        if (!item.Events.TryGetValue(eventName, out var handler) || string.IsNullOrWhiteSpace(handler))
+        {
+            _history.Record(_doc);
+            handler = DefaultHandlerName(item, eventName);
+            item.Events[eventName] = handler;
+            EnsureHandler(handler);
+        }
+
+        UpdatePropertyFields();
+        SetPropertyTab(true);
+        _status.Text = $"{item.Name}.{eventName} → {handler}";
+        NavigateToHandler(handler);
+    }
+
+    /// <summary>双击窗体（标题栏/空白处）：默认生成 Load 处理器并跳到代码。</summary>
+    private void AutoGenerateFormEvent(string eventName)
+    {
+        if (!_doc.Events.TryGetValue(eventName, out var handler) || string.IsNullOrWhiteSpace(handler))
+        {
+            _history.Record(_doc);
+            handler = DefaultFormHandlerName(_doc.ClassName, eventName);
+            _doc.Events[eventName] = handler;
+            EnsureHandler(handler);
+        }
+
+        ClearSelection();
+        UpdatePropertyFields();
+        SetPropertyTab(true);
+        _status.Text = $"{eventName} → {handler}";
+        NavigateToHandler(handler);
+    }
+
+    /// <summary>IDE 内打开代码并定位到处理器；独立窗口里用系统编辑器打开。</summary>
+    private void NavigateToHandler(string? handlerName)
+    {
+        if (string.IsNullOrWhiteSpace(handlerName)) return;
+        var path = CodeFilePath();
+        if (string.IsNullOrEmpty(path)) return;
+
+        if (ExternalCodeEditor)
+        {
+            _status.Text = "打开 " + handlerName.Trim() + "（" + Path.GetFileName(path) + "）";
+            CodeNavigateRequested?.Invoke(path, handlerName.Trim());
+            return;
+        }
+
+        // 独立设计器：用 IDE 打开代码文件（没有 IDE 时退回 Notepad），避免 .co 没有文件关联。
+        var exe = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(exe) && File.Exists(exe))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(exe)
+                {
+                    UseShellExecute = true,
+                    Arguments = "\"" + path + "\"",
+                });
+                _status.Text = "已在 IDE 打开 " + Path.GetFileName(path);
+                return;
+            }
+            catch
+            {
+                // 继续尝试 Notepad
+            }
+        }
+
+        try
+        {
+            Process.Start("notepad.exe", path);
+            _status.Text = "已用 Notepad 打开 " + Path.GetFileName(path);
+        }
+        catch
+        {
+            _status.Text = "处理器 " + handlerName + "：" + path;
+        }
+    }
+
+    /// <summary>在窗体类的类体内补一个空处理器：private function X(sender: Object, e: EventArgs): void。</summary>
+    private void EnsureHandler(string functionName)
+    {
+        var path = CodeFilePath();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+
+        try
+        {
+            var code = File.ReadAllText(path);
+            if (code.Contains("function " + functionName + "(", StringComparison.Ordinal))
+                return;
+
+            // 找到窗体 partial class 的类体末尾（不能直接用文件最后一个 '}'，后面可能还有别的类）。
+            var classIndex = code.IndexOf("class " + _doc.ClassName, StringComparison.Ordinal);
+            if (classIndex < 0) return;
+
+            var openIndex = code.IndexOf('{', classIndex);
+            if (openIndex < 0) return;
+
+            var depth = 0;
+            var insertAt = -1;
+            for (var i = openIndex; i < code.Length; i++)
+            {
+                if (code[i] == '{')
+                {
+                    depth++;
+                }
+                else if (code[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        insertAt = i;
+                        break;
+                    }
+                }
+            }
+
+            if (insertAt < 0) return;
+
+            var newline = code.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var stub = newline + "    private function " + functionName +
+                       "(sender: Object, e: System.UI.EventArgs): void" + newline +
+                       "    {" + newline + "    }" + newline;
+
+            File.WriteAllText(path, code.Insert(insertAt, stub));
+            _status.Text = "已在 " + Path.GetFileName(path) + " 生成 " + functionName;
+        }
+        catch
+        {
+            // 代码文件不可写时忽略（事件名仍会写入 .Design.co）
+        }
+    }
+
+    private static TextBlock Hint(string text) => new()
+    {
+        Text = text,
+        FontSize = 11,
+        Foreground = new SolidColorBrush(Color.Parse("#8A8A8A")),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private Control PropertyRow(string name, Control editor, string description)
+    {
+        // 编辑器（TextBox 等）在多次重建间复用：先脱离旧父级，避免“已有 visual parent”异常。
+        DetachFromParent(editor);
+
+        var border = new Border { Padding = new Thickness(6, 1), CornerRadius = new CornerRadius(2) };
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions
+            {
+                new ColumnDefinition(96, GridUnitType.Pixel),
+                new ColumnDefinition(1, GridUnitType.Star),
+            },
+        };
+
+        var label = new TextBlock
+        {
+            Text = name,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.Parse("#C8C8C8")),
+        };
+        editor.SetValue(Grid.ColumnProperty, 1);
+        editor.MinHeight = 22;
+        grid.Children.Add(label);
+        grid.Children.Add(editor);
+        border.Child = grid;
+
+        var hover = new SolidColorBrush(Color.Parse("#2A2D2E"));
+        border.PointerEntered += (_, _) =>
+        {
+            border.Background = hover;
+            _propDescription.Text = description;
+        };
+        border.PointerExited += (_, _) => border.Background = Brushes.Transparent;
+        border.PointerPressed += (_, _) => _propDescription.Text = description;
+        return border;
+    }
+
+    private static void DetachFromParent(Control control)
+    {
+        switch (control.Parent)
+        {
+            case Panel panel:
+                panel.Children.Remove(control);
+                break;
+            case Decorator decorator:
+                decorator.Child = null;
+                break;
+            case ContentControl content:
+                content.Content = null;
+                break;
+        }
+    }
+
+    private void ApplyFormProperties()
+    {
+        if (_primary >= 0 && _primary < _doc.Count) return; // 仅窗体根节点
+
+        _history.Record(_doc);
+        var title = _formTitleBox.Text?.Trim();
+        if (!string.IsNullOrEmpty(title))
+            _doc.Title = title;
+        _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
+        _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
+        _formTitle.Text = _doc.Title;
+        Refresh();
+    }
+
+    private void OnCanvasPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, _canvas)) return;
+        if (e.GetCurrentPoint(_canvas).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
+
+        // 空白处双击 = 生成/跳转窗体 Load。
+        if (e.ClickCount == 2)
+        {
+            AutoGenerateFormEvent("Load");
+            e.Handled = true;
+            return;
+        }
+
+        _marqueeActive = true;
+        _marqueeAdditive = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        _marqueeStart = e.GetPosition(_canvas);
+        _marqueeBase.Clear();
+        if (_marqueeAdditive)
+        {
+            _marqueeBase.AddRange(_selection);
+        }
+        else
+        {
+            _selection.Clear();
+            _primary = -1;
+            ApplySelectionVisuals();
+        }
+
+        ShowMarquee(_marqueeStart, _marqueeStart);
+        e.Pointer.Capture(_canvas);
+        e.Handled = true;
+    }
+
+    private void OnCanvasPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_marqueeActive) return;
+        var p = e.GetPosition(_canvas);
+        ShowMarquee(_marqueeStart, p);
+        SelectInMarquee(_marqueeStart, p);
+        e.Handled = true;
+    }
+
+    private void OnCanvasPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_marqueeActive) return;
+        _marqueeActive = false;
+        HideMarquee();
+        e.Pointer.Capture(null);
+        UpdatePropertyFields();
+        e.Handled = true;
+    }
+
+    private static Rect NormalizeRect(Point a, Point b) => new(
+        Math.Min(a.X, b.X),
+        Math.Min(a.Y, b.Y),
+        Math.Abs(a.X - b.X),
+        Math.Abs(a.Y - b.Y));
+
+    private void ShowMarquee(Point a, Point b)
+    {
+        var rect = NormalizeRect(a, b);
+        if (_marqueeRect == null)
+        {
+            _marqueeRect = new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#334C9AFF")),
+                BorderBrush = ItemStrokeSelected,
+                BorderThickness = new Thickness(1),
+                IsHitTestVisible = false,
+            };
+            _canvas.Children.Add(_marqueeRect);
+        }
+
+        Canvas.SetLeft(_marqueeRect, rect.X);
+        Canvas.SetTop(_marqueeRect, rect.Y);
+        _marqueeRect.Width = Math.Max(1, rect.Width);
+        _marqueeRect.Height = Math.Max(1, rect.Height);
+        _marqueeRect.IsVisible = true;
+    }
+
+    private void HideMarquee()
+    {
+        if (_marqueeRect == null) return;
+        _canvas.Children.Remove(_marqueeRect);
+        _marqueeRect = null;
+    }
+
+    /// <summary>框选：选中与矩形相交的控件；Ctrl 时在已有选择上追加。</summary>
+    private void SelectInMarquee(Point a, Point b)
+    {
+        var rect = NormalizeRect(a, b);
+        _selection.Clear();
+        foreach (var index in _marqueeBase)
+        {
+            if (index >= 0 && index < _doc.Count)
+                _selection.Add(index);
+        }
+
+        var last = -1;
+        for (var i = 0; i < _doc.Count; i++)
+        {
+            var item = _doc[i];
+            var itemRect = new Rect(item.Left, item.Top, item.Width, item.Height);
+            if (!rect.Intersects(itemRect)) continue;
+            _selection.Add(i);
+            last = i;
+        }
+
+        _primary = last >= 0 ? last : (_selection.Count > 0 ? _selection.Max() : -1);
+        ApplySelectionVisuals();
+    }
+
+    private void OnItemPressed(int index, Control border, PointerPressedEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            AutoGenerateEvent(index, _doc[index].Kind);
+            e.Handled = true;
+            return;
+        }
+
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (ctrl)
         {
@@ -417,6 +1871,10 @@ public sealed class DesignerWindow : Window
             ddy = Snap(_dragPrimaryOrigY + ddy) - _dragPrimaryOrigY;
         }
 
+        // 单选拖动：吸附到其他控件的边/中线或画布中心，并画出参考线。
+        if (_dragOrig.Count == 1)
+            TryAlign(_doc[_primary], ref ddx, ref ddy);
+
         foreach (var pair in _dragOrig)
         {
             var i = pair.Key;
@@ -428,6 +1886,276 @@ public sealed class DesignerWindow : Window
             Canvas.SetLeft(_borders[i], left);
             Canvas.SetTop(_borders[i], top);
         }
+
+        UpdateHandles();
+        UpdatePropertyFields();
+    }
+
+    /// <summary>拖动时寻找 4px 内的对齐线（其他控件左/中/右、上/中/下、画布中心）。</summary>
+    private void TryAlign(DesignItem item, ref int ddx, ref int ddy)
+    {
+        ClearGuides();
+        if (!_snap) return;
+
+        const int threshold = 4;
+        var xs = new List<int> { _doc.Width / 2 };
+        var ys = new List<int> { _doc.Height / 2 };
+        for (var i = 0; i < _doc.Count; i++)
+        {
+            if (i == _primary) continue;
+            var other = _doc[i];
+            xs.Add(other.Left);
+            xs.Add(other.Left + other.Width / 2);
+            xs.Add(other.Left + other.Width);
+            ys.Add(other.Top);
+            ys.Add(other.Top + other.Height / 2);
+            ys.Add(other.Top + other.Height);
+        }
+
+        var left = _dragPrimaryOrigX + ddx;
+        var top = _dragPrimaryOrigY + ddy;
+        var right = left + item.Width;
+        var bottom = top + item.Height;
+        var cx = left + item.Width / 2;
+        var cy = top + item.Height / 2;
+
+        var bestX = threshold + 1;
+        var deltaX = 0;
+        var guideX = 0;
+        foreach (var target in xs)
+        {
+            foreach (var moving in new[] { left, cx, right })
+            {
+                var d = target - moving;
+                if (Math.Abs(d) <= threshold && Math.Abs(d) < Math.Abs(bestX))
+                {
+                    bestX = Math.Abs(d);
+                    deltaX = d;
+                    guideX = target;
+                }
+            }
+        }
+
+        var bestY = threshold + 1;
+        var deltaY = 0;
+        var guideY = 0;
+        foreach (var target in ys)
+        {
+            foreach (var moving in new[] { top, cy, bottom })
+            {
+                var d = target - moving;
+                if (Math.Abs(d) <= threshold && Math.Abs(d) < Math.Abs(bestY))
+                {
+                    bestY = Math.Abs(d);
+                    deltaY = d;
+                    guideY = target;
+                }
+            }
+        }
+
+        if (bestX <= threshold)
+        {
+            ddx += deltaX;
+            AddGuide(vertical: true, guideX);
+        }
+
+        if (bestY <= threshold)
+        {
+            ddy += deltaY;
+            AddGuide(vertical: false, guideY);
+        }
+    }
+
+    private void AddGuide(bool vertical, int position)
+    {
+        var line = new Border
+        {
+            Background = GuideBrush,
+            IsHitTestVisible = false,
+            Width = vertical ? 1 : Math.Max(1, _doc.Width),
+            Height = vertical ? Math.Max(1, _doc.Height) : 1,
+        };
+        Canvas.SetLeft(line, vertical ? position : 0);
+        Canvas.SetTop(line, vertical ? 0 : position);
+        _canvas.Children.Add(line);
+        _guideLines.Add(line);
+    }
+
+    private void ClearGuides()
+    {
+        foreach (var line in _guideLines)
+            _canvas.Children.Remove(line);
+        _guideLines.Clear();
+    }
+
+    private void UpdateHandles()
+    {
+        // 移除不再选中的控件手柄（保留正在拖拽的那一套，避免拖动中断）。
+        var stale = _handleSets.Keys
+            .Where(index => !_selection.Contains(index) && index != _resizeIndex)
+            .ToList();
+        foreach (var index in stale)
+        {
+            foreach (var handle in _handleSets[index])
+                _canvas.Children.Remove(handle);
+            _handleSets.Remove(index);
+        }
+
+        // 选中集合里每个控件都显示 8 个手柄；主选控件用手柄区分。
+        foreach (var index in _selection)
+        {
+            if (index < 0 || index >= _doc.Count) continue;
+            if (!_handleSets.ContainsKey(index))
+                _handleSets[index] = CreateHandleSet(index);
+            PositionHandleSet(index);
+        }
+
+        UpdateFormHandles();
+    }
+
+    private void PositionHandleSet(int index)
+    {
+        if (!_handleSets.TryGetValue(index, out var set)) return;
+        var item = _doc[index];
+        var primary = index == _primary;
+        for (var i = 0; i < set.Length; i++)
+        {
+            var (x, y) = HandlePosition(item, i);
+            Canvas.SetLeft(set[i], x - 3.5);
+            Canvas.SetTop(set[i], y - 3.5);
+            set[i].Background = primary ? Brushes.White : HandleFill;
+            set[i].BorderBrush = ItemStrokeSelected;
+        }
+    }
+
+    private Border[] CreateHandleSet(int index)
+    {
+        var set = new Border[8];
+        for (var i = 0; i < 8; i++)
+        {
+            var kind = i;
+            var handle = new Border
+            {
+                Width = 7,
+                Height = 7,
+                Background = HandleFill,
+                BorderBrush = ItemStrokeSelected,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(1),
+            };
+            handle.PointerPressed += (_, e) => BeginResize(index, kind, e, handle);
+            handle.PointerMoved += (_, e) => { if (_resizeActive) UpdateResize(e); };
+            handle.PointerReleased += (_, e) =>
+            {
+                _resizeActive = false;
+                _resizeIndex = -1;
+                ClearGuides();
+                e.Pointer.Capture(null);
+                _status.Text = "resized";
+                UpdatePropertyFields();
+                Refresh();
+            };
+            _canvas.Children.Add(handle);
+            set[i] = handle;
+        }
+        return set;
+    }
+
+    private static (double X, double Y) HandlePosition(DesignItem item, int handle)
+    {
+        var left = (double)item.Left;
+        var top = (double)item.Top;
+        var right = left + item.Width;
+        var bottom = top + item.Height;
+        var cx = (left + right) / 2;
+        var cy = (top + bottom) / 2;
+        return handle switch
+        {
+            0 => (left, top),
+            1 => (cx, top),
+            2 => (right, top),
+            3 => (right, cy),
+            4 => (right, bottom),
+            5 => (cx, bottom),
+            6 => (left, bottom),
+            _ => (left, cy),
+        };
+    }
+
+    private void BeginResize(int index, int handle, PointerPressedEventArgs e, Border source)
+    {
+        if (index < 0 || index >= _doc.Count) return;
+        var item = _doc[index];
+        _history.Record(_doc);
+        _resizeActive = true;
+        _resizeIndex = index;
+        _resizeHandle = handle;
+        _resizeOrig = (item.Left, item.Top, item.Width, item.Height);
+        _resizeStart = e.GetPosition(_canvas);
+        e.Pointer.Capture(source);
+        e.Handled = true;
+    }
+
+    private void UpdateResize(PointerEventArgs e)
+    {
+        if (_resizeIndex < 0 || _resizeIndex >= _doc.Count) return;
+        var p = e.GetPosition(_canvas);
+        var dx = (int)Math.Round(p.X - _resizeStart.X);
+        var dy = (int)Math.Round(p.Y - _resizeStart.Y);
+
+        var left = _resizeOrig.Left;
+        var top = _resizeOrig.Top;
+        var right = _resizeOrig.Left + _resizeOrig.Width;
+        var bottom = _resizeOrig.Top + _resizeOrig.Height;
+
+        var west = _resizeHandle is 0 or 6 or 7;
+        var east = _resizeHandle is 2 or 3 or 4;
+        var north = _resizeHandle is 0 or 1 or 2;
+        var south = _resizeHandle is 4 or 5 or 6;
+
+        if (west) left += dx;
+        if (east) right += dx;
+        if (north) top += dy;
+        if (south) bottom += dy;
+
+        if (_snap)
+        {
+            if (west) left = Snap(left);
+            if (east) right = Snap(right);
+            if (north) top = Snap(top);
+            if (south) bottom = Snap(bottom);
+        }
+
+        left = Math.Max(0, left);
+        top = Math.Max(0, top);
+        if (right - left < 16)
+        {
+            if (west) left = right - 16;
+            else right = left + 16;
+        }
+        if (bottom - top < 12)
+        {
+            if (north) top = bottom - 12;
+            else bottom = top + 12;
+        }
+
+        var item = _doc[_resizeIndex];
+        item.Left = left;
+        item.Top = top;
+        item.Width = right - left;
+        item.Height = bottom - top;
+
+        if (_resizeIndex < _borders.Count)
+        {
+            var border = _borders[_resizeIndex];
+            border.Width = item.Width;
+            border.Height = item.Height;
+            Canvas.SetLeft(border, item.Left);
+            Canvas.SetTop(border, item.Top);
+        }
+
+        UpdateHandles();
+        UpdatePropertyFields();
     }
 
     private int Snap(int value)
@@ -441,10 +2169,11 @@ public sealed class DesignerWindow : Window
     {
         if (_syncing) return;
         var index = _hierarchy.SelectedIndex;
-        if (index < 0 || index >= _doc.Count) { ClearSelection(); return; }
+        // 0 = 窗体根节点（清空控件选择）；其余为控件 (index - 1)。
+        if (index <= 0 || index - 1 >= _doc.Count) { ClearSelection(); return; }
         _selection.Clear();
-        _selection.Add(index);
-        _primary = index;
+        _selection.Add(index - 1);
+        _primary = index - 1;
         ApplySelectionVisuals();
         UpdatePropertyFields();
     }
@@ -465,13 +2194,178 @@ public sealed class DesignerWindow : Window
         for (var i = 0; i < _borders.Count; i++)
         {
             var selected = _selection.Contains(i);
-            _borders[i].Background = selected ? ItemFillSelected : ItemFill;
-            _borders[i].BorderBrush = selected ? ItemStrokeSelected : ItemStroke;
+            _borders[i].IsSelected = selected;
+            _borders[i].InvalidateVisual();
         }
+
+        // 同步文档大纲高亮（窗体根 = 0，控件 = index + 1）。
+        _syncing = true;
+        var target = _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0;
+        if (_hierarchy.SelectedIndex != target)
+            _hierarchy.SelectedIndex = target;
+        _syncing = false;
+
+        UpdateHandles();
+    }
+
+    private static (double X, double Y) EightPos(int w, int h, int handle)
+    {
+        var right = (double)w;
+        var bottom = (double)h;
+        var cx = right / 2;
+        var cy = bottom / 2;
+        return handle switch
+        {
+            0 => (0, 0),
+            1 => (cx, 0),
+            2 => (right, 0),
+            3 => (right, cy),
+            4 => (right, bottom),
+            5 => (cx, bottom),
+            6 => (0, bottom),
+            _ => (0, cy),
+        };
+    }
+
+    private void CreateFormHandles()
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            var kind = i;
+            var handle = new Border
+            {
+                Width = 8,
+                Height = 8,
+                Background = Brushes.White,
+                BorderBrush = ItemStrokeSelected,
+                BorderThickness = new Thickness(1),
+            };
+            handle.PointerPressed += (_, e) => BeginFormResize(kind, e, handle);
+            handle.PointerMoved += (_, e) => { if (_formResizeActive) UpdateFormResize(e); };
+            handle.PointerReleased += (_, e) =>
+            {
+                _formResizeActive = false;
+                e.Pointer.Capture(null);
+                _status.Text = $"{_doc.Width} × {_doc.Height}";
+                Refresh();
+            };
+            _formHandleLayer?.Children.Add(handle);
+            _formHandles.Add(handle);
+        }
+    }
+
+    /// <summary>窗体根节点选中时，在窗体四周显示 8 个尺寸手柄（像 VS 设计器）。</summary>
+    private void UpdateFormHandles()
+    {
+        if (_formHandleLayer == null || _formSurface == null) return;
+
+        var w = _doc.Width;
+        var h = _doc.Height + TitleBarHeight;
+        _formHandleLayer.Width = w;
+        _formHandleLayer.Height = h;
+
+        var formSelected = _primary < 0;
+        // 边框粗细保持不变（1px），选中状态只换颜色 + 显示手柄/选中框，避免布局位移。
+        _formSurface.BorderBrush = formSelected
+            ? ItemStrokeSelected
+            : new SolidColorBrush(Color.Parse("#7A7A7A"));
+        _formSurface.BorderThickness = new Thickness(1);
+
+        if (_formSelectionRect != null)
+        {
+            _formSelectionRect.Width = w;
+            _formSelectionRect.Height = h;
+            Canvas.SetLeft(_formSelectionRect, 0);
+            Canvas.SetTop(_formSelectionRect, 0);
+            _formSelectionRect.IsVisible = formSelected;
+        }
+
+        for (var i = 0; i < _formHandles.Count; i++)
+        {
+            var (x, y) = EightPos(w, h, i);
+            Canvas.SetLeft(_formHandles[i], x - 4);
+            Canvas.SetTop(_formHandles[i], y - 4);
+            _formHandles[i].IsVisible = formSelected;
+        }
+    }
+
+    private void BeginFormResize(int handle, PointerPressedEventArgs e, Border source)
+    {
+        if (_formSurface == null) return;
+        _history.Record(_doc);
+        _formResizeActive = true;
+        _formResizeHandle = handle;
+        _formResizeOrig = (_doc.Width, _doc.Height);
+        _formResizeStart = e.GetPosition(_formSurface);
+        e.Pointer.Capture(source);
+        e.Handled = true;
+    }
+
+    private void UpdateFormResize(PointerEventArgs e)
+    {
+        if (_formSurface == null) return;
+        var p = e.GetPosition(_formSurface);
+        var dx = (int)Math.Round(p.X - _formResizeStart.X);
+        var dy = (int)Math.Round(p.Y - _formResizeStart.Y);
+
+        var w = _formResizeOrig.Width;
+        var h = _formResizeOrig.Height;
+        var west = _formResizeHandle is 0 or 6 or 7;
+        var east = _formResizeHandle is 2 or 3 or 4;
+        var north = _formResizeHandle is 0 or 1 or 2;
+        var south = _formResizeHandle is 4 or 5 or 6;
+
+        if (west) w -= dx;
+        if (east) w += dx;
+        if (north) h -= dy;
+        if (south) h += dy;
+
+        if (_snap)
+        {
+            w = Snap(w);
+            h = Snap(h);
+        }
+
+        _doc.Width = Math.Max(160, w);
+        _doc.Height = Math.Max(120, h);
+        _canvas.Width = _doc.Width;
+        _canvas.Height = _doc.Height;
+        UpdateFormHandles();
+        _status.Text = $"{_doc.Width} × {_doc.Height}";
     }
 
     private static int ParseInt(string? text, int fallback) =>
         int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? value
             : fallback;
+}
+
+/// <summary>
+/// 设计器独立窗口宿主（菜单“打开窗体设计器”/`--designer` 启动参数用）。
+/// IDE 内正常以 <see cref="DesignerView"/> 标签页承载，不再弹窗。
+/// </summary>
+public sealed class DesignerWindow : Window
+{
+    public DesignerWindow(string? designFilePath = null)
+    {
+        Title = "窗体设计器 (.Design.co)";
+        Width = 1040;
+        Height = 720;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        var view = new DesignerView(designFilePath);
+        var panel = new DockPanel();
+        var toolbar = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#252526")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(8, 4, 8, 4),
+            Child = view.CreateToolbar(),
+        };
+        DockPanel.SetDock(toolbar, Dock.Top);
+        panel.Children.Add(toolbar);
+        panel.Children.Add(view);
+        Content = panel;
+    }
 }

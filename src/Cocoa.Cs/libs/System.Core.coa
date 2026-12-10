@@ -26,7 +26,7 @@
     (cls System.Char public iface:false ifaces:0 struct:false abs:false bclTarget:System.Char base:- methods:17 ToString[-@char] Parse[-@string] CompareTo[-@char,-@char] IsDigit[-@char] IsLetter[-@char] IsWhiteSpace[-@char] ToUpper[-@char] ToLower[-@char] IsLetterOrDigit[-@char] IsControl[-@char] IsHexDigit[-@char] IsUpper[-@char] IsLower[-@char] Equals[-@char,-@char] GetHashCode[-@char] ToString[-@char,-@string] TryParse[-@string,out:@char] fields:0 events:0 props:0)
     (cls System.Console internal iface:false ifaces:0 struct:false abs:false bclTarget:System.Console base:- methods:26 WriteLine WriteLine[-@string] WriteLine[-@i32] WriteLine[-@f64] WriteLine[-@bool] WriteLine[-@char] WriteLine[-@i64] WriteLine[-@u32] WriteLine[-@u64] WriteLine[-@f32] WriteLine[-@decimal] WriteLine[-@f16] Write[-@string] Write[-@i32] Write[-@f64] Write[-@bool] Write[-@char] Write[-@i64] Write[-@u32] Write[-@u64] Write[-@f32] Write[-@decimal] Write[-@f16] ReadLine ReadKey[-@bool] Beep[-@i32,-@i32] fields:0 events:0 props:0)
     (cls System.Convert public iface:false ifaces:0 struct:false abs:false bclTarget:System.Convert base:- methods:7 ToHexString[-@u8[]] FromHexString[-@string] HexValue[-@char] Base64Alphabet ToBase64String[-@u8[]] FromBase64String[-@string] Base64Value[-@char] fields:0 events:0 props:0)
-    (cls System.DateTime public iface:false ifaces:0 struct:true abs:false bclTarget:- base:- methods:9 FromTicks[-@i64] UtcNow IsLeapYear[-@i32] DaysInMonth[-@i32,-@i32] Compare[-System.DateTime,-System.DateTime] DaysFromCivil[-@i32,-@i32,-@i32] YearFromDays[-@i64] MonthFromDays[-@i64] DayFromDays[-@i64] fields:1
+    (cls System.DateTime public iface:false ifaces:0 struct:true abs:false bclTarget:- base:- methods:11 FromTicks[-@i64] UtcNow Now Today IsLeapYear[-@i32] DaysInMonth[-@i32,-@i32] Compare[-System.DateTime,-System.DateTime] DaysFromCivil[-@i32,-@i32,-@i32] YearFromDays[-@i64] MonthFromDays[-@i64] DayFromDays[-@i64] fields:1
       (fld _ticks @i64 public false false) events:0 props:12
       (prop Ticks @i64 true false public false)
       (prop Year @i32 true false public false)
@@ -412,7 +412,7 @@
       (fld _index @i32 private false false) methods:0 events:0 props:1
       (prop Current !System.Collections.Generic.StackEnumerator.T true false public false)
     )
-    (cls System.Syscall.ClockSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 UtcNowTicks fields:0 events:0 props:0)
+    (cls System.Syscall.ClockSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:2 UtcNowTicks LocalNowTicks fields:0 events:0 props:0)
     (cls System.Syscall.ConsoleSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:8 WriteLine[-@object] Write[-@object] ReadLine ReadKey[-@bool] Sleep[-@i32] TickCount Exit[-@i32] Beep[-@i32,-@i32] fields:0 events:0 props:0)
     (cls System.Syscall.EnvironmentSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
     (cls System.Syscall.FileSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:5 Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
@@ -914,6 +914,10 @@
       (par System.Core!System.DateTime.FromTicks[-@i64]/ticks ticks @i64 0 - -)
     )
     (fn System.Core!System.DateTime.UtcNow[] name:UtcNow tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.Now[] name:Now tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.Today[] name:Today tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.ToLocalTime[] name:ToLocalTime tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.DateTime.ToUniversalTime[] name:ToUniversalTime tps:0 ret:System.DateTime ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.DateTime.IsLeapYear[-@i32] name:IsLeapYear tps:0 ret:@bool ns:- owner:System.DateTime extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.DateTime.IsLeapYear[-@i32]/year year @i32 0 - -)
     )
@@ -2118,6 +2122,7 @@
     (fn System.Core!System.Collections.Generic.StackEnumerator.MoveNext[] name:MoveNext tps:0 ret:@bool ns:- owner:System.Collections.Generic.StackEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Collections.Generic.StackEnumerator.Reset[] name:Reset tps:0 ret:@void ns:- owner:System.Collections.Generic.StackEnumerator extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Syscall.ClockSyscall.UtcNowTicks[] name:UtcNowTicks tps:0 ret:@i64 ns:- owner:System.Syscall.ClockSyscall extern:false dll:- cc:winapi builtin:UtcNowTicks entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
+    (fn System.Core!System.Syscall.ClockSyscall.LocalNowTicks[] name:LocalNowTicks tps:0 ret:@i64 ns:- owner:System.Syscall.ClockSyscall extern:false dll:- cc:winapi builtin:LocalNowTicks entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:0)
     (fn System.Core!System.Syscall.ConsoleSyscall.WriteLine[-@object] name:WriteLine tps:0 ret:@void ns:- owner:System.Syscall.ConsoleSyscall extern:false dll:- cc:winapi builtin:WriteLine entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.Syscall.ConsoleSyscall.WriteLine[-@object]/text text @object 0 - -)
     )
@@ -2371,6 +2376,9 @@
     (loc System.Core!System.Convert.FromBase64String[-@string]/q0 false @i32)
     (loc System.Core!System.Convert.FromBase64String[-@string]/q1 false @i32)
     (loc System.Core!System.Convert.FromBase64String[-@string]/q2 false @i32)
+    (loc System.Core!System.DateTime.Today[]/now true System.DateTime)
+    (loc System.Core!System.DateTime.ToLocalTime[]/offset true @i64)
+    (loc System.Core!System.DateTime.ToUniversalTime[]/offset true @i64)
     (loc System.Core!System.DateTime.get_DayOfYear[]/days true @i64)
     (loc System.Core!System.DateTime.get_DayOfYear[]/y true @i32)
     (loc System.Core!System.DateTime.DaysFromCivil[-@i32,-@i32,-@i32]/y false @i32)
@@ -6337,6 +6345,83 @@
           (objnew System.DateTime 1
             (membercall @i64 UtcNowTicks System.Core!System.Syscall.ClockSyscall.UtcNowTicks[] 0
               (statictype System.Syscall.ClockSyscall)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.Now[]
+      (block 1
+        (return
+          (objnew System.DateTime 1
+            (membercall @i64 LocalNowTicks System.Core!System.Syscall.ClockSyscall.LocalNowTicks[] 0
+              (statictype System.Syscall.ClockSyscall)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.Today[]
+      (block 2
+        (vardecl System.Core!System.DateTime.Today[]/now
+          (membercall System.DateTime Now System.Core!System.DateTime.Now[] 0
+            (this System.DateTime)
+          )
+        )
+        (return
+          (membercall System.DateTime get_Date System.Core!System.DateTime.get_Date[] 0
+            (var System.Core!System.DateTime.Today[]/now)
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.ToLocalTime[]
+      (block 2
+        (vardecl System.Core!System.DateTime.ToLocalTime[]/offset
+          (binary
+            (bop - @i64 @i64)
+            (membercall @i64 LocalNowTicks System.Core!System.Syscall.ClockSyscall.LocalNowTicks[] 0
+              (statictype System.Syscall.ClockSyscall)
+            )
+            (membercall @i64 UtcNowTicks System.Core!System.Syscall.ClockSyscall.UtcNowTicks[] 0
+              (statictype System.Syscall.ClockSyscall)
+            )
+          )
+        )
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop + @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (var System.Core!System.DateTime.ToLocalTime[]/offset)
+            )
+          )
+        )
+      )
+    )
+    (body System.Core!System.DateTime.ToUniversalTime[]
+      (block 2
+        (vardecl System.Core!System.DateTime.ToUniversalTime[]/offset
+          (binary
+            (bop - @i64 @i64)
+            (membercall @i64 LocalNowTicks System.Core!System.Syscall.ClockSyscall.LocalNowTicks[] 0
+              (statictype System.Syscall.ClockSyscall)
+            )
+            (membercall @i64 UtcNowTicks System.Core!System.Syscall.ClockSyscall.UtcNowTicks[] 0
+              (statictype System.Syscall.ClockSyscall)
+            )
+          )
+        )
+        (return
+          (objnew System.DateTime 1
+            (binary
+              (bop - @i64 @i64)
+              (memberacc @i64 _ticks owner:System.DateTime
+                (this System.DateTime)
+              )
+              (var System.Core!System.DateTime.ToUniversalTime[]/offset)
             )
           )
         )
@@ -22803,6 +22888,10 @@
     (doc M:System.Convert.FromHexString\(System.String\) <summary>十六进制字符串（大写/小写均可）→\s字节数组；奇数长度或非法字符\s。空数组。</summary>)
     (doc M:System.Convert.ToBase64String\(System.Byte[]\) <summary>字节数组\s。Base64\s字符串（'='\s填充）。</summary>)
     (doc M:System.Convert.ToHexString\(System.Byte[]\) <summary>字节数组\s。大写十六进制字符串（"0F2A..."）。</summary>)
+    (doc M:System.DateTime.Now <summary>\n当前本地时间（等价\sBCL\s`DateTime.Now`）。Cocoa\s暂不支持静态属性，\n故以静态函数形式提供：`DateTime.Now\(\)`。\n</summary>)
+    (doc M:System.DateTime.ToLocalTime <summary>把\sUTC\s值转换为本地时间（按当前本地偏移）。</summary>)
+    (doc M:System.DateTime.ToUniversalTime <summary>把本地值转换为\sUTC（按当前本地偏移）。</summary>)
+    (doc M:System.DateTime.Today <summary>今天（本地时间\s00:00:00）。</summary>)
     (doc M:System.DateTime.UtcNow <summary>\n当前\sUTC\s时间（等价\sBCL\s`DateTime.UtcNow`）。Cocoa\s暂不支持静态属性，\n故以静态函数形式提供：`DateTime.UtcNow\(\)`；时钟由\s`ClockSyscall.UtcNowTicks\(\)`\s提供。\n</summary>)
     (doc M:System.Int32.CompareTo\(System.Int32,System.Int32\) <summary>Compares\sthis\sinteger\sto\sanother\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>A\svalue\sindicating\sthe\srelative\sorder\s\(-1,\s0,\sor\s1\).</returns>)
     (doc M:System.Int32.Equals\(System.Int32,System.Int32\) <summary>Determines\swhether\sthis\sinteger\sequals\sthe\sspecified\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>true\sif\svalue\sequals\sthis\sinteger;\sotherwise,\sfalse.</returns>)
@@ -22855,6 +22944,7 @@
     (doc M:System.String.Trim\(System.String\) <summary>Removes\sall\sleading\sand\strailing\soccurrences\sof\sa\sspecified\scharacter.</summary>\n<returns>The\strimmed\sstring.</returns>)
     (doc M:System.String.TrimEnd\(System.String,System.Char\) <summary>Removes\sall\strailing\soccurrences\sof\sthe\sspecified\scharacter.</summary>\n<param\sname="c">The\scharacter\sto\sremove.</param>\n<returns>The\strimmed\sstring.</returns>)
     (doc M:System.String.TrimStart\(System.String,System.Char\) <summary>Removes\sall\sleading\soccurrences\sof\sthe\sspecified\scharacter.</summary>\n<param\sname="c">The\scharacter\sto\sremove.</param>\n<returns>The\strimmed\sstring.</returns>)
+    (doc M:System.Syscall.ClockSyscall.LocalNowTicks <summary>本地当前时间，表示为自\s0001-01-01\s00:00:00\s起的\s100ns\stick\s数（与\s.NET\sDateTime.Ticks\s同基准）。</summary>)
     (doc M:System.Syscall.ClockSyscall.UtcNowTicks <summary>UTC\s当前时间，表示为自\s0001-01-01\s00:00:00\s起的\s100ns\stick\s数（与\s.NET\sDateTime.Ticks\s同基准）。</summary>)
     (doc P:System.Collections.Generic.Dictionary.Keys <summary>键快照（按插入序，长度=Count）。</summary>)
     (doc P:System.Collections.Generic.Dictionary.Values <summary>值快照（按插入序，长度=Count）。</summary>)
@@ -22881,4 +22971,4 @@
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:ea442cf3312199141322fa9bd174af426a4aadff57f2c8dff9d0bdd843bbaed4)
+(checksum sha256:25abf1adaeb0eb4f235c7eeda9e9e970f63074cdfb5f1094f00b977a302f13a5)

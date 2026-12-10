@@ -1,7 +1,7 @@
-﻿// Cocoa UI 库 · System.UI.Skia
-// SkiaRenderBackend —— 软件光栅后端（libSkiaSharp 2.88.9 经 cocoa_ui_skia.dll）。
+// Cocoa UI 库 · System.UI.Skia
+// SkiaRenderBackend —— 软件光栅后端（libSkiaSharp 2.88.9 经 libCocoaUISkia.dll）。
 // 生命周期与 IRenderBackend 一致；顶点/文本每帧批量交给 shim，Present 用 DIB 直接上屏。
-// 依赖：exe 同目录需有 cocoa_ui_skia.dll + libSkiaSharp.dll；缺失/初始化失败返回 null。
+// 依赖：exe 同目录需有 libCocoaUISkia.dll + libSkiaSharp.dll；缺失/初始化失败返回 null。
 
 using System.UI
 using System.UI.Backends
@@ -52,7 +52,7 @@ namespace System.UI.Skia
             // 不依赖 System.Environment.GetExecutablePath——该 Cocoa 扩展方法在 IL 后端
             // 与 BCL 同名静态容器类冲突（System.Core.Managed 不发射 System.Environment TypeDef）。
             // 全名限定：SDK 另有 System.Kernel32（CloseHandle），简单名会命中它。
-            let probe = System.UI.Backends.Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
+            let probe = System.UI.Backends.Kernel32.LoadLibraryW("libCocoaUISkia.dll")
             if probe == 0
             {
                 return null

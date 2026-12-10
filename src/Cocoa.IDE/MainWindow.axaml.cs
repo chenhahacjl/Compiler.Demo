@@ -27,6 +27,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = new MainViewModel();
 
+        // 双击在隧道阶段拦截 PointerPressed(ClickCount=2)：窗体/设计器/源码行直接打开，
+        // 不再传给 TreeViewItem 的默认双击展开。容器行继续用默认展开/折叠。
+        SolutionTree.AddHandler(InputElement.PointerPressedEvent, OnTreePointerDoubleClick,
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+
         // 主窗口绑定共享 ViewModel 的标签集合
         Pane.AttachTabs(ViewModel.EditorTabs);
 
@@ -113,6 +118,37 @@ public partial class MainWindow : Window
         ViewModel.SolutionTree.NewFileRequested += node => NewFileIn(node);
         ViewModel.SolutionTree.RemoveRequested += node => RemoveNode(node);
 
+        // 树双击/右键 → 窗体设计器
+        ViewModel.SolutionTree.DesignerRequested += OpenDesignerFile;
+        ViewModel.DesignerRequested += OpenDesignerFile;
+
+        // 设计器内 F7 → 打开对应窗体代码
+        Pane.DesignerCodeRequested += codePath => ViewModel.OpenFile(codePath);
+
+        // 设计器双击控件/事件 → 打开代码并定位到处理器
+        Pane.DesignerCodeNavigateRequested += OnDesignerCodeNavigate;
+
+        // 活动标签是设计器时，把设计器工具栏挂到主工具栏下方（VS 同款上下文工具栏）。
+        Pane.ActiveDesignerChanged += designer =>
+        {
+            if (designer == null)
+            {
+                DesignerToolbarHost.Content = null;
+                DesignerToolbarHost.IsVisible = false;
+            }
+            else
+            {
+                DesignerToolbarHost.Content = designer.CreateToolbar();
+                DesignerToolbarHost.IsVisible = true;
+            }
+
+            // 设计器自带到右侧的属性 + 文档大纲；隐藏 IDE 的右侧属性面板，避免两套面板并排。
+            var showIdeProperties = designer == null && ViewPropertiesItem.IsChecked == true;
+            PropertiesPanel.IsVisible = showIdeProperties;
+            MainContentGrid.ColumnDefinitions[3].Width = new GridLength(showIdeProperties ? 4 : 0);
+            MainContentGrid.ColumnDefinitions[4].Width = new GridLength(showIdeProperties ? 300 : 0);
+        };
+
         // 输出自动滚动到底部
         ViewModel.Output.Lines.CollectionChanged += (_, _) =>
         {
@@ -149,8 +185,42 @@ public partial class MainWindow : Window
 
     private void OnOpenFormDesigner(object? sender, RoutedEventArgs e)
     {
-        var designer = new Design.DesignerWindow();
-        designer.Show(this);
+        // 选中窗体/设计器文件时直接打开对应设计器；否则开空白设计器。
+        var designPath = SolutionTree.SelectedItem is TreeNodeViewModel node
+            ? (SolutionTreeViewModel.IsDesignerFile(node)
+                ? node.FullPath
+                : SolutionTreeViewModel.FindDesignerFile(node))
+            : null;
+        OpenDesignerFile(designPath);
+    }
+
+    /// <summary>打开窗体设计器标签页；path 为 `.Design.co`（null 时开空白文档）。</summary>
+    private void OpenDesignerFile(string? path)
+    {
+        ViewModel.EditorTabs.OpenDesigner(path ?? "Form1.Design.co");
+    }
+
+    /// <summary>设计器双击：打开 `X.co` 并定位到指定处理器函数。</summary>
+    private void OnDesignerCodeNavigate(string path, string memberName)
+    {
+        ViewModel.OpenFile(path);
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        if (tab == null || !string.Equals(tab.FilePath, path, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var marker = "function " + memberName + "(";
+        var index = tab.Content.IndexOf(marker, StringComparison.Ordinal);
+        if (index < 0)
+            return;
+
+        var line = 1;
+        for (var i = 0; i < index; i++)
+        {
+            if (tab.Content[i] == '\n')
+                line++;
+        }
+
+        Pane.NavigateTo(tab, line, 1);
     }
 
     private async void OnOptionsClick(object? sender, RoutedEventArgs e)
@@ -326,7 +396,13 @@ public partial class MainWindow : Window
         }
 
         var fileGroup = new List<Control>();
-        if (node.IsSource) { fileGroup.Add(Item("打开", OnCtxOpen)); fileGroup.Add(Item("从项目中移除", OnCtxRemove)); }
+        if (node.IsSource)
+        {
+            fileGroup.Add(Item("打开", OnCtxOpen));
+            if (SolutionTreeViewModel.IsDesignerFile(node) || SolutionTreeViewModel.FindDesignerFile(node) != null)
+                fileGroup.Add(Item("查看设计器", OnCtxOpenDesigner));
+            fileGroup.Add(Item("从项目中移除", OnCtxRemove));
+        }
         if (node.IsProject) fileGroup.Add(Item("从解决方案中移除", OnCtxRemoveProject));
         if (node.IsReferenceNode) fileGroup.Add(Item("移除引用", OnCtxRemoveReference));
         if (fileGroup.Count > 0) groups.Add(fileGroup);
@@ -354,6 +430,16 @@ public partial class MainWindow : Window
     {
         if (CtxNode(sender) is { IsSource: true, FullPath: not null } node)
             ViewModel.OpenFile(node.FullPath);
+    }
+
+    private void OnCtxOpenDesigner(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is not { } node) return;
+        var path = SolutionTreeViewModel.IsDesignerFile(node)
+            ? node.FullPath
+            : SolutionTreeViewModel.FindDesignerFile(node);
+        if (path != null)
+            OpenDesignerFile(path);
     }
 
     private void OnCtxShowInExplorer(object? sender, RoutedEventArgs e)
@@ -591,20 +677,23 @@ public partial class MainWindow : Window
             ViewModel.ShowNodeProperties(node);
     }
 
-    private void OnTreeDoubleTapped(object? sender, RoutedEventArgs e)
+    private void OnTreePointerDoubleClick(object? sender, PointerPressedEventArgs e)
     {
-        if (SolutionTree.SelectedItem is not TreeNodeViewModel node) return;
-
-        // 容器节点：展开/折叠
-        if (node.Kind is NodeKind.Solution or NodeKind.Project or NodeKind.Folder or NodeKind.Dependencies)
-        {
-            node.IsExpanded = !node.IsExpanded;
-            e.Handled = true;
+        if (e.ClickCount != 2 ||
+            e.GetCurrentPoint(SolutionTree).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed)
             return;
-        }
 
-        if (node.Kind != NodeKind.Source || node.FullPath == null) return;
-        ViewModel.OpenFile(node.FullPath);
+        var node = FindTreeViewItem(e.Source)?.DataContext as TreeNodeViewModel;
+        if (node is not { Kind: NodeKind.Source, FullPath: not null })
+            return;
+
+        // VS 同款：双击 `.Design.co` 打开生成代码文本；双击窗体节点进设计器。
+        if (SolutionTreeViewModel.IsDesignerFile(node))
+            ViewModel.OpenFile(node.FullPath);
+        else if (SolutionTreeViewModel.FindDesignerFile(node) is { } design)
+            OpenDesignerFile(design);
+        else
+            ViewModel.OpenFile(node.FullPath);
         e.Handled = true;
     }
 

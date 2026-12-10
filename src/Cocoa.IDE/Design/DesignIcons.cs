@@ -1,0 +1,231 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Cocoa.IDE.Design;
+
+/// <summary>工具箱/文档大纲里的小图标（纯矢量绘制，不依赖图标字体）。</summary>
+internal static class DesignIcons
+{
+    private static readonly IBrush IconFill = new SolidColorBrush(Color.Parse("#243247"));
+
+    private static IBrush Accent(string hex) => new SolidColorBrush(Color.Parse(hex));
+
+    /// <summary>窗体节点图标（标题栏 + 客户区）。</summary>
+    public static Control Window(double size = 16)
+    {
+        var stroke = Accent("#8AB4F8");
+        var body = new Border
+        {
+            Width = size - 2,
+            Height = size - 5,
+            CornerRadius = new CornerRadius(2),
+            Background = IconFill,
+            BorderBrush = stroke,
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var title = new Border
+        {
+            Height = 3,
+            Background = stroke,
+            CornerRadius = new CornerRadius(2, 2, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+
+        var frame = new Grid { Width = size - 2, Height = size - 5 };
+        frame.Children.Add(body);
+        frame.Children.Add(title);
+
+        return new Panel
+        {
+            Width = size,
+            Height = size,
+            Children = { frame },
+        };
+    }
+
+    /// <summary>控件类型图标。</summary>
+    public static Control Create(DesignItemKind kind, double size = 16)
+    {
+        var icon = new Panel
+        {
+            Width = size,
+            Height = size,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        switch (kind)
+        {
+            case DesignItemKind.Button:
+            {
+                var stroke = Accent("#4C9AFF");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 6,
+                    CornerRadius = new CornerRadius(3),
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = size - 8,
+                    Height = 2,
+                    CornerRadius = new CornerRadius(1),
+                    Background = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                break;
+            }
+
+            case DesignItemKind.TextBlock:
+            {
+                icon.Children.Add(new TextBlock
+                {
+                    Text = "A",
+                    FontSize = 12,
+                    FontWeight = FontWeight.Bold,
+                    Foreground = Accent("#E6E6E6"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                break;
+            }
+
+            case DesignItemKind.TextBox:
+            {
+                var frame = new Border
+                {
+                    Width = size - 2,
+                    Height = size - 6,
+                    Background = IconFill,
+                    BorderBrush = Accent("#9CDCFE"),
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                icon.Children.Add(frame);
+                icon.Children.Add(new Rectangle
+                {
+                    Width = 1,
+                    Height = 5,
+                    Fill = Accent("#9CDCFE"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(3, 0, 0, 0),
+                });
+                break;
+            }
+
+            case DesignItemKind.CheckBox:
+            {
+                var stroke = Accent("#73C991");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 5,
+                    Height = size - 5,
+                    CornerRadius = new CornerRadius(2),
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new TextBlock
+                {
+                    Text = "✓",
+                    FontSize = 8,
+                    Foreground = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, -1, 0, 0),
+                });
+                break;
+            }
+
+            case DesignItemKind.RadioButton:
+            {
+                var stroke = Accent("#73C991");
+                icon.Children.Add(new Ellipse
+                {
+                    Width = size - 4,
+                    Height = size - 4,
+                    Stroke = stroke,
+                    StrokeThickness = 1,
+                    Fill = IconFill,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Ellipse
+                {
+                    Width = 5,
+                    Height = 5,
+                    Fill = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                break;
+            }
+
+            case DesignItemKind.ComboBox:
+            {
+                var stroke = Accent("#9CDCFE");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 6,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new TextBlock
+                {
+                    Text = "▾",
+                    FontSize = 7,
+                    Foreground = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 2, 0),
+                });
+                break;
+            }
+
+            default:
+            {
+                var stroke = Accent("#C586C0");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 4,
+                    Height = size - 4,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new TextBlock
+                {
+                    Text = "↕",
+                    FontSize = 8,
+                    Foreground = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                break;
+            }
+        }
+
+        return icon;
+    }
+}

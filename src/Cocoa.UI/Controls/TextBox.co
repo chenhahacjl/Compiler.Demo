@@ -81,6 +81,9 @@ namespace System.UI.Controls
             }
         }
 
+        /// <summary>文本变化（WinForms TextChanged；参数为 sender 与 EventArgs）。</summary>
+        public event TextChanged: (Object, EventArgs) -> void
+
         public property Text: string
         {
             get
@@ -473,6 +476,8 @@ namespace System.UI.Controls
             {
                 _changeCommand.Execute()
             }
+
+            TextChanged(this, new EventArgs())
         }
 
         private function DeleteSelection(): void

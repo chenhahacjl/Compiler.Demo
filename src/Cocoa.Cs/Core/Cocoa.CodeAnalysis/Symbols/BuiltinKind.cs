@@ -15,6 +15,8 @@ namespace Cocoa.CodeAnalysis.Symbols
         TickCount,
         /// <summary>UTC 当前时间，自 0001-01-01 00:00:00 起的 100ns tick 数（i64）。</summary>
         UtcNowTicks,
+        /// <summary>本地当前时间，自 0001-01-01 00:00:00 起的 100ns tick 数（i64）。</summary>
+        LocalNowTicks,
         Exit,
         Sqrt,
         Beep,

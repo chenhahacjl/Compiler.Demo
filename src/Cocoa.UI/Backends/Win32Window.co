@@ -13,24 +13,37 @@ namespace System.UI.Backends
 
         /// <summary>
         /// 建顶层窗口；返回 HWND 或 0。
+        /// w/h 是客户区尺寸（与 WindowOptions/Window Width/Height 一致）：
+        /// CreateWindowExW 需要外框尺寸，先经 AdjustWindowRectEx 补上标题栏/边框。
         /// style/exStyle/showCmd 来自 Window.CreateParams（FormBorderStyle/FormWindowState）。
-        /// 优先使用 cocoa_ui_skia.dll 注册的自建窗口类（正常标题栏/最小化/最大化/关闭，
-        /// WM_PAINT/WM_ERASEBKGND 由原生 WndProc 填暗色，模态缩放期间也不白屏）；
-        /// 缺少该 DLL 时退回内建 "BUTTON" 类（仅保证窗口可创建；渲染仍需 Skia 后端）。
         /// </summary>
         public static function Create(title: string, w: i32, h: i32, style: i32, exStyle: i32, showCmd: i32): nint
         {
+            // 客户区 → 外框尺寸；无装饰窗口（style=0）保持不变。
+            var outerW = w
+            var outerH = h
+            let frame = new i32[4]
+            frame[0] = 0
+            frame[1] = 0
+            frame[2] = w
+            frame[3] = h
+            if User32.AdjustWindowRectEx(frame, style, 0, exStyle) != 0
+            {
+                outerW = frame[2] - frame[0]
+                outerH = frame[3] - frame[1]
+            }
+
             // LoadLibrary 只为触发 shim 的 DllMain 注册 "CocoaHostWindow" 类。
-            let lib = Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
+            let lib = Kernel32.LoadLibraryW("libCocoaUISkia.dll")
             var hwnd: nint = 0
             if lib != 0
             {
-                hwnd = User32.CreateWindowExW(exStyle, "CocoaHostWindow", title, style, 120, 120, w, h, 0, 0, 0, 0)
+                hwnd = User32.CreateWindowExW(exStyle, "CocoaHostWindow", title, style, 120, 120, outerW, outerH, 0, 0, 0, 0)
             }
 
             if hwnd == 0
             {
-                hwnd = User32.CreateWindowExW(exStyle, "BUTTON", title, style | 0x0000000B, 120, 120, w, h, 0, 0, 0, 0)
+                hwnd = User32.CreateWindowExW(exStyle, "BUTTON", title, style | 0x0000000B, 120, 120, outerW, outerH, 0, 0, 0, 0)
             }
 
             if hwnd != 0

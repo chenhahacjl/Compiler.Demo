@@ -39,7 +39,7 @@ namespace System.UI.Platform
             set { _title = value }
         }
 
-        /// <summary>初始客户区/窗口宽度（&lt;1 时由调用方回退默认值）。</summary>
+        /// <summary>初始客户区宽度（&lt;1 时由调用方回退默认值）。</summary>
         public property Width: i32
         {
             get { return _width }

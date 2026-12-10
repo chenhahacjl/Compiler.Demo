@@ -333,6 +333,8 @@ namespace Cocoa.CodeGen.Interpreter
                     return Environment.TickCount;
                 case BuiltinKind.UtcNowTicks:
                     return System.DateTime.UtcNow.Ticks;
+                case BuiltinKind.LocalNowTicks:
+                    return System.DateTime.Now.Ticks;
                 case BuiltinKind.Exit:
                     var code = (int)EvaluateExpression(arguments[0])!;
                     Environment.Exit(code);

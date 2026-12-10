@@ -28,7 +28,7 @@ function Main(): i32
     var backend = new SkiaRenderBackend()
     if !backend.Initialize(target, options)
     {
-        User32.MessageBoxW(0, "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。", "Cocoa.UI", 0x00000010)
+        User32.MessageBoxW(0, "无法初始化 Skia 渲染后端。请确认 libCocoaUISkia.dll 与 libSkiaSharp.dll 位于程序目录。", "Cocoa.UI", 0x00000010)
         Win32Window.Destroy(hwnd)
         return 2
     }

@@ -814,15 +814,23 @@ namespace MyLib
         }
 
         [Fact]
-        public void Build_CoaReference_CopiedToOutput()
+        public void Build_CoaReference_NotCopiedToOutput_ButManagedDllDeployed()
         {
             var (libDir, appDir) = CreateCoaLibraryAndApp("copylocal-coa", "managed-net");
             var libResult = Run($"build \"{Path.Combine(libDir, "Lib.coproj")}\"");
             Assert.Equal(0, libResult.ExitCode);
+            Assert.True(File.Exists(Path.Combine(libDir, "bin", "Debug", "Lib.coa")), "Cocoa 库的 .coa 应在库自己的 bin/Debug/");
 
             var appResult = Run($"build \"{Path.Combine(appDir, "App.coproj")}\" -b managed-net --dotnet-runtime net9.0");
             Assert.Equal(0, appResult.ExitCode);
-            Assert.True(File.Exists(Path.Combine(appDir, "bin", "Debug", "managed", "net9.0", "Lib.coa")), "Lib.coa 应复制到 app 输出目录");
+
+            var outputDir = Path.Combine(appDir, "bin", "Debug", "managed", "net9.0");
+            Assert.False(File.Exists(Path.Combine(outputDir, "Lib.coa")), "引用库 .coa 不应复制到 app 输出目录");
+            Assert.True(File.Exists(Path.Combine(outputDir, "Lib.Managed.dll")), "应按需部署 Lib.Managed.dll");
+
+            var exitCode = RunProcess(Path.Combine(outputDir, "App.exe"), "", out var output);
+            Assert.Equal(0, exitCode);
+            Assert.Contains("9", output);
         }
 
         [Fact]

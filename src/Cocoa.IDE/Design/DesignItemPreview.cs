@@ -1,0 +1,130 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Cocoa.IDE.Design;
+
+/// <summary>
+/// 设计器画布上的控件预览：按 System.UI 默认暗色主题（ImGuiStyle）近似绘制，
+/// 让设计器里的外观尽量接近 exe 运行时的样子（颜色取自 ImGuiStyle 默认值）。
+/// </summary>
+public sealed class DesignItemPreview : Control
+{
+    private static readonly IBrush TextBrush = new SolidColorBrush(Color.FromRgb(220, 220, 220));
+    private static readonly IBrush ButtonFill = new SolidColorBrush(Color.FromRgb(60, 60, 60));
+    private static readonly IBrush FrameFill = new SolidColorBrush(Color.FromRgb(45, 45, 45));
+    private static readonly IBrush CheckFill = new SolidColorBrush(Color.FromRgb(78, 201, 176));
+    private static readonly IPen BorderPen = new Pen(new SolidColorBrush(Color.FromRgb(70, 70, 70)), 1);
+    private static readonly IPen SelectionPen = new Pen(new SolidColorBrush(Color.FromRgb(0, 122, 204)), 2);
+    private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Color.FromRgb(127, 180, 255)), 1);
+    private static readonly IBrush HoverTint = new SolidColorBrush(Color.FromArgb(28, 127, 180, 255));
+    private static readonly Typeface Face = new("Segoe UI");
+
+    private readonly DesignItem _item;
+    private bool _selected;
+    private bool _hovered;
+
+    public bool IsSelected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>编辑模式下鼠标悬停高亮（像 VS 设计器的可放置反馈）。</summary>
+    public bool IsHovered
+    {
+        get => _hovered;
+        set
+        {
+            if (_hovered == value) return;
+            _hovered = value;
+            InvalidateVisual();
+        }
+    }
+
+    public DesignItemPreview(DesignItem item)
+    {
+        _item = item;
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        if (w <= 0 || h <= 0) return;
+
+        switch (_item.Kind)
+        {
+            case DesignItemKind.Button:
+                context.DrawRectangle(ButtonFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
+                DrawText(context, _item.Text, TextAlignment.Center, w, h, 4);
+                break;
+
+            case DesignItemKind.TextBox:
+                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6);
+                break;
+
+            case DesignItemKind.TextBlock:
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 0);
+                break;
+
+            case DesignItemKind.CheckBox:
+                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, (h - 14) / 2, 14, 14));
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20);
+                break;
+
+            case DesignItemKind.RadioButton:
+                context.DrawEllipse(FrameFill, BorderPen, new Point(7.5, h / 2), 7, 7);
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20);
+                break;
+
+            case DesignItemKind.ComboBox:
+                context.DrawRectangle(ButtonFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
+                DrawText(context, FirstItem(_item.Text), TextAlignment.Left, w, h, 6);
+                DrawText(context, "▾", TextAlignment.Right, w, h, 6);
+                break;
+
+            case DesignItemKind.ScrollViewer:
+                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6);
+                break;
+        }
+
+        if (IsSelected)
+        {
+            context.DrawRectangle(null, SelectionPen, new Rect(1, 1, Math.Max(0, w - 2), Math.Max(0, h - 2)));
+        }
+        else if (IsHovered)
+        {
+            // 悬停：淡蓝色底 + 细边框，明确“可以点选/拖动”。
+            context.DrawRectangle(HoverTint, HoverPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+        }
+    }
+
+    private static string FirstItem(string text) =>
+        text.Split(';').FirstOrDefault() ?? "";
+
+    private static void DrawText(DrawingContext context, string text, TextAlignment align,
+        double width, double height, double left)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            Face, 13, TextBrush);
+        var x = align switch
+        {
+            TextAlignment.Center => (width - formatted.Width) / 2,
+            TextAlignment.Right => width - formatted.Width - left,
+            _ => left,
+        };
+        var y = Math.Max(0, (height - formatted.Height) / 2);
+        context.DrawText(formatted, new Point(Math.Max(0, x), y));
+    }
+}

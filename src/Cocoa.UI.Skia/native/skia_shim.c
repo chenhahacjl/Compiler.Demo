@@ -1,4 +1,4 @@
-// cocoa_ui_skia.dll —— System.UI.Skia 的 C shim（自研，无 Skia 头文件/SDK）。
+// libCocoaUISkia.dll —— System.UI.Skia 的 C shim（自研，无 Skia 头文件/SDK）。
 // 运行时 LoadLibraryW("libSkiaSharp.dll") + GetProcAddress，只用 C ABI。
 // 导出约定：WINAPI（x86 __stdcall；x64 统一）。SkiaSharp 内部调用为 cdecl。
 //

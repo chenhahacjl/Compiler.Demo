@@ -24,10 +24,15 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var args = desktop.Args ?? Array.Empty<string>();
-            if (args.Any(a => string.Equals(a, "--designer", StringComparison.OrdinalIgnoreCase)))
+            var designerIndex = Array.FindIndex(args, a =>
+                string.Equals(a, "--designer", StringComparison.OrdinalIgnoreCase));
+            if (designerIndex >= 0)
             {
-                // 直接用设计器作为主窗口（IDE 内或独立启动均可）
-                desktop.MainWindow = new Design.DesignerWindow();
+                // 直接用设计器作为主窗口；`--designer <file.Design.co>` 可直接载入文件。
+                var file = designerIndex + 1 < args.Length && !args[designerIndex + 1].StartsWith("--")
+                    ? args[designerIndex + 1]
+                    : null;
+                desktop.MainWindow = new Design.DesignerWindow(file);
             }
             else
             {

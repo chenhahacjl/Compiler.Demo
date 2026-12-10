@@ -36,6 +36,9 @@ public partial class SolutionTreeViewModel : ObservableObject
 
     public event Action<string>? FileActivated;
 
+    /// <summary>请求为某个 `.Design.co` 打开窗体设计器（由视图弹设计器窗口）。</summary>
+    public event Action<string>? DesignerRequested;
+
     private string? _loadedPath;
     private readonly Dictionary<string, TreeNodeViewModel> _pathIndex = new(StringComparer.OrdinalIgnoreCase);
 
@@ -184,6 +187,35 @@ public partial class SolutionTreeViewModel : ObservableObject
                 AddSourceByRelativePath(projectNode, project.Directory, file, isPhantom: true);
             }
         }
+
+        // WinForms 风格分组：同目录的 X.Design.co 收进 X.co 节点下，一个窗体一组。
+        GroupDesignerFiles(projectNode);
+    }
+
+    /// <summary>把 `X.Design.co` 挂到同目录的 `X.co` 节点下（窗体和设计器文件合成一组）。</summary>
+    private static void GroupDesignerFiles(TreeNodeViewModel node)
+    {
+        foreach (var child in node.Children.ToList())
+            GroupDesignerFiles(child);
+
+        var designs = node.Children
+            .Where(c => c.Kind == NodeKind.Source && !c.IsPhantom &&
+                        c.Name.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var design in designs)
+        {
+            var formName = design.Name[..^".Design.co".Length] + ".co";
+            var form = node.Children.FirstOrDefault(c =>
+                c.Kind == NodeKind.Source &&
+                string.Equals(c.Name, formName, StringComparison.OrdinalIgnoreCase));
+            if (form == null)
+                continue;
+
+            node.Children.Remove(design);
+            design.Parent = form;
+            form.Children.Add(design);
+            form.MarkExpandable();
+        }
     }
 
     private void AddSourceByRelativePath(TreeNodeViewModel projectNode, string root, string file, bool isPhantom)
@@ -291,8 +323,39 @@ public partial class SolutionTreeViewModel : ObservableObject
     [RelayCommand]
     private void Activate(TreeNodeViewModel node)
     {
-        if (node.Kind == NodeKind.Source && node.FullPath != null)
+        if (node.Kind != NodeKind.Source || node.FullPath == null)
+            return;
+
+        // VS 同款：双击 `.Design.co` 打开生成代码文本；双击窗体（X.co）打开设计器。
+        if (IsDesignerFile(node))
+        {
             FileActivated?.Invoke(node.FullPath);
+            return;
+        }
+
+        if (FindDesignerFile(node) is { } design)
+        {
+            DesignerRequested?.Invoke(design);
+            return;
+        }
+
+        FileActivated?.Invoke(node.FullPath);
+    }
+
+    /// <summary>是否为 `.Design.co` 设计器文件。</summary>
+    public static bool IsDesignerFile(TreeNodeViewModel node) =>
+        node.Kind == NodeKind.Source &&
+        node.Name.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>在窗体节点的子节点中找设计器文件；没有返回 null。</summary>
+    public static string? FindDesignerFile(TreeNodeViewModel node)
+    {
+        foreach (var child in node.Children)
+        {
+            if (IsDesignerFile(child) && child.FullPath != null)
+                return child.FullPath;
+        }
+        return null;
     }
 
     /// <summary>请求在指定节点所在目录新建源文件（由视图弹输入框）。</summary>
@@ -524,7 +587,7 @@ public partial class TreeNodeViewModel : ObservableObject
     /// <summary>树中显示文本（默认同 Name，解决方案节点为带计数的标题）。</summary>
     public string Caption { get; }
 
-    public bool IsExpandable { get; }
+    public bool IsExpandable { get; private set; }
     public NodeKind Kind { get; }
     public string? FullPath { get; set; }
 
@@ -563,6 +626,9 @@ public partial class TreeNodeViewModel : ObservableObject
 
     /// <summary>可展开“添加”子菜单（解决方案/项目/文件夹/引用容器）。</summary>
     public bool CanAdd => Kind is NodeKind.Solution or NodeKind.Project or NodeKind.Folder or NodeKind.Dependencies;
+
+    /// <summary>把叶子节点标记为可展开（`X.Design.co` 挂到 `X.co` 之后）。</summary>
+    internal void MarkExpandable() => IsExpandable = true;
 
     /// <summary>可添加引用（项目或“引用”容器节点）。</summary>
     public bool IsProjectOrDependencies => Kind is NodeKind.Project or NodeKind.Dependencies;

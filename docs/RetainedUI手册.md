@@ -135,12 +135,12 @@ function Main(): i32
 | `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
 | `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
 | `TextBlock` | `Text`、`Foreground` |
-| `Button` | `Content`、`Command`（`ICommand.Execute()`）、`Click` 事件、`PerformClick()`、`DialogResult`；点击/Enter/Space 触发 |
+| `Button` | `Content`、`Click` 事件 `(Object, EventArgs)`、`PerformClick()`、`DialogResult`；点击/Enter/Space 触发；`Command` 仅旧文件兼容 |
 | `DialogResult` | `None/OK/Cancel/Abort/Retry/Ignore/Yes/No`（数值与 WinForms 一致） |
-| `TextBox` | `Text`/`MaxLength`/`ChangeCommand`；点击落位、拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、IME 组合预览、水平滚动 |
-| `CheckBox` | `Content`/`IsChecked`；点击整行（含标签文字）或 Enter/Space 切换 |
-| `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`；同组互斥，点击整行或 Enter/Space 选中 |
-| `ComboBox` | `Items`/`SelectedIndex`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
+| `TextBox` | `Text`/`MaxLength`/`TextChanged`；点击落位、拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、IME 组合预览、水平滚动 |
+| `CheckBox` | `Content`/`IsChecked`/`CheckedChanged`；点击整行（含标签文字）或 Enter/Space 切换 |
+| `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`/`CheckedChanged`；同组互斥，点击整行或 Enter/Space 选中 |
+| `ComboBox` | `Items`/`SelectedIndex`/`SelectedIndexChanged`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
 | `ListBox` | `Items/Add/Clear/RemoveAt/Item/Count`、`SelectedIndex/SelectedItem`、`ItemHeight`、`ScrollOffset`、`SelectedIndexChanged`；点击选中、滚轮、↑↓/Home/End/PageUp/PageDown、滚动条点击/拖动 |
 | `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮 + 竖向滚动条（点击/拖动） |
 | `Canvas` | 绝对定位容器：子元素按 `Left/Top` 排列，`Width/Height > 0` 用显式尺寸（设计器画布） |
@@ -151,7 +151,7 @@ function Main(): i32
 | `TreeView` + `TreeViewItem` | `Items/Add(header)`/`Selected`；节点 `Header/IsExpanded/Children/Add`；点击行选择/切换，↑↓←→/Enter/Space |
 | `NumericUpDown` | `Minimum/Maximum/Value/Command`；-/+ 按钮、↑→/↓←、Home/End、滚轮 |
 | `TabControl` + `TabItem` | `Items/Add(header, content)`/`SelectedIndex`；点击标签或 ←→ 切换 |
-| `ICommand` | 命令接口（Co 暂不支持多播 delegate/事件，故对齐 WPF `ICommand`） |
+| `ICommand` | 旧文件兼容（`Button.Command` 等）；新代码用 `控件.事件 += 处理器`（见 §4.1） |
 | `IKeyHandler` | 应用级按键接口（`Window.KeyHandler`；Co 暂不支持函数字段） |
 | `Application` | `Run(window, host)` / `DoEvents()` / `Exit()` / `IsRunning()` / `CurrentDispatcher()` |
 | `IWindowHost` | 宿主抽象：`Start/Pump/Width/Height/NowMillis/NeedsRepaint/Render/Sleep/Stop` |
@@ -181,6 +181,47 @@ function Main(): i32
   焦点控件之前调用；计算器用它接管数字/运算符键）。
 - 焦点视觉：Button 绘制 `ImGuiCol.Focus` 外框；TextBox/ComboBox 使用焦点边框。
 - 悬停：每帧按鼠标位置更新，Button/ComboBox 使用 Hover 填充色。
+
+### 4.1 事件（WinForms 风格）
+
+所有控件事件的处理器签名统一为：
+
+```cocoa
+public function OnCalcClick(sender: Object, e: EventArgs): void
+```
+
+`EventArgs` 定义在 `System.UI`。订阅语法与 WinForms 一致，事件值只写**函数名**：
+
+```cocoa
+// MainWindow.Design.co（InitializeComponent 内）
+_btnC.Click += OnCalcClick
+_btnBack.Click += OnCalcClick
+Load += OnMainWindowLoad
+
+// MainWindow.co
+public function OnCalcClick(sender: Object, e: EventArgs): void
+{
+    var text = ((Button)sender).Content
+    // ...
+}
+```
+
+有事件的控件/类型：
+
+| 类型 | 事件 |
+|------|------|
+| `Window` | `Load`、`Shown`、`FormClosing`、`FormClosed` |
+| `Control` | `MouseEnter`、`MouseLeave`、`GotFocus`、`LostFocus` |
+| `Button` | `Click` |
+| `TextBox` | `TextChanged` |
+| `CheckBox` / `RadioButton` | `CheckedChanged` |
+| `ComboBox` / `ListBox` | `SelectedIndexChanged` |
+
+- 同一个事件可绑定多个处理器（多播），`-=` 退订。
+- `Command`/`ICommand`、`ChangeCommand` 仅用于兼容旧文件；新代码优先事件。
+- IDE 设计器：双击控件（或事件页中的空事件行）自动生成默认处理器
+  `BtnBack_Click`、`Text1_TextChanged` 并跳转到代码；已有绑定时再双击只跳转。
+  双击窗体标题栏/空白处生成 `窗体类名_Load`。
 
 ## 5. 构建与测试
 
@@ -261,6 +302,7 @@ namespace DesignerDemo
             button1 = new Button()
             button1.Left = f32(20.0)
             ...
+            button1.Click += OnButton1Click
             canvas.Children.Add(button1)
             ResumeLayout()
         }
@@ -277,6 +319,10 @@ namespace DesignerDemo
         public constructor()
         {
             InitializeComponent()
+        }
+
+        public function OnButton1Click(sender: Object, e: EventArgs): void
+        {
         }
     }
 }
@@ -297,7 +343,7 @@ namespace DesignerDemo
 ## 7. 已知限制（R5c）
 
 - 控件集：尚无 `ListView/DataGrid` 等（后续切片）。
-- 无样式/属性继承/数据绑定/路由事件冒泡；`Click` 用 `ICommand` 单命令（无多播 `+=`）。
+- 无样式/属性继承/数据绑定/路由事件冒泡；事件为 WinForms 风格多播（`控件.事件 += 处理器`，`(Object, EventArgs)`）。
 - Grid 支持 Auto/Pixel/Star 与 Span；暂无 `SharedSizeGroup/GridSplitter/自动换行`。
 - 布局支持 `Margin` 与 `HorizontalAlignment/VerticalAlignment`；暂无 `Min/MaxWidth/Height`。
 - ComboBox 弹层暂无滚动条（最多 6 行）。
@@ -308,14 +354,18 @@ namespace DesignerDemo
   `ImGuiDrawList`/平台/渲染后端。
 - native 后端：保留式控件跨库虚表尚未支持 native 链接；`NativeUI` 改为低层 ImGui/DrawList 样例，
   保留式样例使用 IL/managed 后端。
-- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer；
+- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox；
   ComboBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
-- Avalonia IDE（`src/Cocoa.IDE`）已内置设计器：菜单「视图 > 窗体设计器…」或 `--designer` 启动；
-  C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
+- Avalonia IDE（`src/Cocoa.IDE`）内置设计器（VS WinForms 风格）：
+  - 菜单「视图 > 窗体设计器…」或 `--designer` 启动；设计器以 IDE 标签页打开。
+  - 设计器工具栏挂在 IDE 主工具栏下方（上下文工具栏）；右侧为属性/事件 + 文档大纲。
+  - 双击 `X.co`（窗体节点）进设计器；双击 `X.Design.co` 打开其生成代码文本；设计器内 F7 打开 `X.co`。
+  - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
+  - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
-- 宿主：承载 `cocoa_ui_skia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
+- 宿主：承载 `libCocoaUISkia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
   最小化/最大化/关闭）。边框缩放为非模态：每帧 `SetWindowPos`，缩放过程中控件持续
   重排/绘制（不消失、不白屏）。
   缺少 shim DLL 时窗口退回内建 `BUTTON` 类：标题栏正常，但渲染不可用（Skia 后端初始化

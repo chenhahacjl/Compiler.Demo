@@ -24,6 +24,8 @@ namespace System.UI.Controls
             _popupH = f32(0.0)
         }
 
+        public event SelectedIndexChanged: (Object, EventArgs) -> void
+
         public property Items: string[]
         {
             get
@@ -76,6 +78,7 @@ namespace System.UI.Controls
                 _selected = v
                 ClampTop()
                 InvalidateVisual()
+                SelectedIndexChanged(this, new EventArgs())
             }
         }
 
@@ -197,9 +200,9 @@ namespace System.UI.Controls
                 if _selected > 0
                 {
                     _selected = _selected - 1
+                    ClampTop()
+                    SelectedIndexChanged(this, new EventArgs())
                 }
-
-                ClampTop()
             }
 
             if vk == 40
@@ -207,9 +210,9 @@ namespace System.UI.Controls
                 if _selected + 1 < _items.Length
                 {
                     _selected = _selected + 1
+                    ClampTop()
+                    SelectedIndexChanged(this, new EventArgs())
                 }
-
-                ClampTop()
             }
 
             if vk == 13 || vk == 32
@@ -261,6 +264,7 @@ namespace System.UI.Controls
             if index >= 0
             {
                 _selected = index
+                SelectedIndexChanged(this, new EventArgs())
             }
 
             Hide()

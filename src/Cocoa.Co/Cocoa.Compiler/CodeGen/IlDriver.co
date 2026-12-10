@@ -1471,7 +1471,7 @@ namespace Cocoa.CodeGen
             var rqDesc = 0
             while rqDesc < reqCount[0]
             {
-                if reqKeys[rqDesc] == "DateTime.get_UtcNow0"
+                if reqKeys[rqDesc] == "DateTime.get_UtcNow0" || reqKeys[rqDesc] == "DateTime.get_Now0"
                 {
                     dateTimeDesc = "class:" + string(reqTypeRow[rqDesc]) + ":1:vt"
                 }
@@ -3122,7 +3122,7 @@ namespace Cocoa.CodeGen
                     !(targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")) &&
                     !(targetName == "Convert" && methodName == "FromHexString") &&
                     !(targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")) &&
-                    methodName != "UtcNowTicks"
+                    methodName != "UtcNowTicks" && methodName != "LocalNowTicks"
                 {
                     let fTarget = binder.GetClassFacadeTarget(facadeCi)
                     let argTypes = FacadeArgTypes(node)
@@ -3230,6 +3230,15 @@ namespace Cocoa.CodeGen
                     // B2：走延迟注册（TypeRef 行/签名在布局后解析），不再依赖理想父行 + PatchBclSig。
                     RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         "DateTime.get_UtcNow0", "System", "DateTime", true, "get_UtcNow", "class:System.DateTime", "", true)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DateTime.get_Ticks0", "System", "DateTime", true, "get_Ticks", "i64", "", false)
+                }
+                else if methodName == "LocalNowTicks"
+                {
+                    // 时钟原语（SDK ClockSyscall.LocalNowTicks）→ DateTime.get_Now + get_Ticks。
+                    // 与 UtcNowTicks 相同，只把取时属性换成 BCL 的本地时间 get_Now。
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DateTime.get_Now0", "System", "DateTime", true, "get_Now", "class:System.DateTime", "", true)
                     RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         "DateTime.get_Ticks0", "System", "DateTime", true, "get_Ticks", "i64", "", false)
                 }

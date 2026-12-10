@@ -590,7 +590,7 @@ CodeGen 1146/1146、Integration 292/292、SelfHosting 295/295（9 跳过）。
 缺 DLL/初始化失败回退 GDI；同时把文本从 8px/字符近似升级为真实字库度量。
 
 **新增库 `src/Cocoa.UI.Skia/`**：
-- `SkiaImports.co`：`cocoa_ui_skia.dll` stdcall 声明（create/resize/begin/draw_vertices/draw_text/present/measure/set_font_size）；
+- `SkiaImports.co`：`libCocoaUISkia.dll` stdcall 声明（create/resize/begin/draw_vertices/draw_text/present/measure/set_font_size）；
 - `SkiaRenderBackend.co`：`IRenderBackend` 实现（DIB 32bpp BGRA top-down + `sk_surface_new_raster_direct`；
   `sk_canvas_draw_vertices` / text blob；`TryCreate` 失败回退 GDI）；
 - `SkiaTextEngine.co`：`ITextEngine`（`sk_font_measure_text`，与绘制同字体）；
@@ -602,7 +602,7 @@ CodeGen 1146/1146、Integration 292/292、SelfHosting 295/295（9 跳过）。
 `CopyVertexData`/`CopyIndexData` 批量访问器，Skia 后端一帧一次跨界取数。
 
 **原生资产（方案 A 入库）**：`native/skia_shim.c` + `native/skia_shim.def`；
-SkiaSharp **2.88.9** 的 `win-x64/win-x86/libSkiaSharp.dll`；两套 `cocoa_ui_skia.dll`；
+SkiaSharp **2.88.9** 的 `win-x64/win-x86/libSkiaSharp.dll`；两套 `libCocoaUISkia.dll`；
 `LICENSE-SkiaSharp.txt` / `THIRD-PARTY-NOTICES-SkiaSharp.txt` / `SHA256SUMS.txt` / `README.md`；
 `tools/build-ui-shim.cmd`（x64 MinGW；x86 zig / `python -m ziglang` / i686 MinGW）。
 x86 链接 `.def` 以输出无 stdcall `@N` 修饰的导出名（Cocoa `import`/`GetProcAddress` 按裸名查找）。

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Cocoa.IDE.Design;
@@ -29,6 +30,15 @@ public sealed class DesignItem
 
     public int SelectedIndex { get; set; }
 
+    /// <summary>事件/命令表达式（写到 `控件.Command = ...`，如 `new CalcCommand(this, "1")`）。</summary>
+    public string Command { get; set; } = "";
+
+    /// <summary>事件绑定：事件名 → 处理器函数名（生成 `控件.事件 += 函数名`，签名 `(sender: Object, e: EventArgs)`）。</summary>
+    public Dictionary<string, string> Events { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>是否可获得焦点（按钮默认 true；键盘统一的窗体设为 false，避免 Enter 双触发）。</summary>
+    public bool Focusable { get; set; } = true;
+
     public string TypeName => Kind switch
     {
         DesignItemKind.TextBlock => "TextBlock",
@@ -40,7 +50,25 @@ public sealed class DesignItem
         _ => "Button",
     };
 
-    public DesignItem Clone() => (DesignItem)MemberwiseClone();
+    public DesignItem Clone()
+    {
+        var copy = new DesignItem
+        {
+            Name = Name,
+            Kind = Kind,
+            Left = Left,
+            Top = Top,
+            Width = Width,
+            Height = Height,
+            Text = Text,
+            SelectedIndex = SelectedIndex,
+            Command = Command,
+            Focusable = Focusable,
+        };
+        foreach (var pair in Events)
+            copy.Events[pair.Key] = pair.Value;
+        return copy;
+    }
 }
 
 /// <summary>设计期窗体文档（对应 Co 侧 DesignDocument）。</summary>
@@ -53,6 +81,9 @@ public sealed class DesignDocument
     public string Title { get; set; } = "Form1";
     public int Width { get; set; } = 640;
     public int Height { get; set; } = 480;
+
+    /// <summary>窗体级事件：事件名 → 处理器函数名（Load / Shown / FormClosing / FormClosed）。</summary>
+    public Dictionary<string, string> Events { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<DesignItem> Items => _items;
     public int Count => _items.Count;
@@ -156,6 +187,8 @@ public sealed class DesignDocument
             Width = Width,
             Height = Height,
         };
+        foreach (var pair in Events)
+            copy.Events[pair.Key] = pair.Value;
         foreach (var item in _items) copy.Add(item.Clone());
         return copy;
     }

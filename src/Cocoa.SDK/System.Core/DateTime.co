@@ -60,6 +60,36 @@ namespace System
             return new DateTime(ClockSyscall.UtcNowTicks())
         }
 
+        /// <summary>
+        /// 当前本地时间（等价 BCL `DateTime.Now`）。Cocoa 暂不支持静态属性，
+        /// 故以静态函数形式提供：`DateTime.Now()`。
+        /// </summary>
+        public static function Now(): DateTime
+        {
+            return new DateTime(ClockSyscall.LocalNowTicks())
+        }
+
+        /// <summary>今天（本地时间 00:00:00）。</summary>
+        public static function Today(): DateTime
+        {
+            let now = Now()
+            return now.Date
+        }
+
+        /// <summary>把 UTC 值转换为本地时间（按当前本地偏移）。</summary>
+        public function ToLocalTime(): DateTime
+        {
+            let offset = ClockSyscall.LocalNowTicks() - ClockSyscall.UtcNowTicks()
+            return new DateTime(_ticks + offset)
+        }
+
+        /// <summary>把本地值转换为 UTC（按当前本地偏移）。</summary>
+        public function ToUniversalTime(): DateTime
+        {
+            let offset = ClockSyscall.LocalNowTicks() - ClockSyscall.UtcNowTicks()
+            return new DateTime(_ticks - offset)
+        }
+
         public static function IsLeapYear(year: i32): bool
         {
             if year % 4 != 0

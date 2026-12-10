@@ -1,6 +1,6 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
 // Button —— 命令按钮（WPF/WinForms 语义）：指针按下并在内部抬起，或聚焦后 Enter/Space 触发。
-// Click 为单处理器函数值（Co 暂不支持多播 delegate）。
+// Click 事件处理器统一为 (sender: Object, e: EventArgs)，支持多播（+= / -=）。
 
 namespace System.UI.Controls
 {
@@ -19,8 +19,8 @@ namespace System.UI.Controls
             _dialogResult = DialogResult.None
         }
 
-        /// <summary>点击（命令执行之后触发；参数为当前按钮）。</summary>
-        public event Click: (Button) -> void
+        /// <summary>点击（命令执行之后触发；参数为 sender 与 EventArgs）。</summary>
+        public event Click: (Object, EventArgs) -> void
 
         /// <summary>点击后回写到所属窗体的结果并关闭窗口（WinForms Button.DialogResult）。</summary>
         public property DialogResult: DialogResult
@@ -143,7 +143,7 @@ namespace System.UI.Controls
                 _command.Execute()
             }
 
-            Click(this)
+            Click(this, new EventArgs())
 
             if i32(_dialogResult) != 0
             {

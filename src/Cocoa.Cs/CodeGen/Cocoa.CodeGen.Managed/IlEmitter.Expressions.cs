@@ -84,6 +84,17 @@ namespace Cocoa.CodeGen.Managed
                     il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeTicks);
                     break;
                 }
+                case BuiltinKind.LocalNowTicks:
+                {
+                    // DateTime.Now.Ticks（本地时间），发射形态与 UtcNowTicks 相同。
+                    il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeNow);
+                    var localSlot = _currentFunctionLocals!.Count;
+                    _currentFunctionLocals.Add(IlType.Class(_framework.DateTimeType, isValueType: true));
+                    il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)localSlot);
+                    il.Emit(IlOpCodeTable.Get("Ldloca"), (ushort)localSlot);
+                    il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeTicks);
+                    break;
+                }
                 case BuiltinKind.Exit:
                     il.Emit(IlOpCodeTable.Get("Call"), _framework.EnvironmentExit);
                     break;

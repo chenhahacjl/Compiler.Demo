@@ -43,7 +43,7 @@ public partial class EditorTabsViewModel : ObservableObject
 
     public void OpenFile(string filePath)
     {
-        var existing = Tabs.FirstOrDefault(t => t.FilePath == filePath);
+        var existing = Tabs.FirstOrDefault(t => t.FilePath == filePath && !t.IsDesigner);
         if (existing != null)
         {
             ActiveTab = existing;
@@ -53,6 +53,23 @@ public partial class EditorTabsViewModel : ObservableObject
         var tab = new EditorTabViewModel(filePath);
         Tabs.Add(tab);
         ActiveTab = tab;
+    }
+
+    /// <summary>以标签页打开窗体设计器（同文件复用同一标签；不弹窗）。</summary>
+    public EditorTabViewModel OpenDesigner(string designFilePath)
+    {
+        var existing = Tabs.FirstOrDefault(t =>
+            t.IsDesigner && string.Equals(t.FilePath, designFilePath, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            ActiveTab = existing;
+            return existing;
+        }
+
+        var tab = new EditorTabViewModel(designFilePath, isDesigner: true);
+        Tabs.Add(tab);
+        ActiveTab = tab;
+        return tab;
     }
 
     public void Activate(EditorTabViewModel tab)

@@ -20,6 +20,9 @@ public partial class EditorTabViewModel : ObservableObject
 
     public bool IsVirtual => ProjectProperties != null;
 
+    /// <summary>设计器标签：内容由内嵌设计器视图承载，不参与文本编辑/保存。</summary>
+    public bool IsDesigner { get; }
+
     public EditorTabViewModel(string filePath)
     {
         FilePath = filePath;
@@ -42,6 +45,17 @@ public partial class EditorTabViewModel : ObservableObject
         ProjectProperties = properties;
         FilePath = properties.ProjectFilePath + ".props";
         _displayName = properties.DisplayName;
+        _suppressDirty = true;
+        Content = "";
+        IsModified = false;
+    }
+
+    /// <summary>设计器标签：FilePath 指向 `.Design.co`，内容由设计器视图承载。</summary>
+    public EditorTabViewModel(string designFilePath, bool isDesigner)
+    {
+        IsDesigner = isDesigner;
+        FilePath = designFilePath;
+        _displayName = System.IO.Path.GetFileName(designFilePath) + " [设计]";
         _suppressDirty = true;
         Content = "";
         IsModified = false;

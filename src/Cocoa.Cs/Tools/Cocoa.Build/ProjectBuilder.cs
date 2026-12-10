@@ -611,29 +611,26 @@ namespace Cocoa.Build
             }
         }
 
-        /// <summary>条件复制引用产物到输出目录：源与目标的 Length + LastWriteTimeUtc 相同则跳过。</summary>
+        /// <summary>
+        /// 条件复制引用的运行期依赖到输出目录：只复制外部 <c>.dll</c>
+        /// （源与目标的 Length + LastWriteTimeUtc 相同则跳过）。
+        /// <c>.coa</c> 是编译期元数据，不是运行期依赖：Cocoa 库的 <c>.coa</c> 留在库自身
+        /// <c>bin/&lt;Config&gt;/</c>；消费方运行期只需 <c>X.Managed.dll</c>（由
+        /// <see cref="EnsureManagedDlls(IEnumerable{ValueTuple{string,string}}, string, IlTarget, TextWriter)"/>
+        /// 按需生成），因此不再把引用库的 <c>.coa</c> 复制进 exe 输出目录。
+        /// </summary>
         private static void CopyReferencesToOutput(IReadOnlyList<string> references, string outputDirectory)
         {
             Directory.CreateDirectory(outputDirectory);
 
             foreach (var reference in references)
             {
-                var extension = Path.GetExtension(reference);
-                if (!extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) &&
-                    !extension.Equals(".coa", StringComparison.OrdinalIgnoreCase))
+                if (!Path.GetExtension(reference).Equals(".dll", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
                 if (!File.Exists(reference))
-                {
-                    continue;
-                }
-
-                // 系统库 .coa（SDK 自动提供）不复制进输出目录——运行期不加载 .coa（只用 X.Managed.dll），
-                // 且避免 894KB 级系统库污染每个 bin/ 产物。
-                if (extension.Equals(".coa", StringComparison.OrdinalIgnoreCase) &&
-                    Cocoa.CodeAnalysis.Serialization.SystemLibrary.TryResolveCoaPath(Path.GetFileNameWithoutExtension(reference)) != null)
                 {
                     continue;
                 }

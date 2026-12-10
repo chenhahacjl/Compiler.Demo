@@ -49,7 +49,7 @@ Cocoa.CodeGen.Native: PE / ELF
 | `Platform/IPlatformWindow` | ⚠️ 需收口 | `Create(style, exStyle, showCmd)` 是 Win32 概念 |
 | `Platform/IClipboard` | ✅ 接缝 | `GetText/SetText` |
 | `Backends/Win32*` | ❌ Windows | 需 SDL3 / X11 实现 |
-| `System.UI.Skia` | ⚠️ 半可移植 | 依赖 Windows shim `cocoa_ui_skia.dll` |
+| `System.UI.Skia` | ⚠️ 半可移植 | 依赖 Windows shim `libCocoaUISkia.dll` |
 | `Cocoa.CodeGen.Native` | ✅ 已有 Linux | ELF + syscall 运行时 |
 | managed 目标 `net48` | ⚠️ Windows | Linux 走 native ELF（或另行评估 .NET/Mono） |
 

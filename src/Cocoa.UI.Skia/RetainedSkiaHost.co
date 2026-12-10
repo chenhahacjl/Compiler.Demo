@@ -27,7 +27,7 @@ namespace System.UI.Skia
                 if factory.LastError == 2
                 {
                     var dialogs = new Win32MessageBox()
-                    dialogs.ShowError("Cocoa.UI", "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。")
+                    dialogs.ShowError("Cocoa.UI", "无法初始化 Skia 渲染后端。请确认 libCocoaUISkia.dll 与 libSkiaSharp.dll 位于程序目录。")
                     return 2
                 }
 

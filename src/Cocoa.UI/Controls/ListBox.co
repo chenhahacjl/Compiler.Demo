@@ -28,7 +28,7 @@ namespace System.UI.Controls
         }
 
         /// <summary>选中项变化（参数为当前 ListBox；无订阅者时安全跳过）。</summary>
-        public event SelectedIndexChanged: (ListBox) -> void
+        public event SelectedIndexChanged: (Object, EventArgs) -> void
 
         public property Count: i32
         {
@@ -66,7 +66,7 @@ namespace System.UI.Controls
                 _selected = next
                 EnsureVisible()
                 InvalidateVisual()
-                SelectedIndexChanged(this)
+                SelectedIndexChanged(this, new EventArgs())
             }
         }
 
@@ -187,7 +187,7 @@ namespace System.UI.Controls
             _offset = f32(0.0)
             InvalidateMeasure()
             InvalidateVisual()
-            SelectedIndexChanged(this)
+            SelectedIndexChanged(this, new EventArgs())
         }
 
         public function RemoveAt(index: i32): void
@@ -222,7 +222,7 @@ namespace System.UI.Controls
             ClampOffset()
             InvalidateMeasure()
             InvalidateVisual()
-            SelectedIndexChanged(this)
+            SelectedIndexChanged(this, new EventArgs())
         }
 
         /// <summary>布局后重新约束滚动偏移并确保选中项可见（选中可能发生在布局之前）。</summary>

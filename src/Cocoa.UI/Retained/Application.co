@@ -49,6 +49,9 @@ namespace System.UI
 
             var io = new ImGuiIO()
             _io = io
+            // 首次显示：客户区尺寸就绪后触发 Load（WinForms Form.Load / WPF Loaded）。
+            window.SetClientSize(host.Width(), host.Height())
+            window.OnLoad()
             var lastNow = host.NowMillis()
             var running = true
             while running && !_exitRequested && !window.IsClosed()
@@ -141,6 +144,9 @@ namespace System.UI
             {
                 var io = new ImGuiIO()
                 _io = io
+                // 对话框首次显示：客户区尺寸就绪后触发 Load。
+                dialog.SetClientSize(host.Width(), host.Height())
+                dialog.OnLoad()
                 var lastNow = host.NowMillis()
                 var running = true
                 while running && !_exitRequested && !dialog.IsClosed()

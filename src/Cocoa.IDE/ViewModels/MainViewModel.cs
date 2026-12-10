@@ -124,10 +124,10 @@ public partial class MainViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
             SettingsService.Current.AddRecent(SettingsService.Current.Settings.RecentFiles, path);
 
-        // 若该文件已在任意窗口打开，直接激活对应标签
+        // 若该文件已在任意窗口打开为文本标签，直接激活（设计器标签不算）。
         foreach (var set in EditorTabsRegistry.All)
         {
-            var existing = set.Tabs.FirstOrDefault(t => t.FilePath == path);
+            var existing = set.Tabs.FirstOrDefault(t => t.FilePath == path && !t.IsDesigner);
             if (existing != null)
             {
                 set.Activate(existing);
@@ -144,6 +144,33 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>通知主窗口激活某标签（供浮窗拖回/错误导航使用）。</summary>
     public event Action<string>? FileActivated;
+
+    /// <summary>请求主窗口打开窗体设计器（传入 `.Design.co` 路径）。</summary>
+    public event Action<string>? DesignerRequested;
+
+    /// <summary>
+    /// F7：代码 ⇄ 设计器（VS 同款）。
+    /// 当前文档是 `X.co` 且存在 `X.Design.co` → 打开设计器；
+    /// 当前文档是 `X.Design.co` → 打开 `X.co` 代码。
+    /// </summary>
+    [RelayCommand]
+    private void ToggleDesigner()
+    {
+        var path = EditorTabs.ActiveTab?.FilePath
+                   ?? (SolutionTree.SelectedNode is { FullPath: not null } node ? node.FullPath : null);
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        if (path.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenFile(path[..^".Design.co".Length] + ".co");
+            return;
+        }
+
+        var design = path[..^".co".Length] + ".Design.co";
+        if (File.Exists(design))
+            DesignerRequested?.Invoke(design);
+    }
 
     private void Reanalyze(EditorTabViewModel tab)
     {

@@ -1,6 +1,6 @@
 // Cocoa UI 库 · System.UI（namespace System.UI.Backends）
 // Win32 import 声明（IL 后端：string 经 CLR 编组 LPWSTR；句柄/指针一律 nint）。
-// 轮询架构：Skia 宿主优先用 cocoa_ui_skia.dll 注册的 "CocoaHostWindow" 类建顶层窗口，
+// 轮询架构：Skia 宿主优先用 libCocoaUISkia.dll 注册的 "CocoaHostWindow" 类建顶层窗口，
 // 缺失时回退内建 "BUTTON" 类（规避 WNDCLASSEX 结构体指针；语言暂无取址/内存写原语）；
 // 消息自 PeekMessage 取样后 Dispatch，让系统标题栏（最小化/最大化/关闭/拖动）生效；绘制仍为自绘。
 
@@ -22,6 +22,7 @@ namespace System.UI.Backends
             static stdcall function ReleaseDC(hWnd: nint, hDC: nint): i32
             static stdcall function GetClientRect(hWnd: nint, lpRect: i32[]): i32
             static stdcall function GetWindowRect(hWnd: nint, lpRect: i32[]): i32
+            static stdcall function AdjustWindowRectEx(lpRect: i32[], dwStyle: i32, bMenu: i32, dwExStyle: i32): i32
             static stdcall function ClientToScreen(hWnd: nint, lpPoint: i32[]): i32
             static stdcall function SetWindowPos(hWnd: nint, hWndInsertAfter: nint, x: i32, y: i32, cx: i32, cy: i32, uFlags: i32): i32
             static stdcall function PeekMessageW(lpMsg: i32[], hWnd: nint, wMsgFilterMin: i32, wMsgFilterMax: i32, wRemoveMsg: i32): i32

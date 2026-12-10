@@ -34,6 +34,17 @@ public partial class EditorPane : UserControl
     /// <summary>用户点击断点边距切换某行断点。</summary>
     public event Action<int>? BreakpointToggled;
 
+    /// <summary>设计器内按 F7：请求打开对应窗体代码。</summary>
+    public event Action<string>? DesignerCodeRequested;
+
+    /// <summary>设计器双击控件/事件：打开代码并定位到处理器（path, 函数名）。</summary>
+    public event Action<string, string>? DesignerCodeNavigateRequested;
+
+    /// <summary>当前活动标签对应的设计器（非设计器标签为 null），供主窗口挂载设计器工具栏。</summary>
+    public event Action<Design.DesignerView?>? ActiveDesignerChanged;
+
+    private readonly Dictionary<string, Design.DesignerView> _designerViews = new(StringComparer.OrdinalIgnoreCase);
+
     private CompletionWindow? _completionWindow;
 
     private readonly Action<string, ImmutableArray<Diagnostic>> _diagnosticsHandler;
@@ -282,6 +293,13 @@ public partial class EditorPane : UserControl
     {
         var tab = EditorTabs?.ActiveTab;
         if (tab == null || string.IsNullOrEmpty(tab.FilePath)) return;
+        if (tab.IsDesigner)
+        {
+            // 设计器标签由设计器自己的 Save 写盘（Ctrl+S 也会到这里）。
+            if (_designerViews.TryGetValue(tab.FilePath, out var designer))
+                designer.SaveFile();
+            return;
+        }
         try
         {
             File.WriteAllText(tab.FilePath, tab.Content);
@@ -331,6 +349,21 @@ public partial class EditorPane : UserControl
             if (e.PropertyName == nameof(EditorTabsViewModel.ActiveTab))
                 OnActiveTabChanged();
         };
+
+        tabs.Tabs.CollectionChanged += (_, e) =>
+        {
+            if (e.OldItems == null) return;
+            foreach (var item in e.OldItems)
+            {
+                if (item is EditorTabViewModel { IsDesigner: true } removed &&
+                    _designerViews.Remove(removed.FilePath, out var view) &&
+                    ReferenceEquals(DesignerPanel.Content, view))
+                {
+                    DesignerPanel.Content = null;
+                }
+            }
+        };
+
         OnActiveTabChanged();
     }
 
@@ -350,9 +383,38 @@ public partial class EditorPane : UserControl
         EditorHost.SetDiagnostics(tab.Diagnostics);
     }
 
+    private Design.DesignerView GetOrCreateDesignerView(string path)
+    {
+        if (_designerViews.TryGetValue(path, out var existing))
+            return existing;
+
+        var view = new Design.DesignerView(path);
+        view.ExternalCodeEditor = true;
+        view.CodeRequested += code => DesignerCodeRequested?.Invoke(code);
+        view.CodeNavigateRequested += (code, member) => DesignerCodeNavigateRequested?.Invoke(code, member);
+        _designerViews[path] = view;
+        return view;
+    }
+
     private void OnActiveTabChanged()
     {
         var tab = EditorTabs?.ActiveTab;
+
+        // 主工具栏上的设计器上下文工具栏（进入/离开设计器标签时切换）。
+        ActiveDesignerChanged?.Invoke(tab is { IsDesigner: true } ? GetOrCreateDesignerView(tab.FilePath) : null);
+
+        // 设计器标签：显示内嵌设计器（覆盖编辑器），与代码标签共用标签栏。
+        if (tab is { IsDesigner: true })
+        {
+            _syncingEditor = false;
+            PropertiesDocPanel.IsVisible = false;
+            EmptyStatePanel.IsVisible = false;
+            DesignerPanel.Content = GetOrCreateDesignerView(tab.FilePath);
+            DesignerPanel.IsVisible = true;
+            return;
+        }
+
+        DesignerPanel.IsVisible = false;
 
         // 项目属性虚拟标签：显示属性页（覆盖编辑器）
         if (tab is { IsVirtual: true })

@@ -21,6 +21,7 @@
         <KeyBinding Gesture="F5"      Command="{Binding DebugStartCommand}" />
         <KeyBinding Gesture="Ctrl+F5" Command="{Binding RunCommand}" />
         <KeyBinding Gesture="F10"     Command="{Binding DebugStepOverCommand}" />
+        <KeyBinding Gesture="F7"      Command="{Binding ToggleDesignerCommand}" />
         <KeyBinding Gesture="F11"     Command="{Binding DebugStepIntoCommand}" />
         <KeyBinding Gesture="Shift+F11" Command="{Binding DebugStepOutCommand}" />
     </Window.KeyBindings>
@@ -101,22 +102,26 @@
                 BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="4,2">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <Button Content="➕" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}" />
-                <Button Content="📂" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}" />
-                <Button Content="📁" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}" />
-                <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                <Button Content="↩" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}" />
-                <Button Content="↪" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}" />
-                <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                <Button Content="✂" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}" />
-                <Button Content="📋" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}" />
-                <Button Content="📥" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}" />
-                <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                <Button Content="🔨" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}" />
-                <Button Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
-                <Button Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
-                <Button Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
+            <StackPanel Orientation="Vertical" Spacing="4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="➕" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}" />
+                    <Button Content="📂" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}" />
+                    <Button Content="📁" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}" />
+                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
+                    <Button Content="↩" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}" />
+                    <Button Content="↪" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}" />
+                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
+                    <Button Content="✂" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}" />
+                    <Button Content="📋" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}" />
+                    <Button Content="📥" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}" />
+                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
+                    <Button Content="🔨" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}" />
+                    <Button Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
+                    <Button Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
+                    <Button Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
+                </StackPanel>
+                <!-- 设计器上下文工具栏：打开窗体设计器标签时显示在工具栏下方 -->
+                <ContentControl x:Name="DesignerToolbarHost" IsVisible="False" />
             </StackPanel>
         </Border>
 
@@ -174,8 +179,7 @@
                                   Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                   BorderThickness="0" Padding="4"
                                   SelectionChanged="OnTreeSelectionChanged"
-                                  ContextRequested="OnSolutionTreeContextRequested"
-                                  DoubleTapped="OnTreeDoubleTapped">
+                                  ContextRequested="OnSolutionTreeContextRequested">
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />

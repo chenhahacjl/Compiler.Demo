@@ -1,4 +1,4 @@
-﻿<Project Version="1">
+<Project Version="1">
   <PropertyGroup Label="Language">
     <Language>Cocoa</Language>
   </PropertyGroup>
@@ -22,7 +22,7 @@
     <Reference Include="../../../../src/Cocoa.UI.Skia/System.UI.Skia.coproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="../../../../src/Cocoa.UI.Skia/native/win-x64/cocoa_ui_skia.dll" CopyToOutput="true" />
+    <Content Include="../../../../src/Cocoa.UI.Skia/native/win-x64/libCocoaUISkia.dll" CopyToOutput="true" />
     <Content Include="../../../../src/Cocoa.UI.Skia/native/win-x64/libSkiaSharp.dll" CopyToOutput="true" />
   </ItemGroup>
 </Project>

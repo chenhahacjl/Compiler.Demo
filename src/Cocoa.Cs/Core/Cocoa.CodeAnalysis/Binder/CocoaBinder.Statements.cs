@@ -1701,7 +1701,23 @@ namespace Cocoa.CodeAnalysis.Binder
                 var groupCandidates = _currentClass.GetMethods(name).Where(m => !m.IsConstructor).ToImmutableArray();
                 if (groupCandidates.Length == 1)
                 {
-                    return CreateFunctionValue(syntax, receiver: null, groupCandidates[0]);
+                    var method = groupCandidates[0];
+                    BoundExpression? receiver = null;
+                    if (!method.IsStatic)
+                    {
+                        // 实例方法组必须捕获当前实例，否则委托 target 为 null（newobj 抛
+                        // "Delegate to an instance method cannot have null 'this'"）。
+                        if (_function?.IsStatic == true)
+                        {
+                            _diagnostics.ReportError(syntax.IdentifierToken.Location,
+                                $"静态方法中不能引用实例方法 '{name}' 作为函数值。");
+                            return new BoundErrorExpression(syntax);
+                        }
+
+                        receiver = new BoundThisExpression(syntax, _currentClass);
+                    }
+
+                    return CreateFunctionValue(syntax, receiver, method);
                 }
             }
 

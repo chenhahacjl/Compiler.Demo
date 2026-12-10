@@ -28,7 +28,7 @@
 ### 2.1 一行启动（推荐，WinForms 风格）
 
 推荐 `RetainedSkiaHost.Run`：一行完成建窗、消息泵、双缓冲、退出清理，默认 **Skia 软件光栅**；
-`cocoa_ui_skia.dll` / `libSkiaSharp.dll` 缺失或初始化失败时明确报错退出（不再回退 GDI）。只需描述界面：
+`libCocoaUISkia.dll` / `libSkiaSharp.dll` 缺失或初始化失败时明确报错退出（不再回退 GDI）。只需描述界面：
 
 ```cocoa
 using System
@@ -59,7 +59,7 @@ function Main(): i32
 返回码：`0` 正常退出（ESC/窗口消失）、`1` 建窗失败、`2` 渲染后端初始化失败（缺 DLL/初始化失败）。
 需要自定义容量时用 `RetainedSkiaHost.RunWith(window, capacity)`。
 
-**部署**：需要 exe 同目录有 `cocoa_ui_skia.dll` 与 `libSkiaSharp.dll`（见 §4.3）。
+**部署**：需要 exe 同目录有 `libCocoaUISkia.dll` 与 `libSkiaSharp.dll`（见 §4.3）。
 GDI 后端已移除，所有渲染都走 Skia。
 
 **无控制台窗口**：在 `.coproj` 的 Output 组加 `<Subsystem>Windows</Subsystem>`（默认为 `Console`）。
@@ -72,7 +72,7 @@ native exe 与托管 exe/apphost 都会写入 PE 子系统 2；不设置时双�
   <Reference Include="../../src/Cocoa.UI.Skia/System.UI.Skia.coproj" />
 </ItemGroup>
 <ItemGroup>
-  <Content Include="../../src/Cocoa.UI.Skia/native/win-x64/cocoa_ui_skia.dll" CopyToOutput="true" />
+  <Content Include="../../src/Cocoa.UI.Skia/native/win-x64/libCocoaUISkia.dll" CopyToOutput="true" />
   <Content Include="../../src/Cocoa.UI.Skia/native/win-x64/libSkiaSharp.dll" CopyToOutput="true" />
 </ItemGroup>
 ```
@@ -276,7 +276,7 @@ gui.SetFocus(0)                       // 清除焦点
 | `RenderBackendKind` | `Skia` 后端标识（GDI 后端已移除） |
 | `Win32RenderTarget` | `IRenderTarget` 的 Win32 窗口实现 |
 | `ITextEngine` | 文本度量抽象（`Measure(text)`）；Skia 后端提供实现 |
-| `SkiaRenderBackend` | `System.UI.Skia` 的软件光栅实现（经 `cocoa_ui_skia.dll` → `libSkiaSharp`） |
+| `SkiaRenderBackend` | `System.UI.Skia` 的软件光栅实现（经 `libCocoaUISkia.dll` → `libSkiaSharp`） |
 
 > Skia 为唯一渲染后端；GDI 后端已移除。
 > 后端的 `TextEngine()` 在初始化后注入窗口，控件/文本按真实字库度量。
@@ -301,7 +301,7 @@ gui.SetFocus(0)                       // 清除焦点
 
 | 文件 | 职责 |
 |------|------|
-| `SkiaImports.co` | `cocoa_ui_skia.dll` 的 stdcall extern 声明（创建/尺寸/清屏/顶点/文本/呈现/度量） |
+| `SkiaImports.co` | `libCocoaUISkia.dll` 的 stdcall extern 声明（创建/尺寸/清屏/顶点/文本/呈现/度量） |
 | `SkiaRenderBackend.co` | `IRenderBackend` 实现：DIB surface + `sk_canvas_draw_vertices` / text blob；`TryCreate` 失败返回 null |
 | `SkiaTextEngine.co` | `ITextEngine`：`sk_font_measure_text`（与绘制同字体） |
 | `RetainedSkiaHost.co` | 保留式桌面入口 `Run` / `RunWith`：Win32 窗口 + Skia 后端 |
@@ -312,8 +312,8 @@ gui.SetFocus(0)                       // 清除焦点
 src/Cocoa.UI.Skia/native/
 ├── skia_shim.c                 # 自研 C shim：LoadLibraryW("libSkiaSharp.dll") + GetProcAddress
 ├── skia_shim.def               # x86 导出名（去掉 stdcall @N 修饰）
-├── win-x64/{cocoa_ui_skia.dll, libSkiaSharp.dll}
-├── win-x86/{cocoa_ui_skia.dll, libSkiaSharp.dll}
+├── win-x64/{libCocoaUISkia.dll, libSkiaSharp.dll}
+├── win-x86/{libCocoaUISkia.dll, libSkiaSharp.dll}
 ├── LICENSE-SkiaSharp.txt / THIRD-PARTY-NOTICES-SkiaSharp.txt
 ├── SHA256SUMS.txt
 └── README.md

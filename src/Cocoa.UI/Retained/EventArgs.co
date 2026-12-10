@@ -1,0 +1,30 @@
+// Cocoa UI 库 · System.UI
+// EventArgs —— 事件参数基类。所有 UI 事件统一为 WinForms 风格：
+//   public event Xxx: (Object, EventArgs) -> void
+// 设计器里只填一个函数名，生成 `控件.Xxx += 函数名`，处理器签名写 (sender: Object, e: EventArgs)。
+
+namespace System.UI
+{
+    public class EventArgs
+    {
+        private field _handled: bool
+
+        public constructor()
+        {
+            _handled = false
+        }
+
+        /// <summary>事件是否已处理（保留位，Windows 兼容语义）。</summary>
+        public property Handled: bool
+        {
+            get
+            {
+                return _handled
+            }
+            set
+            {
+                _handled = value
+            }
+        }
+    }
+}

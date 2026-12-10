@@ -180,6 +180,9 @@
                     </StackPanel>
                 </ScrollViewer>
             </Border>
+            <!-- 窗体设计器标签页（与代码标签同一标签栏，不弹窗；不透明底遮住编辑器内容） -->
+            <ContentControl x:Name="DesignerPanel" IsVisible="False"
+                            Background="{DynamicResource EditorBackgroundBrush}" />
         </Grid>
     </DockPanel>
 </UserControl>
