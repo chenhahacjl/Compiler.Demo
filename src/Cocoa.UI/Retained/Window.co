@@ -416,6 +416,56 @@ namespace System.UI
             }
         }
 
+        /// <summary>容器可用区域（WinForms Form.DisplayRectangle：客户区扣除 Padding）。</summary>
+        public override property DisplayRectangle: Rect
+        {
+            get
+            {
+                let x = _padding
+                let y = _padding
+                var w = _clientW - _padding * f32(2.0)
+                var h = _clientH - _padding * f32(2.0)
+                if w < f32(0.0)
+                {
+                    w = f32(0.0)
+                }
+
+                if h < f32(0.0)
+                {
+                    h = f32(0.0)
+                }
+
+                return new Rect(x, y, w, h)
+            }
+        }
+
+        /// <summary>
+        /// 执行一次完整布局（WinForms PerformLayout）：测量 + 排列内容，随后派发 OnLayout。
+        /// 布局挂起期间只记录 pending，恢复时由 ResumeLayout 触发。
+        /// </summary>
+        public override function PerformLayoutCore(): void
+        {
+            if IsLayoutSuspended()
+            {
+                return
+            }
+
+            if _content != null
+            {
+                let innerW = _clientW - _padding * f32(2.0)
+                let innerH = _clientH - _padding * f32(2.0)
+                let engine = LayoutEngine
+                if !engine.Layout(this, new LayoutEventArgs(_content, "PerformLayout"))
+                {
+                    engine.Measure(_content, innerW, innerH)
+                    engine.Arrange(_content, _padding, _padding, innerW, innerH)
+                }
+            }
+
+            _layoutDirty = false
+            OnLayout(new LayoutEventArgs(_content, "PerformLayout"))
+        }
+
         /// <summary>兼容入口：等价于 ActiveControl = c。</summary>
         public function SetFocused(c: Control): void
         {
@@ -648,15 +698,15 @@ namespace System.UI
         {
             if _layoutDirty
             {
-                if _content != null
+                if IsLayoutSuspended()
                 {
-                    let innerW = _clientW - _padding * f32(2.0)
-                    let innerH = _clientH - _padding * f32(2.0)
-                    _content.MeasureIn(innerW, innerH)
-                    _content.ArrangeIn(_padding, _padding, innerW, innerH)
+                    // 挂起期间不打断绘制，但清掉脏标记避免每帧空转；恢复时统一布局。
+                    _layoutDirty = false
                 }
-
-                _layoutDirty = false
+                else
+                {
+                    PerformLayout()
+                }
             }
 
             var bg = _background

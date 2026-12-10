@@ -78,6 +78,28 @@ namespace System.UI.Controls
             }
         }
 
+        public override property DisplayRectangle: Rect
+        {
+            get
+            {
+                let x = _bounds.X + _padding
+                let y = _bounds.Y + _padding
+                var w = _bounds.Width - _padding * f32(2.0)
+                var h = _bounds.Height - _padding * f32(2.0)
+                if w < f32(0.0)
+                {
+                    w = f32(0.0)
+                }
+
+                if h < f32(0.0)
+                {
+                    h = f32(0.0)
+                }
+
+                return new Rect(x, y, w, h)
+            }
+        }
+
         public override function Measure(availableW: f32, availableH: f32): void
         {
             let innerW = availableW - _padding * f32(2.0)

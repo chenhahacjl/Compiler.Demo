@@ -1225,6 +1225,23 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         EvaluateFunction/Evaluate` 统一使用规范符号（参数局部槽与 body 对齐）。
       - 测试：`FacadeResolutionTests`（先污染外部类型缓存再编译 `i32.Parse`）；全量连续 3 次
         2034/2034；CodeGen Il 173/173。
+    - **P3：布局门面 LayoutEngine + PerformLayout/Suspend/Resume + Dock/Anchor（2026-12-10）**：
+      - 新增 `Retained/LayoutEngine.co`：`LayoutEngine`（`Measure/Arrange` 扩展点 +
+        `Layout(container,args)` 整体接管）、`LayoutEventArgs`、`LayoutEngines.Default()`。
+      - `UIElement`：`LayoutEngine`/`AutoSize`/`DockStyle`/`Anchor`/`DisplayRectangle`、
+        `PerformLayout()`、`SuspendLayout()/ResumeLayout(bool)`、`OnLayout(args)`、
+        `PerformLayoutCore()`（Window 覆盖）、`IsLayoutSuspended()`。
+      - `Window`：布局代码从 `RenderTo` 抽到 `PerformLayoutCore`；`DisplayRectangle` 扣 Padding；
+        挂起期间清脏标记避免空转，恢复时统一布局。
+      - `Panel` 改为可实例化的默认容器：按 `DockStyle`（含 Fill）与 `Anchor`（WinForms 位值）
+        排列非 Dock 子元素；`Border` 增加 `DisplayRectangle`。
+      - 同时修复编译器实例成员重载解析缺陷：原 `classType.GetMethod(name)` 只取第一个同名方法，
+        `f(false)` 会错误绑定到 `f()`；改为 `GetMethods(name)`（继承链去重 override）+
+        `ResolveMemberOverload`。`ResumeLayout()/ResumeLayout(bool)` 因此可按 WinForms 语义工作。
+      - 测试：新增 `RetainedLayoutEngineTests`（PerformLayout/Suspend/Resume/OnLayout、
+        Dock/Anchor/AutoSize、自定义 LayoutEngine 接管）。
+      - 验证：CodeAnalysis 2037/2037、Integration 294/294、CodeGen Il 173/173；System.UI/Skia +
+        8 个 managed 样例 + NativeUI 重建并 5s 冒烟；RetainedUI 截图布局无回归。
 
 
 ---

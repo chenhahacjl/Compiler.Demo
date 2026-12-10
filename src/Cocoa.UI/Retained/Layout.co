@@ -66,6 +66,30 @@ namespace System.UI
         Bottom = 3,
     }
 
+    /// <summary>WinForms DockStyle：默认 Panel/窗口内容布局使用（None/Top/Bottom/Left/Right/Fill）。</summary>
+    public enum DockStyle
+    {
+        None = 0,
+        Top = 1,
+        Bottom = 2,
+        Left = 3,
+        Right = 4,
+        Fill = 5,
+    }
+
+    /// <summary>
+    /// WinForms AnchorStyles 位值（数值与 .NET 一致）。Cocoa 暂不支持 enum 位运算，
+    /// 以 i32 组合使用：`Anchor = AnchorStyles.Top | AnchorStyles.Left`。
+    /// </summary>
+    public static class AnchorStyles
+    {
+        public static field None: i32 = 0
+        public static field Top: i32 = 1
+        public static field Bottom: i32 = 2
+        public static field Left: i32 = 4
+        public static field Right: i32 = 8
+    }
+
     /// <summary>行/列的尺寸：Auto 按内容、Pixel 固定、Star 按权重分配剩余空间。</summary>
     public class GridLength
     {

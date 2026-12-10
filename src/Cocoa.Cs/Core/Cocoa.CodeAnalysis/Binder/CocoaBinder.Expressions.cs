@@ -1704,18 +1704,42 @@ namespace Cocoa.CodeAnalysis.Binder
                     return new BoundErrorExpression(syntax);
                 }
 
-                var method = classType.GetMethod(identifier);
-                if (method != null)
+                var instanceMethods = ImmutableArray.CreateBuilder<FunctionSymbol>();
+                foreach (var candidateMethod in classType.GetMethods(identifier))
                 {
-                    if (!IsAccessibleMember(method.Visibility, method.ContainingClass!))
+                    if (candidateMethod.IsStatic || candidateMethod.IsConstructor)
                     {
-                        _diagnostics.ReportCannotAccessMember(syntax.IdentifierToken.Location, identifier, method.Visibility);
+                        continue;
+                    }
+
+                    // 继承链由派生到基类遍历：同签名只保留最派生实现（override 不构成重载歧义）。
+                    var overridden = false;
+                    foreach (var kept in instanceMethods)
+                    {
+                        if (SameMethodSignature(kept, candidateMethod))
+                        {
+                            overridden = true;
+                            break;
+                        }
+                    }
+
+                    if (!overridden)
+                    {
+                        instanceMethods.Add(candidateMethod);
+                    }
+                }
+
+                if (instanceMethods.Count > 0)
+                {
+                    var method = ResolveMemberOverload(syntax.IdentifierToken.Location, identifier, instanceMethods.ToImmutable(), boundArguments.ToImmutable());
+                    if (method == null)
+                    {
                         return new BoundErrorExpression(syntax);
                     }
 
-                    if (method.Parameters.Length != syntax.Arguments.Count && syntax.Arguments.Count < RequiredParameterCount(method.Parameters))
+                    if (!IsAccessibleMember(method.Visibility, method.ContainingClass!))
                     {
-                        _diagnostics.ReportWrongArgumentCount(syntax.IdentifierToken.Location, identifier, method.Parameters.Length, syntax.Arguments.Count);
+                        _diagnostics.ReportCannotAccessMember(syntax.IdentifierToken.Location, identifier, method.Visibility);
                         return new BoundErrorExpression(syntax);
                     }
 
@@ -2759,9 +2783,30 @@ namespace Cocoa.CodeAnalysis.Binder
             return ResolveOverloadByScore(syntax.Identifier.Location, syntax.Identifier.Text, candidates, arguments);
         }
 
-        private FunctionSymbol? ResolveMemberOverload(TextLocation location, string name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<BoundExpression> arguments)
+        /// <summary>实例方法同签名判定（名 + 形参类型/byref，用于继承链 override 去重）。</summary>
+        private static bool SameMethodSignature(FunctionSymbol a, FunctionSymbol b)
         {
-            if (candidates.Length == 1)
+            if (a.Name != b.Name || a.Parameters.Length != b.Parameters.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < a.Parameters.Length; i++)
+            {
+                if (a.Parameters[i].Type != b.Parameters[i].Type ||
+                    a.Parameters[i].IsByRef != b.Parameters[i].IsByRef ||
+                    a.Parameters[i].IsRef != b.Parameters[i].IsRef ||
+                    a.Parameters[i].IsOut != b.Parameters[i].IsOut)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private FunctionSymbol? ResolveMemberOverload(TextLocation location, string name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<BoundExpression> arguments)
+        {            if (candidates.Length == 1)
             {
                 var only = candidates[0];
                 if (!ArgumentCountFits(only.Parameters, arguments.Length))

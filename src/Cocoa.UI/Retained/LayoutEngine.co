@@ -1,0 +1,67 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// LayoutEngine —— WinForms 布局门面（最小面）：
+//   LayoutEngine.Measure/Arrange 是容器排列子元素的扩展点；
+//   Layout(container, args) 允许自定义引擎整体接管一次布局。
+// 默认引擎直接委托 UIElement.MeasureIn/ArrangeIn（保持既有容器实现）。
+//
+// LayoutEventArgs —— 布局事件参数（AffectedControl/AffectedProperty），
+//   Window.PerformLayout 完成后经 UIElement.OnLayout 派发。
+
+namespace System.UI
+{
+    /// <summary>布局事件参数（WinForms LayoutEventArgs 最小面）。</summary>
+    public class LayoutEventArgs
+    {
+        public field AffectedControl: UIElement
+        public field AffectedProperty: string
+
+        public constructor(affectedControl: UIElement, affectedProperty: string)
+        {
+            AffectedControl = affectedControl
+            AffectedProperty = affectedProperty
+        }
+    }
+
+    /// <summary>
+    /// 布局引擎门面：容器可替换 Measure/Arrange 行为；默认实现委托容器自身。
+    /// </summary>
+    public class LayoutEngine
+    {
+        /// <summary>测量子元素（带 Margin）。</summary>
+        public virtual function Measure(child: UIElement, availableW: f32, availableH: f32): void
+        {
+            child.MeasureIn(availableW, availableH)
+        }
+
+        /// <summary>排列子元素（带 Margin/对齐）。</summary>
+        public virtual function Arrange(child: UIElement, x: f32, y: f32, w: f32, h: f32): void
+        {
+            child.ArrangeIn(x, y, w, h)
+        }
+
+        /// <summary>
+        /// 整体接管一次容器布局；返回 true 表示已处理，容器不再执行默认 Measure/Arrange。
+        /// 默认返回 false（走容器自身实现）。
+        /// </summary>
+        public virtual function Layout(container: UIElement, args: LayoutEventArgs): bool
+        {
+            return false
+        }
+    }
+
+    /// <summary>布局引擎注册点（WinForms LayoutEngines.Default 语义）。</summary>
+    public static class LayoutEngines
+    {
+        private static field _default: LayoutEngine
+
+        public static function Default(): LayoutEngine
+        {
+            if _default == null
+            {
+                _default = new LayoutEngine()
+            }
+
+            return _default
+        }
+    }
+}

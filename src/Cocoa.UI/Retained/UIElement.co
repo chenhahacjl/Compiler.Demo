@@ -36,6 +36,14 @@ namespace System.UI
         protected field _maxHeight: f32
         protected field _toolTip: string
 
+        // WinForms 布局门面（P3）：引擎、AutoSize、Dock/Anchor、布局挂起/事件。
+        protected field _layoutEngine: LayoutEngine
+        protected field _autoSize: bool
+        protected field _dockStyle: DockStyle
+        protected field _anchor: i32
+        protected field _layoutSuspendCount: i32
+        protected field _layoutPending: bool
+
         public constructor()
         {
             _parent = null
@@ -64,6 +72,12 @@ namespace System.UI
             _maxWidth = f32(0.0)
             _maxHeight = f32(0.0)
             _toolTip = ""
+            _layoutEngine = null
+            _autoSize = false
+            _dockStyle = DockStyle.None
+            _anchor = AnchorStyles.Top | AnchorStyles.Left
+            _layoutSuspendCount = 0
+            _layoutPending = false
         }
 
         public property Parent: UIElement
@@ -395,6 +409,170 @@ namespace System.UI
             }
         }
 
+        /// <summary>布局引擎（WinForms LayoutEngine；默认委托容器自身）。</summary>
+        public property LayoutEngine: LayoutEngine
+        {
+            get
+            {
+                if _layoutEngine == null
+                {
+                    _layoutEngine = LayoutEngines.Default()
+                }
+
+                return _layoutEngine
+            }
+            set
+            {
+                _layoutEngine = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>按内容自动尺寸（WinForms AutoSize 语义；显式 Width/Height 优先）。</summary>
+        public property AutoSize: bool
+        {
+            get
+            {
+                return _autoSize
+            }
+            set
+            {
+                _autoSize = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>停靠方式（WinForms DockStyle；由默认 Panel 布局消费）。</summary>
+        public property DockStyle: DockStyle
+        {
+            get
+            {
+                return _dockStyle
+            }
+            set
+            {
+                _dockStyle = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>
+        /// 锚定边（WinForms AnchorStyles 位值：Top=1/Bottom=2/Left=4/Right=8）。
+        /// 用 i32 组合：`Anchor = AnchorStyles.Top | AnchorStyles.Left`。
+        /// </summary>
+        public property Anchor: i32
+        {
+            get
+            {
+                return _anchor
+            }
+            set
+            {
+                _anchor = value
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>容器可用区域（WinForms DisplayRectangle；默认 = Bounds）。</summary>
+        public virtual property DisplayRectangle: Rect
+        {
+            get
+            {
+                return _bounds
+            }
+        }
+
+        /// <summary>执行布局：自己/所属窗口执行完整布局；没有窗口时派发一次 OnLayout。</summary>
+        public function PerformLayout(): void
+        {
+            if _layoutSuspendCount > 0
+            {
+                _layoutPending = true
+                return
+            }
+
+            let selfWindow = this as Window
+            if selfWindow != null
+            {
+                selfWindow.PerformLayoutCore()
+                return
+            }
+
+            let window = LayoutWindow()
+            if window != null
+            {
+                window.PerformLayoutCore()
+            }
+            else
+            {
+                PerformLayoutCore()
+            }
+        }
+
+        /// <summary>布局实现（Window 覆盖；默认只派发 OnLayout）。</summary>
+        public virtual function PerformLayoutCore(): void
+        {
+            OnLayout(new LayoutEventArgs(this, "PerformLayout"))
+        }
+
+        /// <summary>挂起布局（WinForms SuspendLayout）：多次更改合并为一次布局。</summary>
+        public function SuspendLayout(): void
+        {
+            _layoutSuspendCount = _layoutSuspendCount + 1
+        }
+
+        /// <summary>当前是否处于布局挂起状态。</summary>
+        public function IsLayoutSuspended(): bool
+        {
+            return _layoutSuspendCount > 0
+        }
+
+        public function ResumeLayout(): void
+        {
+            ResumeLayout(true)
+        }
+
+        public function ResumeLayout(performLayout: bool): void
+        {
+            if _layoutSuspendCount > 0
+            {
+                _layoutSuspendCount = _layoutSuspendCount - 1
+            }
+
+            if _layoutSuspendCount == 0
+            {
+                if performLayout
+                {
+                    PerformLayout()
+                }
+
+                _layoutPending = false
+            }
+        }
+
+        /// <summary>布局完成回调（WinForms OnLayout）。</summary>
+        protected virtual function OnLayout(args: LayoutEventArgs): void
+        {
+        }
+
+        /// <summary>沿 Parent 链定位布局窗口（无父链时回退布局宿主）。</summary>
+        protected function LayoutWindow(): Window
+        {
+            var node = _parent
+            while node != null
+            {
+                let window = node as Window
+                if window != null
+                {
+                    return window
+                }
+
+                node = node.Parent
+            }
+
+            return _layoutOwner
+        }
+
         public function SetParent(p: UIElement): void
         {
             _parent = p
@@ -566,7 +744,7 @@ namespace System.UI
             {
                 cw = _width
             }
-            else if _hAlign == HorizontalAlignment.Stretch
+            else if _hAlign == HorizontalAlignment.Stretch && !_autoSize
             {
                 cw = innerW
             }
@@ -591,7 +769,7 @@ namespace System.UI
             {
                 ch = _height
             }
-            else if _vAlign == VerticalAlignment.Stretch
+            else if _vAlign == VerticalAlignment.Stretch && !_autoSize
             {
                 ch = innerH
             }

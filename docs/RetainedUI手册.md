@@ -320,6 +320,7 @@ namespace DesignerDemo
 | P0 | ✅ `Window : Control`：窗口进入视觉树（Bounds/统一 Render/文本裁剪）（2026-12-09） |
 | P2 | ✅ `Application` 消息循环 + `Dispatcher`/`DispatcherTimer` + 失效驱动渲染（OnDemand/Continuous）+ 系统重绘/平台时钟（2026-12-09） |
 | P1 | ✅ WinForms 类层次 `ScrollableControl → ContainerControl → Window` + `ActiveControl` 焦点链 + `Point`/`CreateParams`/`FormBorderStyle`/`FormWindowState`（建窗时生效）（2026-12-10） |
+| P3 | ✅ 布局门面：`LayoutEngine`/`LayoutEventArgs` + `PerformLayout`/`SuspendLayout`/`ResumeLayout`/`OnLayout` + `DisplayRectangle`/`AutoSize` + `DockStyle`/`Anchor`（默认 `Panel`）+ 实例成员重载解析修复（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
@@ -394,3 +395,47 @@ w.FormBorderStyle = FormBorderStyle.FixedDialog
 w.FormWindowState = FormWindowState.Maximized
 return RetainedSkiaHost.Run(w)
 ```
+
+## 11. 布局门面（P3）
+
+WinForms 形态的布局入口，容器仍由自身 `Measure/Arrange` 实现：
+
+| WinForms | Cocoa UI | 说明 |
+|---|---|---|
+| `LayoutEngine` | `LayoutEngine` | `Measure/Arrange` 委托子元素；`Layout(container,args)` 返回 true 可整体接管 |
+| `LayoutEngines.Default` | `LayoutEngines.Default()` | 默认引擎（单例） |
+| `Control.PerformLayout()` | `UIElement.PerformLayout()` | 路由到所属 `Window.PerformLayoutCore()`；无窗口时派发 `OnLayout` |
+| `SuspendLayout/ResumeLayout` | 同名（含 `ResumeLayout(bool)`） | 挂起期间合并失效；恢复时一次布局 |
+| `Layout` 事件 | `protected override OnLayout(LayoutEventArgs)` | `AffectedControl/AffectedProperty` |
+| `DisplayRectangle` | `DisplayRectangle` | 默认 = Bounds；`Window`/`Border` 扣 Padding |
+| `AutoSize` | `AutoSize` | 不参与 Stretch，按内容期望尺寸排列 |
+| `DockStyle` | `DockStyle` | None/Top/Bottom/Left/Right/Fill（默认 `Panel` 消费） |
+| `AnchorStyles` | `AnchorStyles`（i32 位值） | `Anchor = AnchorStyles.Top \| AnchorStyles.Left`；默认 Top\|Left |
+
+默认 `Panel` 布局：
+
+1. 按子元素顺序处理 `Dock`（`Fill` 占据当前剩余区域，建议放最后）；
+2. 未 Dock 的子元素按 `Anchor` 与 `Left/Top/Width/Height` 定位；容器尺寸变化时
+   右/下锚定跟随，左右/上下同时锚定则拉伸。
+
+示例：
+
+```cocoa
+var panel = new Panel()
+var header = new TextBlock()
+header.Height = f32(24.0)
+header.DockStyle = DockStyle.Top
+panel.Children.Add(header)
+
+var body = new Panel()
+body.DockStyle = DockStyle.Fill
+panel.Children.Add(body)
+
+w.SuspendLayout()
+header.Text = "Title"
+w.ResumeLayout()   // 合并为一次布局，触发 OnLayout
+```
+
+限制：`Dock/Anchor` 目前由默认 `Panel` 布局消费；`StackPanel/Grid/DockPanel` 仍使用各自
+WPF 风格规则。运行中修改 `Window` 边框/状态不会重建 HWND（同 P1）。
+

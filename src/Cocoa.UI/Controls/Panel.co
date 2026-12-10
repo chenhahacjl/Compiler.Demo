@@ -1,5 +1,7 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
 // Panel / Orientation —— 子元素容器基类与方向枚举（WPF Panel 最小面）。
+// P3：默认 Panel 布局按 WinForms DockStyle/Anchor 排列：
+//   先按 children 顺序处理 Dock（Top/Bottom/Left/Right/Fill），其余子元素按 Anchor 定位/缩放。
 
 namespace System.UI.Controls
 {
@@ -9,10 +11,175 @@ namespace System.UI.Controls
         Vertical = 1,
     }
 
-    public abstract class Panel extends UIElement
+    public class Panel extends UIElement
     {
+        private field _lastW: f32
+        private field _lastH: f32
+        private field _hasLaidOut: bool
+
         public constructor()
         {
+            _lastW = f32(0.0)
+            _lastH = f32(0.0)
+            _hasLaidOut = false
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var totalW = f32(0.0)
+            var totalH = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                child.MeasureIn(availableW, availableH)
+                let cw = child.OuterWidth
+                let ch = child.OuterHeight
+
+                if child.DockStyle == DockStyle.Top || child.DockStyle == DockStyle.Bottom
+                {
+                    totalH = totalH + ch
+                    if cw > totalW
+                    {
+                        totalW = cw
+                    }
+                }
+                else if child.DockStyle == DockStyle.Left || child.DockStyle == DockStyle.Right
+                {
+                    totalW = totalW + cw
+                    if ch > totalH
+                    {
+                        totalH = ch
+                    }
+                }
+                else
+                {
+                    if cw > totalW
+                    {
+                        totalW = cw
+                    }
+
+                    if ch > totalH
+                    {
+                        totalH = ch
+                    }
+                }
+
+                i = i + 1
+            }
+
+            SetDesired(totalW, totalH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+
+            var dx = f32(0.0)
+            var dy = f32(0.0)
+            if _hasLaidOut
+            {
+                dx = w - _lastW
+                dy = h - _lastH
+            }
+
+            _lastW = w
+            _lastH = h
+            _hasLaidOut = true
+
+            var left = x
+            var top = y
+            var right = x + w
+            var bottom = y + h
+
+            // 第一遍：处理 Dock（Fill 占据当前剩余区域；建议最后一个 Fill）。
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let dock = child.DockStyle
+                if dock != DockStyle.None
+                {
+                    let cw = child.OuterWidth
+                    let ch = child.OuterHeight
+                    if dock == DockStyle.Top
+                    {
+                        child.Arrange(left, top, right - left, ch)
+                        top = top + ch
+                    }
+                    else if dock == DockStyle.Bottom
+                    {
+                        child.Arrange(left, bottom - ch, right - left, ch)
+                        bottom = bottom - ch
+                    }
+                    else if dock == DockStyle.Left
+                    {
+                        child.Arrange(left, top, cw, bottom - top)
+                        left = left + cw
+                    }
+                    else if dock == DockStyle.Right
+                    {
+                        child.Arrange(right - cw, top, cw, bottom - top)
+                        right = right - cw
+                    }
+                    else
+                    {
+                        child.Arrange(left, top, right - left, bottom - top)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            // 第二遍：未 Dock 的子元素按 Anchor 定位（相对上次容器尺寸的增量）。
+            i = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                if child.DockStyle == DockStyle.None
+                {
+                    var cx = x + child.Left
+                    var cy = y + child.Top
+                    var cw = child.Width
+                    var ch = child.Height
+                    if cw <= f32(0.0)
+                    {
+                        cw = child.DesiredSize.Width
+                    }
+
+                    if ch <= f32(0.0)
+                    {
+                        ch = child.DesiredSize.Height
+                    }
+
+                    let anchor = child.Anchor
+                    let hasLeft = (anchor & AnchorStyles.Left) != 0
+                    let hasRight = (anchor & AnchorStyles.Right) != 0
+                    let hasTop = (anchor & AnchorStyles.Top) != 0
+                    let hasBottom = (anchor & AnchorStyles.Bottom) != 0
+                    if hasRight && !hasLeft
+                    {
+                        cx = cx + dx
+                    }
+                    else if hasLeft && hasRight
+                    {
+                        cw = cw + dx
+                    }
+
+                    if hasBottom && !hasTop
+                    {
+                        cy = cy + dy
+                    }
+                    else if hasTop && hasBottom
+                    {
+                        ch = ch + dy
+                    }
+
+                    child.Arrange(cx, cy, cw, ch)
+                }
+
+                i = i + 1
+            }
         }
     }
 }
