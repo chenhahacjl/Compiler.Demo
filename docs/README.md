@@ -17,6 +17,7 @@
 | [标准库API参考](标准库API参考.md) | System.Core / System.Collections 现行成员清单 | ✅ |
 | [RetainedUI手册](RetainedUI手册.md) | System.UI 保留式控件树（WPF 风格）+ Grid/Dock/Tab + 滚动条/ToolTip + 窗体设计器（现行） | ✅ R7 |
 | [UI库手册](UI库手册.md) | System.UI 底层设施（ImGui/DrawList/样式/后端）；即时控件 API 已删除 | 🗄️ 归档 |
+| [Linux平台审计](Linux平台审计.md) | System.UI 移植 Linux 的阻塞点、API 收口、SDL3 后端与里程碑 | 📋 审计完成 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 架构总览 + 演进蓝图（服务与设计稿） | ✅ |
 | [文档格式规范](文档格式规范.md) | 本仓库 .md 写作约定 | ✅ |
 

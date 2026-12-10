@@ -1254,6 +1254,11 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`UiCoreTests.RenderBackendExpected` 首行随 `Skia=0` 更新。
       - 验证：CodeAnalysis 2037/2037、Integration 294/294、CodeGen Il 173/173；System.UI/Skia +
         9 个 managed 样例重建并 5s 冒烟（含 RetainedUI/NativeUI）。
+    - **P6-A：Linux 平台审计（2026-12-10）**：
+      - 新增 `docs/Linux平台审计.md`：分层/依赖清单、Win32 API 泄漏点、SDL3 后端选型、
+        呈现路径（CPU 光栅 → SDL texture，后续 GPU）、M1–M5 里程碑与风险。
+      - 结论：保留式核心已平台中立（Win32 全部收在 `Backends/Win32*`）；编译器已有 Linux
+        ELF + 裸 syscall 运行时，主要工作量在 UI 平台层（窗口/输入/IME/剪贴板 + shim/Present）。
 
 
 ---
