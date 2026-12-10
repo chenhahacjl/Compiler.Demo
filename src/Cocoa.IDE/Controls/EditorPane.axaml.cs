@@ -272,8 +272,25 @@ public partial class EditorPane : UserControl
 
     // ─── 编辑命令（菜单/工具栏转发到编辑器）───
 
-    public void EditUndo() => EditorHost.Undo();
-    public void EditRedo() => EditorHost.Redo();
+    /// <summary>当前活动的设计器（非设计器标签为 null）。</summary>
+    private Design.DesignerView? ActiveDesignerView =>
+        EditorTabs?.ActiveTab is { IsDesigner: true } tab &&
+        _designerViews.TryGetValue(tab.FilePath, out var view)
+            ? view
+            : null;
+
+    public void EditUndo()
+    {
+        if (ActiveDesignerView is { } designer) { designer.Undo(); return; }
+        EditorHost.Undo();
+    }
+
+    public void EditRedo()
+    {
+        if (ActiveDesignerView is { } designer) { designer.Redo(); return; }
+        EditorHost.Redo();
+    }
+
     public void EditCut() => EditorHost.Cut();
     public void EditCopy() => EditorHost.Copy();
     public void EditPaste() => EditorHost.Paste();

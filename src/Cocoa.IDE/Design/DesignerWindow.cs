@@ -799,10 +799,6 @@ public sealed class DesignerView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        row.Children.Add(MakeToolButton(DesignToolIcons.Delete(), "删除 (Del)", DeleteSelected));
-        row.Children.Add(MakeGlyphButton("↶", "撤销 (Ctrl+Z)", Undo));
-        row.Children.Add(MakeGlyphButton("↷", "重做 (Ctrl+Y)", Redo));
-        row.Children.Add(MakeSeparator());
         row.Children.Add(MakeToolButton(DesignToolIcons.AlignLeft(), "左对齐", () => Align(0)));
         row.Children.Add(MakeToolButton(DesignToolIcons.AlignTop(), "上对齐", () => Align(1)));
         row.Children.Add(MakeToolButton(DesignToolIcons.AlignRight(), "右对齐", () => Align(2)));
@@ -819,9 +815,6 @@ public sealed class DesignerView : UserControl
         row.Children.Add(MakeSeparator());
         _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "网格吸附", _snap, ToggleSnap);
         row.Children.Add(_snapButton);
-        row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeToolButton(DesignToolIcons.Save(), "保存 (Ctrl+S)", Save));
-        row.Children.Add(MakeToolButton(DesignToolIcons.Open(), "载入设计文件", Load));
         return row;
     }
 
@@ -956,7 +949,8 @@ public sealed class DesignerView : UserControl
         Refresh();
     }
 
-    private void Undo()
+    /// <summary>撤销设计器操作（工具栏/菜单/Ctrl+Z 共用）。</summary>
+    public void Undo()
     {
         var prev = _history.Undo(_doc);
         if (prev == null) { _status.Text = "nothing to undo"; return; }
@@ -964,7 +958,8 @@ public sealed class DesignerView : UserControl
         _status.Text = "undo";
     }
 
-    private void Redo()
+    /// <summary>重做设计器操作（工具栏/菜单/Ctrl+Y 共用）。</summary>
+    public void Redo()
     {
         var next = _history.Redo(_doc);
         if (next == null) { _status.Text = "nothing to redo"; return; }
