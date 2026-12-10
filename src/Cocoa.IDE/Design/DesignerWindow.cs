@@ -94,8 +94,11 @@ public sealed class DesignerView : UserControl
 
     private ToggleButton? _snapButton;
     private ComboBox? _zoomBox;
-    private ToggleButton? _propTabProperties;
-    private ToggleButton? _propTabEvents;
+    private Border? _propTabProperties;
+    private Border? _propTabEvents;
+    private readonly TextBlock _propTabPropertiesLabel = new();
+    private readonly TextBlock _propTabEventsLabel = new();
+    private TextBlock? _sortLabel;
     private bool _showEvents;
     private readonly Dictionary<string, TextBox> _eventBoxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly TextBlock _formTitle = new()
@@ -269,57 +272,72 @@ public sealed class DesignerView : UserControl
 
         var propPanel = new DockPanel();
 
-        var propHeader = new Border
+        // 对象头 + 操作（A-Z 排序 / 刷新）合并成一行，省掉原来单独的一排按钮。
+        var headerRow = new DockPanel
         {
             Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            Child = _propHeader,
         };
-        DockPanel.SetDock(propHeader, Dock.Top);
-        propPanel.Children.Add(propHeader);
 
         var propTools = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            Margin = new Thickness(6, 4, 6, 4),
+            Spacing = 2,
+            Margin = new Thickness(0, 0, 4, 0),
+            VerticalAlignment = VerticalAlignment.Center,
         };
-        propTools.Children.Add(MakeButton("A-Z", () =>
+        _sortLabel = new TextBlock
+        {
+            Text = "A-Z",
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.Parse("#4C9AFF")),
+        };
+        var sortButton = MakeHeaderButton(_sortLabel, "字母排序 / 原顺序切换", () =>
         {
             _alphaSort = !_alphaSort;
+            _sortLabel.Foreground = new SolidColorBrush(Color.Parse(_alphaSort ? "#4C9AFF" : "#9C9C9C"));
             RefreshPropertyGrid();
-        }));
-        propTools.Children.Add(MakeButton("刷新", UpdatePropertyFields));
-        DockPanel.SetDock(propTools, Dock.Top);
-        propPanel.Children.Add(propTools);
+        });
+        propTools.Children.Add(sortButton);
+        propTools.Children.Add(MakeHeaderButton(
+            new TextBlock
+            {
+                Text = "⟳",
+                FontSize = 13,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            "刷新属性",
+            UpdatePropertyFields));
+        DockPanel.SetDock(propTools, Dock.Right);
+        headerRow.Children.Add(propTools);
+        headerRow.Children.Add(_propHeader);
+        DockPanel.SetDock(headerRow, Dock.Top);
+        propPanel.Children.Add(headerRow);
 
-        // 属性 / 事件 两个页签（VS 属性窗口同款）。
-        _propTabProperties = new ToggleButton
-        {
-            Content = "属性",
-            IsChecked = true,
-            Padding = new Thickness(12, 2, 12, 2),
-            MinHeight = 22,
-            FontSize = 12,
-        };
-        _propTabEvents = new ToggleButton
-        {
-            Content = "事件",
-            Padding = new Thickness(12, 2, 12, 2),
-            MinHeight = 22,
-            FontSize = 12,
-        };
-        _propTabProperties.Click += (_, _) => SetPropertyTab(false);
-        _propTabEvents.Click += (_, _) => SetPropertyTab(true);
+        // 属性 / 事件：VS 风格下划线页签（不再用整块橙色填充按钮）。
+        _propTabProperties = MakePropTab("属性", _propTabPropertiesLabel, () => SetPropertyTab(false));
+        _propTabEvents = MakePropTab("事件", _propTabEventsLabel, () => SetPropertyTab(true));
         var propTabs = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 2,
-            Margin = new Thickness(6, 0, 6, 4),
+            Margin = new Thickness(6, 4, 6, 0),
         };
         propTabs.Children.Add(_propTabProperties);
         propTabs.Children.Add(_propTabEvents);
         DockPanel.SetDock(propTabs, Dock.Top);
         propPanel.Children.Add(propTabs);
+
+        var tabSeparator = new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.Parse("#3F3F46")),
+            Margin = new Thickness(6, 0, 6, 4),
+        };
+        DockPanel.SetDock(tabSeparator, Dock.Top);
+        propPanel.Children.Add(tabSeparator);
+        UpdatePropertyTabVisuals(_showEvents);
 
         var propDesc = new Border
         {
@@ -761,24 +779,51 @@ public sealed class DesignerView : UserControl
             Add(_toolboxFiltered[index].Kind);
     }
 
-    private static Button MakeButton(string text, Action action)
+    /// <summary>属性头右侧的小工具按钮（A-Z / 刷新）。</summary>
+    private static Button MakeHeaderButton(Control content, string tip, Action action)
     {
         var button = new Button
         {
-            Content = text,
-            Padding = new Thickness(7, 2, 7, 2),
-            MinHeight = 24,
-            FontSize = 12,
-            Margin = new Thickness(0, 0, 4, 0),
-            Background = new SolidColorBrush(Color.Parse("#333337")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#4A4A50")),
-            BorderThickness = new Thickness(1),
+            Content = content,
+            Width = 24,
+            Height = 22,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(3),
-            Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        ToolTip.SetTip(button, tip);
         button.Click += (_, _) => action();
         return button;
+    }
+
+    /// <summary>属性/事件下划线页签。</summary>
+    private static Border MakePropTab(string label, TextBlock text, Action onClick)
+    {
+        text.Text = label;
+        text.FontSize = 12;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
+
+        var tab = new Border
+        {
+            Padding = new Thickness(8, 4, 8, 3),
+            BorderThickness = new Thickness(0, 0, 0, 2),
+            BorderBrush = Brushes.Transparent,
+            Background = Brushes.Transparent,
+            Child = text,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        tab.PointerPressed += (_, e) =>
+        {
+            onClick();
+            e.Handled = true;
+        };
+        return tab;
     }
 
     private static Control MakeSeparator() => new Border
@@ -1351,9 +1396,20 @@ public sealed class DesignerView : UserControl
     private void SetPropertyTab(bool events)
     {
         _showEvents = events;
-        if (_propTabProperties != null) _propTabProperties.IsChecked = !events;
-        if (_propTabEvents != null) _propTabEvents.IsChecked = events;
+        UpdatePropertyTabVisuals(events);
         RefreshPropertyGrid();
+    }
+
+    /// <summary>属性/事件页签的选中态（白色文字 + 蓝色下划线）。</summary>
+    private void UpdatePropertyTabVisuals(bool events)
+    {
+        var accent = new SolidColorBrush(Color.Parse("#4C9AFF"));
+        if (_propTabProperties != null)
+            _propTabProperties.BorderBrush = events ? Brushes.Transparent : accent;
+        if (_propTabEvents != null)
+            _propTabEvents.BorderBrush = events ? accent : Brushes.Transparent;
+        _propTabPropertiesLabel.Foreground = new SolidColorBrush(Color.Parse(events ? "#9C9C9C" : "#FFFFFF"));
+        _propTabEventsLabel.Foreground = new SolidColorBrush(Color.Parse(events ? "#FFFFFF" : "#9C9C9C"));
     }
 
     /// <summary>事件页：填函数名，生成 `控件.事件 += 函数名`（签名 sender/e）。</summary>
