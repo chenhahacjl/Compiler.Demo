@@ -94,7 +94,6 @@ public sealed class DesignerView : UserControl
 
     private ToggleButton? _snapButton;
     private ComboBox? _zoomBox;
-    private Control? _toolbar;
     private ToggleButton? _propTabProperties;
     private ToggleButton? _propTabEvents;
     private bool _showEvents;
@@ -450,7 +449,7 @@ public sealed class DesignerView : UserControl
 
         var canvasHost = new Border
         {
-            Margin = new Thickness(4, 0, 4, 8),
+            Margin = new Thickness(4, 0, 4, 4),
             Background = CanvasBg,
             BorderBrush = new SolidColorBrush(Color.Parse("#333333")),
             BorderThickness = new Thickness(1),
@@ -472,7 +471,36 @@ public sealed class DesignerView : UserControl
         _canvas.PointerPressed += OnCanvasPointerPressed;
         _canvas.PointerMoved += OnCanvasPointerMoved;
         _canvas.PointerReleased += OnCanvasPointerReleased;
-        root.Children.Add(canvasHost);
+
+        // 画布列：顶部设计器工具栏，中间画布，底部缩放/状态条（不横跨工具箱与属性栏）。
+        var center = new DockPanel();
+
+        var toolbarHost = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#252526")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(4, 2, 4, 2),
+            Margin = new Thickness(4, 0, 4, 0),
+            Child = BuildToolbar(),
+        };
+        DockPanel.SetDock(toolbarHost, Dock.Top);
+        center.Children.Add(toolbarHost);
+
+        var zoomBar = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#252526")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(2, 1, 2, 1),
+            Margin = new Thickness(4, 0, 4, 0),
+            Child = BuildZoomBar(),
+        };
+        DockPanel.SetDock(zoomBar, Dock.Bottom);
+        center.Children.Add(zoomBar);
+
+        center.Children.Add(canvasHost);
+        root.Children.Add(center);
 
         Content = root;
 
@@ -756,22 +784,18 @@ public sealed class DesignerView : UserControl
     private static Control MakeSeparator() => new Border
     {
         Width = 1,
-        Height = 18,
-        Margin = new Thickness(4, 0, 4, 0),
+        Height = 16,
+        Margin = new Thickness(2, 0, 2, 0),
         Background = new SolidColorBrush(Color.Parse("#3F3F46")),
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    /// <summary>设计器工具栏：由 IDE 主工具栏或独立设计器窗口承载（VS 同款上下文工具栏）。</summary>
-    /// <remarks>缓存实例：多次进入设计器时不能把 _status 重新挂到新父级（Avalonia 会抛“已有父级”）。</remarks>
-    public Control CreateToolbar() => _toolbar ??= BuildToolbar();
-
+    /// <summary>设计器工具栏：挂在画布列顶部（不横跨工具箱/属性栏）。</summary>
     private Control BuildToolbar()
     {
-        var row = new StackPanel
+        var row = new WrapPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 2,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -795,7 +819,15 @@ public sealed class DesignerView : UserControl
         row.Children.Add(MakeSeparator());
         _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "网格吸附", _snap, ToggleSnap);
         row.Children.Add(_snapButton);
+        row.Children.Add(MakeSeparator());
+        row.Children.Add(MakeToolButton(DesignToolIcons.Save(), "保存 (Ctrl+S)", Save));
+        row.Children.Add(MakeToolButton(DesignToolIcons.Open(), "载入设计文件", Load));
+        return row;
+    }
 
+    /// <summary>画布底部：左侧状态，右侧缩放下拉。</summary>
+    private Control BuildZoomBar()
+    {
         var zoomBox = new ComboBox
         {
             ItemsSource = new[] { "50%", "75%", "100%", "125%", "150%" },
@@ -807,9 +839,9 @@ public sealed class DesignerView : UserControl
                 1.25 => 3,
                 _ => 4,
             },
-            Width = 78,
-            Height = 24,
-            MinHeight = 24,
+            Width = 82,
+            Height = 22,
+            MinHeight = 22,
             FontSize = 12,
             Padding = new Thickness(7, 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
@@ -817,20 +849,15 @@ public sealed class DesignerView : UserControl
         ToolTip.SetTip(zoomBox, "设计画布缩放");
         zoomBox.SelectionChanged += (_, _) => SetZoom(zoomBox.SelectedIndex);
         _zoomBox = zoomBox;
-        row.Children.Add(zoomBox);
 
-        row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeToolButton(DesignToolIcons.Save(), "保存 (Ctrl+S)", Save));
-        row.Children.Add(MakeToolButton(DesignToolIcons.Open(), "载入设计文件", Load));
+        _status.Margin = new Thickness(2, 0, 8, 0);
+        _status.MaxWidth = double.PositiveInfinity;
 
-        // 工具栏右侧挂状态（文件名已在标签页头，不再单独占一行）。
-        _status.Margin = new Thickness(10, 0, 4, 0);
-        _status.MaxWidth = 240;
-        var host = new DockPanel();
-        DockPanel.SetDock(_status, Dock.Right);
-        host.Children.Add(_status);
-        host.Children.Add(row);
-        return host;
+        var bar = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(zoomBox, Dock.Right);
+        bar.Children.Add(zoomBox);
+        bar.Children.Add(_status);
+        return bar;
     }
 
     /// <summary>设计器工具栏图标按钮（透明底、悬停高亮，与 IDE 主工具栏一致）。</summary>
@@ -839,8 +866,9 @@ public sealed class DesignerView : UserControl
         var button = new Button
         {
             Content = icon,
-            Width = 28,
+            Width = 24,
             Height = 24,
+            Margin = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
@@ -874,8 +902,9 @@ public sealed class DesignerView : UserControl
         {
             Content = icon,
             IsChecked = isChecked,
-            Width = 28,
+            Width = 24,
             Height = 24,
+            Margin = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
@@ -2421,18 +2450,7 @@ public sealed class DesignerWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var view = new DesignerView(designFilePath);
-        var panel = new DockPanel();
-        var toolbar = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(8, 4, 8, 4),
-            Child = view.CreateToolbar(),
-        };
-        DockPanel.SetDock(toolbar, Dock.Top);
-        panel.Children.Add(toolbar);
-        panel.Children.Add(view);
-        Content = panel;
+        // 工具栏在画布列顶部、缩放在画布列底部，窗口本身只承载设计器。
+        Content = view;
     }
 }

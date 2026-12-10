@@ -120,8 +120,6 @@
                     <Button Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
                     <Button Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
                 </StackPanel>
-                <!-- 设计器上下文工具栏：打开窗体设计器标签时显示在工具栏下方 -->
-                <ContentControl x:Name="DesignerToolbarHost" IsVisible="False" />
             </StackPanel>
         </Border>
 

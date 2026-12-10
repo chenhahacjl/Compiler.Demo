@@ -128,21 +128,9 @@ public partial class MainWindow : Window
         // 设计器双击控件/事件 → 打开代码并定位到处理器
         Pane.DesignerCodeNavigateRequested += OnDesignerCodeNavigate;
 
-        // 活动标签是设计器时，把设计器工具栏挂到主工具栏下方（VS 同款上下文工具栏）。
+        // 活动标签是设计器时，隐藏 IDE 右侧属性面板（设计器右侧自带属性/大纲）。
         Pane.ActiveDesignerChanged += designer =>
         {
-            if (designer == null)
-            {
-                DesignerToolbarHost.Content = null;
-                DesignerToolbarHost.IsVisible = false;
-            }
-            else
-            {
-                DesignerToolbarHost.Content = designer.CreateToolbar();
-                DesignerToolbarHost.IsVisible = true;
-            }
-
-            // 设计器自带到右侧的属性 + 文档大纲；隐藏 IDE 的右侧属性面板，避免两套面板并排。
             var showIdeProperties = designer == null && ViewPropertiesItem.IsChecked == true;
             PropertiesPanel.IsVisible = showIdeProperties;
             MainContentGrid.ColumnDefinitions[3].Width = new GridLength(showIdeProperties ? 4 : 0);
