@@ -16,7 +16,7 @@ namespace System.UI.Backends
         /// style/exStyle/showCmd 来自 Window.CreateParams（FormBorderStyle/FormWindowState）。
         /// 优先使用 cocoa_ui_skia.dll 注册的自建窗口类（正常标题栏/最小化/最大化/关闭，
         /// WM_PAINT/WM_ERASEBKGND 由原生 WndProc 填暗色，模态缩放期间也不白屏）；
-        /// 缺少该 DLL（纯 GDI 回退）时退回内建 "BUTTON" 类。
+        /// 缺少该 DLL 时退回内建 "BUTTON" 类（仅保证窗口可创建；渲染仍需 Skia 后端）。
         /// </summary>
         public static function Create(title: string, w: i32, h: i32, style: i32, exStyle: i32, showCmd: i32): nint
         {

@@ -13,7 +13,7 @@ namespace System.UI.Rendering
 
         public constructor()
         {
-            Backend = RenderBackendKind.Gdi
+            Backend = RenderBackendKind.Skia
             ClearColor = 0
             VSync = false
             Scale = f32(1.0)

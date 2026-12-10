@@ -34,14 +34,14 @@ Window（根，可挂 KeyHandler）
 - **渲染**：`RenderTo(drawList)` 是宿主入口（构造 `RenderContext` 后走统一 `Render(ctx)`）；
   子类覆盖 `RenderCore` 绘制。`Render(ctx)` 按控件 `Bounds` 自动收窄**文本裁剪**：
   文字不会画出控件边界（WinForms 风格），边框/焦点框等装饰不受影响；
-  `PushClip`（ScrollViewer/TextBox）与文本裁剪在 `AddText` 处求交后由 GDI/Skia 后端真正裁剪。
+  `PushClip`（ScrollViewer/TextBox）与文本裁剪在 `AddText` 处求交后由 Skia 后端真正裁剪。
 - **输入**：`Window.HandleInput(ImGuiIO)` 做命中测试、焦点、指针捕获、按键边沿；
   `Control` 提供 `OnPointerDown/Up`、`OnKeyPressed` 钩子。
 - **宿主**：`System.UI.Application.Run(window, host)` 驱动消息循环（WPF/Avalonia 风格）：
   `Pump → Dispatcher.ProcessTimers/ProcessQueue → HandleInput → 仅在需要时 Render`；
   `IWindowHost` 抽象平台窗口 + 后端组合（`RetainedHost` 为其 Win32 实现），
-  `RetainedDesktopHost`（GDI）/ `System.UI.Skia.RetainedSkiaHost`（Skia，失败回退 GDI）
-  的 `Run(window)` 都只是 `Application.Run` 的便捷入口。
+  `System.UI.Skia.RetainedSkiaHost`（Skia 唯一渲染器）的 `Run(window)`
+  只是 `Application.Run` 的便捷入口；缺失 Skia DLL 时明确报错退出，不再回退 GDI。
   默认 `RenderMode.OnDemand`：空闲不出帧，输入变化/失效/布局脏/系统重绘（WM_PAINT/WM_SIZE）
   才渲染；动画或实时缩放可切 `Continuous`。
 
@@ -172,7 +172,7 @@ function Main(): i32
   IME 组合预览（下划线）与组合内光标、超宽水平滚动；`Enter/Esc` 取消焦点。
 - ScrollViewer：滚轮在视口内滚动，内容裁剪绘制；竖向滚动条可点击/拖动。
 - 文本裁剪：所有控件文字按自身 `Bounds` 裁剪（窗口变窄/TextBox 变小时不再画到控件外），
-  GDI 用 DC 裁剪区、Skia 用 canvas clip 实现；见 `RetainedTextClipTests`。
+  由 Skia canvas clip 实现；见 `RetainedTextClipTests`。
 - ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
 - `Tab` / `Shift+Tab`：按视觉树顺序循环焦点（`Window.FocusNext`）。
 - 应用级快捷键：设置 `Window.KeyHandler`（`IKeyHandler.OnKey(vk)`，在 Tab 处理之后、
@@ -293,8 +293,8 @@ namespace DesignerDemo
 - 宿主：承载 `cocoa_ui_skia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
   最小化/最大化/关闭）。边框缩放为非模态：每帧 `SetWindowPos`，缩放过程中控件持续
   重排/绘制（不消失、不白屏）。
-  纯 GDI 回退（缺少该 DLL）退回内建 `BUTTON` 类：标题栏正常，但系统模态缩放期间可能
-  短暂空白/按钮默认外观（松手恢复）。
+  缺少 shim DLL 时窗口退回内建 `BUTTON` 类：标题栏正常，但渲染不可用（Skia 后端初始化
+  会明确报错退出，不再回退 GDI）。
 - 渲染调度：`OnDemand` 下**程序化修改纯外观属性**（颜色/选中/数值等）需由控件调用
   `InvalidateVisual()` 或应用调用 `Window.Invalidate()`；否则空闲时不会出帧。
   自定义控件应遵循同一约定。
@@ -321,12 +321,13 @@ namespace DesignerDemo
 | P2 | ✅ `Application` 消息循环 + `Dispatcher`/`DispatcherTimer` + 失效驱动渲染（OnDemand/Continuous）+ 系统重绘/平台时钟（2026-12-09） |
 | P1 | ✅ WinForms 类层次 `ScrollableControl → ContainerControl → Window` + `ActiveControl` 焦点链 + `Point`/`CreateParams`/`FormBorderStyle`/`FormWindowState`（建窗时生效）（2026-12-10） |
 | P3 | ✅ 布局门面：`LayoutEngine`/`LayoutEventArgs` + `PerformLayout`/`SuspendLayout`/`ResumeLayout`/`OnLayout` + `DisplayRectangle`/`AutoSize` + `DockStyle`/`Anchor`（默认 `Panel`）+ 实例成员重载解析修复（2026-12-10） |
+| P3.5 | ✅ 移除 GDI 后端（`GdiRenderBackend`/`GdiTextEngine`/`Win32GDIBackend`/`RetainedDesktopHost`），Skia 成为唯一渲染器；NativeUI 改为 managed + Skia（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
 ```
 Main
- └─ RetainedSkiaHost.Run(window)        // 或 RetainedDesktopHost.Run
+ └─ RetainedSkiaHost.Run(window)        // Skia 唯一渲染器
       └─ Application.Run(window, RetainedHost)
            loop:
              host.Pump(io)              // PeekMessage/Dispatch + 输入采样

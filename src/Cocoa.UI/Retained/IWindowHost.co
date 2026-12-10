@@ -1,6 +1,6 @@
 // Cocoa UI 库 · System.UI · Retained 模式
 // IWindowHost —— Application 消息循环的宿主抽象（平台窗口 + 渲染后端的组合）。
-// GDI 由 RetainedHost 实现；Skia 通过 RetainedSkiaHost 组装同一个 RetainedHost。
+// 由 RetainedSkiaHost 组装（Win32 平台窗口 + Skia 后端 + RetainedHost）。
 
 namespace System.UI
 {

@@ -1242,6 +1242,18 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         Dock/Anchor/AutoSize、自定义 LayoutEngine 接管）。
       - 验证：CodeAnalysis 2037/2037、Integration 294/294、CodeGen Il 173/173；System.UI/Skia +
         8 个 managed 样例 + NativeUI 重建并 5s 冒烟；RetainedUI 截图布局无回归。
+    - **P3.5：移除 GDI，Skia 成为唯一渲染器（2026-12-10）**：
+      - 删除 `Backends/GdiRenderBackend.co`、`Backends/GdiTextEngine.co`、`Backends/Win32GDIBackend.co`
+        与 `Win32Imports` 的 `Gdi32` 声明；`RetainedDesktopHost`（GDI 入口）一并删除。
+      - `RenderBackendKind` 只保留 `Skia`（=0）；`RenderOptions.Backend` 默认 Skia；
+        `SkiaRenderBackend.TryCreate(target, options)` 失败返回 null，`RetainedSkiaHost` 用
+        `MessageBoxW` 明确提示缺 DLL 并退出（不再静默回退）。
+      - `NativeUI` 改为 managed(net48) + Skia 低层 ImGui/DrawList 样例：native 后端在
+        `Win32RenderTarget`/`IRenderBackend` 跨模块接口分派上报
+        `vtable ... was not emitted (unreachable)`，待 native 跨模块 vtable 统一后再恢复 native 构建。
+      - 测试：`UiCoreTests.RenderBackendExpected` 首行随 `Skia=0` 更新。
+      - 验证：CodeAnalysis 2037/2037、Integration 294/294、CodeGen Il 173/173；System.UI/Skia +
+        9 个 managed 样例重建并 5s 冒烟（含 RetainedUI/NativeUI）。
 
 
 ---

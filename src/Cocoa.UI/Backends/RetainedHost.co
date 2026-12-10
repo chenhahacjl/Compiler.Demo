@@ -1,5 +1,5 @@
 // Cocoa UI 库 · System.UI.Backends · Retained 模式
-// RetainedHost —— IWindowHost 的 Win32 组合实现：平台窗口 + 渲染后端 + DrawList。
+// RetainedHost —— IWindowHost 的 Win32 组合实现：平台窗口 + Skia 渲染后端 + DrawList。
 // 原来由自己驱动的循环已上移到 System.UI.Application（Dispatcher + 失效驱动调度）；
 // Run(window) 只是 Application.Run 的便捷入口，保持现有样例调用方式不变。
 
@@ -146,34 +146,6 @@ namespace System.UI.Backends
         public function Run(window: Window): i32
         {
             return Application.Run(window, this)
-        }
-    }
-
-    /// <summary>GDI 便捷入口（保留式桌面宿主）。</summary>
-    public static class RetainedDesktopHost
-    {
-        public static function Run(window: Window): i32
-        {
-            var options = new RenderOptions()
-            options.Backend = RenderBackendKind.Gdi
-            options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
-            return RunWith(window, options, 8192)
-        }
-
-        public static function RunWith(window: Window, options: RenderOptions, capacity: i32): i32
-        {
-            let cp = window.CreateParams
-            var platform = new Win32PlatformWindow()
-            if !platform.Create(cp.Caption, cp.Width, cp.Height, cp.Style, cp.ExStyle, cp.ShowCmd)
-            {
-                return 1
-            }
-
-            var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
-            var backend: IRenderBackend = new GdiRenderBackend()
-            window.Clipboard = new Win32Clipboard(platform.NativeHandle())
-            var host = new RetainedHost(platform, target, backend, options, capacity)
-            return host.Run(window)
         }
     }
 }

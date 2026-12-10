@@ -235,7 +235,7 @@ function Main(): i32
     return 0
 }";
 
-        private const string RenderBackendExpected = "1\nTrue\n640\n480\nFalse\n1\n1\n1\n2\n1\n1\n";
+        private const string RenderBackendExpected = "0\nTrue\n640\n480\nFalse\n1\n1\n1\n2\n1\n1\n";
 
         [Fact]
         public void RenderBackend_Contract_Evaluator()

@@ -1,10 +1,12 @@
 using System
 using System.UI
 using System.UI.Backends
+using System.UI.Rendering
+using System.UI.Skia
 
-// NativeUI（R5c）：native 后端的低层 ImGui/DrawList 样例。
-// 保留式控件是 managed 对象树（跨库虚表暂不支持 native 链接），
-// 这里直接驱动 ImGui 帧 + DrawList 图元，验证 native codegen、窗口/输入与 GDI 呈现。
+// NativeUI：低层 ImGui/DrawList 样例（Skia 呈现）。
+// 保留式控件是 managed 对象树；native 后端的跨模块接口分派尚未统一，
+// 因此本样例默认走 managed(net48)，用于验证低层 ImGui/DrawList + Skia 管线与窗口/输入。
 
 function Main(): i32
 {
@@ -18,7 +20,19 @@ function Main(): i32
         return 1
     }
 
-    let memDC = Win32GDIBackend.CreateBuffer(hwnd, 640, 420)
+    var target = new Win32RenderTarget(hwnd, 640, 420)
+    var options = new RenderOptions()
+    options.Backend = RenderBackendKind.Skia
+    options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+
+    var backend = new SkiaRenderBackend()
+    if !backend.Initialize(target, options)
+    {
+        User32.MessageBoxW(0, "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。", "Cocoa.UI", 0x00000010)
+        Win32Window.Destroy(hwnd)
+        return 2
+    }
+
     var running = true
     var clicks = 0
     var mouseWasDown = false
@@ -67,11 +81,13 @@ function Main(): i32
         gui.End()
 
         let drawList = gui.Render()
-        Win32GDIBackend.Present(hwnd, memDC, drawList, 640, 420, ImGuiStyle.Abgr(30, 30, 30, 255))
+        backend.BeginFrame(options.ClearColor)
+        backend.Submit(drawList)
+        backend.EndFrame()
         Win32Window.Sleep(16)
     }
 
-    Win32GDIBackend.DestroyBuffer(memDC)
+    backend.Dispose()
     Win32Window.Destroy(hwnd)
     return 0
 }

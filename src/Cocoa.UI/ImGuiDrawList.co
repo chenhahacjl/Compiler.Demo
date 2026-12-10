@@ -556,7 +556,7 @@ namespace System.UI
             AddRectFilled(maxX - one, minY, maxX, maxY, col)
         }
 
-        /// <summary>gdi 翻译输出：顶。x/y/color 读取（供后端遍历，见 Win32GDIBackend）。/summary>
+        /// <summary>gdi 翻译输出：顶。x/y/color 读取（供后端遍历，见 SkiaRenderBackend）。/summary>
         public function PosX(i: i32): f32
         {
             return _posX[i]

@@ -1,7 +1,7 @@
 ﻿// Cocoa UI 库 · System.UI.Skia
 // SkiaRenderBackend —— 软件光栅后端（libSkiaSharp 2.88.9 经 cocoa_ui_skia.dll）。
 // 生命周期与 IRenderBackend 一致；顶点/文本每帧批量交给 shim，Present 用 DIB 直接上屏。
-// 依赖：exe 同目录需有 cocoa_ui_skia.dll + libSkiaSharp.dll；缺失/初始化失败回退 GDI。
+// 依赖：exe 同目录需有 cocoa_ui_skia.dll + libSkiaSharp.dll；缺失/初始化失败返回 null。
 
 using System.UI
 using System.UI.Backends
@@ -45,8 +45,8 @@ namespace System.UI.Skia
             _textEngine = new SkiaTextEngine(0)
         }
 
-        /// <summary>创建并初始化；DLL 缺失或初始化失败时返回 fallback（通常是 GdiRenderBackend）。</summary>
-        public static function TryCreate(target: IRenderTarget, options: RenderOptions, fallback: IRenderBackend): IRenderBackend
+        /// <summary>创建并初始化；DLL 缺失或初始化失败时返回 null。</summary>
+        public static function TryCreate(target: IRenderTarget, options: RenderOptions): IRenderBackend
         {
             // 探测 shim 是否可加载（LoadLibraryW 走标准搜索路径，exe 同目录优先）：
             // 不依赖 System.Environment.GetExecutablePath——该 Cocoa 扩展方法在 IL 后端
@@ -55,7 +55,7 @@ namespace System.UI.Skia
             let probe = System.UI.Backends.Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
             if probe == 0
             {
-                return fallback
+                return null
             }
 
             System.UI.Backends.Kernel32.FreeLibrary(probe)
@@ -63,7 +63,7 @@ namespace System.UI.Skia
             var backend = new SkiaRenderBackend()
             if !backend.Initialize(target, options)
             {
-                return fallback
+                return null
             }
 
             return backend

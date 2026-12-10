@@ -1,5 +1,5 @@
 // Cocoa UI 库 · System.UI.Skia · Retained 模式
-// RetainedSkiaHost —— Win32 窗口 + Skia（失败回退 GDI）+ RetainedHost。
+// RetainedSkiaHost —— Win32 窗口 + Skia 后端 + RetainedHost（Skia 唯一渲染器）。
 
 using System.UI
 using System.UI.Backends
@@ -28,11 +28,12 @@ namespace System.UI.Skia
             var options = new RenderOptions()
             options.Backend = RenderBackendKind.Skia
             options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
-            var gdi = new GdiRenderBackend()
-            var backend = SkiaRenderBackend.TryCreate(target, options, gdi)
-            if backend.Kind() == RenderBackendKind.Skia
+            var backend = SkiaRenderBackend.TryCreate(target, options)
+            if backend == null
             {
-                gdi.Dispose()
+                platform.Destroy()
+                User32.MessageBoxW(0, "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。", "Cocoa.UI", 0x00000010)
+                return 2
             }
 
             window.Clipboard = new Win32Clipboard(platform.NativeHandle())

@@ -27,39 +27,40 @@
 
 ### 2.1 一行启动（推荐，WinForms 风格）
 
-S3 起推荐 `SkiaHost.Run`：一行完成建窗、消息泵、双缓冲、退出清理，默认 **Skia 软件光栅**；
-`cocoa_ui_skia.dll` / `libSkiaSharp.dll` 缺失或初始化失败时自动回退 GDI。只需描述界面：
+推荐 `RetainedSkiaHost.Run`：一行完成建窗、消息泵、双缓冲、退出清理，默认 **Skia 软件光栅**；
+`cocoa_ui_skia.dll` / `libSkiaSharp.dll` 缺失或初始化失败时明确报错退出（不再回退 GDI）。只需描述界面：
 
 ```cocoa
 using System
 using System.UI
+using System.UI.Controls
 using System.UI.Skia
 
-class DemoForm extends UIView
+class MainWindow extends Window
 {
-    public override function Body(gui: ImGui): void
+    public constructor()
     {
-        gui.Label("Hello")
-        if gui.Button("Click Me") { Console.WriteLine("clicked") }
-        gui.SameLine()
-        gui.CheckBox("Enable", 1)          // 第二参 = 持久状态 id
-        gui.TrackBarFloat("Value", 2, f32(0.0), f32(100.0))
-        gui.ProgressBar(f32(0.35))
+        Title = "Demo"
+        Width = f32(640.0)
+        Height = f32(420.0)
+
+        var label = new TextBlock()
+        label.Text = "Hello"
+        Content = label
     }
 }
 
 function Main(): i32
 {
-    return SkiaHost.Run("Demo", 640, 420, new DemoForm())   // 等价 WinForms Application.Run(new Form())
+    return RetainedSkiaHost.Run(new MainWindow())   // 等价 WinForms Application.Run(new Form())
 }
 ```
 
-返回码：`0` 正常退出（ESC/窗口消失）、`1` 建窗失败、`2` 渲染后端初始化失败。
-需要自定义容量/后端时用 `SkiaHost.RunWith`（Skia 默认）或
-`DesktopHost.RunWith(title, w, h, view, options, capacity, storageCapacity)`（GDI）。
+返回码：`0` 正常退出（ESC/窗口消失）、`1` 建窗失败、`2` 渲染后端初始化失败（缺 DLL/初始化失败）。
+需要自定义容量时用 `RetainedSkiaHost.RunWith(window, capacity)`。
 
-**部署**：`SkiaHost` 需要 exe 同目录有 `cocoa_ui_skia.dll` 与 `libSkiaSharp.dll`（见 §4.3）。
-GDI-only 用户继续用 `ImGui.Run`（`DesktopHost`），无需任何原生资产。
+**部署**：需要 exe 同目录有 `cocoa_ui_skia.dll` 与 `libSkiaSharp.dll`（见 §4.3）。
+GDI 后端已移除，所有渲染都走 Skia。
 
 **无控制台窗口**：在 `.coproj` 的 Output 组加 `<Subsystem>Windows</Subsystem>`（默认为 `Console`）。
 native exe 与托管 exe/apphost 都会写入 PE 子系统 2；不设置时双击启动会先弹黑色控制台窗口。
@@ -78,21 +79,33 @@ native exe 与托管 exe/apphost 都会写入 PE 子系统 2；不设置时双�
 
 ### 2.2 低层循环（兼容路径）
 
-需要自己控制窗口/输入/呈现时，可直接用原语（与历史样例一致）：
+需要自己控制窗口/输入/呈现时，可直接用原语（Skia 呈现）：
 
 ```cocoa
 using System
 using System.UI
 using System.UI.Backends
+using System.UI.Rendering
+using System.UI.Skia
 
 function Main(): i32
 {
     var gui = new ImGui(4096, 64)          // 顶点/索引容量, 状态存储容量
     var io = new ImGuiIO()
-    let hwnd = Win32Window.Create("Demo", 640, 420)
+    let hwnd = Win32Window.Create("Demo", 640, 420, 0x00CF0000, 0, 1)
     if hwnd == 0 { return 1 }
 
-    let memDC = Win32GDIBackend.CreateBuffer(hwnd, 640, 420)
+    var target = new Win32RenderTarget(hwnd, 640, 420)
+    var options = new RenderOptions()
+    options.Backend = RenderBackendKind.Skia
+    options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+    var backend = new SkiaRenderBackend()
+    if !backend.Initialize(target, options)
+    {
+        Win32Window.Destroy(hwnd)
+        return 2
+    }
+
     var running = true
     while running
     {
@@ -112,11 +125,13 @@ function Main(): i32
         gui.End()
 
         let dl = gui.Render()
-        Win32GDIBackend.Present(hwnd, memDC, dl, 640, 420, ImGuiStyle.Abgr(30, 30, 30, 255))
+        backend.BeginFrame(options.ClearColor)
+        backend.Submit(dl)
+        backend.EndFrame()
         Win32Window.Sleep(16)
     }
 
-    Win32GDIBackend.DestroyBuffer(memDC)
+    backend.Dispose()
     Win32Window.Destroy(hwnd)
     return 0
 }
@@ -242,13 +257,12 @@ gui.SetFocus(0)                       // 清除焦点
 
 > 可见性约定（对齐 C#）：引用类型（`ImGuiIO`/`ImGuiWindow`/`ImGuiStyle` 等）的对外状态以 **属性** 暴露，字段仅内部使用；纯静态载体声明为 `static class`；值类型 `ImVec2`/`ImVec4` 按 C#/Dear ImGui 惯例保留公开字段。
 
-## 4. 后端（Win32，GDI 轮询）
+## 4. 后端（Win32，Skia 轮询）
 
 | 类 | 职责 |
 |----|------|
 | `Win32Window` | 低层工具：`Create`（内建 `BUTTON` 类，非客户区交给系统）/`Pump`（PeekMessage + TranslateMessage + DispatchMessageW + 光标/按键/字符/滚轮采样）/`Destroy`/`Now`/`Sleep` |
-| `Win32GDIBackend` | 低层工具：`CreateBuffer`/`Present`（memDC 双缓冲 + Polygon/TextOutW + BitBlt）/`DestroyBuffer` |
-| `Win32Imports` | user32/kernel32/gdi32 extern 声明（句柄统一 `nint`） |
+| `Win32Imports` | user32/kernel32/imm32 extern 声明（句柄统一 `nint`） |
 
 ### 4.1 渲染抽象（`System.UI.Rendering`）
 
@@ -259,15 +273,13 @@ gui.SetFocus(0)                       // 清除焦点
 | `IRenderBackend` | 后端生命周期：`Initialize` / `Resize` / `BeginFrame` / `Submit(drawList)` / `EndFrame` / `Dispose` |
 | `IRenderTarget` | 呈现目标（窗口句柄/尺寸/刷新），后端只依赖此接口 |
 | `RenderOptions` | 后端选择（`Backend`）、清屏色等初始化参数 |
-| `RenderBackendKind` | `Gdi` / `Skia` 后端标识 |
-| `GdiRenderBackend` | `IRenderBackend` 的 GDI 参考实现（复用 `Win32GDIBackend`） |
+| `RenderBackendKind` | `Skia` 后端标识（GDI 后端已移除） |
 | `Win32RenderTarget` | `IRenderTarget` 的 Win32 窗口实现 |
-| `ITextEngine` | 文本度量抽象（`Measure(text)`）；GDI/Skia 后端各自提供实现 |
+| `ITextEngine` | 文本度量抽象（`Measure(text)`）；Skia 后端提供实现 |
 | `SkiaRenderBackend` | `System.UI.Skia` 的软件光栅实现（经 `cocoa_ui_skia.dll` → `libSkiaSharp`） |
 
-> S1 抽象 + GDI 后端，S3 接入 Skia 软件后端；`RenderBackendKind.Skia` 已启用。
-> `Win32GDIBackend` 保持原签名作为兼容入口与低层工具，`GdiRenderBackend` 在其上做接口适配。
-> `UiHost` 在 `Initialize` 成功后把后端的 `TextEngine()` 注入 `ImGui`，控件/文本按真实字库度量。
+> Skia 为唯一渲染后端；GDI 后端已移除。
+> 后端的 `TextEngine()` 在初始化后注入窗口，控件/文本按真实字库度量。
 
 ### 4.2 平台窗口与宿主（`System.UI.Platform` / `System.UI.Backends`）
 
@@ -275,25 +287,24 @@ gui.SetFocus(0)                       // 清除焦点
 |------|------|
 | `IPlatformWindow` | 平台窗口抽象：`Create`/`Pump`/`Width`/`Height`/`NativeHandle`/`Sleep`/`Destroy` |
 | `Win32PlatformWindow` | `IPlatformWindow` 的 Win32 实现（包装 `Win32Window`，每帧刷新客户区尺寸） |
-| `UiHost` | 应用宿主：Pump → NewFrame → 视图 → 呈现 → Sleep；负责 Resize 与清理，暴露 `Gui`/`IO` 属性 |
-| `DesktopHost` | 桌面默认组合（Win32 窗口 + GDI 后端 + `UiHost`）：`Run` / `RunWith` |
-| `ImGui.Run` | 一行入口，等价 `DesktopHost.Run`（WinForms `Application.Run` 风格） |
+| `RetainedHost` | `IWindowHost` 的 Win32 组合：平台窗口 + Skia 后端 + DrawList |
+| `RetainedSkiaHost` | 保留式桌面入口：`Run` / `RunWith`（Win32 窗口 + Skia 后端） |
 
-> `UiHost` 只依赖 `IPlatformWindow`/`IRenderBackend` 抽象；Win32/GDI 的具体组装在 `DesktopHost`，
-> 保证核心 `ImGui`/`Widgets` 不引用 Win32。
+> `RetainedHost` 只依赖 `IPlatformWindow`/`IRenderBackend` 抽象；Win32/Skia 的具体组装在 `RetainedSkiaHost`，
+> 保证核心 `ImGui`/控件不引用 Win32。
 
-**双后端**：同一份 `System.UI`（`.coa`）同时供 `-b dotnet`（IL, `net48`）与 `-b native --platform x64` 使用。native 侧由代码生成器自动编组 extern 实参：`string → LPCWSTR`、值类型数组 → 元素区指针（无需后端专属 import 层）。示例见 `samples/Samples/UI/{BasicUI,AdvancedUI,NativeUI}`。
+**双后端**：同一份 `System.UI`（`.coa`）同时供 `-b dotnet`（IL, `net48`）与 `-b native --platform x64` 使用。native 侧由代码生成器自动编组 extern 实参：`string → LPCWSTR`、值类型数组 → 元素区指针（无需后端专属 import 层）。示例见 `samples/Samples/UI/{BasicUI,AdvancedUI}`；`NativeUI` 因 native 跨模块接口分派尚未统一，改为 managed + Skia 的低层样例。
 
 ### 4.3 Skia 软件后端（`System.UI.Skia`）
 
-独立 `.coa` 库（`src/Cocoa.UI.Skia/`），依赖 `System.UI`，不污染 GDI-only 用户：
+独立 `.coa` 库（`src/Cocoa.UI.Skia/`），依赖 `System.UI`，按需引用、与核心解耦：
 
 | 文件 | 职责 |
 |------|------|
 | `SkiaImports.co` | `cocoa_ui_skia.dll` 的 stdcall extern 声明（创建/尺寸/清屏/顶点/文本/呈现/度量） |
-| `SkiaRenderBackend.co` | `IRenderBackend` 实现：DIB surface + `sk_canvas_draw_vertices` / text blob；`TryCreate` 失败回退 GDI |
+| `SkiaRenderBackend.co` | `IRenderBackend` 实现：DIB surface + `sk_canvas_draw_vertices` / text blob；`TryCreate` 失败返回 null |
 | `SkiaTextEngine.co` | `ITextEngine`：`sk_font_measure_text`（与绘制同字体） |
-| `SkiaHost.co` | 桌面便捷入口 `Run` / `RunWith`：Win32 窗口 + Skia（失败回退 GDI）+ `UiHost` |
+| `RetainedSkiaHost.co` | 保留式桌面入口 `Run` / `RunWith`：Win32 窗口 + Skia 后端 |
 
 **原生布局**（方案 A，二进制入库）：
 
@@ -314,17 +325,17 @@ src/Cocoa.UI.Skia/native/
 - 颜色：Cocoa `0xAABBGGRR` → Skia `0xAARRGGBB`。
 - 构建：`tools\build-ui-shim.cmd`（x64 = MinGW gcc；x86 = `zig cc -target x86-windows-gnu`
   或 i686 MinGW，经 `MINGW32_BIN`）。x64/x86 各自部署对应 `win-*` 目录。
-- 缺 DLL：`TryCreate` 用 `LoadLibraryW` 探测，失败直接返回 GDI（不抛异常）。
+- 缺 DLL：`TryCreate` 用 `LoadLibraryW` 探测，失败返回 null；宿主持有 `MessageBoxW` 明确提示。
 
 ## 5. 已知限制
 
-- 文本度量：经后端注入的 `ITextEngine` 取真实字库宽度（GDI `GetTextExtentPoint32W` /
-  Skia `sk_font_measure_text`）；裸 `ImGui`（未接后端的求值器/单测）仍用
+- 文本度量：经后端注入的 `ITextEngine` 取真实字库宽度（Skia `sk_font_measure_text`）；
+  裸 `ImGui`（未接后端的求值器/单测）仍用
   `ApproximateTextEngine`（8px/字符）。无自动换行。
 - 裁剪为**整图元轴对齐**（矩形精确；文本按行 y 越界剔除，非逐像素；Skia 后端沿用记录期剔除）。
 - Skia 为**软件光栅**（无 GPU/VSync）；单批次索引上限 65535（`ImGuiDrawList` 默认容量安全）。
 - native 后端启用 `System.UI.Skia` 仍受「跨模块虚槽表统一」约束（IL 后端已可用）；
-  NativeUI 本轮保持 native + GDI，待虚槽表落地后再切 Skia。
+  NativeUI 已改为 managed + Skia，待虚槽表落地后再恢复 native。
 - 滚轮仅在 `BeginPanel` 内生效（每帧一次，`Render` 清零）；窗口可缩放/最大化，客户区尺寸变化时后端重建缓冲。
 - 样式栈为 LIFO 覆盖（`PushStyleColor`/`PushStyleVar` 不跨帧）；`ImGuiStyleVar.Alpha` 已登记但当前扁平渲染后端未应用全局透明度。
 - `PushID/PopID` 提供嵌套作用域；`Begin` 仅单根窗口，无多窗口浮动/停靠。
@@ -343,11 +354,11 @@ src/Cocoa.UI.Skia/native/
 - `samples/Samples/UI/AdvancedUI/`：工具栏（计数/重置/主题三态切换 Dark→Light→Classic）+ 左右双 `BeginPanel` 面板（导航 `TreeView`/`GroupBox` + 内容区控件）+ 进度条/滑块/`TextBox` + 12 行可滚动日志列表；计数为正时以 `PushStyleColor` 高亮；状态收进 `UIView` 字段，`SkiaHost.Run` 启动。
 - `samples/Samples/UI/DeclarativeUI/`：声明式示例（见 §7，VBox/HBox/ScrollView 嵌套），`SkiaHost.Run` 启动。
 - `samples/Samples/UI/Calculator/`：计算器示例，`ButtonSized` 组成 4×5 按钮网格，状态收进 `UIView` 字段；
-  支持四则运算、百分比、正负号、退格、清除（`SkiaHost.Run` 启动，Skia 默认 / GDI 回退）。
+  支持四则运算、百分比、正负号、退格、清除（`RetainedSkiaHost.Run` 启动，Skia 唯一渲染器）。
   键盘：`0-9` / `.` / `+ - × ÷` / `Enter`（无焦点时等价 `=`）/ `Backspace` / `C` / `Shift+5`（%），`Tab` 在按钮间移动焦点。
   采用 WinForms 式三文件结构：`Program.co`（入口）+ `CalcForm.co`（状态/事件处理）+ `CalcForm.Design.co`
   （`BuildUI(gui)` 布局；立即模式下每帧调用，不是持久控件树）。
-- `samples/Samples/UI/NativeUI/`：`-b native --platform x64` 最小示例（Label/Button/CheckBox/TrackBar/TrackBarFloat/ProgressBar/GroupBox/Panel）；保持 native + GDI。
+- `samples/Samples/UI/NativeUI/`：低层 ImGui/DrawList 样例，managed(net48) + Skia；native 跨模块接口分派待统一后再恢复 native 构建。
 
 构建见各目录 `build.cmd`。
 

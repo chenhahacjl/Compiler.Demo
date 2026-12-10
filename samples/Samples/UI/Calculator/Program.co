@@ -4,7 +4,7 @@ using System.UI.Skia
 
 // Calculator 入口：WinForms 式三文件结构（Program.co + CalcForm.co + CalcForm.Design.co）。
 // R5b：保留式控件树（Grid 5×4 按钮 + TextBlock 显示）；鼠标点击与键盘均可操作。
-// ESC 退出；Skia 默认，DLL 缺失/失败回退 GDI。
+// ESC 退出；Skia 为唯一渲染器，缺 DLL 时明确报错退出。
 
 function Main(): i32
 {
