@@ -17,27 +17,27 @@ namespace System.UI.Skia
 
         public static function RunWith(window: Window, capacity: i32): i32
         {
-            let cp = window.CreateParams
             var platform = new Win32PlatformWindow()
-            if !platform.Create(cp.Caption, cp.Width, cp.Height, cp.Style, cp.ExStyle, cp.ShowCmd)
+            if !platform.CreateWith(window.CreateWindowOptions())
             {
                 return 1
             }
 
             var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
-            var options = new RenderOptions()
-            options.Backend = RenderBackendKind.Skia
-            options.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
-            var backend = SkiaRenderBackend.TryCreate(target, options)
+            var renderOptions = new RenderOptions()
+            renderOptions.Backend = RenderBackendKind.Skia
+            renderOptions.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+            var backend = SkiaRenderBackend.TryCreate(target, renderOptions)
             if backend == null
             {
                 platform.Destroy()
-                User32.MessageBoxW(0, "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。", "Cocoa.UI", 0x00000010)
+                var dialogs = new Win32MessageBox()
+                dialogs.ShowError("Cocoa.UI", "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。")
                 return 2
             }
 
             window.Clipboard = new Win32Clipboard(platform.NativeHandle())
-            var host = new RetainedHost(platform, target, backend, options, capacity)
+            var host = new RetainedHost(platform, target, backend, renderOptions, capacity)
             return host.Run(window)
         }
     }

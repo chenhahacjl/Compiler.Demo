@@ -1291,6 +1291,20 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         呈现路径（CPU 光栅 → SDL texture，后续 GPU）、M1–M5 里程碑与风险。
       - 结论：保留式核心已平台中立（Win32 全部收在 `Backends/Win32*`）；编译器已有 Linux
         ELF + 裸 syscall 运行时，主要工作量在 UI 平台层（窗口/输入/IME/剪贴板 + shim/Present）。
+    - **P6-M1：平台中立 API（2026-12-10）**：
+      - 新增 `Platform/WindowOptions.co`（Title/尺寸/Decorations/Resizable/Dialog/ToolWindow/
+        ClientEdge/InitiallyMinimized/Maximized + `Normalize()`）。
+      - `Window.CreateWindowOptions()` 由 `FormBorderStyle/FormWindowState` 生成中性选项；
+        `IPlatformWindow.CreateWith(options)` 为跨平台建窗入口，`Win32PlatformWindow` 负责映射
+        `WS_*`/`WS_EX_*`/ShowCmd（与 `CreateParams` 一致，含 Fixed3D→`WS_EX_CLIENTEDGE`）。
+        `CreateParams`/`Create(...)` 保留为 Win32 专用兼容入口。
+      - 新增 `Platform/IMessageBox.co` + `Backends/Win32MessageBox.co`；
+        `RetainedSkiaHost` 改用 `CreateWith(window.CreateWindowOptions())` 与 `IMessageBox`，
+        不再直接调用 `User32.MessageBoxW`。
+      - 输入已平台中立（`ImGuiIO` + `Window.HandleInput`）；`WM_*` 仅在 `Backends/Win32*`。
+      - 测试：新增 `RetainedPlatformApiTests`（FormBorderStyle→WindowOptions 映射、默认值与 Normalize）。
+      - 验证：CodeAnalysis 2039/2039、Integration 294/294、CodeGen Il 173/173；
+        System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟。
 
 
 ---

@@ -1,0 +1,15 @@
+// Cocoa UI 库 · System.UI.Platform
+// IMessageBox —— 平台中立的消息框（M1）。宿主/后端用它报告启动错误；
+// Win32 实现为 Win32MessageBox，Linux 后端可用 SDL_ShowSimpleMessageBox。
+
+namespace System.UI.Platform
+{
+    public interface IMessageBox
+    {
+        /// <summary>显示错误消息（阻塞直到用户确认）。</summary>
+        function ShowError(title: string, text: string): void
+
+        /// <summary>显示提示消息。</summary>
+        function ShowInfo(title: string, text: string): void
+    }
+}

@@ -1,0 +1,116 @@
+// Cocoa UI 库 · System.UI.Platform
+// WindowOptions —— 平台中立的建窗选项（M1）。
+// 公开 API 不暴露 Win32 Style/ExStyle/ShowCmd；各平台后端（Win32/SDL/X11）自行映射。
+// WinForms 兼容入口 CreateParams 保留为 Win32 专用提示，跨平台请用本类型。
+
+namespace System.UI.Platform
+{
+    public class WindowOptions
+    {
+        private field _title: string
+        private field _width: i32
+        private field _height: i32
+        private field _decorations: bool
+        private field _resizable: bool
+        private field _dialog: bool
+        private field _toolWindow: bool
+        private field _clientEdge: bool
+        private field _initiallyMinimized: bool
+        private field _initiallyMaximized: bool
+
+        public constructor()
+        {
+            _title = "Window"
+            _width = 640
+            _height = 420
+            _decorations = true
+            _resizable = true
+            _dialog = false
+            _toolWindow = false
+            _clientEdge = false
+            _initiallyMinimized = false
+            _initiallyMaximized = false
+        }
+
+        /// <summary>标题栏文本。</summary>
+        public property Title: string
+        {
+            get { return _title }
+            set { _title = value }
+        }
+
+        /// <summary>初始客户区/窗口宽度（&lt;1 时由调用方回退默认值）。</summary>
+        public property Width: i32
+        {
+            get { return _width }
+            set { _width = value }
+        }
+
+        public property Height: i32
+        {
+            get { return _height }
+            set { _height = value }
+        }
+
+        /// <summary>是否显示标题栏/边框（FormBorderStyle.None → false）。</summary>
+        public property Decorations: bool
+        {
+            get { return _decorations }
+            set { _decorations = value }
+        }
+
+        /// <summary>是否允许用户缩放（Sizable/SizableToolWindow）。</summary>
+        public property Resizable: bool
+        {
+            get { return _resizable }
+            set { _resizable = value }
+        }
+
+        /// <summary>对话框风格（无最小化/最大化按钮）。</summary>
+        public property Dialog: bool
+        {
+            get { return _dialog }
+            set { _dialog = value }
+        }
+
+        /// <summary>工具窗口（不进入任务栏）。</summary>
+        public property ToolWindow: bool
+        {
+            get { return _toolWindow }
+            set { _toolWindow = value }
+        }
+
+        /// <summary>3D 客户区边框（FormBorderStyle.Fixed3D）。</summary>
+        public property ClientEdge: bool
+        {
+            get { return _clientEdge }
+            set { _clientEdge = value }
+        }
+
+        public property InitiallyMinimized: bool
+        {
+            get { return _initiallyMinimized }
+            set { _initiallyMinimized = value }
+        }
+
+        public property InitiallyMaximized: bool
+        {
+            get { return _initiallyMaximized }
+            set { _initiallyMaximized = value }
+        }
+
+        /// <summary>尺寸下限保护：宽/高 &lt; 1 时回退 640×420。</summary>
+        public function Normalize(): void
+        {
+            if _width < 1
+            {
+                _width = 640
+            }
+
+            if _height < 1
+            {
+                _height = 420
+            }
+        }
+    }
+}

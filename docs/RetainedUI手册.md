@@ -347,6 +347,7 @@ namespace DesignerDemo
 | P3.5 | ✅ 移除 GDI 后端（`GdiRenderBackend`/`GdiTextEngine`/`Win32GDIBackend`/`RetainedDesktopHost`），Skia 成为唯一渲染器；NativeUI 改为 managed + Skia（2026-12-10） |
 | P4 | ✅ 绘制门面：`ControlStyles` + `OnPaint(PaintEventArgs)` + `Paint` 事件 + `Invalidate(Rect)` 脏矩形（2026-12-10） |
 | P5 | ✅ 设计器分层：`.Design.co` 仅含控件字段 + `InitializeComponent`（无基类/构造函数）；用户 partial 承载基类/构造函数/事件；Save 自动补用户骨架（2026-12-10） |
+| P6-M1 | ✅ 平台中立 API：`WindowOptions` + `IPlatformWindow.CreateWith` + `IMessageBox`/`Win32MessageBox`；`CreateParams` 降为 Win32 专用（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
@@ -529,4 +530,35 @@ panel.Invalidate()                                // 整帧失效
   局部重绘（GPU scissor / 脏区合成）留待后端优化。
 - `MarkRendered()` 清空脏矩形；`MarkLayoutDirty()` / `Invalidate()` 视为整帧失效。
 - `Paint` 事件使用函数类型（不是具名 delegate），可在 `EventProbe` 等控件上直接 `+=`。
+
+## 13. 平台中立 API（P6-M1）
+
+公开 API 不再要求 Win32 的 `Style/ExStyle/ShowCmd`；各平台后端自行映射：
+
+| 类型 | 说明 |
+|---|---|
+| `WindowOptions` | 平台中立建窗选项：`Title/Width/Height`、`Decorations`、`Resizable`、`Dialog`、`ToolWindow`、`ClientEdge`、`InitiallyMinimized/Maximized`；`Normalize()` 做尺寸下限保护 |
+| `Window.CreateWindowOptions()` | 由当前 `Title/尺寸/FormBorderStyle/FormWindowState` 生成 `WindowOptions` |
+| `IPlatformWindow.CreateWith(options)` | 跨平台建窗入口；Win32 实现负责映射到 `WS_*`/`WS_EX_*`/ShowWindow |
+| `IPlatformWindow.Create(title,w,h,style,exStyle,showCmd)` | Win32 专用兼容入口（保留） |
+| `IMessageBox` | 平台中立错误/提示框：`ShowError/ShowInfo` |
+| `Win32MessageBox` | `IMessageBox` 的 Win32 实现（`User32.MessageBoxW`） |
+
+`Window.CreateWindowOptions` 与 `CreateParams` 的映射保持一致：
+
+| FormBorderStyle | Decorations | Resizable | Dialog | ToolWindow | ClientEdge | Win32 Style/ExStyle |
+|---|---|---|---|---|---|---|
+| None | false | false | false | false | false | `0` / `0` |
+| FixedSingle | true | false | false | false | false | `0xCA0000` / `0` |
+| Fixed3D | true | false | false | false | true | `0xCA0000` / `0x200` |
+| FixedDialog | true | false | true | false | false | `0xC80000` / `0` |
+| Sizable | true | true | false | false | false | `0xCF0000` / `0` |
+| FixedToolWindow | true | false | false | true | false | `0xCA0000` / `0x80` |
+| SizableToolWindow | true | true | false | true | false | `0xCF0000` / `0x80` |
+
+输入已经是平台中立形态：`ImGuiIO`（鼠标/键盘/文本/IME/滚轮）由 `IPlatformWindow.Pump`
+填充，`Window.HandleInput` 只消费语义状态；`WM_*` 常量仅存在于 `Backends/Win32*`。
+
+> `CreateParams` 仍保留给 Win32 后端/兼容代码；新平台代码应使用 `WindowOptions`。
+> 宿主错误提示已改为 `IMessageBox`（`RetainedSkiaHost` 不再直接引用 `User32`）。
 

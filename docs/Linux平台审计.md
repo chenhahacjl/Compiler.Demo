@@ -68,7 +68,7 @@ Cocoa.CodeGen.Native: PE / ELF
 
 | 点 | 现状 | 建议 |
 |---|---|---|
-| `CreateParams.Style/ExStyle/ShowCmd` | Win32 位标志 | 新增平台中立 `WindowOptions`（`Decorations`/`Resizable`/`InitiallyMaximized`…）；`CreateParams` 标为 Win32 提示 |
+| `CreateParams.Style/ExStyle/ShowCmd` | Win32 位标志 | ✅ M1：新增平台中立 `WindowOptions`（`Decorations`/`Resizable`/`InitiallyMaximized`…）；`CreateParams` 标为 Win32 提示 |
 | `FormBorderStyle` | WinForms 枚举 | 保留语义，由平台后端映射到窗口装饰 |
 | `Window.CreateParams` | 返回 Win32 结构 | 保留为 Win32 后端专用；跨平台入口改用 `WindowOptions` |
 | `Win32Window` 的 `WM_*` | 已在 Backends 层 | 保持；对外只暴露语义输入事件 |
@@ -102,7 +102,7 @@ Cocoa.CodeGen.Native: PE / ELF
 
 | 阶段 | 内容 | 验收 |
 |---|---|---|
-| **M1** | 平台中立 API：`WindowOptions`、`IMessageBox`、输入语义化 | Windows 行为不变，测试全绿 |
+| **M1** | ✅ 平台中立 API：`WindowOptions`、`IPlatformWindow.CreateWith`、`IMessageBox`/`Win32MessageBox`；`CreateParams` 降为 Win32 专用（2026-12-10） | Windows 行为不变，测试全绿 |
 | **M2** | `skia_shim` POSIX 版 + `libSkiaSharp.so` 部署 | Linux 上能清屏、画三角形与文本 |
 | **M3** | `Cocoa.UI.Sdl`：`Sdl3PlatformWindow` + `Sdl3Clipboard` + `RetainedSdlHost` | RetainedUI 在 Linux 启动，输入/滚动/文本框可用 |
 | **M4** | IME、剪贴板、光标、DPI 细节 | 中文输入、复制粘贴、缩放正常 |

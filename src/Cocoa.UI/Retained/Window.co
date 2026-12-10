@@ -167,6 +167,27 @@ namespace System.UI
             }
         }
 
+        /// <summary>
+        /// 平台中立建窗选项（M1）：由当前 Title/尺寸/FormBorderStyle/FormWindowState 生成。
+        /// 跨平台宿主应优先使用本方法；Win32 专用的 CreateParams 仍保留为兼容入口。
+        /// </summary>
+        public function CreateWindowOptions(): WindowOptions
+        {
+            var o = new WindowOptions()
+            o.Title = _title
+            o.Width = i32(Width)
+            o.Height = i32(Height)
+            o.Decorations = _formBorderStyle != FormBorderStyle.None
+            o.Resizable = _formBorderStyle == FormBorderStyle.Sizable || _formBorderStyle == FormBorderStyle.SizableToolWindow
+            o.Dialog = _formBorderStyle == FormBorderStyle.FixedDialog
+            o.ToolWindow = _formBorderStyle == FormBorderStyle.FixedToolWindow || _formBorderStyle == FormBorderStyle.SizableToolWindow
+            o.ClientEdge = _formBorderStyle == FormBorderStyle.Fixed3D
+            o.InitiallyMinimized = _formWindowState == FormWindowState.Minimized
+            o.InitiallyMaximized = _formWindowState == FormWindowState.Maximized
+            o.Normalize()
+            return o
+        }
+
         private function BorderStyleValue(): i32
         {
             // WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX = 0x00CA0000

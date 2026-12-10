@@ -36,6 +36,48 @@ namespace System.UI.Backends
             _startHeight = 0
         }
 
+        /// <summary>平台中立选项 → Win32 style/exStyle/showCmd（映射与 Window.CreateParams 一致）。</summary>
+        public function CreateWith(options: WindowOptions): bool
+        {
+            options.Normalize()
+            var style = 0x00CA0000
+            if !options.Decorations
+            {
+                style = 0
+            }
+            else if options.Dialog
+            {
+                style = 0x00C80000
+            }
+            else if options.Resizable
+            {
+                style = 0x00CF0000
+            }
+
+            var exStyle = 0
+            if options.ClientEdge
+            {
+                exStyle = exStyle | 0x00000200
+            }
+
+            if options.ToolWindow
+            {
+                exStyle = exStyle | 0x00000080
+            }
+
+            var showCmd = 1
+            if options.InitiallyMinimized
+            {
+                showCmd = 2
+            }
+            else if options.InitiallyMaximized
+            {
+                showCmd = 3
+            }
+
+            return Create(options.Title, options.Width, options.Height, style, exStyle, showCmd)
+        }
+
         public function Create(title: string, width: i32, height: i32, style: i32, exStyle: i32, showCmd: i32): bool
         {
             _hwnd = Win32Window.Create(title, width, height, style, exStyle, showCmd)

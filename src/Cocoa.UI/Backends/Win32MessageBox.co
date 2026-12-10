@@ -1,0 +1,22 @@
+// Cocoa UI 库 · System.UI.Backends
+// Win32MessageBox —— IMessageBox 的 Win32 实现（User32.MessageBoxW）。
+
+using System.UI.Platform
+
+namespace System.UI.Backends
+{
+    public class Win32MessageBox extends IMessageBox
+    {
+        public function ShowError(title: string, text: string): void
+        {
+            // MB_OK(0) | MB_ICONERROR(0x10)
+            User32.MessageBoxW(0, text, title, 0x00000010)
+        }
+
+        public function ShowInfo(title: string, text: string): void
+        {
+            // MB_OK(0) | MB_ICONINFORMATION(0x40)
+            User32.MessageBoxW(0, text, title, 0x00000040)
+        }
+    }
+}
