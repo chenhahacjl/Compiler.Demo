@@ -576,6 +576,12 @@ namespace Cocoa.CodeGen.Interpreter
         /// </summary>
         private object? InvokeFunction(FunctionSymbol function, object? thisReceiver, object?[] argumentValues, ClosureEnvironment? existingEnvironment = null, int byRefMarker = -1)
         {
+            var canonicalFunction = CanonicalFunction(function);
+            if (canonicalFunction != null)
+            {
+                function = canonicalFunction;
+            }
+
             var locals = new Dictionary<VariableSymbol, object>();
             for (var i = 0; i < function.Parameters.Length; i++)
             {

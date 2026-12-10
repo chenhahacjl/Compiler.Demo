@@ -1190,6 +1190,42 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         CodeAnalysis 2034/2034、Integration 294/294；实时拖动截图确认深色无白屏。
       验证：CodeAnalysis 2018/2018、CodeGen 1146/1146；Calculator 点击 1+2=3；标题栏最大化/还原/
       最小化/关闭（x64 NativeUI 亦通过）；GDI 回退（缺 `libSkiaSharp.dll`）截图正常。
+    - **P1：WinForms 类层次 + ActiveControl + CreateParams/边框/窗口状态（2026-12-10）**：
+      - 类层次 `Control → ScrollableControl → ContainerControl → Window`；新增
+        `Retained/ScrollableControl.co`（AutoScroll 状态）与 `Retained/ContainerControl.co`
+        （ActiveControl/SetActiveControl/ClearActiveControl）。
+      - 焦点：`Window.ActiveControl` 为唯一焦点源；`Focused` 保留只读别名；`Control.Focus()`
+        沿 Parent 链经 `FindForm()/FindContainerControl()` 定位窗口/容器。
+      - 新增 `Retained/Geometry.co` 的 `Point`、`Retained/CreateParams.co`（属性成员，规避跨库
+        字段 token）：`FormBorderStyle` + `FormWindowState`；`Window.CreateParams` 生成
+        style/exStyle/showCmd；`IPlatformWindow.Create`/`Win32Window`/GDI/Skia 宿主同步。
+      - 测试：`RetainedArchitectureTests`；实机探针 FixedDialog+Maximized：`style=0x15C80000`、
+        `showCmd=3`。
+      - 验证：CodeAnalysis 2034/2034、Integration 294/294、CodeGen Il 173/173；全样例重建 +
+        RetainedUI 点击/焦点/缩放/空闲 CPU 回归。
+    - **修复：ComboBox 下拉与底层文字重叠（2026-12-10）**：
+      - 根因：渲染后端「先画全部几何、再画全部文本」，弹层背景无法覆盖更早登记的底层文字。
+      - 修复：`ImGuiDrawList.HideTextInRect` + `RenderContext.OccludeText`；ComboBox 弹层与
+        Window ToolTip 背景登记遮蔽；GDI/Skia 绘制文字时跳过被遮蔽条目。
+      - 测试：`RetainedTextClipTests.ComboBox_PopupOccludesUnderlyingText` /
+        `TextClip_OpaqueLayerHidesUnderlyingText`。
+    - **修复：ScrollViewer 滚动条拖动无效 + 滚轮失效（2026-12-10）**：
+      - 拖动：仅改 `_offset` 不会移动子元素（布局只在 Measure/Arrange 发生）——新增
+        `ApplyScroll()`，拖动/滚轮/程序化滚动后重排内容。
+      - 滚轮三处修复：`ImGuiIO.NewFrame` 不再清空 `MouseWheel`（宿主 Pump→NewFrame→HandleInput
+        顺序会丢掉增量）；`WM_MOUSEWHEEL` 在 512..526 拦截之前处理（原为不可达代码）；
+        增量读取 `msg[4] >> 16`（实测 wParam 槽，非 msg[5]）；`Window.HandleInput` 消费后清零。
+      - 测试：`Retained_ScrollViewer_ScrollbarDragMovesContent`（拖动重排 + 滚轮单次消费）。
+      - 实机：RetainedUI 滚动条拖动/滚轮均生效。
+    - **修复：全量测试顺序相关 i32.Parse KeyNotFoundException（2026-12-10）**：
+      - 根因：`.coa` 库重置/重载后同一签名存在多个 FunctionSymbol/类型实例，绑定树调用节点
+        引用旧实例，求值器 `_functions` 实例键查不到。
+      - 修复：`Evaluator` 增加签名键（属主类全名+名+参数个数+参数类型）索引；`CanonicalFunction`
+        把调用节点归一到程序函数表中的规范符号，`EvaluateCallExpression/InvokeFunction/
+        EvaluateFunction/Evaluate` 统一使用规范符号（参数局部槽与 body 对齐）。
+      - 测试：`FacadeResolutionTests`（先污染外部类型缓存再编译 `i32.Parse`）；全量连续 3 次
+        2034/2034；CodeGen Il 173/173。
+
 
 ---
 

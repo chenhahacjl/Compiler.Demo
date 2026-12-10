@@ -65,23 +65,27 @@ namespace System.UI.Backends
             var t: i32 = 0
             while t < textCount
             {
-                let text = drawList.Text(t)
-                Gdi32.SetTextColor(memDC, PackRgb(drawList.TextColor(t)))
-                if drawList.TextHasClip(t)
+                // 被不透明弹层遮蔽的底层文本跳过（几何先画、文本后画，背景盖不住）。
+                if !drawList.TextHidden(t)
                 {
-                    // 文本裁剪：GDI 用 DC 裁剪区，避免文字画到控件边界之外。
-                    let saved = Gdi32.SaveDC(memDC)
-                    Gdi32.IntersectClipRect(memDC, i32(drawList.TextClipX0(t)), i32(drawList.TextClipY0(t)),
-                                            i32(drawList.TextClipX1(t)), i32(drawList.TextClipY1(t)))
-                    Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
-                    if saved != 0
+                    let text = drawList.Text(t)
+                    Gdi32.SetTextColor(memDC, PackRgb(drawList.TextColor(t)))
+                    if drawList.TextHasClip(t)
                     {
-                        Gdi32.RestoreDC(memDC, saved)
+                        // 文本裁剪：GDI 用 DC 裁剪区，避免文字画到控件边界之外。
+                        let saved = Gdi32.SaveDC(memDC)
+                        Gdi32.IntersectClipRect(memDC, i32(drawList.TextClipX0(t)), i32(drawList.TextClipY0(t)),
+                                                i32(drawList.TextClipX1(t)), i32(drawList.TextClipY1(t)))
+                        Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                        if saved != 0
+                        {
+                            Gdi32.RestoreDC(memDC, saved)
+                        }
                     }
-                }
-                else
-                {
-                    Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                    else
+                    {
+                        Gdi32.TextOutW(memDC, i32(drawList.TextX(t)), i32(drawList.TextY(t)), text, text.Length)
+                    }
                 }
 
                 t = t + 1

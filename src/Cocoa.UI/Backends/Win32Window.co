@@ -13,28 +13,29 @@ namespace System.UI.Backends
 
         /// <summary>
         /// 建顶层窗口；返回 HWND 或 0。
+        /// style/exStyle/showCmd 来自 Window.CreateParams（FormBorderStyle/FormWindowState）。
         /// 优先使用 cocoa_ui_skia.dll 注册的自建窗口类（正常标题栏/最小化/最大化/关闭，
         /// WM_PAINT/WM_ERASEBKGND 由原生 WndProc 填暗色，模态缩放期间也不白屏）；
         /// 缺少该 DLL（纯 GDI 回退）时退回内建 "BUTTON" 类。
         /// </summary>
-        public static function Create(title: string, w: i32, h: i32): nint
+        public static function Create(title: string, w: i32, h: i32, style: i32, exStyle: i32, showCmd: i32): nint
         {
             // LoadLibrary 只为触发 shim 的 DllMain 注册 "CocoaHostWindow" 类。
             let lib = Kernel32.LoadLibraryW("cocoa_ui_skia.dll")
             var hwnd: nint = 0
             if lib != 0
             {
-                hwnd = User32.CreateWindowExW(0, "CocoaHostWindow", title, 0x00CF0000, 120, 120, w, h, 0, 0, 0, 0)
+                hwnd = User32.CreateWindowExW(exStyle, "CocoaHostWindow", title, style, 120, 120, w, h, 0, 0, 0, 0)
             }
 
             if hwnd == 0
             {
-                hwnd = User32.CreateWindowExW(0, "BUTTON", title, 0x00CF0000 | 0x0000000B, 120, 120, w, h, 0, 0, 0, 0)
+                hwnd = User32.CreateWindowExW(exStyle, "BUTTON", title, style | 0x0000000B, 120, 120, w, h, 0, 0, 0, 0)
             }
 
             if hwnd != 0
             {
-                User32.ShowWindow(hwnd, 5)
+                User32.ShowWindow(hwnd, showCmd)
                 User32.UpdateWindow(hwnd)
             }
 
@@ -157,21 +158,25 @@ namespace System.UI.Backends
                     continue
                 }
 
-                if m >= 512 && m <= 526
-                {
-                    continue
-                }
-
-                // WM_MOUSEWHEEL(0x020A) → 滚轮增量（wParam 高字，±120）；索引 5 为 wParam 高 dword
+                // WM_MOUSEWHEEL(0x020A) → 滚轮增量（wParam 高字，±120）。
+                // 必须在下面 512..526 的客户区鼠标消息拦截之前处理，否则会被直接吞掉。
                 if m == 522
                 {
-                    var hi = (msg[5] >> 16) & 65535
+                    // wParam 低字 = keyState，高字 = 滚轮增量（±120）。实测该消息的 wParam
+                    // 落在索引 4（与 WM_CHAR 的字符同槽），索引 5 是 lParam。
+                    var hi = (msg[4] >> 16) & 65535
                     if hi > 32767
                     {
                         hi = hi - 65536
                     }
 
                     io.MouseWheel = f32(hi) / f32(120.0)
+                    continue
+                }
+
+                if m >= 512 && m <= 526
+                {
+                    continue
                 }
 
                 User32.TranslateMessage(msg)

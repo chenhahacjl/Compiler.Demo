@@ -182,5 +182,145 @@ function Main(): i32
             Assert.Equal("0..100", lines[1]);
             Assert.Equal("False", lines[2]);
         }
+
+        /// <summary>
+        /// 不透明弹层文本遮蔽：后端先画全部几何再画全部文本，弹层背景盖不住更早登记的底层文字。
+        /// HideTextInRect 只隐藏相交的旧文本，不误伤矩形外/之后登记的文本。
+        /// </summary>
+        [Fact]
+        public void TextClip_OpaqueLayerHidesUnderlyingText()
+        {
+            var source = @"
+using System
+using System.UI
+using System.UI.Controls
+
+function Main(): i32
+{
+    var dl = new ImGuiDrawList(64)
+    dl.AddText(f32(10.0), f32(10.0), 0, ""under"")
+    dl.AddText(f32(10.0), f32(100.0), 0, ""outside"")
+    dl.HideTextInRect(f32(0.0), f32(0.0), f32(100.0), f32(30.0))
+    dl.AddText(f32(10.0), f32(15.0), 0, ""later"")
+    Console.WriteLine(dl.TextHidden(0).ToString())
+    Console.WriteLine(dl.TextHidden(1).ToString())
+    Console.WriteLine(dl.TextHidden(2).ToString())
+    return 0
+}";
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(source));
+            var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
+            var compilation = Compilation.Create("Main", references, trees.ToArray());
+
+            var original = Console.Out;
+            using var writer = new StringWriter();
+            try
+            {
+                Console.SetOut(writer);
+                var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
+                Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+
+            var lines = writer.ToString().Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+            Assert.Equal("True", lines[0]);
+            Assert.Equal("False", lines[1]);
+            Assert.Equal("False", lines[2]);
+        }
+
+        /// <summary>
+        /// ComboBox 下拉弹层：打开后弹层矩形下的既有文字必须被遮蔽，弹层自身条目文字不受影响。
+        /// 回归“下拉与原有内容重叠”。
+        /// </summary>
+        [Fact]
+        public void ComboBox_PopupOccludesUnderlyingText()
+        {
+            var source = @"
+using System
+using System.UI
+using System.UI.Controls
+
+class Scene
+{
+    public field W: Window
+    public field Combo: ComboBox
+
+    public constructor()
+    {
+        W = new Window()
+        Combo = new ComboBox()
+        var items = new string[4]
+        items[0] = ""Alpha""
+        items[1] = ""Beta""
+        items[2] = ""Gamma""
+        items[3] = ""Delta""
+        Combo.Items = items
+        var a = new TextBlock()
+        a.Text = ""underA""
+        var b = new TextBlock()
+        b.Text = ""underB""
+        var panel = new StackPanel()
+        panel.Children.Add(Combo)
+        panel.Children.Add(a)
+        panel.Children.Add(b)
+        W.Content = panel
+        W.SetClientSize(200, 160)
+    }
+}
+
+function Main(): i32
+{
+    var s = new Scene()
+    var dl = new ImGuiDrawList(4096)
+    var io = new ImGuiIO()
+    s.W.RenderTo(dl)
+    s.Combo.Focus()
+    s.W.HandleInput(io)
+    io.SetKeyDown(13, true)
+    s.W.HandleInput(io)
+    io.SetKeyDown(13, false)
+    s.W.HandleInput(io)
+    dl.Clear()
+    s.W.RenderTo(dl)
+    Console.WriteLine(""open="" + (s.W.Popup == s.Combo).ToString())
+    var i: i32 = 0
+    while i < dl.TextCount
+    {
+        Console.WriteLine(dl.Text(i) + "":"" + dl.TextHidden(i).ToString())
+        i = i + 1
+    }
+    return 0
+}";
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(source));
+            var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
+            var compilation = Compilation.Create("Main", references, trees.ToArray());
+
+            var original = Console.Out;
+            using var writer = new StringWriter();
+            try
+            {
+                Console.SetOut(writer);
+                var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
+                Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+
+            var lines = writer.ToString().Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+            Assert.Equal("open=True", lines[0]);
+            // 弹层覆盖的底层文字被隐藏
+            Assert.Contains("underA:True", lines);
+            Assert.Contains("underB:True", lines);
+            // 弹层自身条目文字保持可见
+            Assert.Contains("Beta:False", lines);
+            Assert.Contains("Gamma:False", lines);
+            Assert.Contains("Delta:False", lines);
+        }
     }
 }

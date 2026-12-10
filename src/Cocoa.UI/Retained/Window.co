@@ -9,12 +9,13 @@ using System.UI.Platform
 
 namespace System.UI
 {
-    public class Window extends Control
+    public class Window extends ContainerControl
     {
         private field _title: string
         private field _content: UIElement
         private field _style: ImGuiStyle
-        private field _focusedControl: Control
+        private field _formBorderStyle: FormBorderStyle
+        private field _formWindowState: FormWindowState
         private field _captured: Control
         private field _hoveredControl: Control
         private field _keyWasDown: bool[]
@@ -48,7 +49,8 @@ namespace System.UI
             _content = null
             _style = new ImGuiStyle()
             _style.MakeDark()
-            _focusedControl = null
+            _formBorderStyle = FormBorderStyle.Sizable
+            _formWindowState = FormWindowState.Normal
             _captured = null
             _hoveredControl = null
             _keyWasDown = new bool[256]
@@ -86,6 +88,117 @@ namespace System.UI
             {
                 _title = value
             }
+        }
+
+        /// <summary>窗口边框样式（建窗前生效；对应 WinForms FormBorderStyle）。</summary>
+        public property FormBorderStyle: FormBorderStyle
+        {
+            get
+            {
+                return _formBorderStyle
+            }
+            set
+            {
+                if _formBorderStyle != value
+                {
+                    _formBorderStyle = value
+                    Invalidate()
+                }
+            }
+        }
+
+        /// <summary>窗口首次显示状态（建窗前生效；对应 WinForms FormWindowState）。</summary>
+        public property FormWindowState: FormWindowState
+        {
+            get
+            {
+                return _formWindowState
+            }
+            set
+            {
+                if _formWindowState != value
+                {
+                    _formWindowState = value
+                    Invalidate()
+                }
+            }
+        }
+
+        /// <summary>
+        /// 平台窗口创建参数（WinForms CreateParams 语义）：
+        /// 标题/尺寸 + FormBorderStyle 映射出的 WS_*/WS_EX_* + ShowWindow 命令。
+        /// 宿主在 Application.Run 前读取此属性创建平台窗口。
+        /// </summary>
+        public property CreateParams: CreateParams
+        {
+            get
+            {
+                var cp = new CreateParams()
+                cp.Caption = _title
+                cp.Width = i32(Width)
+                cp.Height = i32(Height)
+                if cp.Width < 1
+                {
+                    cp.Width = 640
+                }
+
+                if cp.Height < 1
+                {
+                    cp.Height = 420
+                }
+
+                cp.Style = BorderStyleValue()
+                cp.ExStyle = BorderExStyleValue()
+                cp.ShowCmd = 1
+                if _formWindowState == FormWindowState.Minimized
+                {
+                    cp.ShowCmd = 2
+                }
+                else if _formWindowState == FormWindowState.Maximized
+                {
+                    cp.ShowCmd = 3
+                }
+
+                return cp
+            }
+        }
+
+        private function BorderStyleValue(): i32
+        {
+            // WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX = 0x00CA0000
+            // WS_CAPTION | WS_SYSMENU                = 0x00C80000
+            // WS_OVERLAPPEDWINDOW                    = 0x00CF0000
+            if _formBorderStyle == FormBorderStyle.None
+            {
+                return 0
+            }
+
+            if _formBorderStyle == FormBorderStyle.FixedDialog
+            {
+                return 0x00C80000
+            }
+
+            if _formBorderStyle == FormBorderStyle.Sizable || _formBorderStyle == FormBorderStyle.SizableToolWindow
+            {
+                return 0x00CF0000
+            }
+
+            return 0x00CA0000
+        }
+
+        private function BorderExStyleValue(): i32
+        {
+            if _formBorderStyle == FormBorderStyle.Fixed3D
+            {
+                return 0x00000200
+            }
+
+            if _formBorderStyle == FormBorderStyle.FixedToolWindow || _formBorderStyle == FormBorderStyle.SizableToolWindow
+            {
+                return 0x00000080
+            }
+
+            return 0
         }
 
         /// <summary>
@@ -166,11 +279,12 @@ namespace System.UI
             }
         }
 
+        /// <summary>当前焦点控件（兼容别名；实现由 ContainerControl.ActiveControl 维护）。</summary>
         public property Focused: Control
         {
             get
             {
-                return _focusedControl
+                return ActiveControl
             }
         }
 
@@ -302,30 +416,21 @@ namespace System.UI
             }
         }
 
+        /// <summary>兼容入口：等价于 ActiveControl = c。</summary>
         public function SetFocused(c: Control): void
         {
-            if _focusedControl == c
-            {
-                return
-            }
-
-            if _focusedControl != null
-            {
-                _focusedControl.SetFocusState(false)
-            }
-
-            _focusedControl = c
-            if c != null
-            {
-                c.SetFocusState(true)
-            }
-
-            _needsRender = true
+            SetActiveControl(c)
         }
 
         public function ClearFocus(): void
         {
-            SetFocused(null)
+            ClearActiveControl()
+        }
+
+        /// <summary>焦点切换后重画一帧（基类 InvalidateVisual 对根窗口无布局宿主）。</summary>
+        protected override function OnActiveControlChanged(previous: Control, current: Control): void
+        {
+            _needsRender = true
         }
 
         /// <summary>
@@ -372,7 +477,7 @@ namespace System.UI
             var i: i32 = 0
             while i < _focusCount
             {
-                if _focusList[i] == _focusedControl
+                if _focusList[i] == ActiveControl
                 {
                     index = i
                 }
@@ -473,16 +578,17 @@ namespace System.UI
                 vk = vk + 1
             }
 
-            if _focusedControl != null
+            let active = ActiveControl
+            if active != null
             {
                 var ci: i32 = 0
                 while ci < io.CharCount
                 {
-                    _focusedControl.OnTextInput(io.CharAt(ci))
+                    active.OnTextInput(io.CharAt(ci))
                     ci = ci + 1
                 }
 
-                _focusedControl.OnComposition(io.CompositionText, io.CompositionCaret)
+                active.OnComposition(io.CompositionText, io.CompositionCaret)
 
                 // 光标闪烁：聚焦控件存在时每 0.5s 失效一帧。
                 if _time - _blinkTime >= f32(0.5)
@@ -501,6 +607,10 @@ namespace System.UI
             {
                 _needsRender = true
                 _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+
+                // 滚轮增量是“事件”而非持续状态：消费后清零，避免宿主（DoEvents 路径）
+                // 未调用 NewFrame 时同一增量被重复应用。
+                io.MouseWheel = f32(0.0)
             }
 
             // 悬停 ToolTip 的 0.5s 延迟需要持续出帧，到点后由 RenderToolTip 画出。
@@ -614,6 +724,7 @@ namespace System.UI
 
             ctx.FillRect(tx, ty, w, h, ctx.Color(7))
             ctx.StrokeRect(tx, ty, w, h, ctx.Color(2))
+            ctx.OccludeText(tx, ty, w, h)
             ctx.Text(tx + pad, ty + f32(3.0), ctx.Color(0), text)
         }
 
@@ -699,9 +810,10 @@ namespace System.UI
                 _keyHandler.OnKey(vk)
             }
 
-            if _focusedControl != null
+            let active = ActiveControl
+            if active != null
             {
-                _focusedControl.OnKeyPressed(vk)
+                active.OnKeyPressed(vk)
             }
         }
     }

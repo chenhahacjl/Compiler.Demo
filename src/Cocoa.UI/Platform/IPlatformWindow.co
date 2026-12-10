@@ -10,7 +10,8 @@ namespace System.UI.Platform
 {
     public interface IPlatformWindow
     {
-        function Create(title: string, width: i32, height: i32): bool
+        /// <summary>按 Window.CreateParams 的标题/尺寸/style/exStyle/ShowWindow 命令建窗。</summary>
+        function Create(title: string, width: i32, height: i32, style: i32, exStyle: i32, showCmd: i32): bool
         function Pump(io: ImGuiIO): bool
         function Width(): i32
         function Height(): i32

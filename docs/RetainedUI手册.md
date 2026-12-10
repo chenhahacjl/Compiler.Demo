@@ -1,13 +1,20 @@
 # Retained UI 手册（WPF 风格，R7）
 
-> 状态：R7 + **P2 渲染调度**（2026-12-09）——保留式控件树 + 输入控件 + 滚动容器（滚动条）+
-> 悬停提示 + 窗体设计器 + 布局（Grid / DockPanel / Margin / 对齐 / Min-Max）+
-> **Application/Dispatcher + 失效驱动渲染（OnDemand/Continuous）**。
+> 状态：R7 + **P2 渲染调度** + **P1 WinForms 类层次**（2026-12-10）——保留式控件树 +
+> 输入控件 + 滚动容器（滚动条）+ 悬停提示 + 窗体设计器 + 布局（Grid / DockPanel /
+> Margin / 对齐 / Min-Max）+ **Application/Dispatcher + 失效驱动渲染（OnDemand/Continuous）** +
+> **ScrollableControl/ContainerControl 类层次、ActiveControl 焦点链、CreateParams/边框样式/窗口状态**。
 > `ImGui`/`ImGuiDrawList`/平台/渲染后端保留为底层渲染与输入设施。
 
 ## 1. 架构
 
 ```
+UIElement
+ └─ Control
+     └─ ScrollableControl（AutoScroll/AutoScrollMinSize/AutoScrollPosition）
+         └─ ContainerControl（ActiveControl/SetActiveControl/ClearActiveControl）
+             └─ Window（根，可挂 KeyHandler）
+
 Window（根，可挂 KeyHandler）
   └─ Border（背景/边框/内边距）
        └─ StackPanel / Grid（纵向/横向/网格）
@@ -110,14 +117,20 @@ function Main(): i32
 
 | 类型 | 说明 |
 |------|------|
-| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`Focused/Hovered`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered` |
+| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
 | `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
-| `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、指针/键盘钩子 |
+| `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
+| `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
+| `ContainerControl` | `ScrollableControl` 派生：`ActiveControl`（唯一焦点源）、`SetActiveControl`/`ClearActiveControl`、`OnActiveControlChanged` 扩展点 |
 | `Panel` | 抽象容器基类 |
 | `StackPanel` | `Orientation`（纵向/横向）、`Spacing` |
 | `Grid` | `RowDefinitions/ColumnDefinitions`（`GridLength`：Auto/Pixel/Star）、`AddRow/AddColumn`；子元素用 `GridRow/GridColumn/GridRowSpan/GridColumnSpan` 挂靠 |
 | `DockPanel` | `LastChildFill`；子元素用 `Dock`（Left/Top/Right/Bottom）停靠 |
 | `Thickness` | 四边外边距（`new Thickness(l,t,r,b)` / `Thickness.Uniform(v)`） |
+| `Point` | 二维坐标（`X/Y`、`Point.Zero()`；`AutoScrollPosition` 等使用） |
+| `CreateParams` | 建窗参数：`Caption/ClassName/Style/ExStyle/X/Y/Width/Height/ShowCmd`（均为属性） |
+| `FormBorderStyle` | `None/FixedSingle/Fixed3D/FixedDialog/Sizable/FixedToolWindow/SizableToolWindow` |
+| `FormWindowState` | `Normal/Minimized/Maximized`（映射 `ShowWindow` 的 1/2/3） |
 | `Min/Max` | `UIElement.MinWidth/MinHeight/MaxWidth/MaxHeight`（0 = 不限制） |
 | `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
 | `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
@@ -148,6 +161,9 @@ function Main(): i32
 ## 4. 输入与焦点
 
 - 鼠标按下：命中测试 → 获得焦点（`Focusable`）→ 捕获；抬起时派发给捕获控件。
+- 焦点源：`Window.ActiveControl`（继承自 `ContainerControl`）是唯一焦点。`Control.Focus()`
+  沿 Parent 链找所属 Window（`FindForm()`）或最近 `ContainerControl`，再调 `SetActiveControl`，
+  双方 `IsFocused` 同步更新；`Window.Focused/SetFocused/ClearFocus` 保留为兼容别名。
 - Button：按下并在内部抬起触发；聚焦后 `Enter/Space` 触发。
 - CheckBox / RadioButton：点击**整行（框 + 标签文字）**切换（WinForms 习惯）；聚焦后 `Enter/Space` 同样生效。
 - ComboBox：点击/`Enter/Space` 展开；弹层由 `Window.Popup` 在整棵树之后绘制，保证覆盖；
@@ -194,6 +210,8 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
   `RetainedNewControlsTests`（Slider 拖动、TreeView 展开、GroupBox 折叠、TextBox.ChangeCommand）、
   `RetainedDockTabTests`（DockPanel 停靠/填充、NumericUpDown 点击与键盘、TabControl 切换、Min/Max）、
   `RetainedScrollToolTipTests`（滚动条拖动偏移、ToolTip 悬停延迟绘制）、
+  `RetainedSchedulingTests`（OnDemand 失效状态机、程序化外观失效、Dispatcher 优先级/计时器）、
+  `RetainedArchitectureTests`（类层次、ActiveControl/Focus 父链、CreateParams 边框/窗口状态）、
   `RetainedDesignTests`（设计模型 round-trip、生成代码编译运行、画布选择/拖动/删除）。
 - 回归：跨库基类 IL 发射（`CoaInheritanceThreeBackendTests.Il_E2e_CrossLibrary_Derived_BaseCtor`）。
 
@@ -270,6 +288,8 @@ namespace DesignerDemo
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
 - Avalonia IDE（`src/Cocoa.IDE`）已内置设计器：菜单「视图 > 窗体设计器…」或 `--designer` 启动；
   C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
+- 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
+  运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
 - 宿主：承载 `cocoa_ui_skia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
   最小化/最大化/关闭）。边框缩放为非模态：每帧 `SetWindowPos`，缩放过程中控件持续
   重排/绘制（不消失、不白屏）。
@@ -299,6 +319,7 @@ namespace DesignerDemo
 | R7 | ✅ ScrollViewer 竖向滚动条（拖动）+ UIElement.ToolTip 悬停提示（2026-12-09） |
 | P0 | ✅ `Window : Control`：窗口进入视觉树（Bounds/统一 Render/文本裁剪）（2026-12-09） |
 | P2 | ✅ `Application` 消息循环 + `Dispatcher`/`DispatcherTimer` + 失效驱动渲染（OnDemand/Continuous）+ 系统重绘/平台时钟（2026-12-09） |
+| P1 | ✅ WinForms 类层次 `ScrollableControl → ContainerControl → Window` + `ActiveControl` 焦点链 + `Point`/`CreateParams`/`FormBorderStyle`/`FormWindowState`（建窗时生效）（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
@@ -330,3 +351,46 @@ Main
 - 模态/长任务可用 `Application.DoEvents()` 保持 UI 响应；`Application.Exit()` 请求退出。
 - 当前无独立渲染线程（Co 无 delegate/Thread），合成仍在 UI 线程；帧结构已按
   “更新 → 离屏合成 → 呈现”分层，后续可在 `IWindowHost.Render` 处换成线程/命令缓冲。
+
+## 10. WinForms 类层次与建窗参数（P1）
+
+类层次（对齐 WinForms 的骨架，仍为保留式、无每控件 HWND / GDI+ `OnPaint` / Component/Site）：
+
+```
+UIElement → Control → ScrollableControl → ContainerControl → Window
+```
+
+| WinForms | Cocoa UI | 说明 |
+|---|---|---|
+| `ScrollableControl` | `ScrollableControl` | `AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`；滚动执行由布局引擎或 `ScrollViewer` 一类容器承担 |
+| `ContainerControl` | `ContainerControl` | `ActiveControl` 唯一焦点源；`OnActiveControlChanged` 扩展点 |
+| `Form` | `Window` | 继承 `ContainerControl`；`Focused` 是 `ActiveControl` 的兼容只读别名 |
+| `FormBorderStyle` | `FormBorderStyle` | None/FixedSingle/Fixed3D/FixedDialog/Sizable/FixedToolWindow/SizableToolWindow |
+| `FormWindowState` | `FormWindowState` | Normal/Minimized/Maximized → `ShowCmd` 1/2/3 |
+| `CreateParams` | `CreateParams` | `Window.CreateParams` 按当前属性生成（成员为属性） |
+| `Control.Focus()` | `Control.Focus()` | 沿 Parent 链找 Window/ContainerControl → `SetActiveControl` |
+
+建窗流程：`Window.CreateParams`（`Caption/Width/Height/Style/ExStyle/ShowCmd`）→
+`IPlatformWindow.Create(title, w, h, style, exStyle, showCmd)` → `Win32Window.Create`
+（`CreateWindowExW` + `ShowWindow(showCmd)`）。无 Skia shim 时回退 `BUTTON` 类，
+样式额外 OR `0x0000000B`（`WS_TABSTOP|WS_GROUP|WS_VISIBLE` 兜底）。
+
+边框映射：
+
+| FormBorderStyle | Style（低 16 位） | ExStyle |
+|---|---|---|
+| None | `0x0000` | `0` |
+| FixedSingle / Fixed3D / FixedToolWindow | `0xCA0000` | Fixed3D 加 `WS_EX_CLIENTEDGE 0x200`；ToolWindow 加 `WS_EX_TOOLWINDOW 0x80` |
+| FixedDialog | `0xC80000` | `0` |
+| Sizable / SizableToolWindow | `0xCF0000`（`WS_OVERLAPPEDWINDOW`） | SizableToolWindow 加 `WS_EX_TOOLWINDOW 0x80` |
+
+限制：样式/窗口状态在 `Application.Run` 建窗前读取一次；运行中修改不会重建 HWND。
+
+示例：
+
+```cocoa
+var w = new MainWindow()
+w.FormBorderStyle = FormBorderStyle.FixedDialog
+w.FormWindowState = FormWindowState.Maximized
+return RetainedSkiaHost.Run(w)
+```

@@ -1,0 +1,82 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// ScrollableControl —— 支持滚动的控件基类（WinForms 类层次的最小面）。
+// Window/ContainerControl 由此派生；具体滚动执行由布局引擎或 ScrollViewer 一类容器实现，
+// 这里先建立 AutoScroll*/AutoScrollPosition 状态与失效语义。
+
+namespace System.UI
+{
+    public class ScrollableControl extends Control
+    {
+        private field _autoScroll: bool
+        private field _autoScrollMinSize: Size
+        private field _autoScrollPosition: Point
+
+        public constructor()
+        {
+            _autoScroll = false
+            _autoScrollMinSize = new Size(f32(0.0), f32(0.0))
+            _autoScrollPosition = Point.Zero()
+        }
+
+        /// <summary>是否根据内容自动提供滚动范围（具体布局在后续布局引擎中接入）。</summary>
+        public property AutoScroll: bool
+        {
+            get
+            {
+                return _autoScroll
+            }
+            set
+            {
+                if _autoScroll != value
+                {
+                    _autoScroll = value
+                    InvalidateMeasure()
+                }
+            }
+        }
+
+        /// <summary>自动滚动的最小内容尺寸（0 = 不额外扩展）。</summary>
+        public property AutoScrollMinSize: Size
+        {
+            get
+            {
+                return _autoScrollMinSize
+            }
+            set
+            {
+                if value == null
+                {
+                    _autoScrollMinSize = new Size(f32(0.0), f32(0.0))
+                }
+                else
+                {
+                    _autoScrollMinSize = value
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>当前滚动偏移（视觉坐标 = 客户区坐标 - 偏移）。</summary>
+        public property AutoScrollPosition: Point
+        {
+            get
+            {
+                return _autoScrollPosition
+            }
+            set
+            {
+                if value == null
+                {
+                    _autoScrollPosition = Point.Zero()
+                }
+                else
+                {
+                    _autoScrollPosition = value
+                }
+
+                InvalidateVisual()
+            }
+        }
+    }
+}

@@ -17,8 +17,9 @@ namespace System.UI.Skia
 
         public static function RunWith(window: Window, capacity: i32): i32
         {
+            let cp = window.CreateParams
             var platform = new Win32PlatformWindow()
-            if !platform.Create(window.Title, i32(window.Width), i32(window.Height))
+            if !platform.Create(cp.Caption, cp.Width, cp.Height, cp.Style, cp.ExStyle, cp.ShowCmd)
             {
                 return 1
             }

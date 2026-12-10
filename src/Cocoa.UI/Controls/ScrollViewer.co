@@ -63,7 +63,7 @@ namespace System.UI.Controls
             set
             {
                 _offset = value
-                ClampOffset()
+                ApplyScroll()
                 InvalidateVisual()
             }
         }
@@ -100,20 +100,29 @@ namespace System.UI.Controls
         public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
         {
             SetBounds(x, y, w, h)
+            ApplyScroll()
+        }
+
+        /// <summary>
+        /// 把内容按当前 _offset 重新排列（滚动条拖动/滚轮/程序化滚动）。
+        /// 布局只在 Measure/Arrange 阶段发生，仅改 _offset 不会移动子元素——必须显式重排。
+        /// </summary>
+        private function ApplyScroll(): void
+        {
             ClampOffset()
             if _content != null
             {
-                var contentW = w
+                var contentW = _bounds.Width
                 if MaxOffset() > f32(0.0)
                 {
-                    contentW = w - f32(10.0)
+                    contentW = _bounds.Width - f32(10.0)
                     if contentW < f32(0.0)
                     {
                         contentW = f32(0.0)
                     }
                 }
 
-                _content.ArrangeIn(x, y - _offset, contentW, _content.DesiredSize.Height)
+                _content.ArrangeIn(_bounds.X, _bounds.Y - _offset, contentW, _content.DesiredSize.Height)
             }
         }
 
@@ -143,7 +152,8 @@ namespace System.UI.Controls
             }
 
             _offset = _offset - delta * f32(30.0)
-            ClampOffset()
+            ApplyScroll()
+            InvalidateVisual()
         }
 
         private function MaxOffset(): f32
@@ -231,7 +241,8 @@ namespace System.UI.Controls
             }
 
             _offset = t * maxOffset
-            ClampOffset()
+            ApplyScroll()
+            InvalidateVisual()
         }
 
         public override function OnPointerDown(x: f32, y: f32): void

@@ -27,6 +27,10 @@ namespace System.UI
         private field _textClipX1: f32[]
         private field _textClipY1: f32[]
 
+        // 不透明弹层（下拉/提示框）遮蔽：后端先画全部几何再画全部文本，
+        // 弹层背景无法盖住更早登记的底层文字，故登记遮蔽区时显式隐藏已登记的文本。
+        private field _textHidden: bool[]
+
         private field _hasClip: bool
         private field _clipX0: f32
         private field _clipY0: f32
@@ -70,6 +74,7 @@ namespace System.UI
             _textClipY0 = new f32[cap]
             _textClipX1 = new f32[cap]
             _textClipY1 = new f32[cap]
+            _textHidden = new bool[cap]
             _textCount = 0
 
             _hasClip = false
@@ -341,7 +346,35 @@ namespace System.UI
             _textClipY0[_textCount] = cy0
             _textClipX1[_textCount] = cx1
             _textClipY1[_textCount] = cy1
+            _textHidden[_textCount] = false
             _textCount = _textCount + 1
+        }
+
+        /// <summary>
+        /// 隐藏已登记、与给定矩形的文本范围相交的文本（后登记的不受影响）。
+        /// 用于不透明弹层：后端先画几何后画文本，弹层背景无法覆盖更早的文本。
+        /// </summary>
+        public function HideTextInRect(x: f32, y: f32, w: f32, h: f32): void
+        {
+            var i: i32 = 0
+            while i < _textCount
+            {
+                let tx0 = _textX[i]
+                let tx1 = tx0 + f32(_texts[i].Length) * f32(8.0)
+                let ty0 = _textY[i]
+                let ty1 = ty0 + f32(18.0)
+                if tx1 > x && tx0 < x + w && ty1 > y && ty0 < y + h
+                {
+                    _textHidden[i] = true
+                }
+
+                i = i + 1
+            }
+        }
+
+        public function TextHidden(i: i32): bool
+        {
+            return _textHidden[i]
         }
 
         public function TextHasClip(i: i32): bool

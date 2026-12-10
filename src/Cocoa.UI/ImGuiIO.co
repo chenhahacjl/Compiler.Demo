@@ -103,7 +103,9 @@ namespace System.UI
         public function NewFrame(dt: f32): void
         {
             DeltaTime = dt
-            MouseWheel = f32(0.0)
+            // 注意：不在此清空 MouseWheel。宿主顺序是 Pump（写滚轮增量）→ NewFrame → HandleInput，
+            // 在此清零会让真实宿主永远收不到滚轮。滚轮增量由消费方（Window.HandleInput /
+            // ImGui.Render）消费后清空。
             FrameCount = FrameCount + 1
         }
 

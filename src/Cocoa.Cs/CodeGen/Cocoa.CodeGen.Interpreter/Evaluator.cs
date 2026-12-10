@@ -19,6 +19,11 @@ namespace Cocoa.CodeGen.Interpreter
         private readonly BoundProgram _program;
         private readonly Dictionary<VariableSymbol, object> _globals;
         private readonly Dictionary<FunctionSymbol, BoundBlockStatement> _functions = new Dictionary<FunctionSymbol, BoundBlockStatement>();
+
+        // 同一签名在不同 .coa 库加载代次下可能对应多个 FunctionSymbol 实例（重置/重载后符号表复制）。
+        // 绑定树里的调用节点可能引用旧实例，而程序函数表按键的是新实例——求值前按签名归一到
+        // 实际携带 body 的规范符号，避免 _functions 实例键查不到（KeyNotFoundException）。
+        private readonly Dictionary<string, FunctionSymbol> _functionBySignature = new Dictionary<string, FunctionSymbol>();
         private readonly Stack<Dictionary<VariableSymbol, object>> _locals = new Stack<Dictionary<VariableSymbol, object>>();
 
         // 6e-M19 M3-c：OOP 运行时状态——实例字段布局缓存 / 静态字段槽 / .cctor 已初始化集 / this 接收者栈
@@ -140,6 +145,49 @@ namespace Cocoa.CodeGen.Interpreter
 
                 current = current.Previous;
             }
+
+            foreach (var function in _functions.Keys)
+            {
+                var key = SignatureKey(function);
+                if (!_functionBySignature.ContainsKey(key))
+                {
+                    _functionBySignature[key] = function;
+                }
+            }
+        }
+
+        /// <summary>函数签名键（属主类全名 + 名 + 参数个数 + 参数类型名）：跨符号实例归一键。</summary>
+        private static string SignatureKey(FunctionSymbol function)
+        {
+            var builder = new System.Text.StringBuilder();
+            builder.Append(function.ContainingClass?.FullName ?? "");
+            builder.Append('|').Append(function.Name).Append('|').Append(function.Parameters.Length.ToString());
+            for (var i = 0; i < function.Parameters.Length; i++)
+            {
+                builder.Append('|').Append(function.Parameters[i].Type.ToString());
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// 把调用节点上的函数符号归一到当前程序函数表中的规范符号（带 body）。
+        /// 精确实例命中优先；未命中时按签名匹配。返回 null 表示程序中没有对应实现。
+        /// </summary>
+        private FunctionSymbol? CanonicalFunction(FunctionSymbol function)
+        {
+            if (_functions.ContainsKey(function))
+            {
+                return function;
+            }
+
+            if (_functionBySignature.TryGetValue(SignatureKey(function), out var canonical) &&
+                _functions.ContainsKey(canonical))
+            {
+                return canonical;
+            }
+
+            return null;
         }
 
         public object? Evaluate()
@@ -154,6 +202,12 @@ namespace Cocoa.CodeGen.Interpreter
             if (function == null)
             {
                 return null;
+            }
+
+            var canonicalEntry = CanonicalFunction(function);
+            if (canonicalEntry != null)
+            {
+                function = canonicalEntry;
             }
 
             if (function.Parameters.Length > 0)
@@ -201,6 +255,12 @@ namespace Cocoa.CodeGen.Interpreter
         /// </summary>
         public object? EvaluateFunction(FunctionSymbol function, object? thisReceiver, object?[] rawArgs)
         {
+            var canonicalFunction = CanonicalFunction(function);
+            if (canonicalFunction != null)
+            {
+                function = canonicalFunction;
+            }
+
             if (!_functions.TryGetValue(function, out var body))
             {
                 throw new InvalidOperationException($"函数 '{function.Name}' 未在可调用集（submission 链）中");

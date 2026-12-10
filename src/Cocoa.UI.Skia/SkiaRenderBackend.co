@@ -157,13 +157,17 @@ namespace System.UI.Skia
             var t: i32 = 0
             while t < textCount
             {
-                if drawList.TextHasClip(t)
+                // 被不透明弹层遮蔽的底层文本跳过（几何先画、文本后画，背景盖不住）。
+                if !drawList.TextHidden(t)
                 {
-                    SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
-                }
-                else
-                {
-                    SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                    if drawList.TextHasClip(t)
+                    {
+                        SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                    }
+                    else
+                    {
+                        SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                    }
                 }
 
                 t = t + 1

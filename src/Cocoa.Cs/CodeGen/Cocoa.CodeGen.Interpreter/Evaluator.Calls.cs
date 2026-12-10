@@ -46,6 +46,14 @@ namespace Cocoa.CodeGen.Interpreter
                 return EvaluateBuiltinCall(node.Function, node.Arguments);
             }
 
+            var callee = CanonicalFunction(node.Function);
+            if (callee == null)
+            {
+                throw new KeyNotFoundException("missing function: " + node.Function.Name);
+            }
+
+            var statement = _functions[callee];
+
             var locals = new Dictionary<VariableSymbol, object>();
             var argumentValues = new object?[node.Arguments.Length];
 
@@ -56,7 +64,7 @@ namespace Cocoa.CodeGen.Interpreter
 
             for (var i = 0; i < node.Arguments.Length; i++)
             {
-                var parameter = node.Function.Parameters[i];
+                var parameter = callee.Parameters[i];
                 if (node.Arguments[i] is BoundByRefArgument byRefArgument)
                 {
                     var box = EvaluateByRefSlot(byRefArgument);
@@ -84,7 +92,7 @@ namespace Cocoa.CodeGen.Interpreter
                 callbackArgumentValues[i] = argumentValues[i] is ByRefBox box ? box.Value : argumentValues[i];
             }
 
-            if (TryInvokeCallback(node.Function.Name, callbackArgumentValues, out var callbackResult))
+            if (TryInvokeCallback(callee.Name, callbackArgumentValues, out var callbackResult))
             {
                 _byRefSlotScope = savedSlots;
                 RunByRefWriteBacks(byRefMarker);
@@ -92,25 +100,23 @@ namespace Cocoa.CodeGen.Interpreter
             }
 
             // 类静态方法直呼（using static 等）：首次触碰触发 .cctor（M3-c）
-            if (node.Function.ContainingClass != null && node.Function.IsStatic)
+            if (callee.ContainingClass != null && callee.IsStatic)
             {
-                EnsureStaticInit(node.Function.ContainingClass);
+                EnsureStaticInit(callee.ContainingClass);
             }
 
             _locals.Push(locals);
-            _frames.Push(new DebugFrame(node.Function, locals));
-            _executionHook?.OnFunctionEnter(node.Function);
+            _frames.Push(new DebugFrame(callee, locals));
+            _executionHook?.OnFunctionEnter(callee);
 
             // 6e-M22 C5：宿主函数直呼路径同样需要环境对象。
             // 契约（3.1）：捕获集非空 → 需环境对象（ClosureContract.RequiresEnvironment）。
             ClosureEnvironment? pushedEnvironment = null;
-            if (Cocoa.CodeAnalysis.Contracts.ClosureContract.RequiresEnvironment(node.Function))
+            if (Cocoa.CodeAnalysis.Contracts.ClosureContract.RequiresEnvironment(callee))
             {
-                pushedEnvironment = CreateEnvironment(node.Function, argumentValues);
+                pushedEnvironment = CreateEnvironment(callee, argumentValues);
                 _closureEnvironments.Push(pushedEnvironment);
             }
-
-            var statement = _functions[node.Function];
 
             object? result;
             try
@@ -145,7 +151,7 @@ namespace Cocoa.CodeGen.Interpreter
             {
                 // byref 写回须在弹出被调者帧之后执行，否则 Assign 落进将丢弃的帧（6e-M23 R5 隐性缺陷修复）
                 _locals.Pop();
-                _executionHook?.OnFunctionExit(node.Function);
+                _executionHook?.OnFunctionExit(callee);
                 _frames.Pop();
 
                 if (pushedEnvironment != null)

@@ -11,7 +11,7 @@ function Main(): i32
     var gui = new ImGui(4096, 64)
     var io = new ImGuiIO()
 
-    let hwnd = Win32Window.Create("Cocoa.UI NativeUI (low-level)", 640, 420)
+    let hwnd = Win32Window.Create("Cocoa.UI NativeUI (low-level)", 640, 420, 0x00CF0000, 0, 1)
     if hwnd == 0
     {
         Console.WriteLine("failed to create window")

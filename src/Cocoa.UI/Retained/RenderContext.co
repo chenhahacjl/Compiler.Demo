@@ -52,6 +52,12 @@ namespace System.UI
             _drawList.AddText(x, y, color, text)
         }
 
+        /// <summary>不透明覆盖层：隐藏该矩形下已登记的底层文本（弹层背景用）。</summary>
+        public function OccludeText(x: f32, y: f32, w: f32, h: f32): void
+        {
+            _drawList.HideTextInRect(x, y, w, h)
+        }
+
         public function MeasureText(text: string): f32
         {
             if _textEngine == null

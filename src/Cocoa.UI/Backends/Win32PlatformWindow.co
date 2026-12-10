@@ -36,9 +36,9 @@ namespace System.UI.Backends
             _startHeight = 0
         }
 
-        public function Create(title: string, width: i32, height: i32): bool
+        public function Create(title: string, width: i32, height: i32, style: i32, exStyle: i32, showCmd: i32): bool
         {
-            _hwnd = Win32Window.Create(title, width, height)
+            _hwnd = Win32Window.Create(title, width, height, style, exStyle, showCmd)
             _width = width
             _height = height
             return _hwnd != 0

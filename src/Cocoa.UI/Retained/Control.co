@@ -59,13 +59,60 @@ namespace System.UI
             }
         }
 
-        /// <summary>请求焦点（由布局宿主统一维护唯一焦点）。</summary>
+        /// <summary>
+        /// 请求焦点：沿 Parent 链找到 Window（或最近的 ContainerControl），
+        /// 由其 ActiveControl 统一维护唯一焦点（WinForms Control.Focus 语义）。
+        /// </summary>
         public function Focus(): void
         {
-            if _layoutOwner != null
+            var window = FindForm()
+            if window != null
             {
-                _layoutOwner.SetFocused(this)
+                window.SetActiveControl(this)
+                return
             }
+
+            var container = FindContainerControl()
+            if container != null
+            {
+                container.SetActiveControl(this)
+            }
+        }
+
+        /// <summary>沿 Parent 链查找所属窗口（无父链时回退到布局宿主）。</summary>
+        public function FindForm(): Window
+        {
+            var node = _parent
+            while node != null
+            {
+                let window = node as Window
+                if window != null
+                {
+                    return window
+                }
+
+                node = node.Parent
+            }
+
+            return _layoutOwner
+        }
+
+        /// <summary>沿 Parent 链查找最近的容器控件（没有则回退到布局宿主）。</summary>
+        public function FindContainerControl(): ContainerControl
+        {
+            var node = _parent
+            while node != null
+            {
+                let container = node as ContainerControl
+                if container != null
+                {
+                    return container
+                }
+
+                node = node.Parent
+            }
+
+            return _layoutOwner
         }
 
         public function SetFocusState(value: bool): void

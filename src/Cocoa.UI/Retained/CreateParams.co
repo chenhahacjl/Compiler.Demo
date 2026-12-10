@@ -1,0 +1,112 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// CreateParams / FormBorderStyle / FormWindowState —— WinForms 风格建窗参数。
+// Window.CreateParams 按当前 Title/Width/Height/边框样式/窗口状态生成，
+// 宿主在 Application.Run 之前用这些参数创建平台窗口。
+
+namespace System.UI
+{
+    /// <summary>WinForms FormBorderStyle（映射到 WS_* / WS_EX_*）。</summary>
+    public enum FormBorderStyle
+    {
+        None = 0,
+        FixedSingle = 1,
+        Fixed3D = 2,
+        FixedDialog = 3,
+        Sizable = 4,
+        FixedToolWindow = 5,
+        SizableToolWindow = 6,
+    }
+
+    /// <summary>窗口首次显示状态（映射到 ShowWindow 的 nCmdShow）。</summary>
+    public enum FormWindowState
+    {
+        Normal = 0,
+        Minimized = 1,
+        Maximized = 2,
+    }
+
+    /// <summary>
+    /// 平台窗口创建参数（对应 WinForms CreateParams 的最小面）。
+    /// Style/ExStyle 为 Win32 WS_* / WS_EX_* 位组合，由 Window 按 FormBorderStyle 计算。
+    /// 成员使用属性（与 WinForms 一致；跨库访问走方法引用更稳定）。
+    /// </summary>
+    public class CreateParams
+    {
+        private field _caption: string
+        private field _className: string
+        private field _style: i32
+        private field _exStyle: i32
+        private field _x: i32
+        private field _y: i32
+        private field _width: i32
+        private field _height: i32
+        private field _showCmd: i32
+
+        public constructor()
+        {
+            _caption = ""
+            _className = "CocoaHostWindow"
+            _style = 0
+            _exStyle = 0
+            _x = 120
+            _y = 120
+            _width = 640
+            _height = 420
+            _showCmd = 1
+        }
+
+        public property Caption: string
+        {
+            get { return _caption }
+            set { _caption = value }
+        }
+
+        public property ClassName: string
+        {
+            get { return _className }
+            set { _className = value }
+        }
+
+        public property Style: i32
+        {
+            get { return _style }
+            set { _style = value }
+        }
+
+        public property ExStyle: i32
+        {
+            get { return _exStyle }
+            set { _exStyle = value }
+        }
+
+        public property X: i32
+        {
+            get { return _x }
+            set { _x = value }
+        }
+
+        public property Y: i32
+        {
+            get { return _y }
+            set { _y = value }
+        }
+
+        public property Width: i32
+        {
+            get { return _width }
+            set { _width = value }
+        }
+
+        public property Height: i32
+        {
+            get { return _height }
+            set { _height = value }
+        }
+
+        public property ShowCmd: i32
+        {
+            get { return _showCmd }
+            set { _showCmd = value }
+        }
+    }
+}

@@ -1,0 +1,66 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// ContainerControl —— 管理活动子控件的容器（WinForms 类层次的最小面）。
+// Window 由此派生：ActiveControl 维护唯一焦点；Window.Focused 保留为兼容别名。
+
+namespace System.UI
+{
+    public class ContainerControl extends ScrollableControl
+    {
+        private field _activeControl: Control
+
+        public constructor()
+        {
+            _activeControl = null
+        }
+
+        /// <summary>当前拥有键盘焦点的子控件（null 表示无焦点）。</summary>
+        public property ActiveControl: Control
+        {
+            get
+            {
+                return _activeControl
+            }
+            set
+            {
+                SetActiveControl(value)
+            }
+        }
+
+        /// <summary>
+        /// 设置活动控件并更新双方的焦点状态（幂等）。
+        /// 子控件通常通过 Control.Focus() 沿父链找到容器后调用。
+        /// </summary>
+        public function SetActiveControl(c: Control): void
+        {
+            if _activeControl == c
+            {
+                return
+            }
+
+            var previous = _activeControl
+            if previous != null
+            {
+                previous.SetFocusState(false)
+            }
+
+            _activeControl = c
+            if c != null
+            {
+                c.SetFocusState(true)
+            }
+
+            OnActiveControlChanged(previous, c)
+            InvalidateVisual()
+        }
+
+        public function ClearActiveControl(): void
+        {
+            SetActiveControl(null)
+        }
+
+        /// <summary>焦点切换后的扩展点（Window 用它标脏重画）。</summary>
+        protected virtual function OnActiveControlChanged(previous: Control, current: Control): void
+        {
+        }
+    }
+}

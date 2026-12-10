@@ -367,5 +367,118 @@ function Main(): i32
                 Console.SetOut(original);
             }
         }
+
+        /// <summary>
+        /// ScrollViewer 滚动条拖动：拖动必须真正移动内容（Arrange 重排），而不只是改 VerticalOffset。
+        /// 回归“滚动条无效”。
+        /// </summary>
+        [Fact]
+        public void Retained_ScrollViewer_ScrollbarDragMovesContent()
+        {
+            var source = @"
+using System
+using System.UI
+using System.UI.Controls
+
+class Scene
+{
+    public field W: Window
+    public field S: ScrollViewer
+
+    public constructor()
+    {
+        W = new Window()
+        S = new ScrollViewer()
+        S.ViewportHeight = f32(60.0)
+        var lines = new StackPanel()
+        lines.Spacing = f32(2.0)
+        var i: i32 = 0
+        while i < 6
+        {
+            var line = new TextBlock()
+            line.Text = ""line "" + i.ToString()
+            lines.Children.Add(line)
+            i = i + 1
+        }
+
+        S.Content = lines
+        W.Content = S
+        W.SetClientSize(200, 120)
+    }
+}
+
+function Main(): i32
+{
+    var s = new Scene()
+    var dl = new ImGuiDrawList(4096)
+    var io = new ImGuiIO()
+    s.W.RenderTo(dl)
+    Console.WriteLine(""before="" + i32(s.S.VerticalOffset).ToString() + "","" + i32(s.S.Content.Bounds.Y).ToString())
+
+    let sx = s.S.Bounds.X + s.S.Bounds.Width - f32(5.0)
+    let topY = s.S.Bounds.Y + f32(2.0)
+    let botY = s.S.Bounds.Y + s.S.Bounds.Height - f32(2.0)
+
+    // 滚轮：增量消费一次后清零，重复 HandleInput 不得重复滚动。
+    io.MouseX = s.S.Bounds.X + s.S.Bounds.Width * f32(0.5)
+    io.MouseY = s.S.Bounds.Y + s.S.Bounds.Height * f32(0.5)
+    io.MouseWheel = f32(-1.0)
+    s.W.HandleInput(io)
+    Console.WriteLine(""wheel1="" + i32(s.S.VerticalOffset).ToString())
+    s.W.HandleInput(io)
+    Console.WriteLine(""wheel2="" + i32(s.S.VerticalOffset).ToString())
+    s.S.VerticalOffset = f32(0.0)
+
+    io.MouseX = sx
+    io.MouseY = topY
+    io.SetMouseButton(0, true)
+    s.W.HandleInput(io)
+    io.MouseY = botY
+    s.W.HandleInput(io)
+    io.SetMouseButton(0, false)
+    s.W.HandleInput(io)
+    dl.Clear()
+    s.W.RenderTo(dl)
+    Console.WriteLine(""scrollY="" + i32(s.S.Bounds.Y).ToString())
+    Console.WriteLine(""after="" + i32(s.S.VerticalOffset).ToString() + "","" + i32(s.S.Content.Bounds.Y).ToString())
+    return 0
+}";
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(source));
+            var references = new[] { typeof(object).Assembly.Location, typeof(System.Console).Assembly.Location };
+            var compilation = Compilation.Create("Main", references, trees.ToArray());
+
+            var original = Console.Out;
+            using var writer = new StringWriter();
+            try
+            {
+                Console.SetOut(writer);
+                var result = compilation.Evaluate(new Dictionary<VariableSymbol, object>());
+                Assert.True(!result.Diagnostics.HasErrors(), string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+            }
+            catch (Exception ex)
+            {
+                Assert.True(false, "EX: " + ex.Message + "\nOUT:\n" + writer.ToString());
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+
+            var lines = writer.ToString().Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+            var scrollY = int.Parse(lines[3].Substring("scrollY=".Length));
+            var before = lines[0].Substring("before=".Length).Split(',');
+            Assert.Equal(0, int.Parse(before[0]));
+            Assert.Equal(scrollY, int.Parse(before[1]));
+            var wheel1 = int.Parse(lines[1].Substring("wheel1=".Length));
+            var wheel2 = int.Parse(lines[2].Substring("wheel2=".Length));
+            Assert.True(wheel1 > 0, "wheel must scroll, got " + lines[1]);
+            Assert.Equal(wheel1, wheel2);
+            var after = lines[4].Substring("after=".Length).Split(',');
+            var offset = int.Parse(after[0]);
+            var contentY = int.Parse(after[1]);
+            Assert.True(offset > 0, "scrollbar drag must change VerticalOffset, got " + lines[4]);
+            Assert.Equal(scrollY - offset, contentY);
+        }
     }
 }

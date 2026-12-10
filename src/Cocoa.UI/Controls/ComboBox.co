@@ -143,6 +143,8 @@ namespace System.UI.Controls
             _popupH = h
             ctx.FillRect(_bounds.X, y, _bounds.Width, h, ctx.Color(3))
             ctx.StrokeRect(_bounds.X, y, _bounds.Width, h, ctx.Color(2))
+            // 弹层背景是不透明几何，但后端先画几何后画文本——先遮蔽底层文字。
+            ctx.OccludeText(_bounds.X, y, _bounds.Width, h)
 
             var i: i32 = 0
             while i < VisibleCount()
