@@ -388,6 +388,11 @@ class DesignWindow extends Window
         addCombo.Command = new AddItemCommand(surface, DesignItemKind.ComboBox, status)
         tools.Children.Add(addCombo)
 
+        var addList = new Button()
+        addList.Content = "ListBox"
+        addList.Command = new AddItemCommand(surface, DesignItemKind.ListBox, status)
+        tools.Children.Add(addList)
+
         var addScroll = new Button()
         addScroll.Content = "Scroll"
         addScroll.Command = new AddItemCommand(surface, DesignItemKind.ScrollViewer, status)
@@ -407,16 +412,6 @@ class DesignWindow extends Window
         redo.Content = "Redo"
         redo.Command = new RedoCommand(surface, status)
         tools.Children.Add(redo)
-
-        var save = new Button()
-        save.Content = "Save"
-        save.Command = new SaveCommand(surface, status)
-        tools.Children.Add(save)
-
-        var load = new Button()
-        load.Content = "Load"
-        load.Command = new LoadCommand(surface, history, status)
-        tools.Children.Add(load)
 
         // ---- 主区：层级 | 画布 | 属性 ----
         var main = new StackPanel()
@@ -501,6 +496,16 @@ class DesignWindow extends Window
         var alignTools = new StackPanel()
         alignTools.Orientation = Orientation.Horizontal
         alignTools.Spacing = f32(6.0)
+
+        var save = new Button()
+        save.Content = "Save"
+        save.Command = new SaveCommand(surface, status)
+        alignTools.Children.Add(save)
+
+        var load = new Button()
+        load.Content = "Load"
+        load.Command = new LoadCommand(surface, history, status)
+        alignTools.Children.Add(load)
 
         var alignLeft = new Button()
         alignLeft.Content = "Align L"

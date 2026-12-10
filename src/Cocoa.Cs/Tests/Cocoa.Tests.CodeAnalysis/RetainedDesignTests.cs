@@ -224,6 +224,41 @@ function Main(): i32
     return 0
 }";
 
+        private const string ListBoxDesignHarness = @"
+using System
+using System.UI
+using System.UI.Design
+
+function Main(): i32
+{
+    var doc = new DesignDocument()
+    doc.Namespace = ""DesignerDemo""
+    doc.ClassName = ""Form3""
+    var lb = doc.AddItem(DesignItemKind.ListBox)
+    lb.Left = 5
+    lb.Top = 6
+    lb.Width = 120
+    lb.Height = 90
+    lb.Text = ""A;B;C""
+    lb.SelectedIndex = 2
+    var code = DesignCodeWriter.ToCode(doc)
+    var back = DesignCodeReader.FromCode(code)
+    Console.WriteLine(back.Count.ToString())
+    let item = back.Item(0)
+    Console.WriteLine(item.Name + ""|"" + i32(item.Kind).ToString() + ""|"" + item.Text + ""|"" + item.SelectedIndex.ToString())
+    Console.WriteLine(code.Contains(""new ListBox()"").ToString())
+    Console.WriteLine(code.Contains(""listBox1.Items = SplitItems("").ToString())
+    return 0
+}";
+
+        [Fact]
+        public void Design_ListBox_CodeRoundTrip_Evaluator()
+        {
+            var trees = CoreSources().Select(p => SyntaxTree.Parse(File.ReadAllText(p))).ToList();
+            trees.Add(SyntaxTree.Parse(ListBoxDesignHarness));
+            Assert.Equal("1\nlistBox1|7|A;B;C|2\nTrue\nTrue\n", Run(trees));
+        }
+
         [Fact]
         public void Design_GeneratedCode_CompilesAndRuns()
         {

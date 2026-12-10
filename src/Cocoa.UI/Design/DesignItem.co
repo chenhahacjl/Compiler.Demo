@@ -13,6 +13,7 @@ namespace System.UI.Design
         RadioButton = 4,
         ComboBox = 5,
         ScrollViewer = 6,
+        ListBox = 7,
     }
 
     public class DesignItem
@@ -74,14 +75,14 @@ namespace System.UI.Design
             set { _height = value }
         }
 
-        /// <summary>文本：普通控件为显示文本；ComboBox 为 ';' 分隔的候选项；ScrollViewer 为内容文本。</summary>
+        /// <summary>文本：普通控件为显示文本；ComboBox/ListBox 为 ';' 分隔的候选项；ScrollViewer 为内容文本。</summary>
         public property Text: string
         {
             get { return _text }
             set { _text = value }
         }
 
-        /// <summary>ComboBox 选中索引。</summary>
+        /// <summary>ComboBox/ListBox 选中索引。</summary>
         public property SelectedIndex: i32
         {
             get { return _selectedIndex }
@@ -133,6 +134,11 @@ namespace System.UI.Design
             if _kind == DesignItemKind.ScrollViewer
             {
                 return "ScrollViewer"
+            }
+
+            if _kind == DesignItemKind.ListBox
+            {
+                return "ListBox"
             }
 
             return "Button"

@@ -166,6 +166,10 @@ namespace System.UI.Design
             {
                 prefix = "scrollViewer"
             }
+            else if kind == DesignItemKind.ListBox
+            {
+                prefix = "listBox"
+            }
 
             return prefix + (_count + 1).ToString()
         }

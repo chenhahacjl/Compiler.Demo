@@ -63,7 +63,7 @@ namespace System.UI.Design
                 {
                     s = s + "            " + item.Name + ".Text = " + Quote(item.Text) + "\n"
                 }
-                else if item.Kind == DesignItemKind.ComboBox
+                else if item.Kind == DesignItemKind.ComboBox || item.Kind == DesignItemKind.ListBox
                 {
                     s = s + "            " + item.Name + ".Items = SplitItems(" + Quote(item.Text) + ")\n"
                     s = s + "            " + item.Name + ".SelectedIndex = " + item.SelectedIndex.ToString() + "\n"

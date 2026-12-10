@@ -1286,6 +1286,16 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
         Suspend/Resume）与生成代码可编译运行（设计器代码 + `ToUserCode` 合并编译）。
       - 验证：CodeAnalysis 2038/2038、Integration 294/294、CodeGen Il 173/173；
         System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟。
+    - **R8：ListBox（2026-12-10）**：
+      - 新增 `Controls/ListBox.co`：`Items/Add/Clear/RemoveAt/Item/Count`、`SelectedIndex/SelectedItem`、
+        `ItemHeight/ScrollOffset`、`SelectedIndexChanged: (ListBox) -> void`；点击选中、滚轮、
+        ↑↓/Home/End/PageUp/PageDown、右侧滚动条点击/拖动；`Arrange` 后约束滚动并确保选中可见。
+      - 设计器：`DesignItemKind.ListBox`、`TypeName`、`NextName`（listBoxN），writer 走
+        `.Items = SplitItems(...)`/`.SelectedIndex`，reader `KindOf` 识别 ListBox；Designer 工具箱加 ListBox。
+      - 测试：`RetainedListBoxTests`（条目/选中/键盘/鼠标/事件/批量 Items/滚轮/滚动条/渲染文本）、
+        `RetainedDesignTests.Design_ListBox_CodeRoundTrip_Evaluator`。
+      - 验证：CodeAnalysis 2041/2041、Integration 294/294、CodeGen Il 173/173；
+        System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟。
     - **P6-A：Linux 平台审计（2026-12-10）**：
       - 新增 `docs/Linux平台审计.md`：分层/依赖清单、Win32 API 泄漏点、SDL3 后端选型、
         呈现路径（CPU 光栅 → SDL texture，后续 GPU）、M1–M5 里程碑与风险。

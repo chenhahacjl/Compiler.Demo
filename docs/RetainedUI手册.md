@@ -122,7 +122,7 @@ function Main(): i32
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
 | `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
 | `ContainerControl` | `ScrollableControl` 派生：`ActiveControl`（唯一焦点源）、`SetActiveControl`/`ClearActiveControl`、`OnActiveControlChanged` 扩展点 |
-| `Panel` | 抽象容器基类 |
+| `Panel` | 默认容器：`DockStyle`/`Anchor` 布局（可实例化） |
 | `StackPanel` | `Orientation`（纵向/横向）、`Spacing` |
 | `Grid` | `RowDefinitions/ColumnDefinitions`（`GridLength`：Auto/Pixel/Star）、`AddRow/AddColumn`；子元素用 `GridRow/GridColumn/GridRowSpan/GridColumnSpan` 挂靠 |
 | `DockPanel` | `LastChildFill`；子元素用 `Dock`（Left/Top/Right/Bottom）停靠 |
@@ -140,6 +140,7 @@ function Main(): i32
 | `CheckBox` | `Content`/`IsChecked`；点击整行（含标签文字）或 Enter/Space 切换 |
 | `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`；同组互斥，点击整行或 Enter/Space 选中 |
 | `ComboBox` | `Items`/`SelectedIndex`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
+| `ListBox` | `Items/Add/Clear/RemoveAt/Item/Count`、`SelectedIndex/SelectedItem`、`ItemHeight`、`ScrollOffset`、`SelectedIndexChanged`；点击选中、滚轮、↑↓/Home/End/PageUp/PageDown、滚动条点击/拖动 |
 | `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮 + 竖向滚动条（点击/拖动） |
 | `Canvas` | 绝对定位容器：子元素按 `Left/Top` 排列，`Width/Height > 0` 用显式尺寸（设计器画布） |
 | `Separator` | 水平分隔线 |
@@ -228,7 +229,7 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 | 类型 | 说明 |
 |------|------|
 | `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height` + 控件列表、`AddItem(kind)`/`RemoveAt` |
-| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton） |
+| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text/SelectedIndex`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox） |
 | `DesignCodeWriter` | 生成 `Form.Design.co`（`partial class` + 控件字段 + `InitializeComponent()`；不含基类/构造函数/事件） |
 | `DesignCodeWriter.ToUserCode` | 生成用户 partial 骨架（基类 + 构造函数调用 `InitializeComponent()`），仅在文件不存在时写入 |
 | `DesignCodeReader` | 行级受限解析回读（兼容新分层格式与旧 `extends Window`/`var` 格式） |
@@ -348,6 +349,7 @@ namespace DesignerDemo
 | P4 | ✅ 绘制门面：`ControlStyles` + `OnPaint(PaintEventArgs)` + `Paint` 事件 + `Invalidate(Rect)` 脏矩形（2026-12-10） |
 | P5 | ✅ 设计器分层：`.Design.co` 仅含控件字段 + `InitializeComponent`（无基类/构造函数）；用户 partial 承载基类/构造函数/事件；Save 自动补用户骨架（2026-12-10） |
 | P6-M1 | ✅ 平台中立 API：`WindowOptions` + `IPlatformWindow.CreateWith` + `IMessageBox`/`Win32MessageBox`；`CreateParams` 降为 Win32 专用（2026-12-10） |
+| R8 | ✅ `ListBox`：条目/选中/键盘/鼠标/滚轮/滚动条/`SelectedIndexChanged`；设计器支持 ListBox（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 

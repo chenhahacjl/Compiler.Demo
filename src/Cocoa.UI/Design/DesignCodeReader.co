@@ -152,6 +152,11 @@ namespace System.UI.Design
                 return DesignItemKind.ScrollViewer
             }
 
+            if type == "ListBox"
+            {
+                return DesignItemKind.ListBox
+            }
+
             return DesignItemKind.Button
         }
 
