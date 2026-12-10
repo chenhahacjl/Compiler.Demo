@@ -328,6 +328,13 @@ public partial class EditorPane : UserControl
         }
     }
 
+    /// <summary>保存指定设计器标签（由主窗口的 Save 命令转发，写 `.Design.co`）。</summary>
+    public void SaveDesignerTab(EditorTabViewModel tab)
+    {
+        if (tab.IsDesigner && _designerViews.TryGetValue(tab.FilePath, out var designer))
+            designer.SaveFile();
+    }
+
     private void OnEditorPointerHover(object? sender, PointerEventArgs e)
     {
         var host = EnsureSemanticHost();

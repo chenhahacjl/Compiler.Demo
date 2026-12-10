@@ -372,6 +372,14 @@ public partial class MainViewModel : ObservableObject
 
     private async Task SaveTabAsync(EditorTabViewModel tab)
     {
+        // 设计器标签的 Content 是空的（内容由 DesignerView 承载），必须交给设计器写盘，
+        // 否则 Ctrl+S 会把 .Design.co 截断成 0 字节。
+        if (tab.IsDesigner)
+        {
+            DesignerSaveRequested?.Invoke(tab);
+            return;
+        }
+
         try
         {
             await File.WriteAllTextAsync(tab.FilePath, tab.Content);
@@ -382,6 +390,9 @@ public partial class MainViewModel : ObservableObject
             Output.AppendLine($"error: 保存失败 '{tab.FilePath}': {ex.Message}");
         }
     }
+
+    /// <summary>设计器标签保存请求（由宿主窗口转给内嵌设计器）。</summary>
+    public event Action<EditorTabViewModel>? DesignerSaveRequested;
 
     [RelayCommand]
     private async Task CloseTabAsync()

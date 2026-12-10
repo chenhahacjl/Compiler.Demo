@@ -125,6 +125,13 @@ public partial class MainWindow : Window
         // 设计器内 F7 → 打开对应窗体代码
         Pane.DesignerCodeRequested += codePath => ViewModel.OpenFile(codePath);
 
+        // 设计器标签保存：Ctrl+S / 菜单保存必须交给设计器写 .Design.co（不能写空的 tab.Content）。
+        ViewModel.DesignerSaveRequested += tab =>
+        {
+            if (ViewModel.EditorTabs.Tabs.Contains(tab))
+                Pane.SaveDesignerTab(tab);
+        };
+
         // 设计器双击控件/事件 → 打开代码并定位到处理器
         Pane.DesignerCodeNavigateRequested += OnDesignerCodeNavigate;
 
