@@ -1674,6 +1674,56 @@ namespace Cocoa.CodeGen.Managed
             il.Emit(IlOpCodeTable.Get("Ldloc"), (ushort)temporaryLocal);
         }
 
+        /// <summary>
+        /// .coa 回读的对象创建不带 Constructor 符号（序列化只保留类型 + 实参）。
+        /// 按实参元数/类型重新解析构造器：直接 GetMethod(name) 会固定取第一个重载，
+        /// 在存在 0 参 + N 参构造函数时 newobj 少压实参 → 栈不平衡 InvalidProgramException。
+        /// </summary>
+        private static FunctionSymbol? ResolveObjectCreationConstructor(
+            NamedTypeSymbol classType, ImmutableArray<BoundExpression> arguments)
+        {
+            FunctionSymbol? arityMatch = null;
+            foreach (var method in classType.Methods)
+            {
+                if (!method.IsConstructor || method.IsStatic)
+                {
+                    continue;
+                }
+
+                if (method.Parameters.Length != arguments.Length)
+                {
+                    continue;
+                }
+
+                if (arityMatch == null)
+                {
+                    arityMatch = method;
+                }
+
+                var same = true;
+                for (var i = 0; i < arguments.Length; i++)
+                {
+                    if (arguments[i].Type != method.Parameters[i].Type)
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+
+                if (same)
+                {
+                    return method;
+                }
+            }
+
+            if (arityMatch != null)
+            {
+                return arityMatch;
+            }
+
+            return classType.GetMethod(classType.Name);
+        }
+
         private void EmitObjectCreationExpression(IlAssembler il, BoundObjectCreationExpression node)
         {
             var classType = (NamedTypeSymbol)node.Type;
@@ -1718,7 +1768,7 @@ namespace Cocoa.CodeGen.Managed
                     EmitExpression(il, argument);
                 }
 
-                var vtCtor = node.Constructor ?? classType.GetMethod(classType.Name);
+                var vtCtor = node.Constructor ?? ResolveObjectCreationConstructor(classType, node.Arguments);
                 if (vtCtor == null)
                 {
                     throw new System.Exception($"struct {classType.Name} has no constructor.");
@@ -1747,7 +1797,7 @@ namespace Cocoa.CodeGen.Managed
             if (_coaAssemblies.TryGetValue(classType, out var coaObjectAssembly))
             {
                 // 6e-Step D-b：动态链接 + coa 普通实例类 → Newobj MemberRef（库托管 dll 宿主 TypeRef）
-                var coaCtor = node.Constructor ?? classType.GetMethod(classType.Name);
+                var coaCtor = node.Constructor ?? ResolveObjectCreationConstructor(classType, node.Arguments);
                 if (coaCtor == null)
                 {
                     throw new System.Exception($"coa 类型 {classType.Name} 无构造函数。");
@@ -1803,7 +1853,7 @@ namespace Cocoa.CodeGen.Managed
 
             // coa 库类已在 BCL 引用中定义且无本地 TypeDef（构造函数不发射）：直连 BCL MemberRef。
             // （MemoryStream/StreamWriter 等真实 Cocoa body 类已入 TypeDef 表 → 跳过，走下方 _methods[ctor]）
-            var ctor = node.Constructor ?? classType.GetMethod(classType.Name);
+            var ctor = node.Constructor ?? ResolveObjectCreationConstructor(classType, node.Arguments);
             if (ctor != null && classType.ContainingLibrary != null
                 && _framework.TypeExistsInReferences(classType.FullName)
                 && !_methods.ContainsKey(ctor))

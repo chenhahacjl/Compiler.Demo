@@ -90,6 +90,89 @@ namespace MyLib
             Assert.Contains("9", run2.output);
         }
 
+        [Fact]
+        public void Coa_ConstructorOverload_ResolvesByArguments()
+        {
+            // 回归：.coa 序列化只保存对象创建的类型+实参（不存 Constructor 符号）。
+            // IL 发射若用 GetMethod(name) 固定取第一个重载，会选中 0 参构造并留下实参 →
+            // 栈不平衡 InvalidProgramException。必须按元数/实参类型重新解析。
+            var root = CliTestRunner.NewTempDir("coa-ctor-overload");
+            var libDir = Path.Combine(root, "Lib");
+            var appDir = Path.Combine(root, "App");
+            Directory.CreateDirectory(libDir);
+            Directory.CreateDirectory(appDir);
+
+            File.WriteAllText(Path.Combine(libDir, "Lib.co"), @"
+namespace MyLib
+{
+    class Box
+    {
+        public field Value: i32
+
+        public constructor()
+        {
+            Value = 0
+        }
+
+        public constructor(v: i32)
+        {
+            Value = v
+        }
+
+        public constructor(s: string)
+        {
+            Value = s.Length
+        }
+
+        public constructor(a: i32, b: i32)
+        {
+            Value = a + b
+        }
+    }
+}
+");
+            File.WriteAllText(Path.Combine(libDir, "Lib.coproj"),
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>Lib</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            File.WriteAllText(Path.Combine(appDir, "main.co"), @"
+using System
+using MyLib
+
+function Main(): i32
+{
+    var a = new Box(42)
+    var b = new Box(""abc"")
+    var c = new Box(3, 4)
+    Console.WriteLine(a.Value.ToString() + "","" + b.Value.ToString() + "","" + c.Value.ToString())
+    return 0
+}
+");
+            File.WriteAllText(Path.Combine(appDir, "App.coproj"),
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Language\">\n    <Language>Cocoa</Language>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>App</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"../Lib/Lib.coproj\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+
+            var libBuild = CliTestRunner.Run($"build \"{Path.Combine(libDir, "Lib.coproj")}\"", root);
+            Assert.Equal(0, libBuild.ExitCode);
+
+            var appProject = Path.Combine(appDir, "App.coproj");
+            var appBuild = CliTestRunner.Run($"build \"{appProject}\" -b managed-net --dotnet-runtime net9.0", root);
+            Assert.True(appBuild.ExitCode == 0, $"app build failed: {appBuild.Stdout}{appBuild.Stderr}");
+
+            var exePath = Path.Combine(appDir, "bin", "Debug", "managed", "net9.0", "App.exe");
+            var run = RunExe(exePath);
+            Assert.True(run.exitCode == 0, $"run failed: {run.output}");
+            Assert.Contains("42,3,7", run.output);
+        }
+
         private static (int exitCode, string output) RunExe(string exePath)
         {
             var psi = new ProcessStartInfo(exePath)
