@@ -6,6 +6,7 @@
 
 using System.UI.Text
 using System.UI.Platform
+using System.UI.Controls
 
 namespace System.UI
 {
@@ -42,6 +43,12 @@ namespace System.UI
         private field _hasDirtyRect: bool
         private field _mouseButtons: bool[]
         private field _blinkTime: f32
+        private field _dialogResult: DialogResult
+        private field _owner: Window
+        private field _acceptButton: Button
+        private field _cancelButton: Button
+        private field _modal: bool
+        private field _closed: bool
 
         public constructor()
         {
@@ -79,6 +86,12 @@ namespace System.UI
             _hasDirtyRect = false
             _mouseButtons = new bool[5]
             _blinkTime = f32(0.0)
+            _dialogResult = DialogResult.None
+            _owner = null
+            _acceptButton = null
+            _cancelButton = null
+            _modal = false
+            _closed = false
             Focusable = false
         }
 
@@ -125,6 +138,67 @@ namespace System.UI
                     _formWindowState = value
                     Invalidate()
                 }
+            }
+        }
+
+        /// <summary>对话框返回值（ShowDialog 返回它；未设置时由关闭路径置 Cancel）。</summary>
+        public property DialogResult: DialogResult
+        {
+            get
+            {
+                return _dialogResult
+            }
+            set
+            {
+                _dialogResult = value
+            }
+        }
+
+        /// <summary>模态窗口的拥有者（ShowDialog(owner) 设置；普通窗口为 null）。</summary>
+        public property Owner: Window
+        {
+            get
+            {
+                return _owner
+            }
+            set
+            {
+                _owner = value
+            }
+        }
+
+        /// <summary>默认按钮（WinForms AcceptButton）：Enter 触发 Click。</summary>
+        public property AcceptButton: Button
+        {
+            get
+            {
+                return _acceptButton
+            }
+            set
+            {
+                _acceptButton = value
+            }
+        }
+
+        /// <summary>取消按钮（WinForms CancelButton）：Esc 触发 Click。</summary>
+        public property CancelButton: Button
+        {
+            get
+            {
+                return _cancelButton
+            }
+            set
+            {
+                _cancelButton = value
+            }
+        }
+
+        /// <summary>是否处于模态消息循环中。</summary>
+        public property Modal: bool
+        {
+            get
+            {
+                return _modal
             }
         }
 
@@ -640,6 +714,62 @@ namespace System.UI
             SetFocused(_focusList[index])
         }
 
+        /// <summary>模态显示（WinForms ShowDialog）：使用已安装的宿主工厂创建独立窗口并运行嵌套循环。</summary>
+        public function ShowDialog(): DialogResult
+        {
+            return Application.ShowDialog(this, _owner)
+        }
+
+        /// <summary>模态显示并指定拥有者窗口。</summary>
+        public function ShowDialog(owner: Window): DialogResult
+        {
+            return Application.ShowDialog(this, owner)
+        }
+
+        /// <summary>WPF 风格三态结果（bool? 等价）：None=未设置，True=OK/Yes，False=其他。</summary>
+        public function ShowDialogOutcome(): DialogOutcome
+        {
+            return Application.ShowDialogOutcome(this, _owner)
+        }
+
+        /// <summary>WPF 风格三态结果并指定拥有者窗口。</summary>
+        public function ShowDialogOutcome(owner: Window): DialogOutcome
+        {
+            return Application.ShowDialogOutcome(this, owner)
+        }
+
+        /// <summary>关闭窗口（请求消息循环退出；模态窗口未设结果时按 Cancel 返回）。</summary>
+        public function Close(): void
+        {
+            if _closed
+            {
+                return
+            }
+
+            _closed = true
+            Invalidate()
+        }
+
+        public function IsClosed(): bool
+        {
+            return _closed
+        }
+
+        /// <summary>由 Application.ShowDialog 调用：进入模态状态并重置结果/关闭标志。</summary>
+        public function BeginModal(owner: Window): void
+        {
+            _owner = owner
+            _modal = true
+            _dialogResult = DialogResult.None
+            _closed = false
+        }
+
+        /// <summary>由 Application.ShowDialog 调用：退出模态状态。</summary>
+        public function EndModal(): void
+        {
+            _modal = false
+        }
+
         public function HandleInput(io: ImGuiIO): void
         {
             if io == null
@@ -945,10 +1075,38 @@ namespace System.UI
                 _keyHandler.OnKey(vk)
             }
 
+            // 弹层（ComboBox 等）优先消费 Esc：记录进入前的弹层状态，避免关掉弹层
+            // 之后又把对话框当成 Cancel。
+            let hadPopup = _popup != null
             let active = ActiveControl
             if active != null
             {
                 active.OnKeyPressed(vk)
+            }
+
+            if vk == 27 && _cancelButton != null && !hadPopup
+            {
+                _cancelButton.PerformClick()
+                return
+            }
+
+            if vk == 13 && _acceptButton != null
+            {
+                var activeIsButton = false
+                if active != null
+                {
+                    let activeButton = active as Button
+                    if activeButton != null
+                    {
+                        activeIsButton = true
+                    }
+                }
+
+                // 焦点在按钮上时由该按钮自己处理 Enter（WinForms 行为）。
+                if !activeIsButton
+                {
+                    _acceptButton.PerformClick()
+                }
             }
         }
     }

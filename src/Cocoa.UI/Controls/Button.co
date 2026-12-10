@@ -9,12 +9,30 @@ namespace System.UI.Controls
         private field _content: string
         private field _command: ICommand
         private field _pressed: bool
+        private field _dialogResult: DialogResult
 
         public constructor()
         {
             _content = ""
             _command = null
             _pressed = false
+            _dialogResult = DialogResult.None
+        }
+
+        /// <summary>点击（命令执行之后触发；参数为当前按钮）。</summary>
+        public event Click: (Button) -> void
+
+        /// <summary>点击后回写到所属窗体的结果并关闭窗口（WinForms Button.DialogResult）。</summary>
+        public property DialogResult: DialogResult
+        {
+            get
+            {
+                return _dialogResult
+            }
+            set
+            {
+                _dialogResult = value
+            }
         }
 
         public property Content: string
@@ -124,6 +142,29 @@ namespace System.UI.Controls
             {
                 _command.Execute()
             }
+
+            Click(this)
+
+            if i32(_dialogResult) != 0
+            {
+                var form = FindForm()
+                if form != null
+                {
+                    form.DialogResult = _dialogResult
+                    form.Close()
+                }
+            }
+        }
+
+        /// <summary>以编程方式触发点击（WinForms Button.PerformClick）。</summary>
+        public function PerformClick(): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            RaiseClick()
         }
     }
 }

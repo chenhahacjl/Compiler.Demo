@@ -1315,6 +1315,36 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：新增 `RetainedPlatformApiTests`（FormBorderStyle→WindowOptions 映射、默认值与 Normalize）。
       - 验证：CodeAnalysis 2039/2039、Integration 294/294、CodeGen Il 173/173；
         System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟。
+    - **R9：对话框面（2026-12-10）**：
+      - 新增 `Retained/DialogResult.co`、`Retained/IWindowHostFactory.co`。
+      - `Window`：`DialogResult/Owner/AcceptButton/CancelButton/Modal/IsClosed`、
+        `ShowDialog()`/`ShowDialog(owner)`/`ShowDialogOutcome()`/`Close()`/`BeginModal`/`EndModal`；
+        Enter→AcceptButton、Esc→CancelButton（弹层打开时 Esc 优先关弹层）。
+      - `DialogOutcome`（`None/True/False`）+ `Application.ToDialogOutcome`：WPF `bool?` 等价三态
+        （Co 不支持可空值类型）；`ShowDialog` 保持 WinForms，X/Close 未设结果时映射 Cancel，
+        `ShowDialogOutcome` 则保留 `None`（WPF null）。
+      - `Button`：`Click: (Button) -> void` 事件、`DialogResult`、`PerformClick()`；
+        点击后写回窗体结果并关闭。
+      - `Application.ShowDialog`：用 `IWindowHostFactory` 创建独立宿主，保存/恢复
+        `_host/_window/_io/_dispatcher` 后嵌套运行消息循环；X/Close 未设结果时返回 Cancel。
+      - 新增 `System.UI.Skia/SkiaWindowHostFactory`（Win32 平台窗口 + Skia 后端），
+        `RetainedSkiaHost` 启动时 `Application.SetHostFactory(...)` 并复用该工厂。
+      - 新样例 `samples/Samples/UI/DialogUI`：Show Dialog → OK/Cancel 模态窗口；
+        真实平台验证 Enter→OK、X→Cancel。
+      - **Win32 边框缩放修复**：`Win32PlatformWindow` 只在 `WS_THICKFRAME`（可缩放）时处理
+        自定义边框拖动，并要求点击落在本窗口外框内且本窗口为前台——修复模态对话框打开时
+        拖动 owner 会改对话框尺寸的问题；FixedDialog 不再被拖动缩放。
+        真实窗口验证：模态期间拖 owner → 对话框尺寸不变；拖 FixedDialog 自身 → 不变；
+        关闭后拖 Sizable 主窗口 → 460→543 正常缩放。
+      - **编译器修复**：`.coa` 序列化不保存对象创建的 `Constructor`，IL 发射回退
+        `GetMethod(name)` 固定取第一个重载；存在 0 参 + N 参构造函数时 `newobj` 少压实参
+        → `InvalidProgramException`。`IlEmitter.ResolveObjectCreationConstructor` 按实参
+        元数/类型重新解析；新增 Integration 回归
+        `DynamicLinkTests.Coa_ConstructorOverload_ResolvesByArguments`。
+      - 测试：新增 `RetainedDialogTests`（默认值/Button.Click/Enter/Esc/按钮焦点/
+        ShowDialog 假宿主/宿主关闭→Cancel）。
+      - 验证：CodeAnalysis 2042/2042、Integration 295/295、CodeGen Il 173/173；
+        System.UI/Skia + 10 个 managed 样例重建，9+1 冒烟通过；DialogUI 截图确认模态窗口。
 
 
 ---

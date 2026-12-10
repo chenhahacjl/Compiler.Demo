@@ -1,0 +1,13 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// IWindowHostFactory —— 为 Window 创建 IWindowHost（平台窗口 + 渲染后端）。
+// 由具体平台库安装（例如 System.UI.Skia 的 SkiaWindowHostFactory）；
+// Application.ShowDialog 用它为模态窗口创建独立宿主。
+
+namespace System.UI
+{
+    public interface IWindowHostFactory
+    {
+        /// <summary>为 window 创建宿主；失败返回 null。</summary>
+        function CreateHost(window: Window): IWindowHost
+    }
+}

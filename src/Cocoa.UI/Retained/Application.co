@@ -4,6 +4,10 @@
 // 单线程：平台消息（PeekMessage/Dispatch）→ Dispatcher 工作队列/计时器 → 输入 →
 // 仅在 Invalidate/布局失效/输入变化/Continuous 时构建 DrawList 并提交后端。
 // 空闲时按 DispatcherTimer 的最近到期时间（上限 16ms）休眠，不再固定 60fps 空转。
+//
+// 模态对话框（ShowDialog）在同一 UI 线程上嵌套运行一个独立宿主的消息循环：
+// 进入前保存 Application 的当前状态，退出后恢复，因此 DoEvents/Exit 始终作用于
+// 最内层窗口。
 
 using System.UI.Threading
 
@@ -16,6 +20,7 @@ namespace System.UI
         private static field _window: Window
         private static field _io: ImGuiIO
         private static field _exitRequested: bool
+        private static field _hostFactory: IWindowHostFactory
 
         /// <summary>
         /// 运行消息循环。host 需已创建平台窗口并完成基础组装；返回 0 正常退出。
@@ -46,7 +51,7 @@ namespace System.UI
             _io = io
             var lastNow = host.NowMillis()
             var running = true
-            while running && !_exitRequested
+            while running && !_exitRequested && !window.IsClosed()
             {
                 running = host.Pump(io)
                 if !running
@@ -54,70 +59,7 @@ namespace System.UI
                     break
                 }
 
-                let now = host.NowMillis()
-                dispatcher.ProcessTimers(now)
-                dispatcher.ProcessQueue()
-
-                // 系统重绘请求（首次显示/撤销遮挡/调整大小）→ 标记失效。
-                if host.NeedsRepaint()
-                {
-                    window.Invalidate()
-                }
-
-                let w = host.Width()
-                let h = host.Height()
-                window.SetClientSize(w, h)
-
-                var dt = f32(now - lastNow) / f32(1000.0)
-                if dt <= f32(0.0)
-                {
-                    dt = f32(0.016)
-                }
-
-                if dt > f32(0.25)
-                {
-                    dt = f32(0.25)
-                }
-
-                lastNow = now
-                io.NewFrame(dt)
-                window.HandleInput(io)
-
-                if window.NeedsRender()
-                {
-                    let frameStart = host.NowMillis()
-                    host.Render(window)
-                    window.MarkRendered()
-
-                    // 连续模式按 ~60fps 限速（软件光栅不追满 CPU）。
-                    let spent = i32(host.NowMillis() - frameStart)
-                    var rest = 16 - spent
-                    if rest < 0
-                    {
-                        rest = 0
-                    }
-
-                    if rest > 0
-                    {
-                        host.Sleep(rest)
-                    }
-                }
-                else
-                {
-                    // 空闲：睡到最近计时器到期，但不超过 16ms（保持输入响应）。
-                    var wait = i32(dispatcher.NextTimerDue(now))
-                    if wait < 0 || wait > 16
-                    {
-                        wait = 16
-                    }
-
-                    if wait < 1
-                    {
-                        wait = 1
-                    }
-
-                    host.Sleep(wait)
-                }
+                lastNow = PumpFrame(window, host, dispatcher, io, lastNow)
             }
 
             host.Stop()
@@ -126,6 +68,129 @@ namespace System.UI
             _host = null
             _window = null
             return 0
+        }
+
+        /// <summary>
+        /// 模态显示窗口（WinForms Form.ShowDialog）：用已安装的宿主工厂为 dialog 创建
+        /// 独立平台窗口，并在当前线程嵌套运行消息循环。返回 dialog.DialogResult。
+        /// </summary>
+        public static function ShowDialog(dialog: Window, owner: Window): DialogResult
+        {
+            return RunDialog(dialog, owner, true)
+        }
+
+        /// <summary>
+        /// WPF 风格三态结果（bool? 等价）：None=未设置直接关闭，True=OK/Yes，False=其他。
+        /// </summary>
+        public static function ShowDialogOutcome(dialog: Window, owner: Window): DialogOutcome
+        {
+            let result = RunDialog(dialog, owner, false)
+            return ToDialogOutcome(result)
+        }
+
+        /// <summary>DialogResult → WPF bool? 三态映射：None→None，OK/Yes/Retry→True，其余→False。</summary>
+        public static function ToDialogOutcome(result: DialogResult): DialogOutcome
+        {
+            if result == DialogResult.None
+            {
+                return DialogOutcome.None
+            }
+
+            if result == DialogResult.OK || result == DialogResult.Yes || result == DialogResult.Retry
+            {
+                return DialogOutcome.True
+            }
+
+            return DialogOutcome.False
+        }
+
+        private static function RunDialog(dialog: Window, owner: Window,
+                                          closeWithoutResultIsCancel: bool): DialogResult
+        {
+            if dialog == null || _hostFactory == null
+            {
+                return DialogResult.None
+            }
+
+            var host = _hostFactory.CreateHost(dialog)
+            if host == null
+            {
+                return DialogResult.None
+            }
+
+            let prevDispatcher = _dispatcher
+            let prevHost = _host
+            let prevWindow = _window
+            let prevIo = _io
+            let prevExit = _exitRequested
+
+            dialog.BeginModal(owner)
+
+            var dispatcher = new Dispatcher()
+            _dispatcher = dispatcher
+            _host = host
+            _window = dialog
+            _io = null
+            _exitRequested = false
+
+            if !host.Start(dialog)
+            {
+                host.Stop()
+            }
+            else
+            {
+                var io = new ImGuiIO()
+                _io = io
+                var lastNow = host.NowMillis()
+                var running = true
+                while running && !_exitRequested && !dialog.IsClosed()
+                {
+                    running = host.Pump(io)
+                    if !running
+                    {
+                        break
+                    }
+
+                    lastNow = PumpFrame(dialog, host, dispatcher, io, lastNow)
+                }
+
+                host.Stop()
+            }
+
+            // 宿主关闭/Start 失败时也标记窗口已关闭（幂等），使 IsClosed 语义一致。
+            dialog.Close()
+            dialog.EndModal()
+
+            let exited = _exitRequested
+            _dispatcher = prevDispatcher
+            _host = prevHost
+            _window = prevWindow
+            _io = prevIo
+            _exitRequested = prevExit
+            if exited
+            {
+                _exitRequested = true
+            }
+
+            // WinForms：用户直接关闭对话框（X / Close）且未设置结果时返回 Cancel；
+            // WPF 三态模式保留 None（对应 bool? 的 null）。
+            if closeWithoutResultIsCancel && i32(dialog.DialogResult) == 0
+            {
+                dialog.DialogResult = DialogResult.Cancel
+            }
+
+            return dialog.DialogResult
+        }
+
+        /// <summary>安装平台宿主工厂（ShowDialog 用）；由具体平台库在启动时调用。</summary>
+        public static function SetHostFactory(factory: IWindowHostFactory): void
+        {
+            _hostFactory = factory
+        }
+
+        public static function HostFactory(): IWindowHostFactory
+        {
+            return _hostFactory
         }
 
         /// <summary>处理一轮消息 + 调度队列，并按需重画（长任务期间保持 UI 响应）。</summary>
@@ -157,7 +222,7 @@ namespace System.UI
             }
         }
 
-        /// <summary>请求退出消息循环（等效关闭主窗口）。</summary>
+        /// <summary>请求退出消息循环（等效关闭最内层窗口）。</summary>
         public static function Exit(): void
         {
             _exitRequested = true
@@ -172,6 +237,81 @@ namespace System.UI
         public static function CurrentDispatcher(): Dispatcher
         {
             return _dispatcher
+        }
+
+        /// <summary>
+        /// 推进一帧：计时器/队列 → 系统重绘 → 尺寸 → 输入 → 按需渲染/空闲休眠。
+        /// 返回本帧结束时刻，供下一帧计算 dt。
+        /// </summary>
+        private static function PumpFrame(window: Window, host: IWindowHost,
+                                           dispatcher: Dispatcher, io: ImGuiIO,
+                                           lastNow: i64): i64
+        {
+            let now = host.NowMillis()
+            dispatcher.ProcessTimers(now)
+            dispatcher.ProcessQueue()
+
+            // 系统重绘请求（首次显示/撤销遮挡/调整大小）→ 标记失效。
+            if host.NeedsRepaint()
+            {
+                window.Invalidate()
+            }
+
+            let w = host.Width()
+            let h = host.Height()
+            window.SetClientSize(w, h)
+
+            var dt = f32(now - lastNow) / f32(1000.0)
+            if dt <= f32(0.0)
+            {
+                dt = f32(0.016)
+            }
+
+            if dt > f32(0.25)
+            {
+                dt = f32(0.25)
+            }
+
+            io.NewFrame(dt)
+            window.HandleInput(io)
+
+            if window.NeedsRender()
+            {
+                let frameStart = host.NowMillis()
+                host.Render(window)
+                window.MarkRendered()
+
+                // 连续模式按 ~60fps 限速（软件光栅不追满 CPU）。
+                let spent = i32(host.NowMillis() - frameStart)
+                var rest = 16 - spent
+                if rest < 0
+                {
+                    rest = 0
+                }
+
+                if rest > 0
+                {
+                    host.Sleep(rest)
+                }
+            }
+            else
+            {
+                // 空闲：睡到最近计时器到期，但不超过 16ms（保持输入响应）。
+                var wait = i32(dispatcher.NextTimerDue(now))
+                if wait < 0 || wait > 16
+                {
+                    wait = 16
+                }
+
+                if wait < 1
+                {
+                    wait = 1
+                }
+
+                host.Sleep(wait)
+            }
+
+            return now
         }
     }
 }

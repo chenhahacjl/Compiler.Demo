@@ -1,0 +1,16 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// DialogOutcome —— WPF Window.ShowDialog() 的 bool? 三态结果。
+// Co 暂不支持可空值类型（bool? 会被当成 bool），因此用枚举表达三态：
+//   None  = 未设置结果直接关闭（WPF null）
+//   True  = 接受（WPF true）
+//   False = 取消/拒绝（WPF false）
+
+namespace System.UI
+{
+    public enum DialogOutcome
+    {
+        None = 0,
+        True = 1,
+        False = 2,
+    }
+}

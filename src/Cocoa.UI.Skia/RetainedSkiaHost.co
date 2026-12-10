@@ -1,5 +1,6 @@
 // Cocoa UI 库 · System.UI.Skia · Retained 模式
 // RetainedSkiaHost —— Win32 窗口 + Skia 后端 + RetainedHost（Skia 唯一渲染器）。
+// 启动时安装 SkiaWindowHostFactory，使后续 Window.ShowDialog 能创建模态宿主。
 
 using System.UI
 using System.UI.Backends
@@ -17,28 +18,23 @@ namespace System.UI.Skia
 
         public static function RunWith(window: Window, capacity: i32): i32
         {
-            var platform = new Win32PlatformWindow()
-            if !platform.CreateWith(window.CreateWindowOptions())
+            var factory = new SkiaWindowHostFactory(capacity)
+            Application.SetHostFactory(factory)
+
+            var host = factory.CreateHost(window)
+            if host == null
             {
+                if factory.LastError == 2
+                {
+                    var dialogs = new Win32MessageBox()
+                    dialogs.ShowError("Cocoa.UI", "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。")
+                    return 2
+                }
+
                 return 1
             }
 
-            var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
-            var renderOptions = new RenderOptions()
-            renderOptions.Backend = RenderBackendKind.Skia
-            renderOptions.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
-            var backend = SkiaRenderBackend.TryCreate(target, renderOptions)
-            if backend == null
-            {
-                platform.Destroy()
-                var dialogs = new Win32MessageBox()
-                dialogs.ShowError("Cocoa.UI", "无法初始化 Skia 渲染后端。请确认 cocoa_ui_skia.dll 与 libSkiaSharp.dll 位于程序目录。")
-                return 2
-            }
-
-            window.Clipboard = new Win32Clipboard(platform.NativeHandle())
-            var host = new RetainedHost(platform, target, backend, renderOptions, capacity)
-            return host.Run(window)
+            return Application.Run(window, host)
         }
     }
 }

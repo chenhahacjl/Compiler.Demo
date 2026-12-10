@@ -1,0 +1,138 @@
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Skia
+
+// DialogUI —— 模态对话框演示（P6-M1/WinForms 对话框面）：
+//   Window.ShowDialog + Owner + DialogResult + AcceptButton/CancelButton。
+//   主窗口按钮打开一个 FixedDialog 窗口；OK/Cancel 按钮通过 Button.DialogResult
+//   回写结果并关闭；Enter/Esc 分别触发 Accept/Cancel。
+
+class ShowDialogCommand extends ICommand
+{
+    private field _owner: Window
+    private field _status: TextBlock
+
+    public constructor(owner: Window, status: TextBlock)
+    {
+        _owner = owner
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        var dialog = new Window()
+        dialog.Title = "Modal Dialog"
+        dialog.Width = 320
+        dialog.Height = 190
+        dialog.FormBorderStyle = FormBorderStyle.FixedDialog
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(10.0)
+
+        var label = new TextBlock()
+        label.Text = "Enter = OK, Esc = Cancel"
+        panel.Children.Add(label)
+
+        var ok = new Button()
+        ok.Name = "okButton"
+        ok.Content = "OK"
+        ok.DialogResult = DialogResult.OK
+        panel.Children.Add(ok)
+
+        var cancel = new Button()
+        cancel.Name = "cancelButton"
+        cancel.Content = "Cancel"
+        cancel.DialogResult = DialogResult.Cancel
+        panel.Children.Add(cancel)
+
+        root.Content = panel
+        dialog.Content = root
+        dialog.AcceptButton = ok
+        dialog.CancelButton = cancel
+
+        let outcome = dialog.ShowDialogOutcome(_owner)
+        _status.Text = "result = " + ResultName(dialog.DialogResult) + ", outcome = " + OutcomeName(outcome)
+    }
+}
+
+function OutcomeName(outcome: DialogOutcome): string
+{
+    if outcome == DialogOutcome.True
+    {
+        return "True"
+    }
+
+    if outcome == DialogOutcome.False
+    {
+        return "False"
+    }
+
+    return "None"
+}
+
+function ResultName(result: DialogResult): string
+{
+    if result == DialogResult.OK
+    {
+        return "OK"
+    }
+
+    if result == DialogResult.Cancel
+    {
+        return "Cancel"
+    }
+
+    if result == DialogResult.Yes
+    {
+        return "Yes"
+    }
+
+    if result == DialogResult.No
+    {
+        return "No"
+    }
+
+    return "None"
+}
+
+class MainWindow extends Window
+{
+    public constructor()
+    {
+        Title = "Cocoa.UI DialogUI"
+        Width = 460
+        Height = 240
+
+        var root = new Border()
+        root.Padding = f32(12.0)
+        var panel = new StackPanel()
+        panel.Orientation = Orientation.Vertical
+        panel.Spacing = f32(8.0)
+
+        var status = new TextBlock()
+        status.Text = "result = none, outcome = None"
+
+        var show = new Button()
+        show.Name = "showDialogButton"
+        show.Content = "Show Dialog"
+        show.Command = new ShowDialogCommand(this, status)
+
+        var hint = new TextBlock()
+        hint.Text = "Modal dialog with OK / Cancel (ShowDialog)."
+
+        panel.Children.Add(show)
+        panel.Children.Add(hint)
+        panel.Children.Add(status)
+        root.Content = panel
+        Content = root
+    }
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new MainWindow())
+}

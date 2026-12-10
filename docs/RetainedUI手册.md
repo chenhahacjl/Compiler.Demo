@@ -117,7 +117,7 @@ function Main(): i32
 
 | 类型 | 说明 |
 |------|------|
-| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
+| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
 | `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
 | `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
@@ -135,7 +135,8 @@ function Main(): i32
 | `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
 | `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
 | `TextBlock` | `Text`、`Foreground` |
-| `Button` | `Content`、`Command`（`ICommand.Execute()`）、点击/Enter/Space 触发 |
+| `Button` | `Content`、`Command`（`ICommand.Execute()`）、`Click` 事件、`PerformClick()`、`DialogResult`；点击/Enter/Space 触发 |
+| `DialogResult` | `None/OK/Cancel/Abort/Retry/Ignore/Yes/No`（数值与 WinForms 一致） |
 | `TextBox` | `Text`/`MaxLength`/`ChangeCommand`；点击落位、拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、IME 组合预览、水平滚动 |
 | `CheckBox` | `Content`/`IsChecked`；点击整行（含标签文字）或 Enter/Space 切换 |
 | `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`；同组互斥，点击整行或 Enter/Space 选中 |
@@ -350,6 +351,7 @@ namespace DesignerDemo
 | P5 | ✅ 设计器分层：`.Design.co` 仅含控件字段 + `InitializeComponent`（无基类/构造函数）；用户 partial 承载基类/构造函数/事件；Save 自动补用户骨架（2026-12-10） |
 | P6-M1 | ✅ 平台中立 API：`WindowOptions` + `IPlatformWindow.CreateWith` + `IMessageBox`/`Win32MessageBox`；`CreateParams` 降为 Win32 专用（2026-12-10） |
 | R8 | ✅ `ListBox`：条目/选中/键盘/鼠标/滚轮/滚动条/`SelectedIndexChanged`；设计器支持 ListBox（2026-12-10） |
+| R9 | ✅ 对话框：`ShowDialog`/`Owner`/`DialogResult`/`AcceptButton`/`CancelButton`、`Button.Click`/`DialogResult`、嵌套模态循环与宿主工厂；`ShowDialogOutcome`（WPF `bool?` 等价三态）（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
@@ -563,4 +565,84 @@ panel.Invalidate()                                // 整帧失效
 
 > `CreateParams` 仍保留给 Win32 后端/兼容代码；新平台代码应使用 `WindowOptions`。
 > 宿主错误提示已改为 `IMessageBox`（`RetainedSkiaHost` 不再直接引用 `User32`）。
+
+## 14. 对话框（R9）
+
+WinForms 风格模态对话框的最小面：
+
+| 成员 | 语义 |
+|---|---|
+| `Window.ShowDialog()` / `ShowDialog(owner)` | 创建独立平台窗口并**嵌套运行**消息循环；返回 WinForms `DialogResult` |
+| `Window.ShowDialogOutcome()` / `ShowDialogOutcome(owner)` | WPF `bool?` 等价三态：返回 `DialogOutcome`（`None/True/False`） |
+| `Window.DialogResult` | WinForms 结果；`ShowDialog` 在未设置结果直接关闭时映射为 `Cancel` |
+| `DialogOutcome` | `None`（WPF `null`）/ `True`（OK/Yes/Retry）/ `False`（Cancel/No/Abort/Ignore 等） |
+| `Window.Owner` | 拥有者窗口（`ShowDialog(owner)` 设置） |
+| `Window.AcceptButton` / `CancelButton` | Enter / Esc 触发对应按钮的 `Click`（焦点在按钮上时由该按钮自己处理 Enter） |
+| `Window.Close()` / `IsClosed()` | 关闭窗口 / 查询关闭状态；模态循环据此退出 |
+| `Button.Click` | 函数类型事件：命令执行之后触发 |
+| `Button.DialogResult` | 点击后写回所属窗体结果并关闭窗体 |
+| `Button.PerformClick()` | 以编程方式触发点击 |
+| `IWindowHostFactory` | 为窗口创建 `IWindowHost`；`SkiaWindowHostFactory` 是 Skia 实现 |
+| `Application.SetHostFactory(...)` | 安装宿主工厂；`RetainedSkiaHost` 启动时自动安装 |
+
+```co
+var dialog = new Window()
+dialog.Title = "Confirm"
+dialog.FormBorderStyle = FormBorderStyle.FixedDialog
+
+var panel = new StackPanel()
+var ok = new Button()
+ok.Content = "OK"
+ok.DialogResult = DialogResult.OK
+var cancel = new Button()
+cancel.Content = "Cancel"
+cancel.DialogResult = DialogResult.Cancel
+panel.Children.Add(ok)
+panel.Children.Add(cancel)
+
+dialog.Content = panel
+dialog.AcceptButton = ok
+dialog.CancelButton = cancel
+
+let result = dialog.ShowDialog(owner)
+if result == DialogResult.OK
+{
+    // WinForms 风格
+}
+
+// WPF 风格（bool? 等价；Co 暂不支持可空值类型）
+let outcome = dialog.ShowDialogOutcome(owner)
+if outcome == DialogOutcome.True
+{
+    // 接受
+}
+else if outcome == DialogOutcome.None
+{
+    // 未设置结果直接关闭（WPF null）
+}
+```
+
+`DialogResult → DialogOutcome` 映射：
+
+| DialogResult | DialogOutcome |
+|---|---|
+| `None` | `None`（WPF `null`） |
+| `OK` / `Yes` / `Retry` | `True` |
+| `Cancel` / `No` / `Abort` / `Ignore` | `False` |
+
+行为约定：
+
+- **嵌套循环**：`Application` 进入对话框前保存 `_host/_window/_io/_dispatcher`，退出后恢复；
+  `DoEvents`/`Exit` 始终作用于最内层窗口，递归 `ShowDialog` 也成立。
+- **关闭路径**：点击带 `DialogResult` 的按钮 → 写回结果并 `Close()`；点 X / 直接 `Close()`
+  → WinForms `ShowDialog` 返回 `Cancel`，WPF 风格 `ShowDialogOutcome` 返回 `None`；
+  Esc → `CancelButton`；Enter → `AcceptButton`。
+- **弹层优先**：ComboBox 等弹层打开时 Esc 先关弹层，不会误触发对话框 Cancel。
+- **Win32 边框缩放**：自定义边框拖动只对可缩放窗口（`WS_THICKFRAME`）生效，且要求点击落在
+  本窗口外框内、本窗口为前台；模态对话框打开时拖动 owner 不会改变对话框尺寸，
+  `FixedDialog`/`FixedSingle` 等固定边框窗口不可缩放。
+- **Owner 模态**：当前只泵对话框宿主，Owner 不参与消息循环（其输入在对话框关闭后才被处理）；
+  Win32 级别的 owner 禁用/居中尚未实现。
+
+样例会：`samples/Samples/UI/DialogUI`（Show Dialog 按钮 → OK/Cancel 模态窗口；状态行同时显示 `DialogResult` 与 `DialogOutcome`）。
 

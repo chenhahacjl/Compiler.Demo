@@ -1,0 +1,76 @@
+// Cocoa UI 库 · System.UI.Skia · Retained 模式
+// SkiaWindowHostFactory —— IWindowHostFactory 的 Skia 实现：
+// Win32 平台窗口 + Skia 渲染后端 + RetainedHost。Application.ShowDialog 用它
+// 为模态对话框创建独立宿主。
+
+using System.UI
+using System.UI.Backends
+using System.UI.Platform
+using System.UI.Rendering
+
+namespace System.UI.Skia
+{
+    public class SkiaWindowHostFactory extends IWindowHostFactory
+    {
+        /// <summary>最近一次 CreateHost 的失败原因：0 成功，1 建窗失败，2 渲染后端失败。</summary>
+        public field LastError: i32
+
+        private field _capacity: i32
+
+        public constructor()
+        {
+            LastError = 0
+            _capacity = 8192
+        }
+
+        public constructor(capacity: i32)
+        {
+            LastError = 0
+            _capacity = capacity
+        }
+
+        public property Capacity: i32
+        {
+            get
+            {
+                return _capacity
+            }
+            set
+            {
+                _capacity = value
+            }
+        }
+
+        public function CreateHost(window: Window): IWindowHost
+        {
+            LastError = 0
+            if window == null
+            {
+                LastError = 1
+                return null
+            }
+
+            var platform = new Win32PlatformWindow()
+            if !platform.CreateWith(window.CreateWindowOptions())
+            {
+                LastError = 1
+                return null
+            }
+
+            var target = new Win32RenderTarget(platform.NativeHandle(), platform.Width(), platform.Height())
+            var renderOptions = new RenderOptions()
+            renderOptions.Backend = RenderBackendKind.Skia
+            renderOptions.ClearColor = ImGuiStyle.Abgr(30, 30, 30, 255)
+            var backend = SkiaRenderBackend.TryCreate(target, renderOptions)
+            if backend == null
+            {
+                platform.Destroy()
+                LastError = 2
+                return null
+            }
+
+            window.Clipboard = new Win32Clipboard(platform.NativeHandle())
+            return new RetainedHost(platform, target, backend, renderOptions, _capacity)
+        }
+    }
+}

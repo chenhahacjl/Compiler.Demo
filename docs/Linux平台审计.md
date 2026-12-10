@@ -72,7 +72,8 @@ Cocoa.CodeGen.Native: PE / ELF
 | `FormBorderStyle` | WinForms 枚举 | 保留语义，由平台后端映射到窗口装饰 |
 | `Window.CreateParams` | 返回 Win32 结构 | 保留为 Win32 后端专用；跨平台入口改用 `WindowOptions` |
 | `Win32Window` 的 `WM_*` | 已在 Backends 层 | 保持；对外只暴露语义输入事件 |
-| `MessageBoxW` | `RetainedSkiaHost` 直接调用 User32 | 抽出 `IMessageBox` 或宿主错误回调 |
+| `MessageBoxW` | `RetainedSkiaHost` 直接调用 User32 | ✅ M1：抽象为 `IMessageBox`（`Win32MessageBox` 为 Win32 实现） |
+| `ShowDialog` 宿主 | 需要为模态窗口创建平台窗口 | ✅ R9：`IWindowHostFactory` + 嵌套循环；Linux 实现该工厂即可复用对话框面 |
 | `NativeHandle(): nint` | 语义随平台变化 | 文档注明（HWND / X11 Window / `SDL_Window*`） |
 | `net48` 目标 | 仅 managed | Linux 用 native ELF；managed Linux 另行评估 |
 
