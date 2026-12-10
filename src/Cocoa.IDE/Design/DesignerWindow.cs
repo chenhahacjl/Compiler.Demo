@@ -92,7 +92,7 @@ public sealed class DesignerView : UserControl
     private readonly List<int> _marqueeBase = new();
     private bool _marqueeAdditive;
 
-    private Button? _snapButton;
+    private ToggleButton? _snapButton;
     private ComboBox? _zoomBox;
     private Control? _toolbar;
     private ToggleButton? _propTabProperties;
@@ -768,27 +768,32 @@ public sealed class DesignerView : UserControl
 
     private Control BuildToolbar()
     {
-        var row = new WrapPanel { Orientation = Orientation.Horizontal };
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
 
-        row.Children.Add(MakeButton("删除", DeleteSelected));
-        row.Children.Add(MakeButton("撤销", Undo));
-        row.Children.Add(MakeButton("重做", Redo));
+        row.Children.Add(MakeToolButton(DesignToolIcons.Delete(), "删除 (Del)", DeleteSelected));
+        row.Children.Add(MakeGlyphButton("↶", "撤销 (Ctrl+Z)", Undo));
+        row.Children.Add(MakeGlyphButton("↷", "重做 (Ctrl+Y)", Redo));
         row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeButton("左", () => Align(0)));
-        row.Children.Add(MakeButton("上", () => Align(1)));
-        row.Children.Add(MakeButton("右", () => Align(2)));
-        row.Children.Add(MakeButton("下", () => Align(3)));
-        row.Children.Add(MakeButton("横中", () => Align(4)));
-        row.Children.Add(MakeButton("纵中", () => Align(5)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignLeft(), "左对齐", () => Align(0)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignTop(), "上对齐", () => Align(1)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignRight(), "右对齐", () => Align(2)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignBottom(), "下对齐", () => Align(3)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignCenterH(), "水平居中", () => Align(4)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.AlignCenterV(), "垂直居中", () => Align(5)));
         row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeButton("同宽", MakeSameWidth));
-        row.Children.Add(MakeButton("同高", MakeSameHeight));
-        row.Children.Add(MakeButton("同尺寸", MakeSameSize));
+        row.Children.Add(MakeToolButton(DesignToolIcons.SameWidth(), "同宽", MakeSameWidth));
+        row.Children.Add(MakeToolButton(DesignToolIcons.SameHeight(), "同高", MakeSameHeight));
+        row.Children.Add(MakeToolButton(DesignToolIcons.SameSize(), "同尺寸", MakeSameSize));
         row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeButton("水平", () => SpaceEvenly(true)));
-        row.Children.Add(MakeButton("垂直", () => SpaceEvenly(false)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.SpaceHorizontal(), "水平间距", () => SpaceEvenly(true)));
+        row.Children.Add(MakeToolButton(DesignToolIcons.SpaceVertical(), "垂直间距", () => SpaceEvenly(false)));
         row.Children.Add(MakeSeparator());
-        _snapButton = MakeButton(_snap ? "吸附 开" : "吸附 关", ToggleSnap);
+        _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "网格吸附", _snap, ToggleSnap);
         row.Children.Add(_snapButton);
 
         var zoomBox = new ComboBox
@@ -803,25 +808,87 @@ public sealed class DesignerView : UserControl
                 _ => 4,
             },
             Width = 78,
+            Height = 24,
             MinHeight = 24,
             FontSize = 12,
+            Padding = new Thickness(7, 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
+        ToolTip.SetTip(zoomBox, "设计画布缩放");
         zoomBox.SelectionChanged += (_, _) => SetZoom(zoomBox.SelectedIndex);
         _zoomBox = zoomBox;
         row.Children.Add(zoomBox);
 
         row.Children.Add(MakeSeparator());
-        row.Children.Add(MakeButton("保存", Save));
-        row.Children.Add(MakeButton("载入", Load));
+        row.Children.Add(MakeToolButton(DesignToolIcons.Save(), "保存 (Ctrl+S)", Save));
+        row.Children.Add(MakeToolButton(DesignToolIcons.Open(), "载入设计文件", Load));
 
         // 工具栏右侧挂状态（文件名已在标签页头，不再单独占一行）。
         _status.Margin = new Thickness(10, 0, 4, 0);
+        _status.MaxWidth = 240;
         var host = new DockPanel();
         DockPanel.SetDock(_status, Dock.Right);
         host.Children.Add(_status);
         host.Children.Add(row);
         return host;
+    }
+
+    /// <summary>设计器工具栏图标按钮（透明底、悬停高亮，与 IDE 主工具栏一致）。</summary>
+    private static Button MakeToolButton(Control icon, string tip, Action action)
+    {
+        var button = new Button
+        {
+            Content = icon,
+            Width = 28,
+            Height = 24,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(3),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(button, tip);
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    /// <summary>文字/字形按钮（撤销、重做、保存等没有矢量图标时使用）。</summary>
+    private static Button MakeGlyphButton(string glyph, string tip, Action action, double fontSize = 15)
+    {
+        var text = new TextBlock
+        {
+            Text = glyph,
+            FontSize = fontSize,
+            Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        return MakeToolButton(text, tip, action);
+    }
+
+    private static ToggleButton MakeToolToggle(Control icon, string tip, bool isChecked, Action action)
+    {
+        var button = new ToggleButton
+        {
+            Content = icon,
+            IsChecked = isChecked,
+            Width = 28,
+            Height = 24,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(3),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(button, tip);
+        // 用 Checked/Unchecked（而非 Click）：Click 先于 IsChecked 翻转触发，读到的会是旧状态。
+        button.Checked += (_, _) => action();
+        button.Unchecked += (_, _) => action();
+        return button;
     }
 
     private Control Field(string label, TextBox box)
@@ -894,9 +961,9 @@ public sealed class DesignerView : UserControl
 
     private void ToggleSnap()
     {
-        _snap = !_snap;
+        _snap = _snapButton?.IsChecked ?? !_snap;
         if (_snapButton != null)
-            _snapButton.Content = _snap ? "吸附 开" : "吸附 关";
+            ToolTip.SetTip(_snapButton, _snap ? "网格吸附：开" : "网格吸附：关");
         _status.Text = _snap ? "snap on" : "snap off";
     }
 
