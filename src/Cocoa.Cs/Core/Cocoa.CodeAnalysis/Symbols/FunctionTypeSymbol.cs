@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 
@@ -11,7 +12,11 @@ namespace Cocoa.CodeAnalysis.Symbols
     /// </summary>
     public sealed class FunctionTypeSymbol : TypeSymbol
     {
-        private static readonly ConcurrentDictionary<string, FunctionTypeSymbol> _cache = new();
+        // 缓存键含组成类型的进程内 Id：同一 Compilation 内符号实例复用（引用相等即结构相等），
+        // 不同 Compilation 重建的同名类型不会互相串用（否则事件/函数值的参数类型会跨编译期错配）。
+        // 弱引用避免长期持有已结束 Compilation 的符号。
+        private static readonly ConcurrentDictionary<string, WeakReference<FunctionTypeSymbol>> _cache = new();
+        private static readonly object _cacheGate = new();
 
         private FunctionTypeSymbol(ImmutableArray<TypeSymbol> parameterTypes, TypeSymbol returnType, string mangledName)
             : base(mangledName)
@@ -29,10 +34,37 @@ namespace Cocoa.CodeAnalysis.Symbols
         {
             var key = CacheKey(parameterTypes, returnType);
 
-            return _cache.GetOrAdd(key, _ => new FunctionTypeSymbol(
-                parameterTypes,
-                returnType,
-                MangledName(parameterTypes, returnType)));
+            lock (_cacheGate)
+            {
+                if (_cache.TryGetValue(key, out var slot) && slot.TryGetTarget(out var existing))
+                {
+                    return existing;
+                }
+
+                var created = new FunctionTypeSymbol(
+                    parameterTypes,
+                    returnType,
+                    MangledName(parameterTypes, returnType));
+                _cache[key] = new WeakReference<FunctionTypeSymbol>(created);
+
+                if (_cache.Count > 4096)
+                {
+                    PruneCache();
+                }
+
+                return created;
+            }
+        }
+
+        private static void PruneCache()
+        {
+            foreach (var pair in _cache)
+            {
+                if (!pair.Value.TryGetTarget(out _))
+                {
+                    _cache.TryRemove(pair.Key, out _);
+                }
+            }
         }
 
         /// <summary>mangle 名：`Func$&lt;参数编码 $ 分隔&gt;__&lt;返回编码&gt;`；无参为 `Func__&lt;返回编码&gt;`。`$`/`_` 序列非用户标识符，结构性隔离。</summary>
@@ -60,13 +92,21 @@ namespace Cocoa.CodeAnalysis.Symbols
             foreach (var parameter in parameterTypes)
             {
                 builder.Append('|');
-                builder.Append(GenericTypeInstantiator.Encode(parameter));
+                AppendIdentity(builder, parameter);
             }
 
             builder.Append("__");
-            builder.Append(GenericTypeInstantiator.Encode(returnType));
+            AppendIdentity(builder, returnType);
 
             return builder.ToString();
+        }
+
+        /// <summary>类型编码 + 实例 Id：编码保证可读/结构一致，Id 隔离不同 Compilation 重建的同名类型。</summary>
+        private static void AppendIdentity(System.Text.StringBuilder builder, TypeSymbol type)
+        {
+            builder.Append(GenericTypeInstantiator.Encode(type));
+            builder.Append('#');
+            builder.Append(type.Id);
         }
     }
 }

@@ -86,6 +86,18 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             _context.PendingFields.Clear();
         }
 
+        /// <summary>事件回填：处理器类型可能指向文件中后声明的类，全类注册后统一 ResolveTypeRef。</summary>
+        private void ApplyPendingEvents()
+        {
+            foreach (var (classType, name, typeRef, visibility) in _context.PendingEvents)
+            {
+                var handlerType = (FunctionTypeSymbol)_typeCodec.ResolveTypeRef(typeRef);
+                classType.AddEvent(new EventSymbol(name, handlerType, visibility, classType));
+            }
+
+            _context.PendingEvents.Clear();
+        }
+
         /// <summary>6f-4：捕获闭包元数据回填——全符号读毕后按变量键解析捕获清单（host 播种 / lambda env 依赖）。</summary>
         private void ApplyPendingClosures()
         {
@@ -400,14 +412,15 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 {
                     _tokens.Expect("evt");
                     var eventName = CoaText.Unescape(_tokens.ExpectString());
-                    var handlerType = (FunctionTypeSymbol)_typeCodec.ResolveTypeRef(_tokens.ExpectString());
+                    // 处理器类型延后解析：可能指向文件中后声明的类（见 ApplyPendingEvents）。
+                    var handlerTypeRef = _tokens.ExpectString();
                     var eventVisibilityText = _tokens.ExpectString();
                     if (!Enum.TryParse<Visibility>(eventVisibilityText, ignoreCase: true, out var eventVisibility))
                     {
                         throw new InvalidDataException($"Unknown visibility '{eventVisibilityText}' on event '{fullName}.{eventName}'");
                     }
 
-                    classType.AddEvent(new EventSymbol(eventName, handlerType, eventVisibility, classType));
+                    _context.PendingEvents.Add((classType, eventName, handlerTypeRef, eventVisibility));
                     _tokens.End();
                 }
             }
@@ -617,14 +630,15 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 {
                     _tokens.Expect("evt");
                     var eventName = CoaText.Unescape(_tokens.ExpectString());
-                    var handlerType = (FunctionTypeSymbol)_typeCodec.ResolveTypeRef(_tokens.ExpectString());
+                    // 处理器类型延后解析：可能指向文件中后声明的类（见 ApplyPendingEvents）。
+                    var handlerTypeRef = _tokens.ExpectString();
                     var eventVisibilityText = _tokens.ExpectString();
                     if (!Enum.TryParse<Visibility>(eventVisibilityText, ignoreCase: true, out var eventVisibility))
                     {
                         throw new InvalidDataException($"Unknown visibility '{eventVisibilityText}' on event '{fullName}.{eventName}'");
                     }
 
-                    classType.AddEvent(new EventSymbol(eventName, handlerType, eventVisibility, classType));
+                    _context.PendingEvents.Add((classType, eventName, handlerTypeRef, eventVisibility));
                     _tokens.End();
                 }
             }

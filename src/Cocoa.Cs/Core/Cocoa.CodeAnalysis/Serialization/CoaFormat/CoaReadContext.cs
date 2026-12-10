@@ -84,6 +84,9 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
         /// <summary>6e-M25：待回填类字段（字段类型可能指向文件中后声明的类——全类注册后解析）。</summary>
         public List<(NamedTypeSymbol ClassType, string Name, string TypeRef, Visibility Visibility, bool IsReadonly, bool IsStatic)> PendingFields { get; } = new();
 
+        /// <summary>事件处理器类型可能指向文件中后声明的类（如 Paint 事件的 UIElement/PaintEventArgs），全类注册后解析。</summary>
+        public List<(NamedTypeSymbol ClassType, string Name, string TypeRef, Visibility Visibility)> PendingEvents { get; } = new();
+
         public void AddNamedType(string fullName, TypeSymbol type)
         {
             TypesByName[fullName] = type;

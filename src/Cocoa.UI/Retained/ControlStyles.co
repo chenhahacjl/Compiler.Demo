@@ -1,0 +1,22 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// ControlStyles —— WinForms 位标志子集。Cocoa 暂不支持 enum 位运算，
+// 以 i32 组合使用：`SetStyle(ControlStyles.UserPaint | ControlStyles.Selectable, true)`。
+
+namespace System.UI
+{
+    public static class ControlStyles
+    {
+        public static field UserPaint: i32 = 0x00000001
+        public static field AllPaintingInWmPaint: i32 = 0x00000002
+        public static field CacheText: i32 = 0x00000004
+        public static field EnableNotifyMessage: i32 = 0x00000008
+        public static field DoubleBuffer: i32 = 0x00000010
+        public static field OptimizedDoubleBuffer: i32 = 0x00000020
+        public static field UseTextForAccessibility: i32 = 0x00000040
+        public static field Selectable: i32 = 0x00000200
+        public static field UserMouse: i32 = 0x00000400
+        public static field SupportsTransparentBackColor: i32 = 0x00000800
+        public static field StandardClick: i32 = 0x00010000
+        public static field StandardDoubleClick: i32 = 0x00020000
+    }
+}

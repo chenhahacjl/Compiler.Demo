@@ -322,6 +322,7 @@ namespace DesignerDemo
 | P1 | ✅ WinForms 类层次 `ScrollableControl → ContainerControl → Window` + `ActiveControl` 焦点链 + `Point`/`CreateParams`/`FormBorderStyle`/`FormWindowState`（建窗时生效）（2026-12-10） |
 | P3 | ✅ 布局门面：`LayoutEngine`/`LayoutEventArgs` + `PerformLayout`/`SuspendLayout`/`ResumeLayout`/`OnLayout` + `DisplayRectangle`/`AutoSize` + `DockStyle`/`Anchor`（默认 `Panel`）+ 实例成员重载解析修复（2026-12-10） |
 | P3.5 | ✅ 移除 GDI 后端（`GdiRenderBackend`/`GdiTextEngine`/`Win32GDIBackend`/`RetainedDesktopHost`），Skia 成为唯一渲染器；NativeUI 改为 managed + Skia（2026-12-10） |
+| P4 | ✅ 绘制门面：`ControlStyles` + `OnPaint(PaintEventArgs)` + `Paint` 事件 + `Invalidate(Rect)` 脏矩形（2026-12-10） |
 
 ## 9. 渲染调度（P2）
 
@@ -439,4 +440,69 @@ w.ResumeLayout()   // 合并为一次布局，触发 OnLayout
 
 限制：`Dock/Anchor` 目前由默认 `Panel` 布局消费；`StackPanel/Grid/DockPanel` 仍使用各自
 WPF 风格规则。运行中修改 `Window` 边框/状态不会重建 HWND（同 P1）。
+
+## 12. 绘制与失效（P4）
+
+WinForms 风格的绘制入口与局部失效：
+
+| WinForms | Cocoa UI | 说明 |
+|---|---|---|
+| `ControlStyles` | `ControlStyles`（i32 位值） | 常用子集：`UserPaint`/`Selectable`/`DoubleBuffer` 等 |
+| `Control.SetStyle/GetStyle/UpdateStyles` | 同名 | `SetStyle(styles, bool)`；`Selectable` 同步 `Focusable` |
+| `Control.OnPaint` | `UIElement.OnPaint(PaintEventArgs)`（虚） | 默认调用 `RenderCore`；子类可覆盖 |
+| `Paint` 事件 | `Control.Paint`：`(UIElement, PaintEventArgs) -> void` | 默认绘制前触发；无订阅者安全跳过 |
+| `PaintEventArgs.Graphics` | `PaintEventArgs.Graphics` / `Context` | 即 `RenderContext`（DrawList + 主题 + 字体） |
+| `PaintEventArgs.ClipRectangle` | 同名 | 当前为控件 `Bounds` |
+| `Invalidate(Rectangle)` | `Invalidate(Rect)` / `Window.Invalidate(Rect)` | 累积脏矩形；后端仍整帧重画 |
+| `Invalidate()` | 同名 | 整帧失效并清空脏矩形 |
+| `Update()` / `Refresh()` | 同名 | 整帧失效（清空脏矩形） |
+
+绘制流程：
+
+```
+Window.RenderTo(drawList)
+ └─ Render(ctx)                     // 可见性 + 文本裁剪
+      └─ OnPaint(PaintEventArgs)     // WinForms 风格入口
+           ├─ Paint 事件（Control）  // 订阅者自定义绘制
+           └─ RenderCore(ctx)        // 默认绘制（现有控件覆盖此方法）
+```
+
+自定义绘制示例：
+
+```cocoa
+class Badge extends Control
+{
+    public constructor()
+    {
+        Width = f32(24.0)
+        Height = f32(24.0)
+    }
+
+    public override function OnPaint(e: PaintEventArgs): void
+    {
+        let ctx = e.Context
+        ctx.CircleFilled(f32(12.0), f32(12.0), f32(10.0), ctx.Color(0))
+        ctx.Text(f32(8.0), f32(6.0), ctx.Color(0), "!")
+    }
+}
+```
+
+样式与失效：
+
+```cocoa
+panel.SetStyle(ControlStyles.Selectable, false)   // 同步 Focusable = false
+panel.Invalidate(new Rect(x, y, w, h))            // 累积局部脏矩形
+panel.Invalidate()                                // 整帧失效
+```
+
+语义说明：
+
+- `ControlStyles` 的 `DoubleBuffer` / `OptimizedDoubleBuffer` / `AllPaintingInWmPaint`
+  在保留式管线中为**兼容性标志**：整棵树每帧一次性提交，天然无闪烁；这些标志不改变行为。
+- `UserPaint` / `StandardClick` / `StandardDoubleClick` 等目前只存储，供控件与设计器查询；
+  `Selectable` 与 `Focusable` 同步。
+- `Invalidate(Rect)` 只累积脏矩形并请求一帧；`IRenderBackend` 仍是整帧提交，
+  局部重绘（GPU scissor / 脏区合成）留待后端优化。
+- `MarkRendered()` 清空脏矩形；`MarkLayoutDirty()` / `Invalidate()` 视为整帧失效。
+- `Paint` 事件使用函数类型（不是具名 delegate），可在 `EventProbe` 等控件上直接 `+=`。
 

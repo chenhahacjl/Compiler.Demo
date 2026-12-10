@@ -2806,7 +2806,34 @@ namespace Cocoa.CodeAnalysis.Binder
         }
 
         private FunctionSymbol? ResolveMemberOverload(TextLocation location, string name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<BoundExpression> arguments)
-        {            if (candidates.Length == 1)
+        {
+            // 继承链上的 override 与基类虚方法同签名：只保留最派生实现（GetMethods 由派生到基类），
+            // 避免裸调用 `Invalidate()` 在「重写 + 基类 + 重载」时被误判为歧义。
+            if (candidates.Length > 1)
+            {
+                var deduped = ImmutableArray.CreateBuilder<FunctionSymbol>();
+                foreach (var candidate in candidates)
+                {
+                    var duplicate = false;
+                    foreach (var kept in deduped)
+                    {
+                        if (SameMethodSignature(kept, candidate))
+                        {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+
+                    if (!duplicate)
+                    {
+                        deduped.Add(candidate);
+                    }
+                }
+
+                candidates = deduped.ToImmutable();
+            }
+
+            if (candidates.Length == 1)
             {
                 var only = candidates[0];
                 if (!ArgumentCountFits(only.Parameters, arguments.Length))

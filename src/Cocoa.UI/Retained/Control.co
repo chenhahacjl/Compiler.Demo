@@ -10,6 +10,7 @@ namespace System.UI
         protected field _focused: bool
         protected field _hovered: bool
         protected field _enabled: bool
+        private field _styles: i32
 
         public constructor()
         {
@@ -17,6 +18,61 @@ namespace System.UI
             _focused = false
             _hovered = false
             _enabled = true
+            _styles = ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.StandardClick | ControlStyles.StandardDoubleClick
+        }
+
+        /// <summary>WinForms Paint 事件：默认绘制（RenderCore）之前触发。</summary>
+        public event Paint: (UIElement, PaintEventArgs) -> void
+
+        /// <summary>设置 ControlStyles 位标志（WinForms SetStyle）。</summary>
+        public function SetStyle(styles: i32, value: bool): void
+        {
+            if value
+            {
+                _styles = _styles | styles
+            }
+            else
+            {
+                _styles = _styles - (styles & _styles)
+            }
+
+            if (styles & ControlStyles.Selectable) != 0
+            {
+                _focusable = value
+            }
+
+            Invalidate()
+        }
+
+        /// <summary>查询 ControlStyles 位标志。</summary>
+        public function GetStyle(styles: i32): bool
+        {
+            return (_styles & styles) != 0
+        }
+
+        /// <summary>当前样式位值（用于诊断/测试）。</summary>
+        public function Styles(): i32
+        {
+            return _styles
+        }
+
+        /// <summary>重新应用样式并请求重画（WinForms UpdateStyles）。</summary>
+        public function UpdateStyles(): void
+        {
+            Invalidate()
+        }
+
+        /// <summary>WinForms 风格绘制入口：先触发 Paint 事件，再走默认绘制（RenderCore）。</summary>
+        public override function OnPaint(e: PaintEventArgs): void
+        {
+            RaisePaint(e)
+            RenderCore(e.Context)
+        }
+
+        private function RaisePaint(e: PaintEventArgs): void
+        {
+            // 事件触发由绑定器展开为「判空 + Invoke」，无订阅者时安全跳过。
+            Paint(this, e)
         }
 
         public property Focusable: bool

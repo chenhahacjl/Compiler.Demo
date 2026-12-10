@@ -614,15 +614,37 @@ namespace System.UI
             }
         }
 
+        /// <summary>请求重画（不触发布局）；由所属窗口统一调度。</summary>
+        public virtual function Invalidate(): void
+        {
+            if _layoutOwner != null
+            {
+                _layoutOwner.Invalidate()
+            }
+        }
+
+        /// <summary>WinForms Invalidate(Rectangle)：只标记脏区域（当前后端仍整帧重画）。</summary>
+        public virtual function Invalidate(rect: Rect): void
+        {
+            if _layoutOwner != null
+            {
+                _layoutOwner.Invalidate(rect)
+            }
+        }
+
         /// <summary>
         /// 仅外观变化（颜色/选中/数值等，不触发布局）时请求重画
         /// （WPF InvalidateVisual 的简化版；失效驱动渲染下程序化改属性必须调用，否则空闲不出帧）。
         /// </summary>
         public function InvalidateVisual(): void
         {
-            if _layoutOwner != null
+            if _bounds.Width > f32(0.0) && _bounds.Height > f32(0.0)
             {
-                _layoutOwner.Invalidate()
+                Invalidate(_bounds)
+            }
+            else
+            {
+                Invalidate()
             }
         }
 
@@ -826,13 +848,19 @@ namespace System.UI
             if _bounds.Width > f32(0.0) && _bounds.Height > f32(0.0)
             {
                 ctx.PushTextClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
-                RenderCore(ctx)
+                OnPaint(new PaintEventArgs(ctx, _bounds))
                 ctx.PopTextClip()
             }
             else
             {
-                RenderCore(ctx)
+                OnPaint(new PaintEventArgs(ctx, _bounds))
             }
+        }
+
+        /// <summary>绘制入口（WinForms OnPaint 风格）：默认调用 RenderCore。</summary>
+        public virtual function OnPaint(e: PaintEventArgs): void
+        {
+            RenderCore(e.Context)
         }
 
         /// <summary>子类覆盖此方法绘制自身（Render 负责可见性/文本裁剪）。</summary>

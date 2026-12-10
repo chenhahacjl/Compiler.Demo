@@ -1254,6 +1254,25 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
       - 测试：`UiCoreTests.RenderBackendExpected` 首行随 `Skia=0` 更新。
       - 验证：CodeAnalysis 2037/2037、Integration 294/294、CodeGen Il 173/173；System.UI/Skia +
         9 个 managed 样例重建并 5s 冒烟（含 RetainedUI/NativeUI）。
+    - **P4：绘制门面 ControlStyles / OnPaint / Paint / Invalidate(Rect)（2026-12-10）**：
+      - 新增 `Retained/ControlStyles.co`（i32 位值子集）、`Retained/PaintEventArgs.co`
+        （`Graphics`/`Context`/`ClipRectangle`）。
+      - `UIElement`：新增虚 `OnPaint(PaintEventArgs)`（默认转 `RenderCore`）；`Render` 改走
+        `OnPaint`；新增 `Invalidate()` / `Invalidate(Rect)`；`InvalidateVisual` 按 Bounds 标脏区。
+      - `Control`：`Paint` 事件（函数类型 `(UIElement, PaintEventArgs) -> void`）、
+        `SetStyle/GetStyle/Styles/UpdateStyles`；`Selectable` 同步 `Focusable`；
+        `OnPaint` 覆盖 = 触发 Paint + 默认 `RenderCore`。
+      - `Window`：`Invalidate()` 整帧失效（清脏矩形）、`Invalidate(Rect)` 累积并集、
+        `HasDirtyRect()/DirtyRect()`；`MarkRendered/MarkLayoutDirty/Update/Refresh` 维护脏区。
+      - 编译器修复（P4 暴露）：
+        1. `ResolveMemberOverload` 增加继承链同签名去重（override + 基类 + 重载时裸调用歧义）。
+        2. `.coa` 读取事件处理器类型改为延后解析（`CoaReadContext.PendingEvents`），
+           支持事件参数引用文件中后声明的类。
+        3. `Symbol.Id`（进程内唯一）+ `FunctionTypeSymbol` 缓存键含组成类型 Id、弱引用缓存：
+           修复跨 Compilation 复用同名函数类型导致的类型身份错配。
+      - 测试：新增 `RetainedPaintTests`（ControlStyles/OnPaint/Paint/Invalidate 并集）。
+      - 验证：CodeAnalysis 2038/2038、Integration 294/294、CodeGen Il 173/173；
+        System.UI/Skia + 9 个 managed 样例重建并 5s 冒烟；RetainedUI 截图无回归。
     - **P6-A：Linux 平台审计（2026-12-10）**：
       - 新增 `docs/Linux平台审计.md`：分层/依赖清单、Win32 API 泄漏点、SDL3 后端选型、
         呈现路径（CPU 光栅 → SDL texture，后续 GPU）、M1–M5 里程碑与风险。

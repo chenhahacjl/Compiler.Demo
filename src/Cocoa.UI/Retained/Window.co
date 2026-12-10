@@ -38,6 +38,8 @@ namespace System.UI
         private field _hoverTime: f32
         private field _renderMode: RenderMode
         private field _needsRender: bool
+        private field _dirtyRect: Rect
+        private field _hasDirtyRect: bool
         private field _mouseButtons: bool[]
         private field _blinkTime: f32
 
@@ -73,6 +75,8 @@ namespace System.UI
             _hoverTime = f32(0.0)
             _renderMode = RenderMode.OnDemand
             _needsRender = true
+            _dirtyRect = new Rect(f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+            _hasDirtyRect = false
             _mouseButtons = new bool[5]
             _blinkTime = f32(0.0)
             Focusable = false
@@ -351,6 +355,7 @@ namespace System.UI
         {
             _layoutDirty = true
             _needsRender = true
+            _hasDirtyRect = false
         }
 
         /// <summary>渲染调度模式：默认按需（失效驱动），动画/实时缩放可切连续。</summary>
@@ -365,15 +370,71 @@ namespace System.UI
                 _renderMode = value
                 if value == RenderMode.Continuous
                 {
-                    _needsRender = true
+                    Invalidate()
                 }
             }
         }
 
         /// <summary>标记需要重画一帧（不触发布局）。</summary>
-        public function Invalidate(): void
+        public override function Invalidate(): void
         {
             _needsRender = true
+            _hasDirtyRect = false
+        }
+
+        /// <summary>
+        /// WinForms Invalidate(Rectangle)：累积脏矩形。当前软件后端仍整帧重画；
+        /// 该区域可供后续局部重绘/GPU scissor 优化使用。
+        /// </summary>
+        public override function Invalidate(rect: Rect): void
+        {
+            _needsRender = true
+            if !_hasDirtyRect
+            {
+                _dirtyRect = new Rect(rect.X, rect.Y, rect.Width, rect.Height)
+                _hasDirtyRect = true
+                return
+            }
+
+            var x0 = _dirtyRect.X
+            if rect.X < x0
+            {
+                x0 = rect.X
+            }
+
+            var y0 = _dirtyRect.Y
+            if rect.Y < y0
+            {
+                y0 = rect.Y
+            }
+
+            var x1 = _dirtyRect.X + _dirtyRect.Width
+            let rx1 = rect.X + rect.Width
+            if rx1 > x1
+            {
+                x1 = rx1
+            }
+
+            var y1 = _dirtyRect.Y + _dirtyRect.Height
+            let ry1 = rect.Y + rect.Height
+            if ry1 > y1
+            {
+                y1 = ry1
+            }
+
+            _dirtyRect = new Rect(x0, y0, x1 - x0, y1 - y0)
+        }
+
+        /// <summary>是否存在局部脏矩形（false 表示整帧失效）。</summary>
+        public function HasDirtyRect(): bool
+        {
+            return _hasDirtyRect
+        }
+
+        /// <summary>当前累积脏矩形（MarkRendered 后清空）。</summary>
+        public function DirtyRect(): Rect
+        {
+            return _dirtyRect
         }
 
         /// <summary>是否需要渲染（Continuous 恒真；否则看失效/布局脏标记）。</summary>
@@ -391,18 +452,21 @@ namespace System.UI
         public function MarkRendered(): void
         {
             _needsRender = false
+            _hasDirtyRect = false
         }
 
         /// <summary>立即请求下一次消息循环重画（WinForms Update 语义的轻量版）。</summary>
         public function Update(): void
         {
             _needsRender = true
+            _hasDirtyRect = false
         }
 
         /// <summary>失效并请求重画。</summary>
         public function Refresh(): void
         {
             _needsRender = true
+            _hasDirtyRect = false
         }
 
         public function SetClientSize(w: i32, h: i32): void
@@ -480,7 +544,7 @@ namespace System.UI
         /// <summary>焦点切换后重画一帧（基类 InvalidateVisual 对根窗口无布局宿主）。</summary>
         protected override function OnActiveControlChanged(previous: Control, current: Control): void
         {
-            _needsRender = true
+            Invalidate()
         }
 
         /// <summary>
@@ -571,7 +635,7 @@ namespace System.UI
             // 输入变化 → 失效一帧（失效驱动渲染）。纯轮询平台仍需每次采样。
             if io.MouseX != prevX || io.MouseY != prevY
             {
-                _needsRender = true
+                Invalidate()
             }
 
             var b: i32 = 0
@@ -581,7 +645,7 @@ namespace System.UI
                 if bd != _mouseButtons[b]
                 {
                     _mouseButtons[b] = bd
-                    _needsRender = true
+                    Invalidate()
                 }
 
                 b = b + 1
@@ -616,7 +680,7 @@ namespace System.UI
                 let keyDown = io.IsKeyDown(vk)
                 if keyDown != _keyWasDown[vk]
                 {
-                    _needsRender = true
+                    Invalidate()
                 }
 
                 if keyDown && !_keyWasDown[vk]
@@ -644,18 +708,18 @@ namespace System.UI
                 if _time - _blinkTime >= f32(0.5)
                 {
                     _blinkTime = _time
-                    _needsRender = true
+                    Invalidate()
                 }
             }
 
             if io.CharCount > 0
             {
-                _needsRender = true
+                Invalidate()
             }
 
             if _content != null && io.MouseWheel != f32(0.0)
             {
-                _needsRender = true
+                Invalidate()
                 _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
 
                 // 滚轮增量是“事件”而非持续状态：消费后清零，避免宿主（DoEvents 路径）
@@ -678,7 +742,7 @@ namespace System.UI
 
             if tipText.Length > 0 && _time - _hoverTime < f32(0.5)
             {
-                _needsRender = true
+                Invalidate()
             }
 
             io.ClearChars()

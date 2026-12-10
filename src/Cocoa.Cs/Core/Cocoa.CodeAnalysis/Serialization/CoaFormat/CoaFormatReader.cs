@@ -120,6 +120,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                         ApplyPendingClosures();
                         ApplyPendingBaseTypes();
                         ApplyPendingFields();
+                        ApplyPendingEvents();
                         ApplyPendingOverrides();
                         break;
                     case "bodies":

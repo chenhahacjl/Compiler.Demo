@@ -1,0 +1,48 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// PaintEventArgs —— WinForms 风格绘制参数：RenderContext（等价 Graphics）+ 裁剪矩形。
+
+// Paint 事件使用函数类型 `(UIElement, PaintEventArgs) -> void`（.coa 库支持），
+// 不引入顶层 delegate（.coa 的 ownClasses 可序列化门禁不接受顶层 delegate）。
+
+namespace System.UI
+{
+    /// <summary>绘制参数：上下文 + 控件裁剪矩形。</summary>
+    public class PaintEventArgs
+    {
+        private field _context: RenderContext
+        private field _clip: Rect
+
+        public constructor(context: RenderContext, clip: Rect)
+        {
+            _context = context
+            _clip = clip
+        }
+
+        /// <summary>绘制上下文（等价 WinForms Graphics）。</summary>
+        public property Graphics: RenderContext
+        {
+            get
+            {
+                return _context
+            }
+        }
+
+        /// <summary>绘制上下文的 Cocoa 名称（与 Graphics 相同）。</summary>
+        public property Context: RenderContext
+        {
+            get
+            {
+                return _context
+            }
+        }
+
+        /// <summary>裁剪矩形（当前为控件 Bounds）。</summary>
+        public property ClipRectangle: Rect
+        {
+            get
+            {
+                return _clip
+            }
+        }
+    }
+}
