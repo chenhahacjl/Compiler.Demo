@@ -13,6 +13,7 @@ public enum DesignItemKind
     RadioButton = 4,
     ComboBox = 5,
     ScrollViewer = 6,
+    ListBox = 7,
 }
 
 /// <summary>设计期控件快照（对应 Co 侧 DesignItem）。</summary>
@@ -39,6 +40,24 @@ public sealed class DesignItem
     /// <summary>是否可获得焦点（按钮默认 true；键盘统一的窗体设为 false，避免 Enter 双触发）。</summary>
     public bool Focusable { get; set; } = true;
 
+    /// <summary>运行时是否显示（设计器画布始终显示，便于继续编辑）。</summary>
+    public bool Visible { get; set; } = true;
+
+    /// <summary>运行时是否可用（生成 `IsEnabled = false`）。</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>CheckBox / RadioButton 的默认勾选状态（生成 `IsChecked = true`）。</summary>
+    public bool Checked { get; set; }
+
+    /// <summary>鼠标悬停提示（生成 `ToolTip = "..."`）。</summary>
+    public string ToolTip { get; set; } = "";
+
+    /// <summary>TextBox 最大字符数（运行时默认 128）。</summary>
+    public int MaxLength { get; set; } = 128;
+
+    /// <summary>Button 的对话框返回值（None/OK/Cancel/...；None 时不生成）。</summary>
+    public string DialogResult { get; set; } = "None";
+
     public string TypeName => Kind switch
     {
         DesignItemKind.TextBlock => "TextBlock",
@@ -47,6 +66,7 @@ public sealed class DesignItem
         DesignItemKind.RadioButton => "RadioButton",
         DesignItemKind.ComboBox => "ComboBox",
         DesignItemKind.ScrollViewer => "ScrollViewer",
+        DesignItemKind.ListBox => "ListBox",
         _ => "Button",
     };
 
@@ -64,6 +84,12 @@ public sealed class DesignItem
             SelectedIndex = SelectedIndex,
             Command = Command,
             Focusable = Focusable,
+            Visible = Visible,
+            Enabled = Enabled,
+            Checked = Checked,
+            ToolTip = ToolTip,
+            MaxLength = MaxLength,
+            DialogResult = DialogResult,
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;
@@ -121,6 +147,7 @@ public sealed class DesignDocument
             DesignItemKind.RadioButton => "radioButton",
             DesignItemKind.ComboBox => "comboBox",
             DesignItemKind.ScrollViewer => "scrollViewer",
+            DesignItemKind.ListBox => "listBox",
             _ => "button",
         };
         return prefix + (_items.Count + 1);
@@ -170,6 +197,12 @@ public sealed class DesignDocument
                 item.Text = "scroll content";
                 item.Width = 180;
                 item.Height = 120;
+                break;
+            case DesignItemKind.ListBox:
+                item.Text = "Alpha;Beta;Gamma";
+                item.Width = 160;
+                item.Height = 100;
+                item.SelectedIndex = 0;
                 break;
         }
 

@@ -201,6 +201,38 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.ListBox:
+            {
+                var stroke = Accent("#9CDCFE");
+                var frame = new Border
+                {
+                    Width = size - 2,
+                    Height = size - 4,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var rows = new StackPanel
+                {
+                    Spacing = 1.5,
+                    Margin = new Thickness(2, 2, 2, 2),
+                    VerticalAlignment = VerticalAlignment.Top,
+                };
+                for (var i = 0; i < 3; i++)
+                {
+                    rows.Children.Add(new Border
+                    {
+                        Height = 1.5,
+                        Background = i == 0 ? stroke : Accent("#6A6A6A"),
+                    });
+                }
+                frame.Child = rows;
+                icon.Children.Add(frame);
+                break;
+            }
+
             default:
             {
                 var stroke = Accent("#C586C0");

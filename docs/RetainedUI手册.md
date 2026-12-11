@@ -354,14 +354,19 @@ namespace DesignerDemo
   `ImGuiDrawList`/平台/渲染后端。
 - native 后端：保留式控件跨库虚表尚未支持 native 链接；`NativeUI` 改为低层 ImGui/DrawList 样例，
   保留式样例使用 IL/managed 后端。
-- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox；
-  ComboBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
+- 设计器控件：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ListBox/ScrollViewer；
+  ComboBox/ListBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
 - Avalonia IDE（`src/Cocoa.IDE`）内置设计器（VS WinForms 风格）：
   - 菜单「视图 > 窗体设计器…」或 `--designer` 启动；设计器以 IDE 标签页打开。
-  - 设计器工具栏挂在 IDE 主工具栏下方（上下文工具栏）；右侧为属性/事件 + 文档大纲。
+  - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附），缩放与状态在画布列底部。
+  - 右侧为属性/事件（下划线页签）+ 文档大纲；A-Z 排序/刷新在属性头右侧。
   - 双击 `X.co`（窗体节点）进设计器；双击 `X.Design.co` 打开其生成代码文本；设计器内 F7 打开 `X.co`。
   - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
+  - 右键控件：置于顶层/底层（Z 顺序）、剪切/复制/粘贴/删除、属性；右键画布空白可粘贴。
+  - 属性除 Name/Left/Top/Width/Height/Text/Items/SelectedIndex/Focusable 外，还有
+    Visible/Enabled/ToolTip、CheckBox/RadioButton 的 Checked、TextBox 的 MaxLength、
+    Button 的 DialogResult；只写非默认值。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -402,6 +407,7 @@ namespace DesignerDemo
 | P6-M1 | ✅ 平台中立 API：`WindowOptions` + `IPlatformWindow.CreateWith` + `IMessageBox`/`Win32MessageBox`；`CreateParams` 降为 Win32 专用（2026-12-10） |
 | R8 | ✅ `ListBox`：条目/选中/键盘/鼠标/滚轮/滚动条/`SelectedIndexChanged`；设计器支持 ListBox（2026-12-10） |
 | R9 | ✅ 对话框：`ShowDialog`/`Owner`/`DialogResult`/`AcceptButton`/`CancelButton`、`Button.Click`/`DialogResult`、嵌套模态循环与宿主工厂；`ShowDialogOutcome`（WPF `bool?` 等价三态）（2026-12-10） |
+| R9.1 | ✅ 设计器补全：右键 Z 顺序（置顶/置底）、剪贴板菜单、ListBox 预览/属性、Visible/Enabled/ToolTip/Checked/MaxLength/DialogResult 属性（2026-12-11） |
 
 ## 9. 渲染调度（P2）
 

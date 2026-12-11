@@ -46,7 +46,13 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _textBox = new();
     private readonly TextBox _selBox = new();
     private readonly TextBox _commandBox = new();
+    private readonly TextBox _toolTipBox = new();
+    private readonly TextBox _maxLengthBox = new();
+    private readonly TextBox _dialogResultBox = new();
     private readonly CheckBox _focusBox = new() { Content = "Focusable", IsChecked = true };
+    private readonly CheckBox _visibleBox = new() { Content = "Visible", IsChecked = true };
+    private readonly CheckBox _enabledBox = new() { Content = "Enabled", IsChecked = true };
+    private readonly CheckBox _checkedBox = new() { Content = "Checked" };
     private string _filePath = "Form1.Design.co";
     private readonly TextBlock _status = new() { Text = "ready" };
 
@@ -59,6 +65,8 @@ public sealed class DesignerView : UserControl
     private int _dragPrimaryOrigY;
     private readonly Dictionary<int, (int X, int Y)> _dragOrig = new();
     private bool _syncing;
+    // Refresh() 会重建属性网格；编辑器因重建失焦时会再次触发提交，必须防重入。
+    private bool _applyingProperties;
     private bool _foreignFormat;
 
     private readonly TextBox _toolboxSearch = new();
@@ -117,6 +125,7 @@ public sealed class DesignerView : UserControl
         new("CheckBox", "复选框", DesignItemKind.CheckBox),
         new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
         new("ComboBox", "下拉框", DesignItemKind.ComboBox),
+        new("ListBox", "列表框", DesignItemKind.ListBox),
         new("ScrollViewer", "滚动容器", DesignItemKind.ScrollViewer),
     };
 
@@ -523,7 +532,7 @@ public sealed class DesignerView : UserControl
         Content = root;
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -533,7 +542,8 @@ public sealed class DesignerView : UserControl
             };
             box.LostFocus += (_, _) => ApplyProperties();
         }
-        _focusBox.Click += (_, _) => ApplyProperties();
+        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox })
+            box.Click += (_, _) => ApplyProperties();
 
         foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox })
         {
@@ -1133,6 +1143,99 @@ public sealed class DesignerView : UserControl
         _status.Text = $"copied {_clipboard.Count}";
     }
 
+    private void CutSelection()
+    {
+        if (_selection.Count == 0) return;
+        CopySelection();
+        DeleteSelected();
+        _status.Text = $"cut {_clipboard.Count}";
+    }
+
+    /// <summary>右键菜单：置顶/置底（Z 顺序）+ 剪切/复制/粘贴/删除。</summary>
+    private void ShowItemContextMenu(Control target)
+    {
+        var menu = new ContextMenu();
+
+        var front = new MenuItem { Header = "置于顶层" };
+        front.Click += (_, _) => MoveSelectionOrder(true);
+        menu.Items.Add(front);
+
+        var back = new MenuItem { Header = "置于底层" };
+        back.Click += (_, _) => MoveSelectionOrder(false);
+        menu.Items.Add(back);
+
+        menu.Items.Add(new Separator());
+
+        var cut = new MenuItem { Header = "剪切" };
+        cut.Click += (_, _) => CutSelection();
+        menu.Items.Add(cut);
+
+        var copy = new MenuItem { Header = "复制" };
+        copy.Click += (_, _) => CopySelection();
+        menu.Items.Add(copy);
+
+        var paste = new MenuItem { Header = "粘贴", IsEnabled = _clipboard.Count > 0 };
+        paste.Click += (_, _) => PasteSelection();
+        menu.Items.Add(paste);
+
+        var delete = new MenuItem { Header = "删除" };
+        delete.Click += (_, _) => DeleteSelected();
+        menu.Items.Add(delete);
+
+        menu.Items.Add(new Separator());
+
+        var properties = new MenuItem { Header = "属性" };
+        properties.Click += (_, _) => SetPropertyTab(false);
+        menu.Items.Add(properties);
+
+        menu.Open(target);
+    }
+
+    /// <summary>把选中控件移到最前/最后（保持多选之间的相对顺序）。</summary>
+    private void MoveSelectionOrder(bool toFront)
+    {
+        if (_selection.Count == 0) return;
+
+        var selected = new HashSet<DesignItem>(
+            _selection.Where(i => i >= 0 && i < _doc.Count).Select(i => _doc[i]));
+        if (selected.Count == 0 || selected.Count == _doc.Count)
+        {
+            _status.Text = "已在该层";
+            return;
+        }
+
+        _history.Record(_doc);
+        var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
+
+        var chosen = _doc.Items.Where(selected.Contains).ToList();
+        var rest = _doc.Items.Where(item => !selected.Contains(item)).ToList();
+        var ordered = toFront ? rest.Concat(chosen) : chosen.Concat(rest);
+
+        _doc.Clear();
+        foreach (var item in ordered)
+            _doc.Add(item);
+
+        _selection.Clear();
+        for (var i = 0; i < _doc.Count; i++)
+            if (selected.Contains(_doc[i]))
+                _selection.Add(i);
+
+        _primary = primaryItem != null ? IndexOf(primaryItem) : -1;
+        if (_primary < 0 && _selection.Count > 0)
+            _primary = _selection.Max();
+
+        Refresh();
+        _status.Text = toFront ? "置于顶层" : "置于底层";
+    }
+
+    private int IndexOf(DesignItem item)
+    {
+        for (var i = 0; i < _doc.Count; i++)
+            if (ReferenceEquals(_doc[i], item))
+                return i;
+        return -1;
+    }
+
     private void PasteSelection()
     {
         if (_clipboard.Count == 0) return;
@@ -1200,19 +1303,37 @@ public sealed class DesignerView : UserControl
     private void ApplyProperties()
     {
         if (_primary < 0 || _primary >= _doc.Count) { _status.Text = "no selection"; return; }
-        _history.Record(_doc);
-        var item = _doc[_primary];
-        if (!string.IsNullOrWhiteSpace(_nameBox.Text)) item.Name = _nameBox.Text!.Trim();
-        item.Left = ParseInt(_leftBox.Text, item.Left);
-        item.Top = ParseInt(_topBox.Text, item.Top);
-        item.Width = Math.Max(16, ParseInt(_wBox.Text, item.Width));
-        item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
-        item.Text = _textBox.Text ?? "";
-        item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
-        item.Command = _commandBox.Text?.Trim() ?? "";
-        item.Focusable = _focusBox.IsChecked == true;
-        _status.Text = "applied";
-        Refresh();
+        if (_applyingProperties) return;
+
+        _applyingProperties = true;
+        try
+        {
+            _history.Record(_doc);
+            var item = _doc[_primary];
+            if (!string.IsNullOrWhiteSpace(_nameBox.Text)) item.Name = _nameBox.Text!.Trim();
+            item.Left = ParseInt(_leftBox.Text, item.Left);
+            item.Top = ParseInt(_topBox.Text, item.Top);
+            item.Width = Math.Max(16, ParseInt(_wBox.Text, item.Width));
+            item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
+            item.Text = _textBox.Text ?? "";
+            item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
+            item.Command = _commandBox.Text?.Trim() ?? "";
+            item.Focusable = _focusBox.IsChecked == true;
+            item.Visible = _visibleBox.IsChecked == true;
+            item.Enabled = _enabledBox.IsChecked == true;
+            item.Checked = _checkedBox.IsChecked == true;
+            item.ToolTip = _toolTipBox.Text?.Trim() ?? "";
+            if (item.Kind == DesignItemKind.TextBox)
+                item.MaxLength = Math.Max(0, ParseInt(_maxLengthBox.Text, item.MaxLength));
+            if (item.Kind == DesignItemKind.Button)
+                item.DialogResult = DesignCodec.NormalizeDialogResult(_dialogResultBox.Text);
+            _status.Text = "applied";
+            Refresh();
+        }
+        finally
+        {
+            _applyingProperties = false;
+        }
     }
 
     /// <summary>Ctrl+S / 工具栏保存：把设计写回 `.Design.co`。</summary>
@@ -1325,6 +1446,12 @@ public sealed class DesignerView : UserControl
         _selBox.Text = item.SelectedIndex.ToString(CultureInfo.InvariantCulture);
         _commandBox.Text = item.Command;
         _focusBox.IsChecked = item.Focusable;
+        _visibleBox.IsChecked = item.Visible;
+        _enabledBox.IsChecked = item.Enabled;
+        _checkedBox.IsChecked = item.Checked;
+        _toolTipBox.Text = item.ToolTip;
+        _maxLengthBox.Text = item.MaxLength.ToString(CultureInfo.InvariantCulture);
+        _dialogResultBox.Text = item.DialogResult;
         RefreshPropertyGrid();
     }
 
@@ -1359,19 +1486,32 @@ public sealed class DesignerView : UserControl
                 rows.Add(("Text", _textBox, "显示文本（Button 为 Content）。"));
             }
 
-            if (item.Kind == DesignItemKind.ComboBox)
+            if (item.Kind is DesignItemKind.ComboBox or DesignItemKind.ListBox)
             {
                 rows.Add(("Items", _textBox, "候选项，用 ';' 分隔。"));
                 rows.Add(("SelectedIndex", _selBox, "默认选中项下标（0 起）。"));
             }
 
+            if (item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
+                rows.Add(("Checked", _checkedBox, "默认勾选状态（生成 IsChecked = true）。"));
+
+            if (item.Kind == DesignItemKind.TextBox)
+                rows.Add(("MaxLength", _maxLengthBox, "最大字符数（运行时默认 128）。"));
+
             if (item.Kind == DesignItemKind.Button)
+                rows.Add(("DialogResult", _dialogResultBox,
+                    "None/OK/Cancel/Abort/Retry/Ignore/Yes/No；None 时不生成。"));
+
+            rows.Add(("ToolTip", _toolTipBox, "鼠标悬停提示（生成 ToolTip）。"));
+            rows.Add(("Visible", _visibleBox, "运行时是否显示；设计画布仍会显示以便继续编辑。"));
+
+            if (item.Kind != DesignItemKind.TextBlock)
             {
-                rows.Add(("Focusable", _focusBox, "false 时按钮不抢焦点，键盘统一由窗体处理。"));
-            }
-            else
-            {
-                rows.Add(("Focusable", _focusBox, "控件是否可获得键盘焦点。"));
+                rows.Add(("Enabled", _enabledBox, "取消后生成 IsEnabled = false。"));
+                rows.Add(("Focusable", _focusBox,
+                    item.Kind == DesignItemKind.Button
+                        ? "false 时按钮不抢焦点，键盘统一由窗体处理。"
+                        : "控件是否可获得键盘焦点。"));
             }
         }
         else
@@ -1517,6 +1657,7 @@ public sealed class DesignerView : UserControl
                 events.Add(("CheckedChanged", "勾选/选中状态变化事件（sender: Object, e: EventArgs）。"));
                 break;
             case DesignItemKind.ComboBox:
+            case DesignItemKind.ListBox:
                 events.Add(("SelectedIndexChanged", "选中项变化事件（sender: Object, e: EventArgs）。"));
                 break;
         }
@@ -1573,7 +1714,7 @@ public sealed class DesignerView : UserControl
         DesignItemKind.Button => "Click",
         DesignItemKind.TextBox => "TextChanged",
         DesignItemKind.CheckBox or DesignItemKind.RadioButton => "CheckedChanged",
-        DesignItemKind.ComboBox => "SelectedIndexChanged",
+        DesignItemKind.ComboBox or DesignItemKind.ListBox => "SelectedIndexChanged",
         _ => null,
     };
 
@@ -1840,21 +1981,43 @@ public sealed class DesignerView : UserControl
     private void ApplyFormProperties()
     {
         if (_primary >= 0 && _primary < _doc.Count) return; // 仅窗体根节点
+        if (_applyingProperties) return;
 
-        _history.Record(_doc);
-        var title = _formTitleBox.Text?.Trim();
-        if (!string.IsNullOrEmpty(title))
-            _doc.Title = title;
-        _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
-        _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
-        _formTitle.Text = _doc.Title;
-        Refresh();
+        _applyingProperties = true;
+        try
+        {
+            _history.Record(_doc);
+            var title = _formTitleBox.Text?.Trim();
+            if (!string.IsNullOrEmpty(title))
+                _doc.Title = title;
+            _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
+            _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
+            _formTitle.Text = _doc.Title;
+            Refresh();
+        }
+        finally
+        {
+            _applyingProperties = false;
+        }
     }
 
     private void OnCanvasPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (!ReferenceEquals(e.Source, _canvas)) return;
-        if (e.GetCurrentPoint(_canvas).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed) return;
+
+        var kind = e.GetCurrentPoint(_canvas).Properties.PointerUpdateKind;
+        if (kind == PointerUpdateKind.RightButtonPressed)
+        {
+            var menu = new ContextMenu();
+            var paste = new MenuItem { Header = "粘贴", IsEnabled = _clipboard.Count > 0 };
+            paste.Click += (_, _) => PasteSelection();
+            menu.Items.Add(paste);
+            menu.Open(_canvas);
+            e.Handled = true;
+            return;
+        }
+
+        if (kind != PointerUpdateKind.LeftButtonPressed) return;
 
         // 空白处双击 = 生成/跳转窗体 Load。
         if (e.ClickCount == 2)
@@ -1965,6 +2128,21 @@ public sealed class DesignerView : UserControl
 
     private void OnItemPressed(int index, Control border, PointerPressedEventArgs e)
     {
+        if (e.GetCurrentPoint(border).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+        {
+            if (!_selection.Contains(index))
+            {
+                _selection.Clear();
+                _selection.Add(index);
+            }
+            _primary = index;
+            ApplySelectionVisuals();
+            UpdatePropertyFields();
+            ShowItemContextMenu(border);
+            e.Handled = true;
+            return;
+        }
+
         if (e.ClickCount == 2)
         {
             AutoGenerateEvent(index, _doc[index].Kind);

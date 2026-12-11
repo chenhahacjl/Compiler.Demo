@@ -74,6 +74,7 @@ public static class DesignCodec
                     s.Append("        ").Append(name).Append(".Text = ").Append(Quote(item.Text)).Append('\n');
                     break;
                 case DesignItemKind.ComboBox:
+                case DesignItemKind.ListBox:
                     s.Append("        ").Append(name).Append(".Items = SplitItems(").Append(Quote(item.Text)).Append(")\n");
                     s.Append("        ").Append(name).Append(".SelectedIndex = ")
                         .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -91,6 +92,23 @@ public static class DesignCodec
 
             if (!item.Focusable)
                 s.Append("        ").Append(name).Append(".Focusable = false\n");
+
+            // 设计期属性：只写非默认值，保持生成文件干净（与 WinForms 设计器一致）。
+            if (!item.Visible)
+                s.Append("        ").Append(name).Append(".Visible = false\n");
+            if (!item.Enabled && item.Kind != DesignItemKind.TextBlock)
+                s.Append("        ").Append(name).Append(".IsEnabled = false\n");
+            if (item.Checked && item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
+                s.Append("        ").Append(name).Append(".IsChecked = true\n");
+            if (!string.IsNullOrWhiteSpace(item.ToolTip))
+                s.Append("        ").Append(name).Append(".ToolTip = ").Append(Quote(item.ToolTip)).Append('\n');
+            if (item.Kind == DesignItemKind.TextBox && item.MaxLength != 128)
+                s.Append("        ").Append(name).Append(".MaxLength = ")
+                    .Append(item.MaxLength.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            if (item.Kind == DesignItemKind.Button && IsDialogResult(item.DialogResult) &&
+                item.DialogResult != "None")
+                s.Append("        ").Append(name).Append(".DialogResult = DialogResult.")
+                    .Append(item.DialogResult).Append('\n');
 
             // 事件绑定（WinForms 形态：button.Click += HandlerName）。
             foreach (var pair in item.Events)
@@ -233,6 +251,30 @@ public static class DesignCodec
                 {
                     current.Focusable = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
                 }
+                else if (line.Contains(".Visible = "))
+                {
+                    current.Visible = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".IsEnabled = "))
+                {
+                    current.Enabled = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".IsChecked = "))
+                {
+                    current.Checked = string.Equals(AfterEquals(line), "true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".ToolTip = "))
+                {
+                    current.ToolTip = Unquote(AfterEquals(line));
+                }
+                else if (line.Contains(".MaxLength = "))
+                {
+                    current.MaxLength = ParseInt(AfterEquals(line));
+                }
+                else if (line.Contains(".DialogResult = "))
+                {
+                    current.DialogResult = NormalizeDialogResult(AfterEquals(line));
+                }
                 else if (line.Contains(".Command = "))
                 {
                     current.Command = AfterEquals(line);
@@ -279,6 +321,7 @@ public static class DesignCodec
         "RadioButton" => DesignItemKind.RadioButton,
         "ComboBox" => DesignItemKind.ComboBox,
         "ScrollViewer" => DesignItemKind.ScrollViewer,
+        "ListBox" => DesignItemKind.ListBox,
         _ => DesignItemKind.Button,
     };
 
@@ -297,6 +340,29 @@ public static class DesignCodec
             s.Insert(0, '_');
 
         return s.ToString();
+    }
+
+    private static readonly string[] DialogResultNames =
+    {
+        "None", "OK", "Cancel", "Abort", "Retry", "Ignore", "Yes", "No",
+    };
+
+    private static bool IsDialogResult(string name) =>
+        Array.Exists(DialogResultNames, n => string.Equals(n, name, StringComparison.Ordinal));
+
+    internal static string NormalizeDialogResult(string? value)
+    {
+        var name = (value ?? "").Trim();
+        var dot = name.LastIndexOf('.');
+        if (dot >= 0)
+            name = name.Substring(dot + 1);
+
+        foreach (var candidate in DialogResultNames)
+        {
+            if (string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase))
+                return candidate;
+        }
+        return "None";
     }
 
     private static string F32(int value) => "f32(" + value.ToString(CultureInfo.InvariantCulture) + ".0)";

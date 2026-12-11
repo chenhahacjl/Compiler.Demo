@@ -12,9 +12,11 @@ namespace Cocoa.IDE.Design;
 public sealed class DesignItemPreview : Control
 {
     private static readonly IBrush TextBrush = new SolidColorBrush(Color.FromRgb(220, 220, 220));
+    private static readonly IBrush DisabledTextBrush = new SolidColorBrush(Color.FromRgb(130, 130, 130));
     private static readonly IBrush ButtonFill = new SolidColorBrush(Color.FromRgb(60, 60, 60));
     private static readonly IBrush FrameFill = new SolidColorBrush(Color.FromRgb(45, 45, 45));
     private static readonly IBrush CheckFill = new SolidColorBrush(Color.FromRgb(78, 201, 176));
+    private static readonly IBrush ListSelectionFill = new SolidColorBrush(Color.FromRgb(53, 80, 122));
     private static readonly IPen BorderPen = new Pen(new SolidColorBrush(Color.FromRgb(70, 70, 70)), 1);
     private static readonly IPen SelectionPen = new Pen(new SolidColorBrush(Color.FromRgb(0, 122, 204)), 2);
     private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Color.FromRgb(127, 180, 255)), 1);
@@ -59,41 +61,68 @@ public sealed class DesignItemPreview : Control
         var h = Bounds.Height;
         if (w <= 0 || h <= 0) return;
 
+        var textBrush = _item.Enabled ? TextBrush : DisabledTextBrush;
+
         switch (_item.Kind)
         {
             case DesignItemKind.Button:
                 context.DrawRectangle(ButtonFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
-                DrawText(context, _item.Text, TextAlignment.Center, w, h, 4);
+                DrawText(context, _item.Text, TextAlignment.Center, w, h, 4, textBrush);
                 break;
 
             case DesignItemKind.TextBox:
                 context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6);
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6, textBrush);
                 break;
 
             case DesignItemKind.TextBlock:
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 0);
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 0, textBrush);
                 break;
 
             case DesignItemKind.CheckBox:
-                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, (h - 14) / 2, 14, 14));
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20);
+            {
+                var boxTop = (h - 14) / 2;
+                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, boxTop, 14, 14));
+                if (_item.Checked)
+                    context.FillRectangle(CheckFill, new Rect(4, boxTop + 3.5, 7, 7));
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20, textBrush);
                 break;
+            }
 
             case DesignItemKind.RadioButton:
+            {
                 context.DrawEllipse(FrameFill, BorderPen, new Point(7.5, h / 2), 7, 7);
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20);
+                if (_item.Checked)
+                    context.DrawEllipse(CheckFill, null, new Point(7.5, h / 2), 3.5, 3.5);
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 20, textBrush);
                 break;
+            }
 
             case DesignItemKind.ComboBox:
                 context.DrawRectangle(ButtonFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
-                DrawText(context, FirstItem(_item.Text), TextAlignment.Left, w, h, 6);
-                DrawText(context, "▾", TextAlignment.Right, w, h, 6);
+                DrawText(context, FirstItem(_item.Text), TextAlignment.Left, w, h, 6, textBrush);
+                DrawText(context, "▾", TextAlignment.Right, w, h, 6, textBrush);
                 break;
+
+            case DesignItemKind.ListBox:
+            {
+                context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
+                var items = _item.Text.Split(';');
+                const double rowHeight = 18;
+                var rows = Math.Min(items.Length, Math.Max(0, (int)((h - 4) / rowHeight)));
+                for (var i = 0; i < rows; i++)
+                {
+                    var y = 2 + i * rowHeight;
+                    if (i == _item.SelectedIndex)
+                        context.FillRectangle(ListSelectionFill, new Rect(2, y, Math.Max(0, w - 4), rowHeight));
+                    DrawTextAt(context, items[i], 6, y + 2, textBrush);
+                }
+                break;
+            }
 
             case DesignItemKind.ScrollViewer:
                 context.DrawRectangle(FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6);
+                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6, textBrush);
                 break;
         }
 
@@ -112,12 +141,12 @@ public sealed class DesignItemPreview : Control
         text.Split(';').FirstOrDefault() ?? "";
 
     private static void DrawText(DrawingContext context, string text, TextAlignment align,
-        double width, double height, double left)
+        double width, double height, double left, IBrush? brush = null)
     {
         if (string.IsNullOrEmpty(text)) return;
 
         var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            Face, 13, TextBrush);
+            Face, 13, brush ?? TextBrush);
         var x = align switch
         {
             TextAlignment.Center => (width - formatted.Width) / 2,
@@ -126,5 +155,13 @@ public sealed class DesignItemPreview : Control
         };
         var y = Math.Max(0, (height - formatted.Height) / 2);
         context.DrawText(formatted, new Point(Math.Max(0, x), y));
+    }
+
+    private static void DrawTextAt(DrawingContext context, string text, double x, double y, IBrush brush)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            Face, 12, brush);
+        context.DrawText(formatted, new Point(x, y));
     }
 }
