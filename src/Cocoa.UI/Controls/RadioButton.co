@@ -73,7 +73,7 @@ namespace System.UI.Controls
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(f32(16.0) + f32(4.0) + MeasureText(_content), f32(18.0))
+            SetDesired(f32(16.0) + f32(4.0) + MeasureText(_content), FontHeight())
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -87,7 +87,12 @@ namespace System.UI.Controls
             let y = _bounds.Y
             let r = f32(7.0)
             let cx = x + r
-            let cy = y + r
+            let cy = y + _bounds.Height * f32(0.5)
+            if _background != 0
+            {
+                ctx.FillRect(x, y, _bounds.Width, _bounds.Height, _background)
+            }
+
             if IsFocused
             {
                 ctx.CircleFilled(cx, cy, r + f32(2.0), ctx.Color(12))
@@ -100,7 +105,8 @@ namespace System.UI.Controls
                 ctx.CircleFilled(cx, cy, r - f32(3.0), ctx.Color(6))
             }
 
-            ctx.Text(x + f32(16.0) + f32(4.0), y, ctx.Color(0), _content)
+            let ty = y + (_bounds.Height - FontHeight()) * f32(0.5)
+            DrawText(ctx, x + f32(16.0) + f32(4.0), ty, _content)
         }
 
         public override function OnPointerUp(x: f32, y: f32): void

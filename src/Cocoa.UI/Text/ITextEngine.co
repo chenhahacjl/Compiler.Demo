@@ -7,5 +7,8 @@ namespace System.UI.Text
     public interface ITextEngine
     {
         function Measure(text: string): f32
+
+        /// <summary>按指定字号度量（size &lt;= 0 = 默认字号）。</summary>
+        function MeasureSized(text: string, size: f32): f32
     }
 }

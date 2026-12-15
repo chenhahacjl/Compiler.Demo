@@ -35,6 +35,9 @@ namespace System.UI
         protected field _maxWidth: f32
         protected field _maxHeight: f32
         protected field _toolTip: string
+        protected field _foreground: i32
+        protected field _background: i32
+        protected field _fontSize: f32
 
         // WinForms 布局门面（P3）：引擎、AutoSize、Dock/Anchor、布局挂起/事件。
         protected field _layoutEngine: LayoutEngine
@@ -72,6 +75,9 @@ namespace System.UI
             _maxWidth = f32(0.0)
             _maxHeight = f32(0.0)
             _toolTip = ""
+            _foreground = 0
+            _background = 0
+            _fontSize = f32(0.0)
             _layoutEngine = null
             _autoSize = false
             _dockStyle = DockStyle.None
@@ -380,6 +386,63 @@ namespace System.UI
             }
         }
 
+        /// <summary>文字颜色（WinForms ForeColor；0 = 主题 Text 色）。</summary>
+        public property Foreground: i32
+        {
+            get
+            {
+                return _foreground
+            }
+            set
+            {
+                _foreground = value
+                InvalidateVisual()
+            }
+        }
+
+        /// <summary>
+        /// 背景色（0 = 该控件的主题默认值：Button 为按钮底色、TextBox 为输入框底色、
+        /// TextBlock 为透明）。颜色为 ImGuiStyle.Abgr 打包的 ABGR。
+        /// </summary>
+        public property Background: i32
+        {
+            get
+            {
+                return _background
+            }
+            set
+            {
+                _background = value
+                InvalidateVisual()
+            }
+        }
+
+        /// <summary>字号（像素；0 = 主题默认 15）。影响文本度量与控件高度。</summary>
+        public property FontSize: f32
+        {
+            get
+            {
+                return _fontSize
+            }
+            set
+            {
+                var v = value
+                if v < f32(0.0)
+                {
+                    v = f32(0.0)
+                }
+
+                if v > f32(0.0) && v < f32(6.0)
+                {
+                    v = f32(6.0)
+                }
+
+                _fontSize = v
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
         /// <summary>含外边距的期望宽度（供容器排布使用）。</summary>
         public property OuterWidth: f32
         {
@@ -658,6 +721,28 @@ namespace System.UI
             _bounds = new Rect(x, y, w, h)
         }
 
+        /// <summary>解析后的文字颜色：0 回退到主题 Text 色。</summary>
+        protected function TextColor(ctx: RenderContext): i32
+        {
+            if _foreground == 0
+            {
+                return ctx.Color(0)
+            }
+
+            return _foreground
+        }
+
+        /// <summary>当前字号对应的行高（默认主题字号 15 → 18）。</summary>
+        protected function FontHeight(): f32
+        {
+            if _fontSize > f32(0.0)
+            {
+                return _fontSize * f32(1.2)
+            }
+
+            return f32(18.0)
+        }
+
         protected function MeasureText(text: string): f32
         {
             if _textEngine == null
@@ -665,7 +750,13 @@ namespace System.UI
                 return f32(text.Length) * f32(8.0)
             }
 
-            return _textEngine.Measure(text)
+            return _textEngine.MeasureSized(text, _fontSize)
+        }
+
+        /// <summary>按当前前景色/字号绘制文本（y 为行顶）。</summary>
+        protected function DrawText(ctx: RenderContext, x: f32, y: f32, text: string): void
+        {
+            ctx.TextSized(x, y, TextColor(ctx), text, _fontSize)
         }
 
         /// <summary>测量：子类按可用空间计算 DesiredSize。</summary>

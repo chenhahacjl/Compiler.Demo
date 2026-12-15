@@ -10,5 +10,16 @@ namespace System.UI.Text
         {
             return f32(text.Length) * f32(8.0)
         }
+
+        public function MeasureSized(text: string, size: f32): f32
+        {
+            let width = f32(text.Length) * f32(8.0)
+            if size <= f32(0.0)
+            {
+                return width
+            }
+
+            return width * size / f32(15.0)
+        }
     }
 }

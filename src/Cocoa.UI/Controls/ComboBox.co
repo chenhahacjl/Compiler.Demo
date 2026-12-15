@@ -84,7 +84,7 @@ namespace System.UI.Controls
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(f32(200.0), f32(24.0))
+            SetDesired(f32(200.0), FontHeight() + f32(6.0))
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -95,7 +95,11 @@ namespace System.UI.Controls
             }
 
             var fill = ctx.Color(3)
-            if IsHovered
+            if _background != 0
+            {
+                fill = _background
+            }
+            else if IsHovered
             {
                 fill = ctx.Color(4)
             }
@@ -115,8 +119,9 @@ namespace System.UI.Controls
                 text = _items[_selected]
             }
 
-            ctx.Text(_bounds.X + f32(6.0), _bounds.Y + f32(4.0), ctx.Color(0), text)
-            ctx.Text(_bounds.X + _bounds.Width - f32(16.0), _bounds.Y + f32(4.0), ctx.Color(0), "v")
+            let ty = _bounds.Y + (_bounds.Height - FontHeight()) * f32(0.5)
+            DrawText(ctx, _bounds.X + f32(6.0), ty, text)
+            DrawText(ctx, _bounds.X + _bounds.Width - f32(16.0), ty, "v")
 
             if _open
             {
@@ -144,7 +149,13 @@ namespace System.UI.Controls
             var h = f32(VisibleCount()) * itemH
             _popupY = y
             _popupH = h
-            ctx.FillRect(_bounds.X, y, _bounds.Width, h, ctx.Color(3))
+            var popupFill = ctx.Color(3)
+            if _background != 0
+            {
+                popupFill = _background
+            }
+
+            ctx.FillRect(_bounds.X, y, _bounds.Width, h, popupFill)
             ctx.StrokeRect(_bounds.X, y, _bounds.Width, h, ctx.Color(2))
             // 弹层背景是不透明几何，但后端先画几何后画文本——先遮蔽底层文字。
             ctx.OccludeText(_bounds.X, y, _bounds.Width, h)
@@ -161,7 +172,8 @@ namespace System.UI.Controls
 
                 if index >= 0 && index < _items.Length
                 {
-                    ctx.Text(_bounds.X + f32(6.0), iy + f32(4.0), ctx.Color(0), _items[index])
+                    let ty = iy + (itemH - FontHeight()) * f32(0.5)
+                    DrawText(ctx, _bounds.X + f32(6.0), ty, _items[index])
                 }
 
                 i = i + 1

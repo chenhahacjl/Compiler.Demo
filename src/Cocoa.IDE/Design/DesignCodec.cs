@@ -40,6 +40,8 @@ public static class DesignCodec
         s.Append("        Title = ").Append(Quote(doc.Title)).Append('\n');
         s.Append("        Width = ").Append(doc.Width.ToString(CultureInfo.InvariantCulture)).Append('\n');
         s.Append("        Height = ").Append(doc.Height.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        if (doc.Background != 0)
+            s.Append("        Background = ").Append(ColorExpr(doc.Background)).Append('\n');
         s.Append("        Padding = f32(0.0)\n");
         foreach (var pair in doc.Events)
         {
@@ -109,6 +111,28 @@ public static class DesignCodec
                 item.DialogResult != "None")
                 s.Append("        ").Append(name).Append(".DialogResult = DialogResult.")
                     .Append(item.DialogResult).Append('\n');
+
+            // 外观属性：颜色/字号为 0 时省略，保持生成文件干净。
+            // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
+            if (item.Foreground != 0)
+            {
+                s.Append("        ").Append(name);
+                if (item.Kind == DesignItemKind.ScrollViewer)
+                    s.Append(".Content");
+                s.Append(".Foreground = ").Append(ColorExpr(item.Foreground)).Append('\n');
+            }
+
+            if (item.Background != 0)
+                s.Append("        ").Append(name).Append(".Background = ")
+                    .Append(ColorExpr(item.Background)).Append('\n');
+
+            if (item.FontSize > 0)
+            {
+                s.Append("        ").Append(name);
+                if (item.Kind == DesignItemKind.ScrollViewer)
+                    s.Append(".Content");
+                s.Append(".FontSize = f32(").Append(F32Float(item.FontSize)).Append(")\n");
+            }
 
             // 事件绑定（WinForms 形态：button.Click += HandlerName）。
             foreach (var pair in item.Events)
@@ -205,6 +229,10 @@ public static class DesignCodec
             {
                 doc.Height = ParseInt(AfterEquals(line));
             }
+            else if (line.StartsWith("Background = "))
+            {
+                doc.Background = ParseColor(AfterEquals(line));
+            }
             else if (line.Contains(" = new ") && line.EndsWith("()"))
             {
                 var type = Between(line, " = new ", "()");
@@ -234,6 +262,14 @@ public static class DesignCodec
                 else if (line.Contains(".Items = SplitItems("))
                 {
                     current.Text = StringArg(line);
+                }
+                else if (line.Contains(".Content.Foreground = "))
+                {
+                    current.Foreground = ParseColor(AfterEquals(line));
+                }
+                else if (line.Contains(".Content.FontSize = "))
+                {
+                    current.FontSize = ParseF32(AfterEquals(line));
                 }
                 else if (line.Contains(".Content = MakeLabel("))
                 {
@@ -274,6 +310,18 @@ public static class DesignCodec
                 else if (line.Contains(".DialogResult = "))
                 {
                     current.DialogResult = NormalizeDialogResult(AfterEquals(line));
+                }
+                else if (line.Contains(".Foreground = "))
+                {
+                    current.Foreground = ParseColor(AfterEquals(line));
+                }
+                else if (line.Contains(".Background = "))
+                {
+                    current.Background = ParseColor(AfterEquals(line));
+                }
+                else if (line.Contains(".FontSize = "))
+                {
+                    current.FontSize = ParseF32(AfterEquals(line));
                 }
                 else if (line.Contains(".Command = "))
                 {
@@ -366,6 +414,147 @@ public static class DesignCodec
     }
 
     private static string F32(int value) => "f32(" + value.ToString(CultureInfo.InvariantCulture) + ".0)";
+
+    private static string F32Float(double value) =>
+        value.ToString("0.0###", CultureInfo.InvariantCulture);
+
+    /// <summary>ABGR 整数 → `ImGuiStyle.Abgr(r, g, b, a)` 生成表达式。</summary>
+    private static string ColorExpr(int abgr)
+    {
+        var a = (abgr >> 24) & 0xFF;
+        var b = (abgr >> 16) & 0xFF;
+        var g = (abgr >> 8) & 0xFF;
+        var r = abgr & 0xFF;
+        return "ImGuiStyle.Abgr(" + r.ToString(CultureInfo.InvariantCulture) + ", "
+            + g.ToString(CultureInfo.InvariantCulture) + ", "
+            + b.ToString(CultureInfo.InvariantCulture) + ", "
+            + a.ToString(CultureInfo.InvariantCulture) + ")";
+    }
+
+    /// <summary>
+    /// 解析颜色：支持 `ImGuiStyle.Abgr(r,g,b,a)`、`#RRGGBB`、`#AARRGGBB`
+    /// 以及十进制 ABGR 整数。空串 = 0（默认）。
+    /// </summary>
+    internal static int ParseColor(string? text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+            return 0;
+
+        var abgrIndex = t.IndexOf("Abgr(", StringComparison.OrdinalIgnoreCase);
+        if (abgrIndex >= 0)
+        {
+            var open = t.IndexOf('(', abgrIndex);
+            var close = t.IndexOf(')', open + 1);
+            if (open >= 0 && close > open)
+            {
+                var parts = t.Substring(open + 1, close - open - 1).Split(',');
+                if (parts.Length >= 3)
+                {
+                    var r = ParseInt(parts[0]);
+                    var g = ParseInt(parts[1]);
+                    var b = ParseInt(parts[2]);
+                    var a = parts.Length >= 4 ? ParseInt(parts[3]) : 255;
+                    return PackAbgr(r, g, b, a);
+                }
+            }
+            return 0;
+        }
+
+        var hex = t;
+        if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            hex = hex.Substring(2);
+        else if (hex.StartsWith("#", StringComparison.Ordinal))
+            hex = hex.Substring(1);
+
+        if (hex.Length == 6 &&
+            uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
+        {
+            return PackAbgr((int)((rgb >> 16) & 0xFF), (int)((rgb >> 8) & 0xFF), (int)(rgb & 0xFF), 255);
+        }
+
+        if (hex.Length == 8 &&
+            uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var argb))
+        {
+            return PackAbgr((int)((argb >> 16) & 0xFF), (int)((argb >> 8) & 0xFF), (int)(argb & 0xFF),
+                (int)((argb >> 24) & 0xFF));
+        }
+
+        // 兼容直接写 ABGR 十进制。
+        if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var abgr))
+            return abgr;
+
+        return 0;
+    }
+
+    private static int PackAbgr(int r, int g, int b, int a) =>
+        unchecked((int)(((uint)(a & 0xFF) << 24) | ((uint)(b & 0xFF) << 16) |
+                        ((uint)(g & 0xFF) << 8) | (uint)(r & 0xFF)));
+
+    internal static bool TryParseColor(string? text, out int abgr)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+        {
+            abgr = 0;
+            return true;
+        }
+
+        if (t.IndexOf("Abgr(", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            abgr = ParseColor(t);
+            return true;
+        }
+
+        var hex = t.StartsWith("#", StringComparison.Ordinal) ? t.Substring(1) : t;
+        if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            hex = hex.Substring(2);
+
+        if ((hex.Length == 6 || hex.Length == 8) &&
+            uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+        {
+            abgr = ParseColor(t);
+            return true;
+        }
+
+        if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+        {
+            abgr = value;
+            return true;
+        }
+
+        abgr = 0;
+        return false;
+    }
+
+    internal static string ColorToHex(int abgr)
+    {
+        if (abgr == 0)
+            return "";
+        var a = (abgr >> 24) & 0xFF;
+        var b = (abgr >> 16) & 0xFF;
+        var g = (abgr >> 8) & 0xFF;
+        var r = abgr & 0xFF;
+        return a == 255
+            ? $"#{r:X2}{g:X2}{b:X2}"
+            : $"#{a:X2}{r:X2}{g:X2}{b:X2}";
+    }
+
+    private static double ParseF32(string line)
+    {
+        var t = line.Trim();
+        var open = t.IndexOf("f32(", StringComparison.OrdinalIgnoreCase);
+        if (open >= 0)
+        {
+            var start = open + 4;
+            var close = t.IndexOf(')', start);
+            t = close > start ? t.Substring(start, close - start) : t.Substring(start);
+        }
+
+        return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : 0;
+    }
 
     private static string Quote(string text) =>
         "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

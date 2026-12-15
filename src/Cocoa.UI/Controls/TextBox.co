@@ -117,7 +117,7 @@ namespace System.UI.Controls
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(f32(200.0), f32(24.0))
+            SetDesired(f32(200.0), FontHeight() + f32(6.0))
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -131,7 +131,13 @@ namespace System.UI.Controls
             let y = _bounds.Y
             let w = _bounds.Width
             let h = _bounds.Height
-            ctx.FillRect(x, y, w, h, ctx.Color(7))
+            var fill = ctx.Color(7)
+            if _background != 0
+            {
+                fill = _background
+            }
+
+            ctx.FillRect(x, y, w, h, fill)
 
             var comp = ""
             var compCaret = 0
@@ -144,7 +150,9 @@ namespace System.UI.Controls
             let inner = w - f32(8.0)
             let caretX = MeasurePrefix(_caret)
             let totalW = MeasurePrefix(_length)
-            let compW = ctx.MeasureText(comp)
+            let compW = ctx.MeasureTextSized(comp, _fontSize)
+            let lineH = FontHeight()
+            let textY = y + (h - lineH) * f32(0.5)
             var scroll = _scroll
             if caretX + compW - scroll > inner
             {
@@ -181,22 +189,22 @@ namespace System.UI.Controls
                 let b = MaxValue(_caret, _sel)
                 let xa = x + f32(4.0) + MeasurePrefix(a) - scroll
                 let xb = x + f32(4.0) + MeasurePrefix(b) - scroll
-                ctx.FillRect(xa, y + f32(3.0), xb - xa, h - f32(6.0), ctx.Color(5))
+                ctx.FillRect(xa, textY, xb - xa, lineH, ctx.Color(5))
             }
 
-            ctx.Text(x + f32(4.0) - scroll, y + f32(3.0), ctx.Color(0), RangeText(0, _length))
+            ctx.TextSized(x + f32(4.0) - scroll, textY, TextColor(ctx), RangeText(0, _length), _fontSize)
 
             if comp.Length > 0
             {
                 let compX = x + f32(4.0) + caretX - scroll
-                ctx.Text(compX, y + f32(3.0), ctx.Color(0), comp)
-                ctx.FillRect(compX, y + h - f32(3.0), compW, f32(1.0), ctx.Color(5))
+                ctx.TextSized(compX, textY, TextColor(ctx), comp, _fontSize)
+                ctx.FillRect(compX, textY + lineH - f32(1.0), compW, f32(1.0), ctx.Color(5))
             }
 
             if IsFocused
             {
-                let cx = x + f32(4.0) + caretX - scroll + ctx.MeasureText(PrefixText(comp, compCaret))
-                ctx.FillRect(cx, y + f32(3.0), f32(1.0), h - f32(6.0), ctx.Color(0))
+                let cx = x + f32(4.0) + caretX - scroll + ctx.MeasureTextSized(PrefixText(comp, compCaret), _fontSize)
+                ctx.FillRect(cx, textY, f32(1.0), lineH, TextColor(ctx))
             }
 
             ctx.PopClip()

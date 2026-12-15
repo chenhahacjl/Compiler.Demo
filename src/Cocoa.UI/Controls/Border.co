@@ -7,14 +7,12 @@ namespace System.UI.Controls
     {
         private field _content: UIElement
         private field _padding: f32
-        private field _background: i32
         private field _borderColor: i32
 
         public constructor()
         {
             _content = null
             _padding = f32(8.0)
-            _background = 0
             _borderColor = 0
         }
 
@@ -47,20 +45,6 @@ namespace System.UI.Controls
             {
                 _padding = value
                 InvalidateMeasure()
-            }
-        }
-
-        /// <summary>背景色（0 = 透明）。</summary>
-        public property Background: i32
-        {
-            get
-            {
-                return _background
-            }
-            set
-            {
-                _background = value
-                InvalidateVisual()
             }
         }
 

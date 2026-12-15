@@ -15,6 +15,7 @@ namespace System.UI
         private field _textX: f32[]
         private field _textY: f32[]
         private field _textColor: i32[]
+        private field _textSizes: f32[]
         private field _texts: string[]
         private field _textCount: i32
         private field _textCapacity: i32
@@ -68,6 +69,7 @@ namespace System.UI
             _textX = new f32[cap]
             _textY = new f32[cap]
             _textColor = new i32[cap]
+            _textSizes = new f32[cap]
             _texts = new string[cap]
             _textHasClip = new bool[cap]
             _textClipX0 = new f32[cap]
@@ -241,7 +243,13 @@ namespace System.UI
             k = 0
             while k < _textCount
             {
-                s = s + "\n" + i32(_textX[k]).ToString() + "," + i32(_textY[k]).ToString() + "," + _textColor[k].ToString() + " " + _texts[k]
+                var line = "\n" + i32(_textX[k]).ToString() + "," + i32(_textY[k]).ToString() + "," + _textColor[k].ToString()
+                if _textSizes[k] > f32(0.0)
+                {
+                    line = line + "@" + _textSizes[k].ToString()
+                }
+
+                s = s + line + " " + _texts[k]
                 k = k + 1
             }
 
@@ -256,8 +264,14 @@ namespace System.UI
             }
         }
 
-        /// <summary>登记一段文本（渲染后端延迟消费）。</summary>
+        /// <summary>登记一段文本（默认字号；渲染后端延迟消费）。</summary>
         public function AddText(x: f32, y: f32, color: i32, text: string): void
+        {
+            AddTextSized(x, y, color, text, f32(0.0))
+        }
+
+        /// <summary>登记一段指定字号的文本（size &lt;= 0 = 默认字号）。</summary>
+        public function AddTextSized(x: f32, y: f32, color: i32, text: string, fontSize: f32): void
         {
             var has = false
             var cx0 = f32(0.0)
@@ -316,7 +330,13 @@ namespace System.UI
                     return
                 }
 
-                if y + f32(16.0) < cy0
+                var lineH = f32(16.0)
+                if fontSize > f32(0.0)
+                {
+                    lineH = fontSize * f32(1.2)
+                }
+
+                if y + lineH < cy0
                 {
                     return
                 }
@@ -340,6 +360,7 @@ namespace System.UI
             _textX[_textCount] = x
             _textY[_textCount] = y
             _textColor[_textCount] = color
+            _textSizes[_textCount] = fontSize
             _texts[_textCount] = text
             _textHasClip[_textCount] = has
             _textClipX0[_textCount] = cx0
@@ -362,7 +383,13 @@ namespace System.UI
                 let tx0 = _textX[i]
                 let tx1 = tx0 + f32(_texts[i].Length) * f32(8.0)
                 let ty0 = _textY[i]
-                let ty1 = ty0 + f32(18.0)
+                var lineH = f32(18.0)
+                if _textSizes[i] > f32(0.0)
+                {
+                    lineH = _textSizes[i] * f32(1.2)
+                }
+
+                let ty1 = ty0 + lineH
                 if tx1 > x && tx0 < x + w && ty1 > y && ty0 < y + h
                 {
                     _textHidden[i] = true
@@ -415,6 +442,11 @@ namespace System.UI
         public function TextColor(i: i32): i32
         {
             return _textColor[i]
+        }
+
+        public function TextSize(i: i32): f32
+        {
+            return _textSizes[i]
         }
 
         public function Text(i: i32): string

@@ -30,5 +30,26 @@ namespace System.UI.Skia
 
             return width
         }
+
+        public function MeasureSized(text: string, size: f32): f32
+        {
+            if size <= f32(0.0)
+            {
+                return Measure(text)
+            }
+
+            if _handle == 0 || text.Length == 0
+            {
+                return f32(text.Length) * f32(8.0) * size / f32(15.0)
+            }
+
+            let width = SkiaImports.cocoa_ui_measure_text_sized(_handle, text, size)
+            if width <= f32(0.0)
+            {
+                return f32(text.Length) * f32(8.0) * size / f32(15.0)
+            }
+
+            return width
+        }
     }
 }

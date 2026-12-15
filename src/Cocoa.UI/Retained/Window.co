@@ -25,7 +25,7 @@ namespace System.UI
         private field _clientW: f32
         private field _clientH: f32
         private field _padding: f32
-        private field _background: i32
+
         private field _focusList: Control[]
         private field _focusCount: i32
         private field _clipboard: IClipboard
@@ -68,7 +68,6 @@ namespace System.UI
             _clientW = f32(0.0)
             _clientH = f32(0.0)
             _padding = f32(8.0)
-            _background = 0
             _focusList = new Control[128]
             _focusCount = 0
             _clipboard = null
@@ -361,20 +360,6 @@ namespace System.UI
             {
                 _padding = value
                 MarkLayoutDirty()
-            }
-        }
-
-        /// <summary>窗口背景色（0 = 主题 WindowBg）。</summary>
-        public property Background: i32
-        {
-            get
-            {
-                return _background
-            }
-            set
-            {
-                _background = value
-                Invalidate()
             }
         }
 

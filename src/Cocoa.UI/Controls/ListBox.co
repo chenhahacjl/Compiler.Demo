@@ -264,7 +264,13 @@ namespace System.UI.Controls
                 return
             }
 
-            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(7))
+            var fill = ctx.Color(7)
+            if _background != 0
+            {
+                fill = _background
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, fill)
             ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
             if IsFocused
             {
@@ -273,20 +279,21 @@ namespace System.UI.Controls
 
             ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
             let rowWidth = ItemAreaWidth()
+            let rowHeight = RowHeight()
             var i: i32 = 0
             while i < _count
             {
-                let rowTop = _bounds.Y + f32(2.0) + _itemHeight * f32(i) - _offset
-                let rowBottom = rowTop + _itemHeight
+                let rowTop = _bounds.Y + f32(2.0) + rowHeight * f32(i) - _offset
+                let rowBottom = rowTop + rowHeight
                 if rowBottom >= _bounds.Y && rowTop <= _bounds.Y + _bounds.Height
                 {
                     if i == _selected
                     {
-                        ctx.FillRect(_bounds.X + f32(2.0), rowTop, rowWidth, _itemHeight, ctx.Color(5))
+                        ctx.FillRect(_bounds.X + f32(2.0), rowTop, rowWidth, rowHeight, ctx.Color(5))
                     }
 
-                    let ty = rowTop + (_itemHeight - ctx.TextHeight()) * f32(0.5)
-                    ctx.Text(_bounds.X + f32(6.0), ty, ctx.Color(0), _items[i])
+                    let ty = rowTop + (rowHeight - FontHeight()) * f32(0.5)
+                    DrawText(ctx, _bounds.X + f32(6.0), ty, _items[i])
                 }
 
                 i = i + 1
@@ -406,9 +413,20 @@ namespace System.UI.Controls
             SelectedIndex = next
         }
 
+        private function RowHeight(): f32
+        {
+            let minRow = FontHeight() + f32(4.0)
+            if _itemHeight > minRow
+            {
+                return _itemHeight
+            }
+
+            return minRow
+        }
+
         private function PageRows(): i32
         {
-            var rows = i32((_bounds.Height - f32(4.0)) / _itemHeight)
+            var rows = i32((_bounds.Height - f32(4.0)) / RowHeight())
             if rows < 1
             {
                 rows = 1
@@ -425,7 +443,7 @@ namespace System.UI.Controls
                 return -1
             }
 
-            let index = i32(local / _itemHeight)
+            let index = i32(local / RowHeight())
             if index < 0 || index >= _count
             {
                 return -1
@@ -436,7 +454,7 @@ namespace System.UI.Controls
 
         private function ContentHeight(): f32
         {
-            return _itemHeight * f32(_count) + f32(4.0)
+            return RowHeight() * f32(_count) + f32(4.0)
         }
 
         private function MaxOffset(): f32
@@ -472,8 +490,8 @@ namespace System.UI.Controls
                 return
             }
 
-            let rowTop = _itemHeight * f32(_selected)
-            let rowBottom = rowTop + _itemHeight
+            let rowTop = RowHeight() * f32(_selected)
+            let rowBottom = rowTop + RowHeight()
             let viewHeight = _bounds.Height - f32(4.0)
             if rowTop < _offset
             {

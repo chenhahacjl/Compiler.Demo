@@ -156,6 +156,7 @@ typedef struct {
 
     int width;
     int height;
+    float font_size;
 
     wchar_t error[512];
 } ui_ctx;
@@ -356,6 +357,8 @@ static void create_font(ui_ctx* c)
         c->font_set_subpixel(c->font, 1);
         c->font_set_edging(c->font, 1); // kAntiAlias
     }
+
+    c->font_size = 15.0f;
 
     c->paint = c->paint_new();
     if (c->paint)
@@ -593,7 +596,40 @@ API int WINAPI cocoa_ui_set_font_size(void* handle, float size)
     ui_ctx* c = (ui_ctx*)handle;
     if (!c || !c->font || size <= 0.0f) return 0;
     c->font_set_size(c->font, size);
+    c->font_size = size;
     return 1;
+}
+
+// 单段文本字号：临时切换共享字体，绘制/度量后恢复默认字号。
+// fontSize <= 0 时等价于不带字号的旧接口。
+API void WINAPI cocoa_ui_draw_text_sized(void* handle, float x, float y, int color, const wchar_t* text,
+                                         float fontSize, int hasClip,
+                                         float clipX0, float clipY0, float clipX1, float clipY1)
+{
+    ui_ctx* c = (ui_ctx*)handle;
+    if (!c || !c->font || fontSize <= 0.0f)
+    {
+        cocoa_ui_draw_text(handle, x, y, color, text, hasClip, clipX0, clipY0, clipX1, clipY1);
+        return;
+    }
+
+    float saved = c->font_size > 0.0f ? c->font_size : 15.0f;
+    if (fontSize != saved) c->font_set_size(c->font, fontSize);
+    cocoa_ui_draw_text(handle, x, y, color, text, hasClip, clipX0, clipY0, clipX1, clipY1);
+    if (fontSize != saved) c->font_set_size(c->font, saved);
+}
+
+API float WINAPI cocoa_ui_measure_text_sized(void* handle, const wchar_t* text, float fontSize)
+{
+    ui_ctx* c = (ui_ctx*)handle;
+    if (!c || !c->font) return 0.0f;
+    if (fontSize <= 0.0f) return cocoa_ui_measure_text(handle, text);
+
+    float saved = c->font_size > 0.0f ? c->font_size : 15.0f;
+    if (fontSize != saved) c->font_set_size(c->font, fontSize);
+    float w = cocoa_ui_measure_text(handle, text);
+    if (fontSize != saved) c->font_set_size(c->font, saved);
+    return w;
 }
 
 API int WINAPI cocoa_ui_last_error(void* handle, wchar_t* buffer, int capacity)

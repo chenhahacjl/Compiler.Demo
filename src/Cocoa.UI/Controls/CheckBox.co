@@ -48,7 +48,7 @@ namespace System.UI.Controls
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(f32(16.0) + f32(6.0) + MeasureText(_content), f32(18.0))
+            SetDesired(f32(16.0) + f32(6.0) + MeasureText(_content), FontHeight())
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -61,19 +61,27 @@ namespace System.UI.Controls
             let x = _bounds.X
             let y = _bounds.Y
             let box = f32(14.0)
-            ctx.FillRect(x, y, box, box, ctx.Color(7))
-            ctx.StrokeRect(x, y, box, box, ctx.Color(2))
+            let boxY = y + (_bounds.Height - box) * f32(0.5)
+            if _background != 0
+            {
+                ctx.FillRect(x, y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            var fill = ctx.Color(7)
+            ctx.FillRect(x, boxY, box, box, fill)
+            ctx.StrokeRect(x, boxY, box, box, ctx.Color(2))
             if _checked
             {
-                ctx.FillRect(x + f32(3.0), y + f32(3.0), box - f32(6.0), box - f32(6.0), ctx.Color(6))
+                ctx.FillRect(x + f32(3.0), boxY + f32(3.0), box - f32(6.0), box - f32(6.0), ctx.Color(6))
             }
 
             if IsFocused
             {
-                ctx.StrokeRect(x - f32(2.0), y - f32(2.0), box + f32(4.0), box + f32(4.0), ctx.Color(12))
+                ctx.StrokeRect(x - f32(2.0), boxY - f32(2.0), box + f32(4.0), box + f32(4.0), ctx.Color(12))
             }
 
-            ctx.Text(x + box + f32(6.0), y, ctx.Color(0), _content)
+            let ty = y + (_bounds.Height - FontHeight()) * f32(0.5)
+            DrawText(ctx, x + box + f32(6.0), ty, _content)
         }
 
         public override function OnPointerUp(x: f32, y: f32): void

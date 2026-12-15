@@ -1,17 +1,16 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
-// TextBlock —— 文本显示（WPF TextBlock 最小面）：Text / Foreground，尺寸由字体度量决定。
+// TextBlock —— 文本显示（WPF TextBlock 最小面）：Text / Foreground / Background / FontSize，
+// 尺寸由字体度量决定；外观属性来自 UIElement。
 
 namespace System.UI.Controls
 {
     public class TextBlock extends UIElement
     {
         private field _text: string
-        private field _foreground: i32
 
         public constructor()
         {
             _text = ""
-            _foreground = 0
         }
 
         public property Text: string
@@ -27,23 +26,9 @@ namespace System.UI.Controls
             }
         }
 
-        /// <summary>文本颜色（0 = 主题 Text 色）。</summary>
-        public property Foreground: i32
-        {
-            get
-            {
-                return _foreground
-            }
-            set
-            {
-                _foreground = value
-                InvalidateVisual()
-            }
-        }
-
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(MeasureText(_text), f32(18.0))
+            SetDesired(MeasureText(_text), FontHeight())
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -53,13 +38,12 @@ namespace System.UI.Controls
                 return
             }
 
-            var color = _foreground
-            if color == 0
+            if _background != 0
             {
-                color = ctx.Color(0)
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
             }
 
-            ctx.Text(_bounds.X, _bounds.Y, color, _text)
+            DrawText(ctx, _bounds.X, _bounds.Y, _text)
         }
     }
 }

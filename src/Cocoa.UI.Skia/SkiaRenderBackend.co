@@ -160,13 +160,28 @@ namespace System.UI.Skia
                 // 被不透明弹层遮蔽的底层文本跳过（几何先画、文本后画，背景盖不住）。
                 if !drawList.TextHidden(t)
                 {
+                    let fontSize = drawList.TextSize(t)
                     if drawList.TextHasClip(t)
                     {
-                        SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                        if fontSize > f32(0.0)
+                        {
+                            SkiaImports.cocoa_ui_draw_text_sized(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), fontSize, 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                        }
+                        else
+                        {
+                            SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                        }
                     }
                     else
                     {
-                        SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                        if fontSize > f32(0.0)
+                        {
+                            SkiaImports.cocoa_ui_draw_text_sized(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), fontSize, 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                        }
+                        else
+                        {
+                            SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                        }
                     }
                 }
 

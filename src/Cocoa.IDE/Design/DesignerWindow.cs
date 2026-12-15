@@ -49,6 +49,12 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _toolTipBox = new();
     private readonly TextBox _maxLengthBox = new();
     private readonly TextBox _dialogResultBox = new();
+    private readonly TextBox _foregroundBox = new();
+    private readonly TextBox _backgroundBox = new();
+    private readonly TextBox _fontSizeBox = new();
+    private Control _foregroundEditor = null!;
+    private Control _backgroundEditor = null!;
+    private readonly Dictionary<TextBox, Border> _colorSwatches = new();
     private readonly CheckBox _focusBox = new() { Content = "Focusable", IsChecked = true };
     private readonly CheckBox _visibleBox = new() { Content = "Visible", IsChecked = true };
     private readonly CheckBox _enabledBox = new() { Content = "Enabled", IsChecked = true };
@@ -89,6 +95,8 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _formTitleBox = new();
     private readonly TextBox _formWBox = new();
     private readonly TextBox _formHBox = new();
+    private readonly TextBox _formBackgroundBox = new();
+    private Control _formBackgroundEditor = null!;
     private bool _alphaSort = true;
     private double _zoom = 1.0;
     private LayoutTransformControl? _formScale;
@@ -531,8 +539,17 @@ public sealed class DesignerView : UserControl
 
         Content = root;
 
+        // 外观属性：颜色用 #RRGGBB/#AARRGGBB 文本 + 右侧色块；字号为空 = 主题默认。
+        _foregroundBox.Watermark = "#RRGGBB 或 #AARRGGBB（留空 = 默认）";
+        _backgroundBox.Watermark = "#RRGGBB 或 #AARRGGBB（留空 = 默认）";
+        _fontSizeBox.Watermark = "如 15（留空 = 默认）";
+        _formBackgroundBox.Watermark = "#RRGGBB（留空 = 主题 WindowBg）";
+        _foregroundEditor = BuildColorEditor(_foregroundBox);
+        _backgroundEditor = BuildColorEditor(_backgroundBox);
+        _formBackgroundEditor = BuildColorEditor(_formBackgroundBox);
+
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -545,7 +562,7 @@ public sealed class DesignerView : UserControl
         foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox })
             box.Click += (_, _) => ApplyProperties();
 
-        foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox })
+        foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formBackgroundBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -563,6 +580,8 @@ public sealed class DesignerView : UserControl
 
         ApplyToolboxFilter();
         Refresh();
+        // Ctrl+S 用隧道事件，避免焦点在属性文本框时被 TextBox 吞掉。
+        AddHandler(KeyDownEvent, OnDesignerSaveKeyDown, RoutingStrategies.Tunnel);
         KeyDown += OnDesignerKeyDown;
 
         // 让设计器本身拿焦点，F7 等快捷键无需先点一下画布。
@@ -578,6 +597,22 @@ public sealed class DesignerView : UserControl
             else
                 _status.Text = "新文件：" + designFilePath;
         }
+    }
+
+    /// <summary>Ctrl+S（隧道）：先提交未回车的属性输入，再写回 `.Design.co`。</summary>
+    private void OnDesignerSaveKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.S || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        CommitPendingProperties();
+        Save();
+        e.Handled = true;
+    }
+
+    private void CommitPendingProperties()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox) return;
+        if (_primary >= 0 && _primary < _doc.Count) ApplyProperties();
+        else ApplyFormProperties();
     }
 
     /// <summary>F7：从设计器跳到对应窗体代码（`X.Design.co` → `X.co`）。</summary>
@@ -1029,6 +1064,7 @@ public sealed class DesignerView : UserControl
         _doc.Title = doc.Title;
         _doc.Width = doc.Width;
         _doc.Height = doc.Height;
+        _doc.Background = doc.Background;
         _doc.Events.Clear();
         foreach (var pair in doc.Events)
             _doc.Events[pair.Key] = pair.Value;
@@ -1305,6 +1341,23 @@ public sealed class DesignerView : UserControl
         if (_primary < 0 || _primary >= _doc.Count) { _status.Text = "no selection"; return; }
         if (_applyingProperties) return;
 
+        // 外观值先校验，避免其他字段已写入后才发现颜色/字号无效。
+        if (!DesignCodec.TryParseColor(_foregroundBox.Text, out var foreground))
+        {
+            _status.Text = "Foreground 格式无效：用 #RRGGBB / #AARRGGBB，或留空";
+            return;
+        }
+        if (!DesignCodec.TryParseColor(_backgroundBox.Text, out var background))
+        {
+            _status.Text = "Background 格式无效：用 #RRGGBB / #AARRGGBB，或留空";
+            return;
+        }
+        if (!TryParseFontSize(_fontSizeBox.Text, out var fontSize))
+        {
+            _status.Text = "FontSize 需为非负数字（像素），或留空";
+            return;
+        }
+
         _applyingProperties = true;
         try
         {
@@ -1327,6 +1380,9 @@ public sealed class DesignerView : UserControl
                 item.MaxLength = Math.Max(0, ParseInt(_maxLengthBox.Text, item.MaxLength));
             if (item.Kind == DesignItemKind.Button)
                 item.DialogResult = DesignCodec.NormalizeDialogResult(_dialogResultBox.Text);
+            item.Foreground = foreground;
+            item.Background = background;
+            item.FontSize = fontSize;
             _status.Text = "applied";
             Refresh();
         }
@@ -1372,6 +1428,9 @@ public sealed class DesignerView : UserControl
     {
         _canvas.Width = _doc.Width;
         _canvas.Height = _doc.Height;
+        _canvas.Background = _doc.Background == 0
+            ? CanvasBg
+            : new SolidColorBrush(DesignColors.ToColor(_doc.Background));
         _formTitle.Text = _doc.Title;
         _canvas.Children.Clear();
         _borders.Clear();
@@ -1432,6 +1491,8 @@ public sealed class DesignerView : UserControl
             _formTitleBox.Text = _doc.Title;
             _formWBox.Text = _doc.Width.ToString(CultureInfo.InvariantCulture);
             _formHBox.Text = _doc.Height.ToString(CultureInfo.InvariantCulture);
+            _formBackgroundBox.Text = DesignCodec.ColorToHex(_doc.Background);
+            UpdateColorSwatch(_formBackgroundBox);
             RefreshPropertyGrid();
             return;
         }
@@ -1452,6 +1513,13 @@ public sealed class DesignerView : UserControl
         _toolTipBox.Text = item.ToolTip;
         _maxLengthBox.Text = item.MaxLength.ToString(CultureInfo.InvariantCulture);
         _dialogResultBox.Text = item.DialogResult;
+        _foregroundBox.Text = DesignCodec.ColorToHex(item.Foreground);
+        _backgroundBox.Text = DesignCodec.ColorToHex(item.Background);
+        _fontSizeBox.Text = item.FontSize > 0
+            ? item.FontSize.ToString("0.##", CultureInfo.InvariantCulture)
+            : "";
+        UpdateColorSwatch(_foregroundBox);
+        UpdateColorSwatch(_backgroundBox);
         RefreshPropertyGrid();
     }
 
@@ -1479,6 +1547,16 @@ public sealed class DesignerView : UserControl
             rows.Add(("Top", _topBox, "相对窗体客户区上边距（像素）。"));
             rows.Add(("Width", _wBox, "控件宽度（像素）。"));
             rows.Add(("Height", _hBox, "控件高度（像素）。"));
+            rows.Add(("Background", _backgroundEditor,
+                "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
+            rows.Add(("FontSize", _fontSizeBox,
+                item.Kind == DesignItemKind.ScrollViewer
+                    ? "内容文本字号（像素；留空 = 默认 15）。"
+                    : "字号（像素；留空 = 主题默认 15）。"));
+            rows.Add(("Foreground", _foregroundEditor,
+                item.Kind == DesignItemKind.ScrollViewer
+                    ? "内容文本颜色（#RRGGBB / #AARRGGBB；留空 = 默认）。"
+                    : "文字颜色（#RRGGBB / #AARRGGBB；留空 = 主题默认）。"));
 
             if (item.Kind is DesignItemKind.TextBlock or DesignItemKind.TextBox or DesignItemKind.Button
                 or DesignItemKind.CheckBox or DesignItemKind.RadioButton)
@@ -1520,6 +1598,8 @@ public sealed class DesignerView : UserControl
             rows.Add(("Title", _formTitleBox, "窗体标题。"));
             rows.Add(("Width", _formWBox, "窗体客户区宽度（像素）。"));
             rows.Add(("Height", _formHBox, "窗体客户区高度（像素）。"));
+            rows.Add(("Background", _formBackgroundEditor,
+                "窗体背景色（#RRGGBB / #AARRGGBB；留空 = 主题 WindowBg）。"));
         }
 
         if (_alphaSort)
@@ -1923,6 +2003,52 @@ public sealed class DesignerView : UserControl
         VerticalAlignment = VerticalAlignment.Center,
     };
 
+    /// <summary>颜色编辑行：左侧文本框 + 右侧色块（留空/无效 = 透明）。</summary>
+    private Control BuildColorEditor(TextBox box)
+    {
+        var swatch = new Border
+        {
+            Width = 18,
+            Height = 18,
+            Margin = new Thickness(4, 0, 0, 0),
+            BorderThickness = new Thickness(1),
+            BorderBrush = new SolidColorBrush(Color.Parse("#5A5A5A")),
+            CornerRadius = new CornerRadius(2),
+            Background = Brushes.Transparent,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _colorSwatches[box] = swatch;
+
+        var panel = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(swatch, Dock.Right);
+        panel.Children.Add(swatch);
+        panel.Children.Add(box);
+        box.TextChanged += (_, _) => UpdateColorSwatch(box);
+        return panel;
+    }
+
+    private void UpdateColorSwatch(TextBox box)
+    {
+        if (!_colorSwatches.TryGetValue(box, out var swatch)) return;
+
+        var text = box.Text?.Trim() ?? "";
+        if (text.Length > 0 && DesignCodec.TryParseColor(text, out var abgr))
+            swatch.Background = new SolidColorBrush(DesignColors.ToColor(abgr));
+        else
+            swatch.Background = Brushes.Transparent;
+    }
+
+    private static bool TryParseFontSize(string? text, out double value)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+        {
+            value = 0;
+            return true;
+        }
+        return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0;
+    }
+
     private Control PropertyRow(string name, Control editor, string description)
     {
         // 编辑器（TextBox 等）在多次重建间复用：先脱离旧父级，避免“已有 visual parent”异常。
@@ -1983,6 +2109,12 @@ public sealed class DesignerView : UserControl
         if (_primary >= 0 && _primary < _doc.Count) return; // 仅窗体根节点
         if (_applyingProperties) return;
 
+        if (!DesignCodec.TryParseColor(_formBackgroundBox.Text, out var background))
+        {
+            _status.Text = "Background 格式无效：用 #RRGGBB / #AARRGGBB，或留空";
+            return;
+        }
+
         _applyingProperties = true;
         try
         {
@@ -1992,6 +2124,7 @@ public sealed class DesignerView : UserControl
                 _doc.Title = title;
             _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
             _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
+            _doc.Background = background;
             _formTitle.Text = _doc.Title;
             Refresh();
         }

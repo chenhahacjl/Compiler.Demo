@@ -117,8 +117,8 @@ function Main(): i32
 
 | 类型 | 说明 |
 |------|------|
-| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
-| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
+| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`（继承自 `UIElement`）、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
+| `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Foreground/Background`（ABGR `i32`，`0` = 主题默认/透明）、`FontSize`（像素，`0` = 默认）、`TextColor/FontHeight/DrawText`（外观绘制辅助）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
 | `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
 | `ContainerControl` | `ScrollableControl` 派生：`ActiveControl`（唯一焦点源）、`SetActiveControl`/`ClearActiveControl`、`OnActiveControlChanged` 扩展点 |
@@ -133,8 +133,8 @@ function Main(): i32
 | `FormWindowState` | `Normal/Minimized/Maximized`（映射 `ShowWindow` 的 1/2/3） |
 | `Min/Max` | `UIElement.MinWidth/MinHeight/MaxWidth/MaxHeight`（0 = 不限制） |
 | `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
-| `Border` | `Content`、`Padding`、`Background`、`BorderColor` |
-| `TextBlock` | `Text`、`Foreground` |
+| `Border` | `Content`、`Padding`、`BorderColor`；`Background` 继承自 `UIElement` |
+| `TextBlock` | `Text`；`Foreground/FontSize` 继承自 `UIElement` |
 | `Button` | `Content`、`Click` 事件 `(Object, EventArgs)`、`PerformClick()`、`DialogResult`；点击/Enter/Space 触发；`Command` 仅旧文件兼容 |
 | `DialogResult` | `None/OK/Cancel/Abort/Retry/Ignore/Yes/No`（数值与 WinForms 一致） |
 | `TextBox` | `Text`/`MaxLength`/`TextChanged`；点击落位、拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、IME 组合预览、水平滚动 |
@@ -159,6 +159,24 @@ function Main(): i32
 | `Dispatcher` / `DispatcherTimer` | UI 线程优先级队列（`Post/ProcessQueue`）与计时器（`Interval/Start/Stop`，错过的周期合并） |
 
 集合：`UIElement.Children` 为 `UIElementCollection`（`Add/Remove/Clear/Count` + `this[i]`）。
+
+### 3.1 外观属性（继承自 `UIElement`）
+
+- `Foreground` / `Background`：ABGR `i32`，用 `ImGuiStyle.Abgr(r, g, b, a)` 打包；`0` 表示该控件的主题默认
+  （`TextBlock`/`Border` 的背景为透明）。
+- `FontSize`：像素；`0` = 运行时默认 15（行高 18）；正值最小 6，行高按 `size * 1.2`。
+- 已消费这些属性的控件：`TextBlock`、`Button`、`TextBox`、`CheckBox`、`RadioButton`、`ComboBox`、
+  `ListBox`（行高随字号扩展）、`Border`、`Window`。文字裁剪始终按控件 `Bounds`。
+- `ScrollViewer` 本身不绘制文字：给 `ScrollViewer` 设置前景/字号时，请设到其内容上
+  （`scroll.Content.Foreground` / `scroll.Content.FontSize`），设计器会自动这样生成。
+- 程序化修改颜色/字号会调用 `InvalidateVisual()`，无需手工 `Invalidate()`。
+
+```cocoa
+var label = new TextBlock()
+label.Text = "Hello"
+label.Foreground = ImGuiStyle.Abgr(120, 200, 255, 255)
+label.FontSize = f32(22.0)
+```
 
 ## 4. 输入与焦点
 
@@ -270,8 +288,8 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 
 | 类型 | 说明 |
 |------|------|
-| `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height` + 控件列表、`AddItem(kind)`/`RemoveAt` |
-| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text/SelectedIndex`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox） |
+| `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height/Background` + 控件列表、`AddItem(kind)`/`RemoveAt` |
+| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text/SelectedIndex/Foreground/Background/FontSize`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox） |
 | `DesignCodeWriter` | 生成 `Form.Design.co`（`partial class` + 控件字段 + `InitializeComponent()`；不含基类/构造函数/事件） |
 | `DesignCodeWriter.ToUserCode` | 生成用户 partial 骨架（基类 + 构造函数调用 `InitializeComponent()`），仅在文件不存在时写入 |
 | `DesignCodeReader` | 行级受限解析回读（兼容新分层格式与旧 `extends Window`/`var` 格式） |
@@ -279,6 +297,25 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 | `DesignHistory` | 文档快照撤销/重做栈（`Record/Undo/Redo`，新编辑清空 redo） |
 | `HierarchyView` | 层级列表（`Control`）：按文档顺序列出控件，点击选中（Ctrl 多选）、**上下拖动重排** |
 | `PropertyView` | 属性只读面板（`Control`）：每帧显示主选中控件的字段；多选时显示 `Selected: N` |
+
+外观属性（设计期）：
+
+- 属性面板的 `Background`（窗体根节点也有一项）/ `FontSize` / `Foreground` 可编辑；
+  留空 = 主题默认。颜色支持 `#RRGGBB`（alpha=255）、`#AARRGGBB`、`ImGuiStyle.Abgr(...)`
+  和 ABGR 十进制；右侧色块实时预览，无效输入会在状态栏提示且不写入文档。
+- 字号单位为像素；设计器画布默认按 13px 预览未设置字号的控件，自定义字号按实际值绘制。
+- 画布预览与 `.Design.co` 往返保持一致；生成的代码只写非默认值，例如：
+
+```cocoa
+Background = ImGuiStyle.Abgr(32, 40, 48, 255)          // 窗体
+button1.Foreground = ImGuiStyle.Abgr(255, 209, 102, 255)
+button1.Background = ImGuiStyle.Abgr(58, 95, 138, 255)
+button1.FontSize = f32(18.0)
+scroll1.Content.Foreground = ImGuiStyle.Abgr(224, 224, 224, 255)  // ScrollViewer 写到内容
+scroll1.Content.FontSize = f32(16.0)
+```
+
+- 设计器内 `Ctrl+S`（标签页或 `--designer` 独立窗口）会先提交当前属性文本框里的输入，再保存。
 
 生成代码形态（P5 分层：设计器文件与用户文件分离）：
 
@@ -365,8 +402,11 @@ namespace DesignerDemo
   - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
   - 右键控件：置于顶层/底层（Z 顺序）、剪切/复制/粘贴/删除、属性；右键画布空白可粘贴。
   - 属性除 Name/Left/Top/Width/Height/Text/Items/SelectedIndex/Focusable 外，还有
+    Background/FontSize/Foreground（窗体另有 Background）、
     Visible/Enabled/ToolTip、CheckBox/RadioButton 的 Checked、TextBox 的 MaxLength、
     Button 的 DialogResult；只写非默认值。
+  - 颜色输入 `#RRGGBB` / `#AARRGGBB`（留空 = 默认），字号单位像素（留空 = 默认 15）；
+    画布按实际颜色/字号预览，Ctrl+S 先提交当前字段再保存。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -408,6 +448,7 @@ namespace DesignerDemo
 | R8 | ✅ `ListBox`：条目/选中/键盘/鼠标/滚轮/滚动条/`SelectedIndexChanged`；设计器支持 ListBox（2026-12-10） |
 | R9 | ✅ 对话框：`ShowDialog`/`Owner`/`DialogResult`/`AcceptButton`/`CancelButton`、`Button.Click`/`DialogResult`、嵌套模态循环与宿主工厂；`ShowDialogOutcome`（WPF `bool?` 等价三态）（2026-12-10） |
 | R9.1 | ✅ 设计器补全：右键 Z 顺序（置顶/置底）、剪贴板菜单、ListBox 预览/属性、Visible/Enabled/ToolTip/Checked/MaxLength/DialogResult 属性（2026-12-11） |
+| R9.2 | ✅ 外观属性：`UIElement.Foreground/Background/FontSize`、Skia 单段字号文本、设计器颜色/字号编辑与画布预览、`.Design.co` 往返（2026-12-15） |
 
 ## 9. 渲染调度（P2）
 

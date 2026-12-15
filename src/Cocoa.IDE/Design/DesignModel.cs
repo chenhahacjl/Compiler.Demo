@@ -58,6 +58,15 @@ public sealed class DesignItem
     /// <summary>Button 的对话框返回值（None/OK/Cancel/...；None 时不生成）。</summary>
     public string DialogResult { get; set; } = "None";
 
+    /// <summary>文字颜色（ImGuiStyle.Abgr 的 ABGR 整数；0 = 主题默认）。</summary>
+    public int Foreground { get; set; }
+
+    /// <summary>背景颜色（0 = 控件主题默认；TextBlock 默认透明）。</summary>
+    public int Background { get; set; }
+
+    /// <summary>字号（像素；0 = 主题默认 15）。</summary>
+    public double FontSize { get; set; }
+
     public string TypeName => Kind switch
     {
         DesignItemKind.TextBlock => "TextBlock",
@@ -90,6 +99,9 @@ public sealed class DesignItem
             ToolTip = ToolTip,
             MaxLength = MaxLength,
             DialogResult = DialogResult,
+            Foreground = Foreground,
+            Background = Background,
+            FontSize = FontSize,
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;
@@ -107,6 +119,9 @@ public sealed class DesignDocument
     public string Title { get; set; } = "Form1";
     public int Width { get; set; } = 640;
     public int Height { get; set; } = 480;
+
+    /// <summary>窗体背景色（0 = 主题 WindowBg）。</summary>
+    public int Background { get; set; }
 
     /// <summary>窗体级事件：事件名 → 处理器函数名（Load / Shown / FormClosing / FormClosed）。</summary>
     public Dictionary<string, string> Events { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -219,6 +234,7 @@ public sealed class DesignDocument
             Title = Title,
             Width = Width,
             Height = Height,
+            Background = Background,
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;

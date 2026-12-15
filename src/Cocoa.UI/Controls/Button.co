@@ -62,7 +62,7 @@ namespace System.UI.Controls
 
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(MeasureText(_content) + f32(24.0), f32(28.0))
+            SetDesired(MeasureText(_content) + f32(24.0), FontHeight() + f32(10.0))
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -73,14 +73,21 @@ namespace System.UI.Controls
             }
 
             var fill = ctx.Color(3)
-            if _pressed || IsHovered
+            if _background != 0
             {
-                fill = ctx.Color(4)
+                fill = _background
             }
-
-            if !IsEnabled
+            else
             {
-                fill = ctx.Color(7)
+                if _pressed || IsHovered
+                {
+                    fill = ctx.Color(4)
+                }
+
+                if !IsEnabled
+                {
+                    fill = ctx.Color(7)
+                }
             }
 
             ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, fill)
@@ -90,10 +97,10 @@ namespace System.UI.Controls
                 ctx.StrokeRect(_bounds.X - f32(2.0), _bounds.Y - f32(2.0), _bounds.Width + f32(4.0), _bounds.Height + f32(4.0), ctx.Color(12))
             }
 
-            let tw = ctx.MeasureText(_content)
+            let tw = ctx.MeasureTextSized(_content, _fontSize)
             let tx = _bounds.X + (_bounds.Width - tw) * f32(0.5)
-            let ty = _bounds.Y + (_bounds.Height - f32(18.0)) * f32(0.5)
-            ctx.Text(tx, ty, ctx.Color(0), _content)
+            let ty = _bounds.Y + (_bounds.Height - FontHeight()) * f32(0.5)
+            DrawText(ctx, tx, ty, _content)
         }
 
         public override function OnPointerDown(x: f32, y: f32): void

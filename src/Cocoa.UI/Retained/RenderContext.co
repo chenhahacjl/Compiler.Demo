@@ -52,6 +52,11 @@ namespace System.UI
             _drawList.AddText(x, y, color, text)
         }
 
+        public function TextSized(x: f32, y: f32, color: i32, text: string, size: f32): void
+        {
+            _drawList.AddTextSized(x, y, color, text, size)
+        }
+
         /// <summary>不透明覆盖层：隐藏该矩形下已登记的底层文本（弹层背景用）。</summary>
         public function OccludeText(x: f32, y: f32, w: f32, h: f32): void
         {
@@ -66,6 +71,16 @@ namespace System.UI
             }
 
             return _textEngine.Measure(text)
+        }
+
+        public function MeasureTextSized(text: string, size: f32): f32
+        {
+            if _textEngine == null
+            {
+                return f32(text.Length) * f32(8.0)
+            }
+
+            return _textEngine.MeasureSized(text, size)
         }
 
         public function PushClip(x: f32, y: f32, w: f32, h: f32): void
@@ -91,6 +106,16 @@ namespace System.UI
 
         public function TextHeight(): f32
         {
+            return f32(18.0)
+        }
+
+        public function TextHeightSized(size: f32): f32
+        {
+            if size > f32(0.0)
+            {
+                return size * f32(1.2)
+            }
+
             return f32(18.0)
         }
     }

@@ -133,6 +133,11 @@ namespace System.UI.Controls
                 return
             }
 
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
             ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
             RenderChildren(ctx)
             ctx.PopClip()
