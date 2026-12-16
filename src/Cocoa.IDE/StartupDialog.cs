@@ -47,7 +47,7 @@ public sealed class StartupDialog : Window
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
         };
-        _listBox.ItemTemplate = new FuncDataTemplate<RecentEntry>((entry, _) => BuildRow(entry!));
+        _listBox.ItemTemplate = new FuncDataTemplate<RecentEntry>((entry, _) => BuildRow(entry));
         _listBox.DoubleTapped += (_, _) => OpenSelected();
         _listBox.ContextMenu = BuildContextMenu();
 
@@ -124,8 +124,10 @@ public sealed class StartupDialog : Window
     {
         _entries.Clear();
         var ordered = SettingsService.Current.Settings.RecentProjects
+            .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Path))
             .OrderByDescending(e => e.Pinned)
-            .ThenByDescending(e => e.LastOpenedUtc);
+            .ThenByDescending(e => e.LastOpenedUtc)
+            .ToList();
         foreach (var entry in ordered)
             _entries.Add(entry);
 
@@ -133,14 +135,27 @@ public sealed class StartupDialog : Window
             _entries.Add(new RecentEntry { Path = "（暂无最近项目，使用下方按钮新建或打开）" });
     }
 
-    private Control BuildRow(RecentEntry entry)
+    private static bool IsPlaceholder(RecentEntry? entry)
     {
-        var isPlaceholder = !entry.Path.Contains(Path.DirectorySeparatorChar) && !entry.Path.Contains('/');
-        var exists = !isPlaceholder && File.Exists(entry.Path);
+        if (entry == null) return true;
+        var path = entry.Path ?? "";
+        return path.Length == 0 ||
+               (!path.Contains(Path.DirectorySeparatorChar) && !path.Contains('/'));
+    }
+
+    private Control BuildRow(RecentEntry? entry)
+    {
+        // Avalonia 在集合清空/容器回收时可能用 null 调用模板；返回空占位避免 NRE。
+        if (entry == null)
+            return new Grid();
+
+        var rawPath = entry.Path ?? "";
+        var isPlaceholder = IsPlaceholder(entry);
+        var exists = !isPlaceholder && File.Exists(rawPath);
 
         var name = new TextBlock
         {
-            Text = isPlaceholder ? entry.Path : Path.GetFileName(entry.Path),
+            Text = isPlaceholder ? rawPath : Path.GetFileName(rawPath),
             FontSize = 13,
             FontWeight = FontWeight.SemiBold,
             Foreground = ThemeBrushes.Brush("TextBrush", "#CCCCCC"),
@@ -149,8 +164,8 @@ public sealed class StartupDialog : Window
         var path = new TextBlock
         {
             Text = exists
-                ? entry.Path
-                : (isPlaceholder ? "" : entry.Path + "  （找不到）"),
+                ? rawPath
+                : (isPlaceholder ? "" : rawPath + "  （找不到）"),
             FontSize = 11,
             Foreground = exists
                 ? ThemeBrushes.Brush("SubtleTextBrush", "#999999")
@@ -230,7 +245,14 @@ public sealed class StartupDialog : Window
         return menu;
     }
 
-    private RecentEntry? Current => _listBox.SelectedItem as RecentEntry;
+    private RecentEntry? Current
+    {
+        get
+        {
+            var entry = _listBox.SelectedItem as RecentEntry;
+            return IsPlaceholder(entry) ? null : entry;
+        }
+    }
 
     private void OpenSelected()
     {
