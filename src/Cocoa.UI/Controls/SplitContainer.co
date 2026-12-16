@@ -1,0 +1,398 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// SplitContainer —— 可拖动分隔条的双面板容器（WinForms SplitContainer 简化面）：
+//   Panel1/Panel2 为两个子 Panel；Orientation.Vertical = 左右分栏（默认），
+//   Orientation.Horizontal = 上下分栏；SplitterDistance 可拖动调整并钳制 MinSize。
+
+namespace System.UI.Controls
+{
+    public class SplitContainer extends Control
+    {
+        private field _orientation: Orientation
+        private field _splitterDistance: f32
+        private field _splitterWidth: f32
+        private field _panel1: Panel
+        private field _panel2: Panel
+        private field _panel1MinSize: f32
+        private field _panel2MinSize: f32
+        private field _splitterFixed: bool
+        private field _dragging: bool
+        private field _splitX: f32
+        private field _splitY: f32
+        private field _splitW: f32
+        private field _splitH: f32
+
+        public constructor()
+        {
+            Focusable = false
+            _orientation = Orientation.Vertical
+            _splitterDistance = f32(100.0)
+            _splitterWidth = f32(4.0)
+            _panel1MinSize = f32(0.0)
+            _panel2MinSize = f32(0.0)
+            _splitterFixed = false
+            _dragging = false
+            _splitX = f32(0.0)
+            _splitY = f32(0.0)
+            _splitW = f32(0.0)
+            _splitH = f32(0.0)
+
+            _panel1 = new Panel()
+            _panel1.Name = "Panel1"
+            _panel2 = new Panel()
+            _panel2.Name = "Panel2"
+            _children.Add(_panel1)
+            _children.Add(_panel2)
+        }
+
+        public property Panel1: Panel
+        {
+            get
+            {
+                return _panel1
+            }
+        }
+
+        public property Panel2: Panel
+        {
+            get
+            {
+                return _panel2
+            }
+        }
+
+        public property Orientation: Orientation
+        {
+            get
+            {
+                return _orientation
+            }
+            set
+            {
+                if _orientation != value
+                {
+                    _orientation = value
+                    InvalidateMeasure()
+                }
+            }
+        }
+
+        public property SplitterDistance: f32
+        {
+            get
+            {
+                return _splitterDistance
+            }
+            set
+            {
+                var v = value
+                if v < f32(0.0)
+                {
+                    v = f32(0.0)
+                }
+
+                _splitterDistance = v
+                InvalidateMeasure()
+            }
+        }
+
+        public property SplitterWidth: f32
+        {
+            get
+            {
+                return _splitterWidth
+            }
+            set
+            {
+                var v = value
+                if v < f32(1.0)
+                {
+                    v = f32(1.0)
+                }
+
+                _splitterWidth = v
+                InvalidateMeasure()
+            }
+        }
+
+        public property Panel1MinSize: f32
+        {
+            get
+            {
+                return _panel1MinSize
+            }
+            set
+            {
+                var v = value
+                if v < f32(0.0)
+                {
+                    v = f32(0.0)
+                }
+
+                _panel1MinSize = v
+                InvalidateMeasure()
+            }
+        }
+
+        public property Panel2MinSize: f32
+        {
+            get
+            {
+                return _panel2MinSize
+            }
+            set
+            {
+                var v = value
+                if v < f32(0.0)
+                {
+                    v = f32(0.0)
+                }
+
+                _panel2MinSize = v
+                InvalidateMeasure()
+            }
+        }
+
+        public property IsSplitterFixed: bool
+        {
+            get
+            {
+                return _splitterFixed
+            }
+            set
+            {
+                _splitterFixed = value
+            }
+        }
+
+        private function ClampDistance(total: f32): f32
+        {
+            var d = _splitterDistance
+            var maxD = total - _splitterWidth - _panel2MinSize
+            if maxD < _panel1MinSize
+            {
+                maxD = _panel1MinSize
+            }
+
+            if maxD < f32(0.0)
+            {
+                maxD = f32(0.0)
+            }
+
+            if d < _panel1MinSize
+            {
+                d = _panel1MinSize
+            }
+
+            if d > maxD
+            {
+                d = maxD
+            }
+
+            return d
+        }
+
+        private function LayoutPanels(): void
+        {
+            if _orientation == Orientation.Vertical
+            {
+                let total = _bounds.Width
+                let d = ClampDistance(total)
+                var p2w = total - d - _splitterWidth
+                if p2w < f32(0.0)
+                {
+                    p2w = f32(0.0)
+                }
+
+                _panel1.Arrange(_bounds.X, _bounds.Y, d, _bounds.Height)
+                _splitX = _bounds.X + d
+                _splitY = _bounds.Y
+                _splitW = _splitterWidth
+                _splitH = _bounds.Height
+                _panel2.Arrange(_splitX + _splitterWidth, _bounds.Y, p2w, _bounds.Height)
+            }
+            else
+            {
+                let total = _bounds.Height
+                let d = ClampDistance(total)
+                var p2h = total - d - _splitterWidth
+                if p2h < f32(0.0)
+                {
+                    p2h = f32(0.0)
+                }
+
+                _panel1.Arrange(_bounds.X, _bounds.Y, _bounds.Width, d)
+                _splitX = _bounds.X
+                _splitY = _bounds.Y + d
+                _splitW = _bounds.Width
+                _splitH = _splitterWidth
+                _panel2.Arrange(_bounds.X, _splitY + _splitterWidth, _bounds.Width, p2h)
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            _panel1.MeasureIn(availableW, availableH)
+            _panel2.MeasureIn(availableW, availableH)
+            var w = f32(300.0)
+            var h = f32(200.0)
+            if _orientation == Orientation.Vertical
+            {
+                let needW = _panel1.OuterWidth + _splitterWidth + _panel2.OuterWidth
+                if needW > w
+                {
+                    w = needW
+                }
+            }
+            else
+            {
+                let needH = _panel1.OuterHeight + _splitterWidth + _panel2.OuterHeight
+                if needH > h
+                {
+                    h = needH
+                }
+            }
+
+            SetDesired(w, h)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            LayoutPanels()
+        }
+
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            RenderChildren(ctx)
+            var fill = ctx.Color(10)
+            if _dragging
+            {
+                fill = ctx.Color(5)
+            }
+
+            ctx.FillRect(_splitX, _splitY, _splitW, _splitH, fill)
+            ctx.StrokeRect(_splitX, _splitY, _splitW, _splitH, ctx.Color(2))
+            if _orientation == Orientation.Vertical
+            {
+                let cx = _splitX + _splitW * f32(0.5)
+                let cy = _splitY + _splitH * f32(0.5)
+                ctx.FillRect(cx - f32(1.0), cy - f32(8.0), f32(2.0), f32(16.0), ctx.Color(11))
+            }
+            else
+            {
+                let cx = _splitX + _splitW * f32(0.5)
+                let cy = _splitY + _splitH * f32(0.5)
+                ctx.FillRect(cx - f32(8.0), cy - f32(1.0), f32(16.0), f32(2.0), ctx.Color(11))
+            }
+        }
+
+        private function InSplitter(x: f32, y: f32): bool
+        {
+            return x >= _splitX && x <= _splitX + _splitW && y >= _splitY && y <= _splitY + _splitH
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if !IsEnabled || IsSplitterFixed
+            {
+                return
+            }
+
+            if InSplitter(x, y)
+            {
+                _dragging = true
+                InvalidateVisual()
+            }
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if !_dragging || IsSplitterFixed
+            {
+                return
+            }
+
+            if _orientation == Orientation.Vertical
+            {
+                var d = x - _bounds.X
+                let total = _bounds.Width
+                var maxD = total - _splitterWidth - _panel2MinSize
+                if maxD < _panel1MinSize
+                {
+                    maxD = _panel1MinSize
+                }
+
+                if d < _panel1MinSize
+                {
+                    d = _panel1MinSize
+                }
+
+                if d > maxD
+                {
+                    d = maxD
+                }
+
+                if d < f32(0.0)
+                {
+                    d = f32(0.0)
+                }
+
+                if d != _splitterDistance
+                {
+                    _splitterDistance = d
+                    InvalidateMeasure()
+                }
+            }
+            else
+            {
+                var d = y - _bounds.Y
+                let total = _bounds.Height
+                var maxD = total - _splitterWidth - _panel2MinSize
+                if maxD < _panel1MinSize
+                {
+                    maxD = _panel1MinSize
+                }
+
+                if d < _panel1MinSize
+                {
+                    d = _panel1MinSize
+                }
+
+                if d > maxD
+                {
+                    d = maxD
+                }
+
+                if d < f32(0.0)
+                {
+                    d = f32(0.0)
+                }
+
+                if d != _splitterDistance
+                {
+                    _splitterDistance = d
+                    InvalidateMeasure()
+                }
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            if _dragging
+            {
+                _dragging = false
+                InvalidateVisual()
+            }
+        }
+    }
+}

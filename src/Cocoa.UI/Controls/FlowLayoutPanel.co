@@ -1,0 +1,278 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// FlowLayoutPanel —— 流式布局容器（WinForms FlowLayoutPanel 简化面）：
+//   按 FlowDirection 依次排列子元素，WrapContents 为 true 时自动换行/换列。
+
+namespace System.UI.Controls
+{
+    public enum FlowDirection
+    {
+        LeftToRight = 0,
+        TopDown = 1,
+        RightToLeft = 2,
+        BottomUp = 3,
+    }
+
+    public class FlowLayoutPanel extends Panel
+    {
+        private field _flowDirection: FlowDirection
+        private field _wrapContents: bool
+
+        public constructor()
+        {
+            _flowDirection = FlowDirection.LeftToRight
+            _wrapContents = true
+        }
+
+        public property FlowDirection: FlowDirection
+        {
+            get
+            {
+                return _flowDirection
+            }
+            set
+            {
+                _flowDirection = value
+                InvalidateMeasure()
+            }
+        }
+
+        public property WrapContents: bool
+        {
+            get
+            {
+                return _wrapContents
+            }
+            set
+            {
+                _wrapContents = value
+                InvalidateMeasure()
+            }
+        }
+
+        private function IsHorizontal(): bool
+        {
+            return _flowDirection == FlowDirection.LeftToRight || _flowDirection == FlowDirection.RightToLeft
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var totalW = f32(0.0)
+            var totalH = f32(0.0)
+            var lineMain = f32(0.0)
+            var lineCross = f32(0.0)
+            var horizontal = IsHorizontal()
+            var limitMain = availableW
+            if !horizontal
+            {
+                limitMain = availableH
+            }
+
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                child.MeasureIn(availableW, availableH)
+                let ow = child.OuterWidth
+                let oh = child.OuterHeight
+                var main = ow
+                var cross = oh
+                if !horizontal
+                {
+                    main = oh
+                    cross = ow
+                }
+
+                if _wrapContents && lineMain > f32(0.0) && limitMain > f32(0.0) && lineMain + main > limitMain
+                {
+                    if horizontal
+                    {
+                        if lineMain > totalW
+                        {
+                            totalW = lineMain
+                        }
+
+                        totalH = totalH + lineCross
+                    }
+                    else
+                    {
+                        if lineMain > totalH
+                        {
+                            totalH = lineMain
+                        }
+
+                        totalW = totalW + lineCross
+                    }
+
+                    lineMain = f32(0.0)
+                    lineCross = f32(0.0)
+                }
+
+                lineMain = lineMain + main
+                if cross > lineCross
+                {
+                    lineCross = cross
+                }
+
+                i = i + 1
+            }
+
+            if horizontal
+            {
+                if lineMain > totalW
+                {
+                    totalW = lineMain
+                }
+
+                totalH = totalH + lineCross
+            }
+            else
+            {
+                if lineMain > totalH
+                {
+                    totalH = lineMain
+                }
+
+                totalW = totalW + lineCross
+            }
+
+            SetDesired(totalW, totalH)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _flowDirection == FlowDirection.LeftToRight
+            {
+                ArrangeLeftToRight(x, y, w, h)
+            }
+            else if _flowDirection == FlowDirection.TopDown
+            {
+                ArrangeTopDown(x, y, w, h)
+            }
+            else if _flowDirection == FlowDirection.RightToLeft
+            {
+                ArrangeRightToLeft(x, y, w, h)
+            }
+            else
+            {
+                ArrangeBottomUp(x, y, w, h)
+            }
+        }
+
+        private function ArrangeLeftToRight(x: f32, y: f32, w: f32, h: f32): void
+        {
+            var cx = x
+            var cy = y
+            var rowH = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let ow = child.OuterWidth
+                let oh = child.OuterHeight
+                if _wrapContents && cx > x && cx + ow > x + w
+                {
+                    cx = x
+                    cy = cy + rowH
+                    rowH = f32(0.0)
+                }
+
+                child.ArrangeIn(cx, cy, ow, oh)
+                cx = cx + ow
+                if oh > rowH
+                {
+                    rowH = oh
+                }
+
+                i = i + 1
+            }
+        }
+
+        private function ArrangeTopDown(x: f32, y: f32, w: f32, h: f32): void
+        {
+            var cx = x
+            var cy = y
+            var colW = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let ow = child.OuterWidth
+                let oh = child.OuterHeight
+                if _wrapContents && cy > y && cy + oh > y + h
+                {
+                    cy = y
+                    cx = cx + colW
+                    colW = f32(0.0)
+                }
+
+                child.ArrangeIn(cx, cy, ow, oh)
+                cy = cy + oh
+                if ow > colW
+                {
+                    colW = ow
+                }
+
+                i = i + 1
+            }
+        }
+
+        private function ArrangeRightToLeft(x: f32, y: f32, w: f32, h: f32): void
+        {
+            var right = x + w
+            var cy = y
+            var rowH = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let ow = child.OuterWidth
+                let oh = child.OuterHeight
+                if _wrapContents && right < x + w && right - ow < x
+                {
+                    right = x + w
+                    cy = cy + rowH
+                    rowH = f32(0.0)
+                }
+
+                child.ArrangeIn(right - ow, cy, ow, oh)
+                right = right - ow
+                if oh > rowH
+                {
+                    rowH = oh
+                }
+
+                i = i + 1
+            }
+        }
+
+        private function ArrangeBottomUp(x: f32, y: f32, w: f32, h: f32): void
+        {
+            var bottom = y + h
+            var cx = x
+            var colW = f32(0.0)
+            var i: i32 = 0
+            while i < _children.Count
+            {
+                let child = _children[i]
+                let ow = child.OuterWidth
+                let oh = child.OuterHeight
+                if _wrapContents && bottom < y + h && bottom - oh < y
+                {
+                    bottom = y + h
+                    cx = cx + colW
+                    colW = f32(0.0)
+                }
+
+                child.ArrangeIn(cx, bottom - oh, ow, oh)
+                bottom = bottom - oh
+                if ow > colW
+                {
+                    colW = ow
+                }
+
+                i = i + 1
+            }
+        }
+    }
+}

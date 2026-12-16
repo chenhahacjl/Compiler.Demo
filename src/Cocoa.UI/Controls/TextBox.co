@@ -1,7 +1,9 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
-// TextBox —— 单行文本输入（WPF TextBox 最小面）：
+// TextBox —— 文本输入（WPF TextBox 简化面）：
 // 点击落位/拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
 // IME 组合预览、超宽水平滚动、焦点边框。
+// R9.14 扩展：Multiline（多行/换行/上下行移动/纵向滚动）、PasswordChar（掩码）、
+// ReadOnly（只读可选中复制）、SelectionStart/SelectionLength/SelectedText/SelectAll。
 
 using System.Syscall
 
@@ -15,11 +17,15 @@ namespace System.UI.Controls
         private field _sel: i32
         private field _anchor: i32
         private field _scroll: f32
+        private field _scrollY: f32
         private field _dragging: bool
         private field _composition: string
         private field _compositionCaret: i32
         private field _maxLength: i32
         private field _changeCommand: ICommand
+        private field _multiline: bool
+        private field _readOnly: bool
+        private field _passwordChar: char
 
         public constructor()
         {
@@ -29,11 +35,15 @@ namespace System.UI.Controls
             _sel = 0
             _anchor = 0
             _scroll = f32(0.0)
+            _scrollY = f32(0.0)
             _dragging = false
             _composition = ""
             _compositionCaret = 0
             _maxLength = 128
             _changeCommand = null
+            _multiline = false
+            _readOnly = false
+            _passwordChar = (char)0
         }
 
         /// <summary>文本变化时执行（可选，替代 WPF TextChanged）。</summary>
@@ -72,12 +82,127 @@ namespace System.UI.Controls
             }
         }
 
+        /// <summary>多行输入：Enter 插入换行，支持上下行移动与纵向滚动。</summary>
+        public property Multiline: bool
+        {
+            get
+            {
+                return _multiline
+            }
+            set
+            {
+                if _multiline != value
+                {
+                    _multiline = value
+                    _scrollY = f32(0.0)
+                    InvalidateMeasure()
+                    InvalidateVisual()
+                }
+            }
+        }
+
+        /// <summary>只读：禁止编辑/粘贴/剪切，仍可选择、复制、移动光标。</summary>
+        public property ReadOnly: bool
+        {
+            get
+            {
+                return _readOnly
+            }
+            set
+            {
+                _readOnly = value
+            }
+        }
+
+        /// <summary>密码掩码字符（'\0' = 不掩码）；显示为掩码字符但不改变 Text。</summary>
+        public property PasswordChar: char
+        {
+            get
+            {
+                return _passwordChar
+            }
+            set
+            {
+                _passwordChar = value
+                InvalidateVisual()
+            }
+        }
+
         /// <summary>当前 IME 组合串（只读；测试/诊断用）。</summary>
         public property CompositionText: string
         {
             get
             {
                 return _composition
+            }
+        }
+
+        /// <summary>选区起点（caret/selection anchor 较小者）。</summary>
+        public property SelectionStart: i32
+        {
+            get
+            {
+                return MinValue(_caret, _sel)
+            }
+            set
+            {
+                var p = ClampValue(value, 0, _length)
+                _caret = p
+                _sel = p
+                _anchor = p
+                InvalidateVisual()
+            }
+        }
+
+        /// <summary>选区长度。</summary>
+        public property SelectionLength: i32
+        {
+            get
+            {
+                return MaxValue(_caret, _sel) - MinValue(_caret, _sel)
+            }
+            set
+            {
+                let start = MinValue(_caret, _sel)
+                var len = value
+                if len < 0
+                {
+                    len = 0
+                }
+
+                if start + len > _length
+                {
+                    len = _length - start
+                }
+
+                _sel = start
+                _caret = start + len
+                _anchor = start
+                InvalidateVisual()
+            }
+        }
+
+        /// <summary>当前选中的文本（可写：替换选区）。</summary>
+        public property SelectedText: string
+        {
+            get
+            {
+                let a = MinValue(_caret, _sel)
+                let b = MaxValue(_caret, _sel)
+                return RangeText(a, b - a)
+            }
+            set
+            {
+                if _readOnly
+                {
+                    return
+                }
+
+                DeleteSelection()
+                if value != null && value.Length > 0
+                {
+                    InsertString(value)
+                }
             }
         }
 
@@ -92,7 +217,13 @@ namespace System.UI.Controls
             }
             set
             {
-                var n = value.Length
+                var src = value
+                if src == null
+                {
+                    src = ""
+                }
+
+                var n = src.Length
                 if n > _maxLength
                 {
                     n = _maxLength
@@ -101,7 +232,18 @@ namespace System.UI.Controls
                 var i: i32 = 0
                 while i < n
                 {
-                    _buffer[i] = value[i]
+                    var ch = src[i]
+                    if !_multiline && (ch == '\r' || ch == '\n')
+                    {
+                        ch = ' '
+                    }
+
+                    if ch == '\r'
+                    {
+                        ch = '\n'
+                    }
+
+                    _buffer[i] = ch
                     i = i + 1
                 }
 
@@ -110,14 +252,196 @@ namespace System.UI.Controls
                 _sel = n
                 _anchor = n
                 _scroll = f32(0.0)
+                _scrollY = f32(0.0)
                 InvalidateMeasure()
+                InvalidateVisual()
                 NotifyChanged()
             }
         }
 
+        public function SelectAll(): void
+        {
+            _sel = 0
+            _caret = _length
+            _anchor = 0
+            InvalidateVisual()
+        }
+
         public override function Measure(availableW: f32, availableH: f32): void
         {
-            SetDesired(f32(200.0), FontHeight() + f32(6.0))
+            if _multiline
+            {
+                SetDesired(f32(200.0), FontHeight() * f32(3.0) + f32(10.0))
+            }
+            else
+            {
+                SetDesired(f32(200.0), FontHeight() + f32(6.0))
+            }
+        }
+
+        private function LineHeight(): f32
+        {
+            return FontHeight() + f32(2.0)
+        }
+
+        private function IsPassword(): bool
+        {
+            return _passwordChar != (char)0
+        }
+
+        private function MaskText(count: i32): string
+        {
+            if count <= 0
+            {
+                return ""
+            }
+
+            var buf = new char[count]
+            var i: i32 = 0
+            while i < count
+            {
+                buf[i] = _passwordChar
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        /// <summary>按显示规则返回文本（密码模式用掩码字符）。</summary>
+        private function VisibleRange(start: i32, count: i32): string
+        {
+            if IsPassword()
+            {
+                var n = count
+                if n <= 0
+                {
+                    return ""
+                }
+
+                if start < 0
+                {
+                    start = 0
+                }
+
+                if start + n > _length
+                {
+                    n = _length - start
+                }
+
+                if n <= 0
+                {
+                    return ""
+                }
+
+                return MaskText(n)
+            }
+
+            return RangeText(start, count)
+        }
+
+        private function VisiblePrefix(end: i32): string
+        {
+            return VisibleRange(0, end)
+        }
+
+        private function MeasureRange(start: i32, count: i32): f32
+        {
+            return MeasureText(VisibleRange(start, count))
+        }
+
+        private function LineStartOf(pos: i32): i32
+        {
+            var i = pos - 1
+            while i >= 0
+            {
+                if _buffer[i] == '\n'
+                {
+                    return i + 1
+                }
+
+                i = i - 1
+            }
+
+            return 0
+        }
+
+        private function LineEndOf(pos: i32): i32
+        {
+            var i = pos
+            while i < _length
+            {
+                if _buffer[i] == '\n'
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return _length
+        }
+
+        private function LineTopOf(pos: i32): i32
+        {
+            var line: i32 = 0
+            var i: i32 = 0
+            while i < pos && i < _length
+            {
+                if _buffer[i] == '\n'
+                {
+                    line = line + 1
+                }
+
+                i = i + 1
+            }
+
+            return line
+        }
+
+        private function LineCountTotal(): i32
+        {
+            var lines: i32 = 1
+            var i: i32 = 0
+            while i < _length
+            {
+                if _buffer[i] == '\n'
+                {
+                    lines = lines + 1
+                }
+
+                i = i + 1
+            }
+
+            return lines
+        }
+
+        private function RangeOfLine(line: i32): i32[]
+        {
+            var result = new i32[2]
+            var lineIndex: i32 = 0
+            var start: i32 = 0
+            var i: i32 = 0
+            while i <= _length
+            {
+                if i == _length || _buffer[i] == '\n'
+                {
+                    if lineIndex == line
+                    {
+                        result[0] = start
+                        result[1] = i
+                        return result
+                    }
+
+                    lineIndex = lineIndex + 1
+                    start = i + 1
+                }
+
+                i = i + 1
+            }
+
+            result[0] = _length
+            result[1] = _length
+            return result
         }
 
         public override function RenderCore(ctx: RenderContext): void
@@ -136,8 +460,40 @@ namespace System.UI.Controls
             {
                 fill = _background
             }
+            else if _readOnly
+            {
+                fill = ctx.Color(9)
+            }
 
             ctx.FillRect(x, y, w, h, fill)
+            ctx.PushClip(x + f32(2.0), y + f32(1.0), w - f32(4.0), h - f32(2.0))
+
+            if _multiline
+            {
+                RenderMultiline(ctx)
+            }
+            else
+            {
+                RenderSingleLine(ctx)
+            }
+
+            ctx.PopClip()
+
+            var border = ctx.Color(2)
+            if IsFocused
+            {
+                border = ctx.Color(5)
+            }
+
+            ctx.StrokeRect(x, y, w, h, border)
+        }
+
+        private function RenderSingleLine(ctx: RenderContext): void
+        {
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
 
             var comp = ""
             var compCaret = 0
@@ -150,9 +506,20 @@ namespace System.UI.Controls
             let inner = w - f32(8.0)
             let caretX = MeasurePrefix(_caret)
             let totalW = MeasurePrefix(_length)
-            let compW = ctx.MeasureTextSized(comp, _fontSize)
             let lineH = FontHeight()
             let textY = y + (h - lineH) * f32(0.5)
+            var compW = f32(0.0)
+            var compText = comp
+            if comp.Length > 0
+            {
+                if IsPassword()
+                {
+                    compText = MaskText(comp.Length)
+                }
+
+                compW = ctx.MeasureTextSized(compText, _fontSize)
+            }
+
             var scroll = _scroll
             if caretX + compW - scroll > inner
             {
@@ -181,7 +548,6 @@ namespace System.UI.Controls
             }
 
             _scroll = scroll
-            ctx.PushClip(x + f32(2.0), y + f32(1.0), w - f32(4.0), h - f32(2.0))
 
             if _caret != _sel
             {
@@ -192,40 +558,200 @@ namespace System.UI.Controls
                 ctx.FillRect(xa, textY, xb - xa, lineH, ctx.Color(5))
             }
 
-            ctx.TextSized(x + f32(4.0) - scroll, textY, TextColor(ctx), RangeText(0, _length), _fontSize)
+            ctx.TextSized(x + f32(4.0) - scroll, textY, TextColor(ctx), VisibleRange(0, _length), _fontSize)
 
             if comp.Length > 0
             {
                 let compX = x + f32(4.0) + caretX - scroll
-                ctx.TextSized(compX, textY, TextColor(ctx), comp, _fontSize)
+                ctx.TextSized(compX, textY, TextColor(ctx), compText, _fontSize)
                 ctx.FillRect(compX, textY + lineH - f32(1.0), compW, f32(1.0), ctx.Color(5))
             }
 
             if IsFocused
             {
-                let cx = x + f32(4.0) + caretX - scroll + ctx.MeasureTextSized(PrefixText(comp, compCaret), _fontSize)
+                var prefix = ""
+                if IsPassword()
+                {
+                    prefix = MaskText(compCaret)
+                }
+                else
+                {
+                    prefix = PrefixText(comp, compCaret)
+                }
+
+                let cx = x + f32(4.0) + caretX - scroll + ctx.MeasureTextSized(prefix, _fontSize)
                 ctx.FillRect(cx, textY, f32(1.0), lineH, TextColor(ctx))
             }
+        }
 
-            ctx.PopClip()
+        private function RenderMultiline(ctx: RenderContext): void
+        {
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
+            let innerW = w - f32(8.0)
+            let innerH = h - f32(4.0)
+            let lineH = LineHeight()
+            let textTop = y + f32(2.0)
+            let lineCount = LineCountTotal()
 
-            var border = ctx.Color(2)
-            if IsFocused
+            // 纵向滚动：保持光标行可见。
+            let caretLine = LineTopOf(_caret)
+            let contentH = f32(lineCount) * lineH
+            var scrollY = _scrollY
+            let caretTop = f32(caretLine) * lineH
+            if caretTop - scrollY < f32(0.0)
             {
-                border = ctx.Color(5)
+                scrollY = caretTop
             }
 
-            ctx.StrokeRect(x, y, w, h, border)
+            if caretTop + lineH - scrollY > innerH
+            {
+                scrollY = caretTop + lineH - innerH
+            }
+
+            var maxScrollY = contentH - innerH
+            if maxScrollY < f32(0.0)
+            {
+                maxScrollY = f32(0.0)
+            }
+
+            if scrollY > maxScrollY
+            {
+                scrollY = maxScrollY
+            }
+
+            if scrollY < f32(0.0)
+            {
+                scrollY = f32(0.0)
+            }
+
+            _scrollY = scrollY
+
+            // 水平滚动：保持光标在当前行可见。
+            let caretLineStart = LineStartOf(_caret)
+            let caretLineEnd = LineEndOf(_caret)
+            let caretColX = MeasureRange(caretLineStart, _caret - caretLineStart)
+            let lineW = MeasureRange(caretLineStart, caretLineEnd - caretLineStart)
+            var scroll = _scroll
+            if caretColX - scroll > innerW
+            {
+                scroll = caretColX - innerW
+            }
+
+            if caretColX - scroll < f32(0.0)
+            {
+                scroll = caretColX
+            }
+
+            var maxScroll = lineW - innerW
+            if maxScroll < f32(0.0)
+            {
+                maxScroll = f32(0.0)
+            }
+
+            if scroll > maxScroll
+            {
+                scroll = maxScroll
+            }
+
+            if scroll < f32(0.0)
+            {
+                scroll = f32(0.0)
+            }
+
+            _scroll = scroll
+
+            var comp = ""
+            var compCaret = 0
+            if IsFocused
+            {
+                comp = _composition
+                compCaret = ClampValue(_compositionCaret, 0, comp.Length)
+            }
+
+            var li: i32 = 0
+            while li < lineCount
+            {
+                let range = RangeOfLine(li)
+                let lineStart = range[0]
+                let lineEnd = range[1]
+                let lineY = textTop + f32(li) * lineH - scrollY
+                if lineY + lineH >= y && lineY <= y + h
+                {
+                    let lineX = x + f32(4.0) - scroll
+                    if _caret != _sel
+                    {
+                        let sa = MinValue(_caret, _sel)
+                        let sb = MaxValue(_caret, _sel)
+                        let a = MaxValue(sa, lineStart)
+                        let b = MinValue(sb, lineEnd)
+                        if b > a
+                        {
+                            let xa = lineX + MeasureRange(lineStart, a - lineStart)
+                            let xb = lineX + MeasureRange(lineStart, b - lineStart)
+                            ctx.FillRect(xa, lineY, xb - xa, FontHeight(), ctx.Color(5))
+                        }
+                    }
+
+                    if lineEnd > lineStart
+                    {
+                        ctx.TextSized(lineX, lineY, TextColor(ctx), VisibleRange(lineStart, lineEnd - lineStart), _fontSize)
+                    }
+
+                    if IsFocused && li == caretLine
+                    {
+                        var caretRelX = lineX + MeasureRange(lineStart, _caret - lineStart)
+                        if comp.Length > 0
+                        {
+                            var compText = comp
+                            if IsPassword()
+                            {
+                                compText = MaskText(comp.Length)
+                            }
+
+                            let compW = ctx.MeasureTextSized(compText, _fontSize)
+                            ctx.TextSized(caretRelX, lineY, TextColor(ctx), compText, _fontSize)
+                            ctx.FillRect(caretRelX, lineY + FontHeight() - f32(1.0), compW, f32(1.0), ctx.Color(5))
+                            var prefixComp = ""
+                            if IsPassword()
+                            {
+                                prefixComp = MaskText(compCaret)
+                            }
+                            else
+                            {
+                                prefixComp = PrefixText(comp, compCaret)
+                            }
+
+                            caretRelX = caretRelX + ctx.MeasureTextSized(prefixComp, _fontSize)
+                        }
+
+                        ctx.FillRect(caretRelX, lineY, f32(1.0), FontHeight(), TextColor(ctx))
+                    }
+                }
+
+                li = li + 1
+            }
         }
 
         public override function OnPointerDown(x: f32, y: f32): void
         {
             Focus()
-            var rel = x - _bounds.X - f32(4.0) + _scroll
-            _caret = CaretFromX(rel)
+            if _multiline
+            {
+                _caret = CaretFromPoint(x, y)
+            }
+            else
+            {
+                let rel = x - _bounds.X - f32(4.0) + _scroll
+                _caret = CaretFromX(rel)
+            }
+
             _sel = _caret
             _anchor = _caret
             _dragging = true
+            InvalidateVisual()
         }
 
         public override function OnPointerMove(x: f32, y: f32): void
@@ -235,9 +761,18 @@ namespace System.UI.Controls
                 return
             }
 
-            var rel = x - _bounds.X - f32(4.0) + _scroll
-            _caret = CaretFromX(rel)
+            if _multiline
+            {
+                _caret = CaretFromPoint(x, y)
+            }
+            else
+            {
+                let rel = x - _bounds.X - f32(4.0) + _scroll
+                _caret = CaretFromX(rel)
+            }
+
             _sel = _anchor
+            InvalidateVisual()
         }
 
         public override function OnPointerUp(x: f32, y: f32): void
@@ -245,13 +780,119 @@ namespace System.UI.Controls
             _dragging = false
         }
 
+        private function CaretFromPoint(x: f32, y: f32): i32
+        {
+            let lineH = LineHeight()
+            let localY = y - _bounds.Y - f32(2.0) + _scrollY
+            var line = i32(localY / lineH)
+            if line < 0
+            {
+                line = 0
+            }
+
+            let count = LineCountTotal()
+            if line >= count
+            {
+                line = count - 1
+            }
+
+            let range = RangeOfLine(line)
+            let lineStart = range[0]
+            let lineEnd = range[1]
+            let rel = x - _bounds.X - f32(4.0) + _scroll
+            var col: i32 = 0
+            if rel > f32(0.0)
+            {
+                var i = lineStart
+                while i < lineEnd
+                {
+                    let w = MeasureRange(lineStart, i - lineStart + 1)
+                    if w <= rel
+                    {
+                        col = i - lineStart + 1
+                    }
+
+                    i = i + 1
+                }
+            }
+
+            return lineStart + col
+        }
+
+        private function MoveCaret(target: i32, shift: bool): void
+        {
+            _caret = ClampValue(target, 0, _length)
+            if !shift
+            {
+                _sel = _caret
+                _anchor = _caret
+            }
+            else
+            {
+                _sel = _anchor
+            }
+
+            InvalidateVisual()
+        }
+
+        private function MoveCaretVertical(deltaLine: i32, shift: bool): void
+        {
+            let line = LineTopOf(_caret)
+            let targetLine = line + deltaLine
+            let count = LineCountTotal()
+            if targetLine < 0 || targetLine >= count
+            {
+                return
+            }
+
+            let curStart = LineStartOf(_caret)
+            let col = _caret - curStart
+            let range = RangeOfLine(targetLine)
+            let lineLen = range[1] - range[0]
+            var targetCol = col
+            if targetCol > lineLen
+            {
+                targetCol = lineLen
+            }
+
+            MoveCaret(range[0] + targetCol, shift)
+        }
+
         public override function OnKeyPressed(vk: i32): void
         {
             let ctrl = _layoutOwner != null && _layoutOwner.CtrlDown
             let shift = _layoutOwner != null && _layoutOwner.ShiftDown
 
-            if vk == 13 || vk == 27
+            if vk == 27
             {
+                if _layoutOwner != null
+                {
+                    _layoutOwner.ClearFocus()
+                }
+
+                return
+            }
+
+            if vk == 13
+            {
+                if _multiline
+                {
+                    if !_readOnly
+                    {
+                        DeleteSelection()
+                        if _length < _maxLength
+                        {
+                            InsertAt(_caret, 10)
+                            _caret = _caret + 1
+                            _sel = _caret
+                            _anchor = _caret
+                        }
+                    }
+
+                    InvalidateVisual()
+                    return
+                }
+
                 if _layoutOwner != null
                 {
                     _layoutOwner.ClearFocus()
@@ -262,9 +903,7 @@ namespace System.UI.Controls
 
             if ctrl && vk == 65
             {
-                _sel = 0
-                _caret = _length
-                _anchor = 0
+                SelectAll()
                 return
             }
 
@@ -276,14 +915,34 @@ namespace System.UI.Controls
 
             if ctrl && vk == 88
             {
-                CopySelection()
-                DeleteSelection()
+                if !_readOnly
+                {
+                    CopySelection()
+                    DeleteSelection()
+                }
+
                 return
             }
 
             if ctrl && vk == 86
             {
-                Paste()
+                if !_readOnly
+                {
+                    Paste()
+                }
+
+                return
+            }
+
+            if vk == 38 && _multiline
+            {
+                MoveCaretVertical(-1, shift)
+                return
+            }
+
+            if vk == 40 && _multiline
+            {
+                MoveCaretVertical(1, shift)
                 return
             }
 
@@ -303,6 +962,8 @@ namespace System.UI.Controls
                 {
                     _sel = _anchor
                 }
+
+                InvalidateVisual()
             }
 
             if vk == 39
@@ -321,38 +982,55 @@ namespace System.UI.Controls
                 {
                     _sel = _anchor
                 }
+
+                InvalidateVisual()
             }
 
             if vk == 36
             {
-                _caret = 0
-                if !shift
+                if _multiline
                 {
-                    _sel = 0
-                    _anchor = 0
+                    if ctrl
+                    {
+                        MoveCaret(0, shift)
+                    }
+                    else
+                    {
+                        MoveCaret(LineStartOf(_caret), shift)
+                    }
                 }
                 else
                 {
-                    _sel = _anchor
+                    MoveCaret(0, shift)
                 }
             }
 
             if vk == 35
             {
-                _caret = _length
-                if !shift
+                if _multiline
                 {
-                    _sel = _length
-                    _anchor = _length
+                    if ctrl
+                    {
+                        MoveCaret(_length, shift)
+                    }
+                    else
+                    {
+                        MoveCaret(LineEndOf(_caret), shift)
+                    }
                 }
                 else
                 {
-                    _sel = _anchor
+                    MoveCaret(_length, shift)
                 }
             }
 
             if vk == 8
             {
+                if _readOnly
+                {
+                    return
+                }
+
                 if _caret != _sel
                 {
                     DeleteSelection()
@@ -364,10 +1042,17 @@ namespace System.UI.Controls
                     _sel = _caret
                     _anchor = _caret
                 }
+
+                InvalidateVisual()
             }
 
             if vk == 46
             {
+                if _readOnly
+                {
+                    return
+                }
+
                 if _caret != _sel
                 {
                     DeleteSelection()
@@ -376,12 +1061,36 @@ namespace System.UI.Controls
                 {
                     DeleteRange(_caret, 1)
                 }
+
+                InvalidateVisual()
             }
         }
 
         public override function OnTextInput(c: i32): void
         {
-            if c < 32 || c == 127
+            if _readOnly
+            {
+                return
+            }
+
+            if c == 13
+            {
+                if !_multiline
+                {
+                    return
+                }
+
+                c = 10
+            }
+
+            if c == 10
+            {
+                if !_multiline
+                {
+                    return
+                }
+            }
+            else if c < 32 || c == 127
             {
                 return
             }
@@ -399,15 +1108,63 @@ namespace System.UI.Controls
                 _sel = _caret
                 _anchor = _caret
             }
+
+            InvalidateMeasure()
+            InvalidateVisual()
         }
 
         public override function OnComposition(text: string, caret: i32): void
         {
             _composition = text
             _compositionCaret = caret
+            if _layoutOwner != null
+            {
+                _layoutOwner.Invalidate()
+            }
         }
 
         // ─── 编辑辅助 ───
+
+        private function InsertString(text: string): void
+        {
+            var i: i32 = 0
+            while i < text.Length && _length < _maxLength
+            {
+                var ch = i32(text[i])
+                if ch == 13
+                {
+                    if _multiline
+                    {
+                        ch = 10
+                    }
+                    else
+                    {
+                        ch = 32
+                    }
+                }
+
+                if ch == 10
+                {
+                    if _multiline
+                    {
+                        InsertAt(_caret, 10)
+                        _caret = _caret + 1
+                    }
+                }
+                else if ch >= 32 && ch != 127
+                {
+                    InsertAt(_caret, ch)
+                    _caret = _caret + 1
+                }
+
+                i = i + 1
+            }
+
+            _sel = _caret
+            _anchor = _caret
+            InvalidateMeasure()
+            InvalidateVisual()
+        }
 
         private function InsertAt(pos: i32, c: i32): void
         {
@@ -529,21 +1286,7 @@ namespace System.UI.Controls
             }
 
             DeleteSelection()
-            var i: i32 = 0
-            while i < text.Length && _length < _maxLength
-            {
-                let ch = i32(text[i])
-                if ch >= 32 && ch != 127
-                {
-                    InsertAt(_caret, ch)
-                    _caret = _caret + 1
-                }
-
-                i = i + 1
-            }
-
-            _sel = _caret
-            _anchor = _caret
+            InsertString(text)
         }
 
         private function RangeText(start: i32, count: i32): string
@@ -606,7 +1349,7 @@ namespace System.UI.Controls
 
         private function MeasurePrefix(count: i32): f32
         {
-            return MeasureText(RangeText(0, count))
+            return MeasureText(VisiblePrefix(count))
         }
 
         private function CaretFromX(rel: f32): i32

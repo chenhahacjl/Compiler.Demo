@@ -1,0 +1,437 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// 通用对话框：OpenFileDialog / SaveFileDialog / FolderBrowserDialog / ColorDialog
+// （WinForms 风格属性 + DialogResult；实际 UI 由 Application.NativeDialogs 提供）。
+
+using System.UI.Platform
+
+namespace System.UI.Controls
+{
+    public class OpenFileDialog
+    {
+        private field _title: string
+        private field _filter: string
+        private field _initialDirectory: string
+        private field _fileName: string
+        private field _filterIndex: i32
+
+        public constructor()
+        {
+            _title = ""
+            _filter = "All files (*.*)|*.*"
+            _initialDirectory = ""
+            _fileName = ""
+            _filterIndex = 1
+        }
+
+        public property Title: string
+        {
+            get
+            {
+                return _title
+            }
+            set
+            {
+                if value == null
+                {
+                    _title = ""
+                }
+                else
+                {
+                    _title = value
+                }
+            }
+        }
+
+        /// <summary>WinForms 过滤器格式："Text files (*.txt)|*.txt|All files (*.*)|*.*"。</summary>
+        public property Filter: string
+        {
+            get
+            {
+                return _filter
+            }
+            set
+            {
+                if value == null || value.Length == 0
+                {
+                    _filter = "All files (*.*)|*.*"
+                }
+                else
+                {
+                    _filter = value
+                }
+            }
+        }
+
+        public property InitialDirectory: string
+        {
+            get
+            {
+                return _initialDirectory
+            }
+            set
+            {
+                if value == null
+                {
+                    _initialDirectory = ""
+                }
+                else
+                {
+                    _initialDirectory = value
+                }
+            }
+        }
+
+        /// <summary>选择的文件完整路径；ShowDialog 成功后更新。</summary>
+        public property FileName: string
+        {
+            get
+            {
+                return _fileName
+            }
+            set
+            {
+                if value == null
+                {
+                    _fileName = ""
+                }
+                else
+                {
+                    _fileName = value
+                }
+            }
+        }
+
+        public property FilterIndex: i32
+        {
+            get
+            {
+                return _filterIndex
+            }
+            set
+            {
+                _filterIndex = value
+            }
+        }
+
+        public function ShowDialog(): DialogResult
+        {
+            return ShowDialog(null)
+        }
+
+        public function ShowDialog(owner: Window): DialogResult
+        {
+            let dialogs = Application.NativeDialogs()
+            if dialogs == null
+            {
+                return DialogResult.Cancel
+            }
+
+            let path = dialogs.OpenFile(_title, _filter, _initialDirectory, _fileName)
+            if path.Length == 0
+            {
+                return DialogResult.Cancel
+            }
+
+            _fileName = path
+            return DialogResult.OK
+        }
+    }
+
+    public class SaveFileDialog
+    {
+        private field _title: string
+        private field _filter: string
+        private field _initialDirectory: string
+        private field _fileName: string
+        private field _defaultExt: string
+        private field _filterIndex: i32
+
+        public constructor()
+        {
+            _title = ""
+            _filter = "All files (*.*)|*.*"
+            _initialDirectory = ""
+            _fileName = ""
+            _defaultExt = ""
+            _filterIndex = 1
+        }
+
+        public property Title: string
+        {
+            get
+            {
+                return _title
+            }
+            set
+            {
+                if value == null
+                {
+                    _title = ""
+                }
+                else
+                {
+                    _title = value
+                }
+            }
+        }
+
+        public property Filter: string
+        {
+            get
+            {
+                return _filter
+            }
+            set
+            {
+                if value == null || value.Length == 0
+                {
+                    _filter = "All files (*.*)|*.*"
+                }
+                else
+                {
+                    _filter = value
+                }
+            }
+        }
+
+        public property InitialDirectory: string
+        {
+            get
+            {
+                return _initialDirectory
+            }
+            set
+            {
+                if value == null
+                {
+                    _initialDirectory = ""
+                }
+                else
+                {
+                    _initialDirectory = value
+                }
+            }
+        }
+
+        public property FileName: string
+        {
+            get
+            {
+                return _fileName
+            }
+            set
+            {
+                if value == null
+                {
+                    _fileName = ""
+                }
+                else
+                {
+                    _fileName = value
+                }
+            }
+        }
+
+        /// <summary>默认扩展名（不含点，如 "txt"）。</summary>
+        public property DefaultExt: string
+        {
+            get
+            {
+                return _defaultExt
+            }
+            set
+            {
+                if value == null
+                {
+                    _defaultExt = ""
+                }
+                else
+                {
+                    _defaultExt = value
+                }
+            }
+        }
+
+        public property FilterIndex: i32
+        {
+            get
+            {
+                return _filterIndex
+            }
+            set
+            {
+                _filterIndex = value
+            }
+        }
+
+        public function ShowDialog(): DialogResult
+        {
+            return ShowDialog(null)
+        }
+
+        public function ShowDialog(owner: Window): DialogResult
+        {
+            let dialogs = Application.NativeDialogs()
+            if dialogs == null
+            {
+                return DialogResult.Cancel
+            }
+
+            let path = dialogs.SaveFile(_title, _filter, _initialDirectory, _fileName, _defaultExt)
+            if path.Length == 0
+            {
+                return DialogResult.Cancel
+            }
+
+            _fileName = path
+            return DialogResult.OK
+        }
+    }
+
+    public class FolderBrowserDialog
+    {
+        private field _description: string
+        private field _selectedPath: string
+        private field _showNewFolderButton: bool
+
+        public constructor()
+        {
+            _description = ""
+            _selectedPath = ""
+            _showNewFolderButton = true
+        }
+
+        public property Description: string
+        {
+            get
+            {
+                return _description
+            }
+            set
+            {
+                if value == null
+                {
+                    _description = ""
+                }
+                else
+                {
+                    _description = value
+                }
+            }
+        }
+
+        public property SelectedPath: string
+        {
+            get
+            {
+                return _selectedPath
+            }
+            set
+            {
+                if value == null
+                {
+                    _selectedPath = ""
+                }
+                else
+                {
+                    _selectedPath = value
+                }
+            }
+        }
+
+        public property ShowNewFolderButton: bool
+        {
+            get
+            {
+                return _showNewFolderButton
+            }
+            set
+            {
+                _showNewFolderButton = value
+            }
+        }
+
+        public function ShowDialog(): DialogResult
+        {
+            return ShowDialog(null)
+        }
+
+        public function ShowDialog(owner: Window): DialogResult
+        {
+            let dialogs = Application.NativeDialogs()
+            if dialogs == null
+            {
+                return DialogResult.Cancel
+            }
+
+            let path = dialogs.PickFolder(_description, _selectedPath)
+            if path.Length == 0
+            {
+                return DialogResult.Cancel
+            }
+
+            _selectedPath = path
+            return DialogResult.OK
+        }
+    }
+
+    public class ColorDialog
+    {
+        private field _color: i32
+        private field _fullOpen: bool
+
+        public constructor()
+        {
+            _color = 0
+            _fullOpen = true
+        }
+
+        /// <summary>选定颜色（ABGR 整数，与 UIElement.Background/Foreground 一致）。</summary>
+        public property Color: i32
+        {
+            get
+            {
+                return _color
+            }
+            set
+            {
+                _color = value
+            }
+        }
+
+        public property FullOpen: bool
+        {
+            get
+            {
+                return _fullOpen
+            }
+            set
+            {
+                _fullOpen = value
+            }
+        }
+
+        public function ShowDialog(): DialogResult
+        {
+            return ShowDialog(null)
+        }
+
+        public function ShowDialog(owner: Window): DialogResult
+        {
+            let dialogs = Application.NativeDialogs()
+            if dialogs == null
+            {
+                return DialogResult.Cancel
+            }
+
+            let result = dialogs.PickColor(_color)
+            if result == null || !result.Accepted
+            {
+                return DialogResult.Cancel
+            }
+
+            _color = result.Color
+            return DialogResult.OK
+        }
+    }
+}

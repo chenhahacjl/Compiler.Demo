@@ -21,6 +21,7 @@ namespace System.UI
         private field _hoveredControl: Control
         private field _keyWasDown: bool[]
         private field _mouseWasDown: bool
+        private field _rightWasDown: bool
         private field _layoutDirty: bool
         private field _clientW: f32
         private field _clientH: f32
@@ -64,6 +65,7 @@ namespace System.UI
             _hoveredControl = null
             _keyWasDown = new bool[256]
             _mouseWasDown = false
+            _rightWasDown = false
             _layoutDirty = true
             _clientW = f32(0.0)
             _clientH = f32(0.0)
@@ -848,6 +850,14 @@ namespace System.UI
 
             _mouseWasDown = down
 
+            let rightDown = io.IsMouseDown(1)
+            if rightDown && !_rightWasDown
+            {
+                PointerRightDown(io.MouseX, io.MouseY)
+            }
+
+            _rightWasDown = rightDown
+
             var vk: i32 = 0
             while vk < 256
             {
@@ -1085,8 +1095,69 @@ namespace System.UI
             }
         }
 
+        private function PointerRightDown(x: f32, y: f32): void
+        {
+            if _popup != null
+            {
+                let closing = _popup
+                _popup = null
+                closing.ClosePopup()
+                Invalidate()
+                return
+            }
+
+            var hit: Control = null
+            if _content != null
+            {
+                hit = _content.HitTest(x, y)
+            }
+
+            if hit == null
+            {
+                return
+            }
+
+            // 沿祖先链查找 ContextMenuStrip（最近绑定的控件生效）。
+            var node: Control = hit
+            while node != null
+            {
+                let menu = node.ContextMenuStrip
+                if menu != null
+                {
+                    menu.ShowAt(this, x, y)
+                    Invalidate()
+                    return
+                }
+
+                let parentControl = node.Parent as Control
+                if parentControl == null
+                {
+                    let parentWindow = node.Parent as Window
+                    if parentWindow != null
+                    {
+                        let windowMenu = parentWindow.ContextMenuStrip
+                        if windowMenu != null
+                        {
+                            windowMenu.ShowAt(this, x, y)
+                            Invalidate()
+                            return
+                        }
+                    }
+                }
+
+                node = parentControl
+            }
+
+            hit.OnRightClick(x, y)
+        }
+
         private function KeyPressed(vk: i32, io: ImGuiIO): void
         {
+            if _popup != null && _popup.PopupKeyPressed(vk)
+            {
+                return
+            }
+
             if vk == 9
             {
                 FocusNext(io.IsKeyDown(16))

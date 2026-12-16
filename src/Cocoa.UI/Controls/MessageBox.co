@@ -1,0 +1,151 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// MessageBox —— WinForms 风格消息框（经 Application.NativeDialogs 平台实现）：
+// 按钮组合 / 图标 / 默认按钮；返回值映射到 DialogResult。
+
+namespace System.UI.Controls
+{
+    public enum MessageBoxButtons
+    {
+        OK = 0,
+        OKCancel = 1,
+        AbortRetryIgnore = 2,
+        YesNoCancel = 3,
+        YesNo = 4,
+        RetryCancel = 5,
+    }
+
+    public enum MessageBoxIcon
+    {
+        None = 0,
+        Error = 0x10,
+        Question = 0x20,
+        Warning = 0x30,
+        Information = 0x40,
+    }
+
+    public enum MessageBoxDefaultButton
+    {
+        Button1 = 0,
+        Button2 = 0x100,
+        Button3 = 0x200,
+    }
+
+    public static class MessageBox
+    {
+        private static function MapResult(r: i32): DialogResult
+        {
+            if r == 1
+            {
+                return DialogResult.OK
+            }
+
+            if r == 2
+            {
+                return DialogResult.Cancel
+            }
+
+            if r == 3
+            {
+                return DialogResult.Abort
+            }
+
+            if r == 4
+            {
+                return DialogResult.Retry
+            }
+
+            if r == 5
+            {
+                return DialogResult.Ignore
+            }
+
+            if r == 6
+            {
+                return DialogResult.Yes
+            }
+
+            if r == 7
+            {
+                return DialogResult.No
+            }
+
+            return DialogResult.None
+        }
+
+        private static function ShowCore(owner: Window, text: string, title: string,
+                                         buttons: MessageBoxButtons, icon: MessageBoxIcon,
+                                         defaultButton: MessageBoxDefaultButton): DialogResult
+        {
+            var t = title
+            if t == null || t.Length == 0
+            {
+                t = "Cocoa"
+            }
+
+            var body = text
+            if body == null
+            {
+                body = ""
+            }
+
+            var flags = i32(buttons) | i32(icon) | i32(defaultButton)
+            let dialogs = Application.NativeDialogs()
+            if dialogs == null
+            {
+                return DialogResult.None
+            }
+
+            let r = dialogs.ShowMessage(body, t, flags)
+            return MapResult(r)
+        }
+
+        public static function Show(text: string): DialogResult
+        {
+            return ShowCore(null, text, "", MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(text: string, title: string): DialogResult
+        {
+            return ShowCore(null, text, title, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(text: string, title: string, buttons: MessageBoxButtons): DialogResult
+        {
+            return ShowCore(null, text, title, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(text: string, title: string, buttons: MessageBoxButtons,
+                                    icon: MessageBoxIcon): DialogResult
+        {
+            return ShowCore(null, text, title, buttons, icon, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(text: string, title: string, buttons: MessageBoxButtons,
+                                    icon: MessageBoxIcon, defaultButton: MessageBoxDefaultButton): DialogResult
+        {
+            return ShowCore(null, text, title, buttons, icon, defaultButton)
+        }
+
+        public static function Show(owner: Window, text: string, title: string): DialogResult
+        {
+            return ShowCore(owner, text, title, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(owner: Window, text: string, title: string, buttons: MessageBoxButtons): DialogResult
+        {
+            return ShowCore(owner, text, title, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(owner: Window, text: string, title: string, buttons: MessageBoxButtons,
+                                    icon: MessageBoxIcon): DialogResult
+        {
+            return ShowCore(owner, text, title, buttons, icon, MessageBoxDefaultButton.Button1)
+        }
+
+        public static function Show(owner: Window, text: string, title: string, buttons: MessageBoxButtons,
+                                    icon: MessageBoxIcon, defaultButton: MessageBoxDefaultButton): DialogResult
+        {
+            return ShowCore(owner, text, title, buttons, icon, defaultButton)
+        }
+    }
+}

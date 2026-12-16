@@ -1,0 +1,36 @@
+// Cocoa UI 库 · System.UI.Platform
+// INativeDialogs —— 平台通用对话框抽象（打开/保存文件、文件夹、颜色）。
+// System.UI.Skia 的 SkiaNativeDialogs 提供 Win32 实现；Application.NativeDialogs 保存当前提供者。
+
+namespace System.UI.Platform
+{
+    public class ColorPickResult
+    {
+        public field Accepted: bool
+        public field Color: i32
+
+        public constructor()
+        {
+            Accepted = false
+            Color = 0
+        }
+    }
+
+    public interface INativeDialogs
+    {
+        /// <summary>打开文件；返回完整路径，取消返回空串。</summary>
+        function OpenFile(title: string, filter: string, initialDir: string, fileName: string): string
+
+        /// <summary>保存文件；返回完整路径，取消返回空串。</summary>
+        function SaveFile(title: string, filter: string, initialDir: string, fileName: string, defaultExt: string): string
+
+        /// <summary>选择文件夹；返回目录路径，取消返回空串。</summary>
+        function PickFolder(title: string, initialDir: string): string
+
+        /// <summary>选择颜色；初始/结果均为 ABGR。</summary>
+        function PickColor(initialColor: i32): ColorPickResult
+
+        /// <summary>消息框（Win32 MessageBoxW 标志位）；返回 Win32 按钮结果（1=OK,2=Cancel,6=Yes,7=No...）。</summary>
+        function ShowMessage(text: string, title: string, flags: i32): i32
+    }
+}

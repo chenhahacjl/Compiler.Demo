@@ -1,6 +1,11 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
 // MenuStrip —— 顶部菜单栏（WinForms MenuStrip 简化面）：
 //   Items（';' 分隔）、SelectedIndex/SelectedItem、点击条目/←→ 选择、Enter/Space 触发 ItemClicked。
+//   R9.14 扩展：
+//     "-" 分隔线；"Text>子项1|子项2|-|子项3" 二级下拉菜单；
+//     文本中 '\t' 之后为快捷键提示（如 "Save\tCtrl+S"）；'&' 助记符在显示时去除。
+
+using System.Syscall
 
 namespace System.UI.Controls
 {
@@ -8,11 +13,25 @@ namespace System.UI.Controls
     {
         private field _items: string[]
         private field _selected: i32
+        private field _open: bool
+        private field _openIndex: i32
+        private field _selectedSub: i32
+        private field _popupX: f32
+        private field _popupY: f32
+        private field _popupW: f32
+        private field _popupH: f32
 
         public constructor()
         {
             _items = new string[0]
             _selected = -1
+            _open = false
+            _openIndex = -1
+            _selectedSub = -1
+            _popupX = f32(0.0)
+            _popupY = f32(0.0)
+            _popupW = f32(0.0)
+            _popupH = f32(0.0)
             Focusable = false
         }
 
@@ -40,6 +59,8 @@ namespace System.UI.Controls
                 }
 
                 _selected = -1
+                _selectedSub = -1
+                ClosePopup()
                 InvalidateMeasure()
                 InvalidateVisual()
             }
@@ -72,6 +93,19 @@ namespace System.UI.Controls
                     next = _items.Length - 1
                 }
 
+                if next >= 0 && IsSeparator(_items[next])
+                {
+                    next = NextSelectable(next, 1)
+                    if next < 0
+                    {
+                        next = NextSelectable(_selected, 1)
+                        if next < 0
+                        {
+                            next = -1
+                        }
+                    }
+                }
+
                 if next == _selected
                 {
                     return
@@ -83,6 +117,7 @@ namespace System.UI.Controls
             }
         }
 
+        /// <summary>当前选中的顶层项（若打开了子菜单并激活子项，则返回子项文本）。</summary>
         public property SelectedItem: string
         {
             get
@@ -92,7 +127,54 @@ namespace System.UI.Controls
                     return ""
                 }
 
-                return _items[_selected]
+                if HasSubmenu(_items[_selected]) && _selectedSub >= 0
+                {
+                    let subs = SubItems(_items[_selected])
+                    if _selectedSub < subs.Length
+                    {
+                        return LabelText(subs[_selectedSub])
+                    }
+                }
+
+                return LabelText(_items[_selected])
+            }
+        }
+
+        /// <summary>下拉子菜单是否展开（诊断/测试用）。</summary>
+        public property IsPopupOpen: bool
+        {
+            get
+            {
+                return _open
+            }
+        }
+
+        /// <summary>当前激活的二级子项下标（未激活为 -1）。</summary>
+        public property SelectedSubIndex: i32
+        {
+            get
+            {
+                return _selectedSub
+            }
+        }
+
+        /// <summary>当前激活的二级子项文本（无则空串）。</summary>
+        public property SelectedSubItem: string
+        {
+            get
+            {
+                if _selected < 0 || _selected >= _items.Length || !HasSubmenu(_items[_selected]) || _selectedSub < 0
+                {
+                    return ""
+                }
+
+                let subs = SubItems(_items[_selected])
+                if _selectedSub >= subs.Length
+                {
+                    return ""
+                }
+
+                return LabelText(subs[_selectedSub])
             }
         }
 
@@ -106,9 +188,192 @@ namespace System.UI.Controls
             return _items[index]
         }
 
+        // ─── 条目解析辅助 ───
+
+        private static function Slice(s: string, start: i32, end: i32): string
+        {
+            var a = start
+            var b = end
+            if a < 0
+            {
+                a = 0
+            }
+
+            if b > s.Length
+            {
+                b = s.Length
+            }
+
+            if b <= a
+            {
+                return ""
+            }
+
+            var buf = new char[b - a]
+            var i: i32 = 0
+            while i < b - a
+            {
+                buf[i] = s[a + i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        private static function IsSeparator(raw: string): bool
+        {
+            if raw == null
+            {
+                return false
+            }
+
+            return raw == "-"
+        }
+
+        private static function HasSubmenu(raw: string): bool
+        {
+            if raw == null
+            {
+                return false
+            }
+
+            return raw.IndexOf('>') >= 0
+        }
+
+        private static function SubItems(raw: string): string[]
+        {
+            if !HasSubmenu(raw)
+            {
+                return new string[0]
+            }
+
+            let idx = raw.IndexOf('>')
+            let rest = Slice(raw, idx + 1, raw.Length)
+            return rest.Split('|')
+        }
+
+        private static function LabelText(raw: string): string
+        {
+            if raw == null
+            {
+                return ""
+            }
+
+            var s = raw
+            let gt = s.IndexOf('>')
+            if gt >= 0
+            {
+                s = Slice(s, 0, gt)
+            }
+
+            let tab = s.IndexOf('\t')
+            if tab >= 0
+            {
+                s = Slice(s, 0, tab)
+            }
+
+            return s.Replace("&", "")
+        }
+
+        private static function ShortcutText(raw: string): string
+        {
+            if raw == null
+            {
+                return ""
+            }
+
+            let tab = raw.IndexOf('\t')
+            if tab < 0
+            {
+                return ""
+            }
+
+            return Slice(raw, tab + 1, raw.Length)
+        }
+
+        private function IsSelectable(index: i32): bool
+        {
+            if index < 0 || index >= _items.Length
+            {
+                return false
+            }
+
+            return !IsSeparator(_items[index])
+        }
+
+        private function NextSelectable(from: i32, delta: i32): i32
+        {
+            var i = from + delta
+            while i >= 0 && i < _items.Length
+            {
+                if IsSelectable(i)
+                {
+                    return i
+                }
+
+                i = i + delta
+            }
+
+            return -1
+        }
+
+        private function SubIsSelectable(index: i32, subs: string[]): bool
+        {
+            if index < 0 || index >= subs.Length
+            {
+                return false
+            }
+
+            return !IsSeparator(subs[index])
+        }
+
+        private function NextSubSelectable(from: i32, delta: i32, subs: string[]): i32
+        {
+            var i = from + delta
+            while i >= 0 && i < subs.Length
+            {
+                if SubIsSelectable(i, subs)
+                {
+                    return i
+                }
+
+                i = i + delta
+            }
+
+            return -1
+        }
+
+        private function FirstSubSelectable(subs: string[]): i32
+        {
+            var i: i32 = 0
+            while i < subs.Length
+            {
+                if SubIsSelectable(i, subs)
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
         private function ItemWidth(index: i32): f32
         {
-            return MeasureText(_items[index]) + f32(24.0)
+            if IsSeparator(_items[index])
+            {
+                return f32(12.0)
+            }
+
+            var text = LabelText(_items[index])
+            var w = MeasureText(text) + f32(24.0)
+            if HasSubmenu(_items[index])
+            {
+                w = w + f32(8.0)
+            }
+
+            return w
         }
 
         private function ItemAt(x: f32): i32
@@ -120,6 +385,11 @@ namespace System.UI.Controls
                 let w = ItemWidth(i)
                 if x >= tx && x < tx + w
                 {
+                    if IsSeparator(_items[i])
+                    {
+                        return -1
+                    }
+
                     return i
                 }
 
@@ -128,6 +398,19 @@ namespace System.UI.Controls
             }
 
             return -1
+        }
+
+        private function ItemX(index: i32): f32
+        {
+            var tx = _bounds.X + f32(4.0)
+            var i: i32 = 0
+            while i < index && i < _items.Length
+            {
+                tx = tx + ItemWidth(i)
+                i = i + 1
+            }
+
+            return tx
         }
 
         public override function Measure(availableW: f32, availableH: f32): void
@@ -165,12 +448,25 @@ namespace System.UI.Controls
             while i < _items.Length
             {
                 let w = ItemWidth(i)
-                if i == _selected
+                if IsSeparator(_items[i])
                 {
-                    ctx.FillRect(tx, _bounds.Y, w, _bounds.Height - f32(1.0), ctx.Color(5))
+                    let sx = tx + w * f32(0.5)
+                    ctx.FillRect(sx, _bounds.Y + f32(4.0), f32(1.0), _bounds.Height - f32(8.0), ctx.Color(11))
+                }
+                else
+                {
+                    if i == _selected
+                    {
+                        ctx.FillRect(tx, _bounds.Y, w, _bounds.Height - f32(1.0), ctx.Color(5))
+                    }
+
+                    DrawText(ctx, tx + f32(12.0), ty, LabelText(_items[i]))
+                    if HasSubmenu(_items[i])
+                    {
+                        DrawText(ctx, tx + w - f32(12.0), ty, "v")
+                    }
                 }
 
-                DrawText(ctx, tx + f32(12.0), ty, _items[i])
                 tx = tx + w
                 i = i + 1
             }
@@ -179,6 +475,175 @@ namespace System.UI.Controls
             if IsFocused
             {
                 ctx.StrokeRect(_bounds.X - f32(1.0), _bounds.Y - f32(1.0), _bounds.Width + f32(2.0), _bounds.Height + f32(2.0), ctx.Color(12))
+            }
+        }
+
+        private function SubItemHeight(): f32
+        {
+            var h = FontHeight() + f32(8.0)
+            if h < f32(24.0)
+            {
+                h = f32(24.0)
+            }
+
+            return h
+        }
+
+        private function SeparatorHeight(): f32
+        {
+            return f32(8.0)
+        }
+
+        private function SubHeight(subs: string[]): f32
+        {
+            var h = f32(4.0)
+            var i: i32 = 0
+            while i < subs.Length
+            {
+                if IsSeparator(subs[i])
+                {
+                    h = h + SeparatorHeight()
+                }
+                else
+                {
+                    h = h + SubItemHeight()
+                }
+
+                i = i + 1
+            }
+
+            return h
+        }
+
+        private function OpenPopup(index: i32): void
+        {
+            if index < 0 || index >= _items.Length || !HasSubmenu(_items[index])
+            {
+                return
+            }
+
+            _open = true
+            _openIndex = index
+            let subs = SubItems(_items[index])
+            _selectedSub = FirstSubSelectable(subs)
+            if _layoutOwner != null
+            {
+                _layoutOwner.Popup = this
+                _layoutOwner.Invalidate()
+            }
+        }
+
+        public override function RenderOverlay(ctx: RenderContext): void
+        {
+            if !_open || _openIndex < 0 || _openIndex >= _items.Length
+            {
+                return
+            }
+
+            let subs = SubItems(_items[_openIndex])
+            if subs.Length <= 0
+            {
+                return
+            }
+
+            let rowH = SubItemHeight()
+            let sepH = SeparatorHeight()
+            var w = f32(160.0)
+            var i: i32 = 0
+            var h = f32(4.0)
+            while i < subs.Length
+            {
+                if IsSeparator(subs[i])
+                {
+                    h = h + sepH
+                }
+                else
+                {
+                    let label = LabelText(subs[i])
+                    let shortcut = ShortcutText(subs[i])
+                    var itemW = MeasureText(label) + f32(36.0)
+                    if shortcut.Length > 0
+                    {
+                        itemW = itemW + MeasureText(shortcut) + f32(20.0)
+                    }
+
+                    if itemW > w
+                    {
+                        w = itemW
+                    }
+
+                    h = h + rowH
+                }
+
+                i = i + 1
+            }
+
+            var px = ItemX(_openIndex)
+            var py = _bounds.Y + _bounds.Height
+            if _layoutOwner != null
+            {
+                let limitW = _layoutOwner.Bounds.Width
+                let limitH = _layoutOwner.Bounds.Height
+                if px + w > limitW - f32(2.0)
+                {
+                    px = limitW - w - f32(2.0)
+                }
+
+                if py + h > limitH - f32(2.0)
+                {
+                    py = limitH - h - f32(2.0)
+                }
+            }
+
+            if px < f32(2.0)
+            {
+                px = f32(2.0)
+            }
+
+            if py < f32(2.0)
+            {
+                py = f32(2.0)
+            }
+
+            _popupX = px
+            _popupY = py
+            _popupW = w
+            _popupH = h
+
+            ctx.FillRect(px, py, w, h, ctx.Color(10))
+            ctx.StrokeRect(px, py, w, h, ctx.Color(2))
+            ctx.OccludeText(px, py, w, h)
+
+            var y = py + f32(2.0)
+            i = 0
+            while i < subs.Length
+            {
+                if IsSeparator(subs[i])
+                {
+                    let lineY = y + sepH * f32(0.5)
+                    ctx.FillRect(px + f32(6.0), lineY, w - f32(12.0), f32(1.0), ctx.Color(11))
+                    y = y + sepH
+                }
+                else
+                {
+                    if i == _selectedSub
+                    {
+                        ctx.FillRect(px + f32(1.0), y, w - f32(2.0), rowH, ctx.Color(5))
+                    }
+
+                    let ty = y + (rowH - FontHeight()) * f32(0.5)
+                    DrawText(ctx, px + f32(12.0), ty, LabelText(subs[i]))
+                    let shortcut = ShortcutText(subs[i])
+                    if shortcut.Length > 0
+                    {
+                        let sw = MeasureText(shortcut)
+                        DrawText(ctx, px + w - f32(12.0) - sw, ty, shortcut)
+                    }
+
+                    y = y + rowH
+                }
+
+                i = i + 1
             }
         }
 
@@ -195,9 +660,20 @@ namespace System.UI.Controls
             }
 
             let index = ItemAt(x)
-            if index >= 0
+            if index < 0
             {
-                SelectedIndex = index
+                return
+            }
+
+            _selectedSub = -1
+            SelectedIndex = index
+            if HasSubmenu(_items[index])
+            {
+                OpenPopup(index)
+            }
+            else
+            {
+                ClosePopup()
                 ItemClicked(this, new EventArgs())
             }
         }
@@ -209,33 +685,225 @@ namespace System.UI.Controls
                 return
             }
 
+            if _open
+            {
+                HandleOpenKey(vk)
+                return
+            }
+
             if vk == 37 || vk == 39
             {
                 var next = _selected
                 if next < 0
                 {
-                    next = 0
+                    next = NextSelectable(-1, 1)
                 }
                 else if vk == 37
                 {
-                    next = next - 1
+                    next = NextSelectable(next, -1)
+                    if next < 0
+                    {
+                        next = _selected
+                    }
                 }
                 else
                 {
-                    next = next + 1
+                    next = NextSelectable(next, 1)
+                    if next < 0
+                    {
+                        next = _selected
+                    }
                 }
 
-                SelectedIndex = next
+                _selectedSub = -1
+                if next >= 0
+                {
+                    SelectedIndex = next
+                }
             }
             else if vk == 13 || vk == 32
             {
                 if _selected < 0
                 {
-                    SelectedIndex = 0
+                    let first = NextSelectable(-1, 1)
+                    if first >= 0
+                    {
+                        SelectedIndex = first
+                    }
                 }
 
-                ItemClicked(this, new EventArgs())
+                if _selected >= 0 && _selected < _items.Length
+                {
+                    if HasSubmenu(_items[_selected])
+                    {
+                        _selectedSub = -1
+                        OpenPopup(_selected)
+                    }
+                    else
+                    {
+                        ClosePopup()
+                        ItemClicked(this, new EventArgs())
+                    }
+                }
             }
+            else if vk == 40 && _selected >= 0 && _selected < _items.Length && HasSubmenu(_items[_selected])
+            {
+                _selectedSub = -1
+                OpenPopup(_selected)
+            }
+        }
+
+        private function HandleOpenKey(vk: i32): void
+        {
+            if _openIndex < 0 || _openIndex >= _items.Length
+            {
+                ClosePopup()
+                return
+            }
+
+            let subs = SubItems(_items[_openIndex])
+            if vk == 38
+            {
+                var next = _selectedSub - 1
+                while next >= 0 && !SubIsSelectable(next, subs)
+                {
+                    next = next - 1
+                }
+
+                if next >= 0
+                {
+                    _selectedSub = next
+                }
+            }
+            else if vk == 40
+            {
+                let next = NextSubSelectable(_selectedSub, 1, subs)
+                if next >= 0
+                {
+                    _selectedSub = next
+                }
+            }
+            else if vk == 36
+            {
+                _selectedSub = FirstSubSelectable(subs)
+            }
+            else if vk == 35
+            {
+                var last = subs.Length - 1
+                while last >= 0 && !SubIsSelectable(last, subs)
+                {
+                    last = last - 1
+                }
+
+                if last >= 0
+                {
+                    _selectedSub = last
+                }
+            }
+            else if vk == 13 || vk == 32
+            {
+                if SubIsSelectable(_selectedSub, subs)
+                {
+                    ClosePopup()
+                    ItemClicked(this, new EventArgs())
+                }
+            }
+            else if vk == 27 || vk == 37
+            {
+                ClosePopup()
+            }
+
+            if _layoutOwner != null
+            {
+                _layoutOwner.Invalidate()
+            }
+        }
+
+        public override function PopupHitTest(x: f32, y: f32): bool
+        {
+            if !_open
+            {
+                return false
+            }
+
+            return x >= _popupX && x <= _popupX + _popupW && y >= _popupY && y <= _popupY + _popupH
+        }
+
+        public override function PopupPointerDown(x: f32, y: f32): bool
+        {
+            if !_open || _openIndex < 0 || _openIndex >= _items.Length
+            {
+                return false
+            }
+
+            let subs = SubItems(_items[_openIndex])
+            let rowH = SubItemHeight()
+            let sepH = SeparatorHeight()
+            var cy = _popupY + f32(2.0)
+            var i: i32 = 0
+            while i < subs.Length
+            {
+                var rh = rowH
+                if IsSeparator(subs[i])
+                {
+                    rh = sepH
+                }
+
+                if y >= cy && y < cy + rh
+                {
+                    if !IsSeparator(subs[i])
+                    {
+                        _selectedSub = i
+                        ClosePopup()
+                        ItemClicked(this, new EventArgs())
+                    }
+
+                    return true
+                }
+
+                cy = cy + rh
+                i = i + 1
+            }
+
+            return true
+        }
+
+        public override function PopupKeyPressed(vk: i32): bool
+        {
+            if !_open
+            {
+                return false
+            }
+
+            if vk == 38 || vk == 40 || vk == 36 || vk == 35 || vk == 13 || vk == 32 || vk == 27 || vk == 37
+            {
+                HandleOpenKey(vk)
+                return true
+            }
+
+            if vk == 39
+            {
+                ClosePopup()
+                return true
+            }
+
+            return false
+        }
+
+        public override function ClosePopup(): void
+        {
+            if !_open
+            {
+                return
+            }
+
+            _open = false
+            if _layoutOwner != null && _layoutOwner.Popup == this
+            {
+                _layoutOwner.Popup = null
+            }
+
+            InvalidateVisual()
         }
     }
 }

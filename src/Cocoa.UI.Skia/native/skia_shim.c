@@ -9,6 +9,8 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commdlg.h>
+#include <shlobj.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -687,6 +689,127 @@ static LRESULT CALLBACK cocoa_host_wndproc(HWND hWnd, UINT msg, WPARAM wParam, L
     }
 
     return DefWindowProcW(hWnd, msg, wParam, lParam);
+}
+
+// ---------------------------------------------------------------------------
+// 通用对话框（comdlg32 / shell32）：WinForms 风格 OpenFileDialog / SaveFileDialog /
+// FolderBrowserDialog / ColorDialog。结果 UTF-8 写入 Co 传入缓冲区（u8[]）。
+// ---------------------------------------------------------------------------
+
+static int wide_to_utf8_buf(const wchar_t* text, unsigned char* out, int outCap)
+{
+    if (!out || outCap <= 0) return 0;
+    out[0] = 0;
+    if (!text || !text[0]) return 0;
+    int n = WideCharToMultiByte(CP_UTF8, 0, text, -1, (char*)out, outCap, NULL, NULL);
+    if (n <= 0) return 0;
+    return n - 1; // 不含结尾 NUL
+}
+
+// WinForms 过滤器 "Text|*.txt|All|*.*" → Win32 双 NUL 分隔（'|' 改为 '\0'）。
+static void build_filter(const wchar_t* filter, wchar_t* out, int cap)
+{
+    if (!out || cap <= 0) return;
+    out[0] = 0;
+    out[1] = 0;
+    if (!filter) return;
+    int i = 0;
+    while (filter[i] && i < cap - 2)
+    {
+        out[i] = (filter[i] == L'|') ? L'\0' : filter[i];
+        i++;
+    }
+    out[i] = 0;
+    out[i + 1] = 0;
+}
+
+API int WINAPI cocoa_ui_open_file(const wchar_t* title, const wchar_t* filter,
+                                  const wchar_t* initialDir, const wchar_t* fileName,
+                                  unsigned char* outUtf8, int outCap)
+{
+    if (outUtf8 && outCap > 0) outUtf8[0] = 0;
+    OPENFILENAMEW ofn;
+    ZeroMemory(&ofn, sizeof(ofn));
+    wchar_t fileBuf[1024];
+    fileBuf[0] = 0;
+    if (fileName && fileName[0]) copy_w(fileBuf, 1024, fileName);
+    wchar_t filterBuf[2048];
+    build_filter(filter, filterBuf, 2048);
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetActiveWindow();
+    ofn.lpstrFilter = filterBuf;
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = 1024;
+    ofn.lpstrTitle = (title && title[0]) ? title : NULL;
+    ofn.lpstrInitialDir = (initialDir && initialDir[0]) ? initialDir : NULL;
+    ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&ofn)) return 0;
+    return wide_to_utf8_buf(fileBuf, outUtf8, outCap);
+}
+
+API int WINAPI cocoa_ui_save_file(const wchar_t* title, const wchar_t* filter,
+                                  const wchar_t* initialDir, const wchar_t* fileName,
+                                  const wchar_t* defaultExt,
+                                  unsigned char* outUtf8, int outCap)
+{
+    if (outUtf8 && outCap > 0) outUtf8[0] = 0;
+    OPENFILENAMEW ofn;
+    ZeroMemory(&ofn, sizeof(ofn));
+    wchar_t fileBuf[1024];
+    fileBuf[0] = 0;
+    if (fileName && fileName[0]) copy_w(fileBuf, 1024, fileName);
+    wchar_t filterBuf[2048];
+    build_filter(filter, filterBuf, 2048);
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = GetActiveWindow();
+    ofn.lpstrFilter = filterBuf;
+    ofn.lpstrFile = fileBuf;
+    ofn.nMaxFile = 1024;
+    ofn.lpstrTitle = (title && title[0]) ? title : NULL;
+    ofn.lpstrInitialDir = (initialDir && initialDir[0]) ? initialDir : NULL;
+    ofn.lpstrDefExt = (defaultExt && defaultExt[0]) ? defaultExt : NULL;
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileNameW(&ofn)) return 0;
+    return wide_to_utf8_buf(fileBuf, outUtf8, outCap);
+}
+
+API int WINAPI cocoa_ui_pick_folder(const wchar_t* title, const wchar_t* initialDir,
+                                    unsigned char* outUtf8, int outCap)
+{
+    if (outUtf8 && outCap > 0) outUtf8[0] = 0;
+    BROWSEINFOW bi;
+    ZeroMemory(&bi, sizeof(bi));
+    bi.hwndOwner = GetActiveWindow();
+    bi.lpszTitle = (title && title[0]) ? title : L"Select Folder";
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX;
+    if (initialDir && initialDir[0])
+    {
+        // BROWSEINFO 无直接初始目录字段；通过回调/额外接口较复杂，忽略初始目录。
+    }
+    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderW(&bi);
+    if (!pidl) return 0;
+    wchar_t path[MAX_PATH];
+    path[0] = 0;
+    BOOL ok = SHGetPathFromIDListW(pidl, path);
+    CoTaskMemFree(pidl);
+    if (!ok) return 0;
+    return wide_to_utf8_buf(path, outUtf8, outCap);
+}
+
+API int WINAPI cocoa_ui_pick_color(int initialAbgr, int* outAbgr)
+{
+    if (outAbgr) *outAbgr = 0;
+    static COLORREF custom[16];
+    CHOOSECOLORW cc;
+    ZeroMemory(&cc, sizeof(cc));
+    cc.lStructSize = sizeof(cc);
+    cc.hwndOwner = GetActiveWindow();
+    cc.rgbResult = (COLORREF)(initialAbgr & 0x00FFFFFF);
+    cc.lpCustColors = custom;
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT | CC_ANYCOLOR;
+    if (!ChooseColorW(&cc)) return 0;
+    if (outAbgr) *outAbgr = (int)(0xFF000000u | (uint32_t)(cc.rgbResult & 0x00FFFFFF));
+    return 1;
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)

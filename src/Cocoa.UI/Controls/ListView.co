@@ -5,6 +5,13 @@
 
 namespace System.UI.Controls
 {
+    public enum SortOrder
+    {
+        None = 0,
+        Ascending = 1,
+        Descending = 2,
+    }
+
     public class ListView extends Control
     {
         private field _columns: string[]
@@ -12,6 +19,10 @@ namespace System.UI.Controls
         private field _selected: i32
         private field _offset: f32
         private field _dragging: bool
+        private field _checkBoxes: bool
+        private field _checked: bool[]
+        private field _sortColumn: i32
+        private field _sortOrder: SortOrder
 
         public constructor()
         {
@@ -20,11 +31,252 @@ namespace System.UI.Controls
             _selected = -1
             _offset = f32(0.0)
             _dragging = false
+            _checkBoxes = false
+            _checked = new bool[0]
+            _sortColumn = -1
+            _sortOrder = SortOrder.None
             MinHeight = f32(40.0)
         }
 
         /// <summary>选中行变化事件（sender/e）。</summary>
         public event SelectedIndexChanged: (Object, EventArgs) -> void
+
+        /// <summary>勾选状态变化事件（sender/e；CheckBoxes = true 时）。</summary>
+        public event ItemChecked: (Object, EventArgs) -> void
+
+        /// <summary>每行左侧显示复选框；点击复选框切换并触发 ItemChecked。</summary>
+        public property CheckBoxes: bool
+        {
+            get
+            {
+                return _checkBoxes
+            }
+            set
+            {
+                _checkBoxes = value
+                InvalidateVisual()
+            }
+        }
+
+        /// <summary>排序列下标（-1 = 不排序）。</summary>
+        public property SortColumn: i32
+        {
+            get
+            {
+                return _sortColumn
+            }
+            set
+            {
+                var col = value
+                if col < -1
+                {
+                    col = -1
+                }
+
+                if _columns.Length > 0 && col >= _columns.Length
+                {
+                    col = _columns.Length - 1
+                }
+
+                _sortColumn = col
+                if col < 0
+                {
+                    _sortOrder = SortOrder.None
+                }
+                else if _sortOrder == SortOrder.None
+                {
+                    _sortOrder = SortOrder.Ascending
+                }
+
+                Sort()
+            }
+        }
+
+        /// <summary>排序方向（None/Ascending/Descending）。</summary>
+        public property SortOrder: SortOrder
+        {
+            get
+            {
+                return _sortOrder
+            }
+            set
+            {
+                _sortOrder = value
+                if value != SortOrder.None && _sortColumn < 0
+                {
+                    _sortColumn = 0
+                    if _columns.Length <= 0
+                    {
+                        _sortColumn = 0
+                    }
+                }
+
+                Sort()
+            }
+        }
+
+        public function IsItemChecked(index: i32): bool
+        {
+            if index < 0 || index >= _checked.Length
+            {
+                return false
+            }
+
+            return _checked[index]
+        }
+
+        public function SetItemChecked(index: i32, value: bool): void
+        {
+            if index < 0 || index >= _items.Length
+            {
+                return
+            }
+
+            if _checked.Length != _items.Length
+            {
+                ResizeChecked()
+            }
+
+            if _checked[index] != value
+            {
+                _checked[index] = value
+                InvalidateVisual()
+                ItemChecked(this, new EventArgs())
+            }
+        }
+
+        private function ResizeChecked(): void
+        {
+            var next = new bool[_items.Length]
+            var n = _items.Length
+            if _checked.Length < n
+            {
+                n = _checked.Length
+            }
+
+            var i: i32 = 0
+            while i < n
+            {
+                next[i] = _checked[i]
+                i = i + 1
+            }
+
+            _checked = next
+        }
+
+        private static function CellOf(item: string, col: i32): string
+        {
+            if item == null || col < 0
+            {
+                return ""
+            }
+
+            let cells = item.Split('|')
+            if col >= cells.Length
+            {
+                return ""
+            }
+
+            return cells[col]
+        }
+
+        private static function CompareText(a: string, b: string): i32
+        {
+            let al = a.ToLower()
+            let bl = b.ToLower()
+            var n = al.Length
+            if bl.Length < n
+            {
+                n = bl.Length
+            }
+
+            var i: i32 = 0
+            while i < n
+            {
+                let ca = i32(al[i])
+                let cb = i32(bl[i])
+                if ca < cb
+                {
+                    return -1
+                }
+
+                if ca > cb
+                {
+                    return 1
+                }
+
+                i = i + 1
+            }
+
+            if al.Length < bl.Length
+            {
+                return -1
+            }
+
+            if al.Length > bl.Length
+            {
+                return 1
+            }
+
+            return 0
+        }
+
+        /// <summary>按 SortColumn/SortOrder 就地排序 Items（文本升/降序，忽略大小写）。</summary>
+        public function Sort(): void
+        {
+            if _sortOrder == SortOrder.None || _sortColumn < 0 || _items.Length <= 1
+            {
+                return
+            }
+
+            var i: i32 = 0
+            while i < _items.Length - 1
+            {
+                var j: i32 = 0
+                while j < _items.Length - 1 - i
+                {
+                    let a = CellOf(_items[j], _sortColumn)
+                    let b = CellOf(_items[j + 1], _sortColumn)
+                    let cmp = CompareText(a, b)
+                    var swap = false
+                    if _sortOrder == SortOrder.Ascending && cmp > 0
+                    {
+                        swap = true
+                    }
+                    else if _sortOrder == SortOrder.Descending && cmp < 0
+                    {
+                        swap = true
+                    }
+
+                    if swap
+                    {
+                        let tmp = _items[j]
+                        _items[j] = _items[j + 1]
+                        _items[j + 1] = tmp
+                        if _checkBoxes && _checked.Length == _items.Length
+                        {
+                            let ctmp = _checked[j]
+                            _checked[j] = _checked[j + 1]
+                            _checked[j + 1] = ctmp
+                        }
+                    }
+
+                    j = j + 1
+                }
+
+                i = i + 1
+            }
+
+            let hadSelection = _selected >= 0
+            _selected = -1
+            _offset = f32(0.0)
+            InvalidateMeasure()
+            InvalidateVisual()
+            if hadSelection
+            {
+                SelectedIndexChanged(this, new EventArgs())
+            }
+        }
 
         public property Columns: string[]
         {
@@ -67,6 +319,7 @@ namespace System.UI.Controls
 
                 _selected = -1
                 _offset = f32(0.0)
+                _checked = new bool[_items.Length]
                 InvalidateMeasure()
                 InvalidateVisual()
             }
@@ -390,7 +643,17 @@ namespace System.UI.Controls
                     if hc < _columns.Length
                     {
                         let hty = headerY + (hh - FontHeight()) * f32(0.5)
-                        DrawText(ctx, hx + f32(4.0), hty, _columns[hc])
+                        var htext = _columns[hc]
+                        if hc == _sortColumn && _sortOrder == SortOrder.Ascending
+                        {
+                            htext = htext + " ^"
+                        }
+                        else if hc == _sortColumn && _sortOrder == SortOrder.Descending
+                        {
+                            htext = htext + " v"
+                        }
+
+                        DrawText(ctx, hx + f32(4.0), hty, htext)
                     }
 
                     if hc > 0
@@ -403,6 +666,12 @@ namespace System.UI.Controls
             }
 
             let viewH = ViewHeight()
+            var textOffset = f32(0.0)
+            if _checkBoxes
+            {
+                textOffset = f32(18.0)
+            }
+
             var i: i32 = 0
             while i < _items.Length
             {
@@ -415,6 +684,18 @@ namespace System.UI.Controls
                         ctx.FillRect(x, y, RowAreaWidth(), rowH, ctx.Color(5))
                     }
 
+                    if _checkBoxes
+                    {
+                        let bx = x + f32(5.0)
+                        let by = y + (rowH - f32(12.0)) * f32(0.5)
+                        ctx.FillRect(bx, by, f32(12.0), f32(12.0), ctx.Color(7))
+                        ctx.StrokeRect(bx, by, f32(12.0), f32(12.0), ctx.Color(2))
+                        if i < _checked.Length && _checked[i]
+                        {
+                            ctx.FillRect(bx + f32(3.0), by + f32(3.0), f32(6.0), f32(6.0), ctx.Color(5))
+                        }
+                    }
+
                     let cells = _items[i].Split('|')
                     let ty = y + (rowH - FontHeight()) * f32(0.5)
                     var c: i32 = 0
@@ -423,7 +704,7 @@ namespace System.UI.Controls
                         let cx = x + f32(c) * cw
                         if c < cells.Length
                         {
-                            DrawText(ctx, cx + f32(4.0), ty, cells[c])
+                            DrawText(ctx, cx + f32(4.0) + textOffset, ty, cells[c])
                         }
 
                         if c > 0
@@ -458,9 +739,40 @@ namespace System.UI.Controls
                 return
             }
 
+            if _columns.Length > 0 && y >= _bounds.Y + f32(1.0) && y < RowAreaTop()
+            {
+                let headerCol = i32((x - _bounds.X - f32(1.0)) / ColumnWidth())
+                if headerCol >= 0 && headerCol < ColumnCount()
+                {
+                    if _sortColumn == headerCol && _sortOrder == SortOrder.Ascending
+                    {
+                        SortOrder = SortOrder.Descending
+                    }
+                    else
+                    {
+                        _sortColumn = headerCol
+                        SortOrder = SortOrder.Ascending
+                    }
+
+                    return
+                }
+            }
+
             let index = RowAt(y)
             if index >= 0
             {
+                if _checkBoxes && x >= _bounds.X + f32(1.0) && x <= _bounds.X + f32(19.0)
+                {
+                    var checkedNow = false
+                    if index < _checked.Length
+                    {
+                        checkedNow = _checked[index]
+                    }
+
+                    SetItemChecked(index, !checkedNow)
+                    return
+                }
+
                 SelectedIndex = index
             }
         }

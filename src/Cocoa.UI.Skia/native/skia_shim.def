@@ -12,3 +12,7 @@ EXPORTS
     cocoa_ui_measure_text_sized
     cocoa_ui_set_font_size
     cocoa_ui_last_error
+    cocoa_ui_open_file
+    cocoa_ui_save_file
+    cocoa_ui_pick_folder
+    cocoa_ui_pick_color

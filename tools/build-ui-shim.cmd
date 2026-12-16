@@ -31,7 +31,7 @@ if not defined GCC64 for /f "delims=" %%I in ('where gcc 2^>nul') do if not defi
 
 if defined GCC64 (
     echo [x64] "%GCC64%" -O2 -shared ...
-    "%GCC64%" -O2 -Wall -Wextra -shared -o "%OUT64%" "%SRC%" -lgdi32 -luser32
+    "%GCC64%" -O2 -Wall -Wextra -shared -o "%OUT64%" "%SRC%" -lgdi32 -luser32 -lcomdlg32 -lshell32 -lole32
     if errorlevel 1 (
         echo error: x64 shim build failed
         exit /b 1
@@ -51,7 +51,7 @@ if not defined ZIGEXE for /f "delims=" %%I in ('where zig 2^>nul') do if not def
 
 if defined GCC32 (
     echo [x86] "%GCC32%" -O2 -shared ...
-    "%GCC32%" -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32
+    "%GCC32%" -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32 -lcomdlg32 -lshell32 -lole32
     if errorlevel 1 (
         echo error: x86 shim build failed
         exit /b 1
@@ -62,7 +62,7 @@ if defined GCC32 (
 
 if defined ZIGEXE (
     echo [x86] "%ZIGEXE%" cc -target x86-windows-gnu ...
-    "%ZIGEXE%" cc -target x86-windows-gnu -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32
+    "%ZIGEXE%" cc -target x86-windows-gnu -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32 -lcomdlg32 -lshell32 -lole32
     if errorlevel 1 (
         echo error: x86 shim build failed ^(zig^)
         exit /b 1
@@ -75,7 +75,7 @@ rem pip-installed zig (python -m ziglang)
 python -m ziglang version >nul 2>nul
 if not errorlevel 1 (
     echo [x86] python -m ziglang cc -target x86-windows-gnu ...
-    python -m ziglang cc -target x86-windows-gnu -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32
+    python -m ziglang cc -target x86-windows-gnu -O2 -Wall -Wextra -shared -o "%OUT32%" "%SRC%" "%DEF%" -lgdi32 -luser32 -lcomdlg32 -lshell32 -lole32
     if errorlevel 1 (
         echo error: x86 shim build failed ^(python -m ziglang^)
         exit /b 1

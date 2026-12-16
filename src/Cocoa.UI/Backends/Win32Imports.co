@@ -16,6 +16,7 @@ namespace System.UI.Backends
             static stdcall function UpdateWindow(hWnd: nint): i32
             static stdcall function IsWindow(hWnd: nint): i32
             static stdcall function GetForegroundWindow(): nint
+            static stdcall function GetActiveWindow(): nint
             static stdcall function SetForegroundWindow(hWnd: nint): i32
             static stdcall function SetFocus(hWnd: nint): nint
             static stdcall function GetDC(hWnd: nint): nint

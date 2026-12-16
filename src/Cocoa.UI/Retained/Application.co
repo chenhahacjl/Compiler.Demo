@@ -10,6 +10,7 @@
 // 最内层窗口。
 
 using System.UI.Threading
+using System.UI.Platform
 
 namespace System.UI
 {
@@ -21,6 +22,7 @@ namespace System.UI
         private static field _io: ImGuiIO
         private static field _exitRequested: bool
         private static field _hostFactory: IWindowHostFactory
+        private static field _nativeDialogs: INativeDialogs
 
         /// <summary>
         /// 运行消息循环。host 需已创建平台窗口并完成基础组装；返回 0 正常退出。
@@ -197,6 +199,17 @@ namespace System.UI
         public static function HostFactory(): IWindowHostFactory
         {
             return _hostFactory
+        }
+
+        /// <summary>安装平台通用对话框提供者（System.UI.Skia 启动时注册）。</summary>
+        public static function SetNativeDialogs(dialogs: INativeDialogs): void
+        {
+            _nativeDialogs = dialogs
+        }
+
+        public static function NativeDialogs(): INativeDialogs
+        {
+            return _nativeDialogs
         }
 
         /// <summary>处理一轮消息 + 调度队列，并按需重画（长任务期间保持 UI 响应）。</summary>

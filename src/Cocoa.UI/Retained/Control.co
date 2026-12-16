@@ -2,6 +2,8 @@
 // Control —— 可交互元素基类：焦点、悬停、启用、指针/键盘钩子。
 // 命中测试返回自身（子元素优先），因此控件可嵌套子元素。
 
+using System.UI.Controls
+
 namespace System.UI
 {
     public class Control extends UIElement
@@ -12,6 +14,7 @@ namespace System.UI
         protected field _enabled: bool
         private field _styles: i32
         private field _tabIndex: i32
+        private field _contextMenuStrip: ContextMenuStrip
 
         public constructor()
         {
@@ -21,6 +24,20 @@ namespace System.UI
             _hovered = false
             _enabled = true
             _styles = ControlStyles.UserPaint | ControlStyles.Selectable | ControlStyles.StandardClick | ControlStyles.StandardDoubleClick
+            _contextMenuStrip = null
+        }
+
+        /// <summary>右键上下文菜单（WinForms Control.ContextMenuStrip）：Window 右键命中时自动弹出。</summary>
+        public property ContextMenuStrip: ContextMenuStrip
+        {
+            get
+            {
+                return _contextMenuStrip
+            }
+            set
+            {
+                _contextMenuStrip = value
+            }
         }
 
         /// <summary>WinForms Paint 事件：默认绘制（RenderCore）之前触发。</summary>
@@ -269,6 +286,17 @@ namespace System.UI
         public virtual function PopupPointerDown(x: f32, y: f32): bool
         {
             return false
+        }
+
+        /// <summary>弹层键盘按下（返回 true 表示已消费，Window 不再派发给焦点控件）。</summary>
+        public virtual function PopupKeyPressed(vk: i32): bool
+        {
+            return false
+        }
+
+        /// <summary>右键按下（未绑定 ContextMenuStrip 时由命中控件处理）。</summary>
+        public virtual function OnRightClick(x: f32, y: f32): void
+        {
         }
 
         public virtual function ClosePopup(): void

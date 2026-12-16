@@ -1,0 +1,537 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// ContextMenuStrip —— 右键上下文菜单（WinForms ContextMenuStrip 简化面）：
+//   Items（';' 分隔，"-" 为分隔线，'\t' 后为快捷键提示）；ShowAt(window, x, y) 弹出，
+//   由 Window.Popup 覆盖绘制并优先接收点击/键盘；ItemClicked / SelectedIndexChanged 事件。
+
+using System.Syscall
+
+namespace System.UI.Controls
+{
+    public class ContextMenuStrip extends Control
+    {
+        private field _items: string[]
+        private field _selected: i32
+        private field _open: bool
+        private field _popupW: f32
+        private field _popupH: f32
+
+        public constructor()
+        {
+            _items = new string[0]
+            _selected = -1
+            _open = false
+            _popupW = f32(0.0)
+            _popupH = f32(0.0)
+            Focusable = false
+            Visible = false
+        }
+
+        public event ItemClicked: (Object, EventArgs) -> void
+        public event SelectedIndexChanged: (Object, EventArgs) -> void
+
+        public property Items: string[]
+        {
+            get
+            {
+                return _items
+            }
+            set
+            {
+                if value == null
+                {
+                    _items = new string[0]
+                }
+                else
+                {
+                    _items = value
+                }
+
+                _selected = -1
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _items.Length
+            }
+        }
+
+        public property IsOpen: bool
+        {
+            get
+            {
+                return _open
+            }
+        }
+
+        public property SelectedIndex: i32
+        {
+            get
+            {
+                return _selected
+            }
+            set
+            {
+                var next = value
+                if next < -1
+                {
+                    next = -1
+                }
+
+                if next >= _items.Length
+                {
+                    next = _items.Length - 1
+                }
+
+                if next == _selected
+                {
+                    return
+                }
+
+                _selected = next
+                InvalidateVisual()
+                SelectedIndexChanged(this, new EventArgs())
+            }
+        }
+
+        public property SelectedItem: string
+        {
+            get
+            {
+                if _selected < 0 || _selected >= _items.Length
+                {
+                    return ""
+                }
+
+                return LabelText(_items[_selected])
+            }
+        }
+
+        public function Item(index: i32): string
+        {
+            if index < 0 || index >= _items.Length
+            {
+                return ""
+            }
+
+            return _items[index]
+        }
+
+        // ─── 条目解析辅助 ───
+
+        private static function Slice(s: string, start: i32, end: i32): string
+        {
+            var a = start
+            var b = end
+            if a < 0
+            {
+                a = 0
+            }
+
+            if b > s.Length
+            {
+                b = s.Length
+            }
+
+            if b <= a
+            {
+                return ""
+            }
+
+            var buf = new char[b - a]
+            var i: i32 = 0
+            while i < b - a
+            {
+                buf[i] = s[a + i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        private static function IsSeparator(raw: string): bool
+        {
+            if raw == null
+            {
+                return false
+            }
+
+            return raw == "-"
+        }
+
+        private static function LabelText(raw: string): string
+        {
+            if raw == null
+            {
+                return ""
+            }
+
+            var s = raw
+            let tab = s.IndexOf('\t')
+            if tab >= 0
+            {
+                s = Slice(s, 0, tab)
+            }
+
+            return s.Replace("&", "")
+        }
+
+        private static function ShortcutText(raw: string): string
+        {
+            if raw == null
+            {
+                return ""
+            }
+
+            let tab = raw.IndexOf('\t')
+            if tab < 0
+            {
+                return ""
+            }
+
+            return Slice(raw, tab + 1, raw.Length)
+        }
+
+        private function ItemHeight(): f32
+        {
+            var h = FontHeight() + f32(8.0)
+            if h < f32(24.0)
+            {
+                h = f32(24.0)
+            }
+
+            return h
+        }
+
+        private function SeparatorHeight(): f32
+        {
+            return f32(8.0)
+        }
+
+        private function ItemSelectable(index: i32): bool
+        {
+            if index < 0 || index >= _items.Length
+            {
+                return false
+            }
+
+            return !IsSeparator(_items[index])
+        }
+
+        private function FirstSelectable(): i32
+        {
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                if ItemSelectable(i)
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        private function PopupLayout(): void
+        {
+            let rowH = ItemHeight()
+            let sepH = SeparatorHeight()
+            var w = f32(140.0)
+            var h = f32(4.0)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                if IsSeparator(_items[i])
+                {
+                    h = h + sepH
+                }
+                else
+                {
+                    let label = LabelText(_items[i])
+                    let shortcut = ShortcutText(_items[i])
+                    var itemW = MeasureText(label) + f32(32.0)
+                    if shortcut.Length > 0
+                    {
+                        itemW = itemW + MeasureText(shortcut) + f32(20.0)
+                    }
+
+                    if itemW > w
+                    {
+                        w = itemW
+                    }
+
+                    h = h + rowH
+                }
+
+                i = i + 1
+            }
+
+            _popupW = w
+            _popupH = h
+            SetDesired(w, h)
+        }
+
+        /// <summary>在窗口客户区指定位置弹出上下文菜单（自动贴边钳制）。</summary>
+        public function ShowAt(owner: Window, x: f32, y: f32): void
+        {
+            if owner == null || _items.Length <= 0
+            {
+                return
+            }
+
+            SetLayoutOwner(owner)
+            SetTextEngine(owner.TextEngine)
+            PopupLayout()
+            var px = x
+            var py = y
+            let limitW = owner.Bounds.Width
+            let limitH = owner.Bounds.Height
+            if px + _popupW > limitW - f32(2.0)
+            {
+                px = limitW - _popupW - f32(2.0)
+            }
+
+            if py + _popupH > limitH - f32(2.0)
+            {
+                py = limitH - _popupH - f32(2.0)
+            }
+
+            if px < f32(2.0)
+            {
+                px = f32(2.0)
+            }
+
+            if py < f32(2.0)
+            {
+                py = f32(2.0)
+            }
+
+            SetBounds(px, py, _popupW, _popupH)
+            _selected = -1
+            _open = true
+            Visible = true
+            owner.Popup = this
+            owner.Invalidate()
+        }
+
+        /// <summary>在指定控件所属窗口弹出上下文菜单（x/y 为窗口客户区绝对坐标）。</summary>
+        public function ShowAt(control: Control, x: f32, y: f32): void
+        {
+            if control == null
+            {
+                return
+            }
+
+            ShowAt(control.FindForm(), x, y)
+        }
+
+        public function Hide(): void
+        {
+            if !_open
+            {
+                return
+            }
+
+            _open = false
+            Visible = false
+            if _layoutOwner != null && _layoutOwner.Popup == this
+            {
+                _layoutOwner.Popup = null
+                _layoutOwner.Invalidate()
+            }
+        }
+
+        public override function RenderOverlay(ctx: RenderContext): void
+        {
+            if !_open
+            {
+                return
+            }
+
+            let x = _bounds.X
+            let y = _bounds.Y
+            let w = _bounds.Width
+            let h = _bounds.Height
+            let rowH = ItemHeight()
+            let sepH = SeparatorHeight()
+            ctx.FillRect(x, y, w, h, ctx.Color(10))
+            ctx.StrokeRect(x, y, w, h, ctx.Color(2))
+            ctx.OccludeText(x, y, w, h)
+
+            var cy = y + f32(2.0)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                if IsSeparator(_items[i])
+                {
+                    let lineY = cy + sepH * f32(0.5)
+                    ctx.FillRect(x + f32(6.0), lineY, w - f32(12.0), f32(1.0), ctx.Color(11))
+                    cy = cy + sepH
+                }
+                else
+                {
+                    if i == _selected
+                    {
+                        ctx.FillRect(x + f32(1.0), cy, w - f32(2.0), rowH, ctx.Color(5))
+                    }
+
+                    let ty = cy + (rowH - FontHeight()) * f32(0.5)
+                    DrawText(ctx, x + f32(12.0), ty, LabelText(_items[i]))
+                    let shortcut = ShortcutText(_items[i])
+                    if shortcut.Length > 0
+                    {
+                        let sw = MeasureText(shortcut)
+                        DrawText(ctx, x + w - f32(12.0) - sw, ty, shortcut)
+                    }
+
+                    cy = cy + rowH
+                }
+
+                i = i + 1
+            }
+        }
+
+        public override function PopupHitTest(x: f32, y: f32): bool
+        {
+            if !_open
+            {
+                return false
+            }
+
+            return x >= _bounds.X && x <= _bounds.X + _bounds.Width && y >= _bounds.Y && y <= _bounds.Y + _bounds.Height
+        }
+
+        public override function PopupPointerDown(x: f32, y: f32): bool
+        {
+            if !_open
+            {
+                return false
+            }
+
+            let rowH = ItemHeight()
+            let sepH = SeparatorHeight()
+            var cy = _bounds.Y + f32(2.0)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                var rh = rowH
+                if IsSeparator(_items[i])
+                {
+                    rh = sepH
+                }
+
+                if y >= cy && y < cy + rh
+                {
+                    if !IsSeparator(_items[i])
+                    {
+                        SelectedIndex = i
+                        Hide()
+                        ItemClicked(this, new EventArgs())
+                    }
+
+                    return true
+                }
+
+                cy = cy + rh
+                i = i + 1
+            }
+
+            return true
+        }
+
+        public override function PopupKeyPressed(vk: i32): bool
+        {
+            if !_open
+            {
+                return false
+            }
+
+            if vk == 38 || vk == 40 || vk == 36 || vk == 35
+            {
+                var next = _selected
+                if vk == 36
+                {
+                    next = FirstSelectable()
+                }
+                else if vk == 35
+                {
+                    next = _items.Length - 1
+                    while next >= 0 && !ItemSelectable(next)
+                    {
+                        next = next - 1
+                    }
+                }
+                else if vk == 38
+                {
+                    next = next - 1
+                    while next >= 0 && !ItemSelectable(next)
+                    {
+                        next = next - 1
+                    }
+                }
+                else
+                {
+                    if next < 0
+                    {
+                        next = FirstSelectable()
+                    }
+                    else
+                    {
+                        next = next + 1
+                        while next < _items.Length && !ItemSelectable(next)
+                        {
+                            next = next + 1
+                        }
+
+                        if next >= _items.Length
+                        {
+                            next = _selected
+                        }
+                    }
+                }
+
+                if next >= 0 && next < _items.Length && ItemSelectable(next)
+                {
+                    SelectedIndex = next
+                }
+
+                return true
+            }
+
+            if vk == 13 || vk == 32
+            {
+                if !ItemSelectable(_selected)
+                {
+                    _selected = FirstSelectable()
+                }
+
+                if ItemSelectable(_selected)
+                {
+                    Hide()
+                    ItemClicked(this, new EventArgs())
+                }
+
+                return true
+            }
+
+            if vk == 27
+            {
+                Hide()
+                return true
+            }
+
+            return false
+        }
+
+        public override function ClosePopup(): void
+        {
+            Hide()
+        }
+    }
+}

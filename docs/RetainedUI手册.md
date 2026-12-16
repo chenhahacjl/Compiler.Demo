@@ -498,6 +498,21 @@ namespace DesignerDemo
     错误列表支持消息/文件文本筛选、按严重级别/位置排序与同位置诊断去重；
     调试开始时所有已打开文本标签的未保存内容参与编译，暂停自动切到「局部变量」页并在
     状态栏显示当前函数，异常/返回值同步到输出面板。
+  - R9.14 控件与通用对话框：`MessageBox.Show`（按钮/图标/默认按钮 → `DialogResult`）；
+    `OpenFileDialog`/`SaveFileDialog`/`FolderBrowserDialog`/`ColorDialog`（WinForms 风格属性，
+    Win32 通用对话框经 `INativeDialogs` + libCocoaUISkia shim 实现，取消返回 `Cancel`）；
+    `ContextMenuStrip`（`-` 分隔线、`\t` 快捷键提示，绑定到 `Control.ContextMenuStrip` 后
+    右键自动弹出，由 `Window.Popup` 覆盖绘制并接管方向键/Enter/Esc 与点击）；
+    `MenuStrip` 支持 `"-"` 分隔线、`"Text>子项1|子项2|-|子项3"` 二级子菜单、
+    `\t` 快捷键提示与 `&` 助记符显示（`SelectedSubIndex/SelectedSubItem/IsPopupOpen`）。
+    `TextBox` 新增 `Multiline`（Enter 换行、上下行移动、纵向滚动）、`PasswordChar`、
+    `ReadOnly`、`SelectionStart/SelectionLength/SelectedText/SelectAll()`；
+    `FlowLayoutPanel`（四向流式排列与自动换行/换列）；
+    `SplitContainer`（`Panel1/Panel2`、Orientation、SplitterDistance/Width、MinSize、可拖动分隔条）；
+    `DataGridView` 增加单元格编辑（F2/Enter/双击/直接键入、Enter 提交、Esc 取消、Backspace/Delete、
+    `ReadOnly/IsEditing/BeginEdit/CommitEdit/CancelEdit/SetCellText/CellValueChanged`）；
+    `ListView` 增加 `CheckBoxes`（点击切换 + `ItemChecked`/`IsItemChecked`/`SetItemChecked`）
+    与列头点击排序（`SortColumn`/`SortOrder` + `Sort()`）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -551,6 +566,7 @@ namespace DesignerDemo
 | R9.11 | ✅ UserControl 合成预览：宿主设计器读取项目内 UserControl 的 `.Design.co` 递归渲染子控件（嵌套/背景/Padding/Dock/隐藏页/循环保护），文件变化后自动重读；实例拖动/选中/属性编辑保持可用（2026-12-16） |
 | R9.12 | ✅ 控件扩展：ListView/DataGridView/MenuStrip/ToolStrip/StatusStrip 运行时交互与事件、工具箱图标、属性/事件编辑、画布预览与 `.Design.co` 往返（2026-12-16） |
 | R9.13 | ✅ IDE 工程体验：新建窗体、文件重命名/删除确认与 `.coproj`/配对窗体/标签/项目属性同步、最近项目摘要与清理失效项、错误列表筛选/排序/去重、调试多标签未保存编译与状态提示（2026-12-16） |
+| R9.14 | ✅ 控件与通用对话框：MessageBox/文件/文件夹/颜色对话框、ContextMenuStrip、MenuStrip 子菜单/分隔线/快捷键提示、TextBox 多行/密码/只读/选区 API、FlowLayoutPanel、SplitContainer、DataGridView 单元格编辑、ListView 排序与复选框（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

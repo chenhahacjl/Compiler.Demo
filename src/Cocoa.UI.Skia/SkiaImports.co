@@ -19,6 +19,12 @@ namespace System.UI.Skia
             static stdcall function cocoa_ui_measure_text(handle: nint, text: string): f32
             static stdcall function cocoa_ui_measure_text_sized(handle: nint, text: string, fontSize: f32): f32
             static stdcall function cocoa_ui_set_font_size(handle: nint, size: f32): i32
+
+            // 通用对话框（comdlg32 / shell32）；输出 UTF-8 写入 u8[]，返回字节长度（0 = 取消）。
+            static stdcall function cocoa_ui_open_file(title: string, filter: string, initialDir: string, fileName: string, outUtf8: u8[], outCap: i32): i32
+            static stdcall function cocoa_ui_save_file(title: string, filter: string, initialDir: string, fileName: string, defaultExt: string, outUtf8: u8[], outCap: i32): i32
+            static stdcall function cocoa_ui_pick_folder(title: string, initialDir: string, outUtf8: u8[], outCap: i32): i32
+            static stdcall function cocoa_ui_pick_color(initialAbgr: i32, outAbgr: i32[]): i32
         }
     }
 }

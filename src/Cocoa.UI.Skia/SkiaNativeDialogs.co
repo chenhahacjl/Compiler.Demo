@@ -1,0 +1,77 @@
+// Cocoa UI 库 · System.UI.Skia
+// SkiaNativeDialogs —— INativeDialogs 的 Win32 实现（经 libCocoaUISkia.dll 转发到
+// comdlg32 GetOpenFileNameW/GetSaveFileNameW/ChooseColorW 与 shell32 SHBrowseForFolderW）。
+
+using System.Syscall
+using System.UI.Backends
+using System.UI.Platform
+
+namespace System.UI.Skia
+{
+    public class SkiaNativeDialogs extends INativeDialogs
+    {
+        private static function Decode(buf: u8[], length: i32): string
+        {
+            if length <= 0
+            {
+                return ""
+            }
+
+            var n = length
+            if n > buf.Length
+            {
+                n = buf.Length
+            }
+
+            var exact = new u8[n]
+            var i: i32 = 0
+            while i < n
+            {
+                exact[i] = buf[i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromBytes(exact)
+        }
+
+        public function OpenFile(title: string, filter: string, initialDir: string, fileName: string): string
+        {
+            var buf = new u8[4096]
+            let len = SkiaImports.cocoa_ui_open_file(title, filter, initialDir, fileName, buf, 4096)
+            return Decode(buf, len)
+        }
+
+        public function SaveFile(title: string, filter: string, initialDir: string, fileName: string, defaultExt: string): string
+        {
+            var buf = new u8[4096]
+            let len = SkiaImports.cocoa_ui_save_file(title, filter, initialDir, fileName, defaultExt, buf, 4096)
+            return Decode(buf, len)
+        }
+
+        public function PickFolder(title: string, initialDir: string): string
+        {
+            var buf = new u8[4096]
+            let len = SkiaImports.cocoa_ui_pick_folder(title, initialDir, buf, 4096)
+            return Decode(buf, len)
+        }
+
+        public function PickColor(initialColor: i32): ColorPickResult
+        {
+            var result = new ColorPickResult()
+            var outColor = new i32[1]
+            outColor[0] = 0
+            if SkiaImports.cocoa_ui_pick_color(initialColor, outColor) != 0
+            {
+                result.Accepted = true
+                result.Color = outColor[0]
+            }
+
+            return result
+        }
+
+        public function ShowMessage(text: string, title: string, flags: i32): i32
+        {
+            return User32.MessageBoxW(User32.GetActiveWindow(), text, title, flags)
+        }
+    }
+}

@@ -20,6 +20,7 @@ namespace System.UI.Skia
         {
             var factory = new SkiaWindowHostFactory(capacity)
             Application.SetHostFactory(factory)
+            Application.SetNativeDialogs(new SkiaNativeDialogs())
 
             var host = factory.CreateHost(window)
             if host == null
