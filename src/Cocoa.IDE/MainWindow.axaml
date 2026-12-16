@@ -61,6 +61,13 @@
                 <Separator />
                 <MenuItem Header="全选" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                 <Separator />
+                <MenuItem Header="查看定义 (Peek)" Click="OnPeekDefinitionClick" InputGesture="Alt+F12" />
+                <MenuItem Header="查找所有引用" Click="OnFindReferencesClick" InputGesture="Shift+F12" />
+                <MenuItem Header="重命名符号…" Click="OnRenameSymbolClick" InputGesture="Ctrl+R" />
+                <Separator />
+                <MenuItem Header="注释选中行 (Ctrl+K, C)" Click="OnCommentSelectionClick" />
+                <MenuItem Header="取消注释选中行 (Ctrl+K, U)" Click="OnUncommentSelectionClick" />
+                <Separator />
                 <MenuItem Header="转到行…" Command="{Binding GoToLineCommand}" InputGesture="Ctrl+G" />
                 <Separator />
                 <MenuItem Header="查找…" Command="{Binding FindCommand}" InputGesture="Ctrl+F" />

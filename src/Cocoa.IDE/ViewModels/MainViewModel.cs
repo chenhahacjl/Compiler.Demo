@@ -8,6 +8,7 @@ using Cocoa.CodeAnalysis;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.CodeAnalysis.Extensions;
 using Cocoa.CodeGen.Interpreter;
+using Cocoa.IDE.LanguageServices;
 using Cocoa.IDE.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -1225,9 +1226,9 @@ public partial class MainViewModel : ObservableObject
     public string? QuickOpenBaseDirectory =>
         SolutionTree.CurrentSolution?.Directory ?? SolutionTree.CurrentProject?.Directory;
 
-    public IReadOnlyList<(string FilePath, string Content)> CollectSearchFiles()
+    public IReadOnlyList<(string FilePath, string Content)> CollectSearchFiles(SearchScope? scopeOverride = null)
     {
-        var scope = Search.Scope;
+        var scope = scopeOverride ?? Search.Scope;
         var activeTab = EditorTabs.ActiveTab;
         var activePath = activeTab is { IsVirtual: false, IsDesigner: false } ? activeTab.FilePath : null;
         var paths = new List<string>();
@@ -1332,6 +1333,32 @@ public partial class MainViewModel : ObservableObject
         var fileCount = matches.Select(m => m.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         Search.SetResults(matches, $"共 {matches.Count} 个匹配，{fileCount} 个文件");
         StatusBar.StatusText = Search.StatusText;
+    }
+
+    /// <summary>把「查找所有引用」结果展示到查找结果面板（同时同步查询词以便替换/再次查找）。</summary>
+    public void ShowReferenceResults(string symbolName, IReadOnlyList<SearchMatch> matches, string status)
+    {
+        Search.SearchText = symbolName;
+        Search.MatchCase = true;
+        Search.WholeWord = true;
+        Search.UseRegex = false;
+        Search.SetResults(matches, status);
+        StatusBar.StatusText = status;
+    }
+
+    /// <summary>应用符号重命名计划：打开文档更新内存内容（保留未保存标记），未打开文件写盘。</summary>
+    public (int Files, int Occurrences, string? Error) ApplyRenamedFiles(RenamePlan plan)
+    {
+        if (plan.Error != null) return (0, 0, plan.Error);
+        var changed = 0;
+        foreach (var file in plan.Files)
+        {
+            if (file.Occurrences == 0) continue;
+            var error = ApplyContentToPath(file.FilePath, file.NewText);
+            if (error != null) return (changed, plan.TotalOccurrences, error);
+            changed++;
+        }
+        return (changed, plan.TotalOccurrences, null);
     }
 
     /// <summary>替换当前范围内全部匹配；打开中的文档更新内存内容（保留撤销/未保存标记），未打开文件直接写盘。</summary>

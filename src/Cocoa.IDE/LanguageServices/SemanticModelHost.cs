@@ -4,6 +4,7 @@ using Cocoa.CodeAnalysis.Binder;
 using Cocoa.CodeAnalysis.Bound;
 using Cocoa.CodeAnalysis.Symbols;
 using Cocoa.CodeAnalysis.Syntax;
+using Cocoa.CodeAnalysis.Syntax.Nodes;
 using Cocoa.IDE.Services;
 
 namespace Cocoa.IDE.LanguageServices;
@@ -88,24 +89,37 @@ public sealed class SemanticModelHost
     /// <summary>定位 offset 处最深的 SyntaxToken（跳过缺失令牌）。</summary>
     public static SyntaxToken? FindToken(SyntaxTree tree, int offset)
     {
+        // 优先严格包含 [Start, End)：紧邻的 `(` 等前一个 token 的 End 等于后一个 token 的 Start，
+        // 若用闭区间会把 offset 判给前一个 token（导致 `f(x)` 里的 x、`(x: i32)` 形参声明解析失败）。
+        SyntaxToken? endExact = null;
         foreach (var token in tree.Root.DescendantTokens())
         {
             if (token.IsMissing) continue;
-            if (token.Span.Start <= offset && offset <= token.Span.End)
+            if (token.Span.Start <= offset && offset < token.Span.End)
                 return token;
+            if (token.Span.End == offset && endExact == null)
+                endExact = token;
         }
-        return null;
+        return endExact;
     }
 
     /// <summary>解析 offset 处的符号。优先 GetSymbolInfo（精确），声明仅名字位置采用，类型兜底。</summary>
     public (Symbol? symbol, SyntaxNode? node)? ResolveSymbolAt(int offset)
     {
         if (_tree == null || _compilation == null) return null;
+        var model = _model ?? _compilation.GetSemanticModel(_tree);
+        return ResolveSymbolAt(_tree, model, offset);
+    }
 
-        var token = FindToken(_tree, offset);
+    /// <summary>在指定语法树/语义模型中解析 offset 处的符号（跨文件查找引用/重命名共用）。</summary>
+    public static (Symbol? symbol, SyntaxNode? node)? ResolveSymbolAt(SyntaxTree tree, SemanticModel model, int offset)
+    {
+        var token = FindToken(tree, offset);
         if (token == null) return null;
 
-        var model = _model ?? _compilation.GetSemanticModel(_tree);
+        // 0) 声明名字 token：局部变量/形参/字段/属性/事件/函数/类型（补齐 GetDeclaredSymbol 未覆盖的成员声明）
+        if (TryResolveDeclarationToken(model, token) is { } declaration)
+            return declaration;
 
         var cursor = token.Parent;
         while (cursor != null && cursor.Kind != SyntaxKind.CompilationUnit)
@@ -146,6 +160,92 @@ public sealed class SemanticModelHost
 
         // 兜底：无类型名称（如未知标识符）
         return (null, token.Parent);
+    }
+
+    /// <summary>声明名字 token → 符号：局部变量/形参/字段/属性/事件/函数/类/枚举（局部变量用绑定操作匹配）。</summary>
+    private static (Symbol? symbol, SyntaxNode? node)? TryResolveDeclarationToken(SemanticModel model, SyntaxToken token)
+    {
+        if (token.Kind != SyntaxKind.IdentifierToken) return null;
+
+        switch (token.Parent)
+        {
+            case VariableDeclarationSyntax variableDecl when ReferenceEquals(variableDecl.Identifier, token):
+                if (model.GetOperation(variableDecl) is BoundVariableDeclaration { Variable: var variable })
+                    return (variable, variableDecl);
+                break;
+
+            case ParameterSyntax parameterSyntax when ReferenceEquals(parameterSyntax.Identifier, token):
+                foreach (var ancestor in parameterSyntax.Ancestors())
+                {
+                    if (ancestor is not FunctionDeclarationSyntax functionDecl) continue;
+                    var function = ResolveFunctionSymbol(functionDecl, model);
+                    if (function != null)
+                    {
+                        var parameter = function.Parameters.FirstOrDefault(p => !p.IsThisParameter && p.Name == token.Text)
+                            ?? function.Parameters.FirstOrDefault(p => p.Name == token.Text);
+                        if (parameter != null) return (parameter, parameterSyntax);
+                    }
+                    break;
+                }
+                break;
+
+            case FunctionDeclarationSyntax functionDecl when ReferenceEquals(functionDecl.Identifier, token):
+                if (ResolveFunctionSymbol(functionDecl, model) is { } functionSymbol)
+                    return (functionSymbol, functionDecl);
+                break;
+
+            case ClassFieldDeclarationSyntax fieldDecl when ReferenceEquals(fieldDecl.Identifier, token):
+                if (FindEnclosingType(fieldDecl, model) is { } fieldType && fieldType.GetField(token.Text) is { } field)
+                    return (field, fieldDecl);
+                break;
+
+            case PropertyDeclarationSyntax propertyDecl when ReferenceEquals(propertyDecl.Identifier, token):
+                if (FindEnclosingType(propertyDecl, model) is { } propertyType && propertyType.GetProperty(token.Text) is { } property)
+                    return (property, propertyDecl);
+                break;
+
+            case EventDeclarationSyntax eventDecl when ReferenceEquals(eventDecl.Identifier, token):
+                if (FindEnclosingType(eventDecl, model) is { } eventType && eventType.GetEvent(token.Text) is { } eventSymbol)
+                    return (eventSymbol, eventDecl);
+                break;
+
+            case ClassDeclarationSyntax classDecl when ReferenceEquals(classDecl.Identifier, token):
+                if (model.GetDeclaredSymbol(classDecl) is { } classSymbol)
+                    return (classSymbol, classDecl);
+                break;
+
+            case EnumDeclarationSyntax enumDecl when ReferenceEquals(enumDecl.Identifier, token):
+                if (model.GetDeclaredSymbol(enumDecl) is { } enumSymbol)
+                    return (enumSymbol, enumDecl);
+                break;
+        }
+
+        return null;
+    }
+
+    private static NamedTypeSymbol? FindEnclosingType(SyntaxNode node, SemanticModel model)
+    {
+        for (var current = node.Parent; current != null; current = current.Parent)
+        {
+            if (current is ClassDeclarationSyntax classDecl && model.GetDeclaredSymbol(classDecl) is NamedTypeSymbol type)
+                return type;
+        }
+        return null;
+    }
+
+    /// <summary>由函数声明语法找到其函数符号（顶层函数经 GetDeclaredSymbol；类方法按父类型 Methods 匹配 Declaration）。</summary>
+    private static FunctionSymbol? ResolveFunctionSymbol(SyntaxNode functionDecl, SemanticModel model)
+    {
+        if (model.GetDeclaredSymbol(functionDecl) is FunctionSymbol direct) return direct;
+
+        for (var current = functionDecl.Parent; current != null; current = current.Parent)
+        {
+            if (!current.Kind.ToString().Contains("ClassDeclaration", StringComparison.Ordinal)) continue;
+            if (model.GetDeclaredSymbol(current) is NamedTypeSymbol type)
+                return type.Methods.FirstOrDefault(m => ReferenceEquals(m.Declaration, functionDecl));
+            break;
+        }
+        return null;
     }
 
     /// <summary>补全候选：作用域内符号（全局函数/变量/类/枚举/内建函数/内建类型；给定 offset 时含形参与局部变量）。</summary>
@@ -195,33 +295,18 @@ public sealed class SemanticModelHost
         }
         if (functionDecl == null) yield break;
 
-        if (ResolveFunctionSymbol(functionDecl) is { } function)
+        var model = _model;
+        if (ResolveFunctionSymbol(functionDecl, model) is { } function)
             foreach (var parameter in function.Parameters)
                 yield return parameter;
 
         foreach (var node in functionDecl.DescendantNodes())
         {
-            if (_model.GetOperation(node) is BoundVariableDeclaration { Variable: var variable } declaration
+            if (model.GetOperation(node) is BoundVariableDeclaration { Variable: var variable } declaration
                 && declaration.Syntax != null
                 && declaration.Syntax.Span.Start < offset)
                 yield return variable;
         }
-    }
-
-    /// <summary>由函数声明语法找到其函数符号（顶层函数经 GetDeclaredSymbol；类方法按父类型 Methods 匹配 Declaration）。</summary>
-    private FunctionSymbol? ResolveFunctionSymbol(SyntaxNode functionDecl)
-    {
-        if (_model == null) return null;
-        if (_model.GetDeclaredSymbol(functionDecl) is FunctionSymbol direct) return direct;
-
-        for (var current = functionDecl.Parent; current != null; current = current.Parent)
-        {
-            if (!current.Kind.ToString().Contains("ClassDeclaration", StringComparison.Ordinal)) continue;
-            if (_model.GetDeclaredSymbol(current) is NamedTypeSymbol type)
-                return type.Methods.FirstOrDefault(m => ReferenceEquals(m.Declaration, functionDecl));
-            break;
-        }
-        return null;
     }
 
     /// <summary>成员补全：类型的所有公开成员（含继承与 facade）。</summary>

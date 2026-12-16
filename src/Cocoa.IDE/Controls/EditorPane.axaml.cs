@@ -4,10 +4,13 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using Cocoa.CodeAnalysis;
 using Cocoa.IDE.LanguageServices;
+using Cocoa.IDE.Services;
 using Cocoa.IDE.ViewModels;
 
 namespace Cocoa.IDE.Controls;
@@ -45,6 +48,12 @@ public partial class EditorPane : UserControl
 
     /// <summary>当前活动标签对应的设计器（非设计器标签为 null），供主窗口挂载设计器工具栏。</summary>
     public event Action<Design.DesignerView?>? ActiveDesignerChanged;
+
+    /// <summary>查找引用结果已更新，请宿主切换到查找结果面板。</summary>
+    public event Action? SearchResultsUpdated;
+
+    private Popup? _peekPopup;
+    private bool _commentChordPending;
 
     private readonly Dictionary<string, Design.DesignerView> _designerViews = new(StringComparer.OrdinalIgnoreCase);
 
@@ -110,6 +119,11 @@ public partial class EditorPane : UserControl
         var selectAll = new MenuItem { Header = "全选 (Ctrl+A)" };
         var find = new MenuItem { Header = "查找… (Ctrl+F)" };
         var goToDef = new MenuItem { Header = "转到定义 (F12)" };
+        var peekDef = new MenuItem { Header = "查看定义 (Alt+F12)" };
+        var findRefs = new MenuItem { Header = "查找所有引用 (Shift+F12)" };
+        var renameSymbol = new MenuItem { Header = "重命名符号… (Ctrl+R)" };
+        var commentSelection = new MenuItem { Header = "注释选中行 (Ctrl+K, C)" };
+        var uncommentSelection = new MenuItem { Header = "取消注释选中行 (Ctrl+K, U)" };
         var toggleBreakpoint = new MenuItem { Header = "切换断点 (F9)" };
         var toggleBookmark = new MenuItem { Header = "切换书签 (Ctrl+F2)" };
 
@@ -121,6 +135,11 @@ public partial class EditorPane : UserControl
         selectAll.Click += (_, _) => EditorHost.SelectAll();
         find.Click += (_, _) => EditorHost.ShowFind();
         goToDef.Click += (_, _) => GoToDefinition();
+        peekDef.Click += (_, _) => ShowPeekDefinition();
+        findRefs.Click += (_, _) => FindReferencesAtCaret();
+        renameSymbol.Click += async (_, _) => await RenameSymbolAtCaretAsync();
+        commentSelection.Click += (_, _) => EditorHost.CommentSelection();
+        uncommentSelection.Click += (_, _) => EditorHost.UncommentSelection();
         toggleBreakpoint.Click += (_, _) => EditorHost.ToggleBreakpointAtCaret();
         toggleBookmark.Click += (_, _) =>
         {
@@ -139,6 +158,12 @@ public partial class EditorPane : UserControl
         menu.Items.Add(selectAll);
         menu.Items.Add(find);
         menu.Items.Add(goToDef);
+        menu.Items.Add(peekDef);
+        menu.Items.Add(findRefs);
+        menu.Items.Add(renameSymbol);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(commentSelection);
+        menu.Items.Add(uncommentSelection);
         menu.Items.Add(new Separator());
         menu.Items.Add(toggleBreakpoint);
         menu.Items.Add(toggleBookmark);
@@ -152,6 +177,11 @@ public partial class EditorPane : UserControl
             paste.IsEnabled = EditorHost.CanPaste;
             var hasTextTab = EditorTabs?.ActiveTab is { IsVirtual: false, IsDesigner: false };
             goToDef.IsEnabled = hasTextTab;
+            peekDef.IsEnabled = hasTextTab;
+            findRefs.IsEnabled = hasTextTab;
+            renameSymbol.IsEnabled = hasTextTab;
+            commentSelection.IsEnabled = hasTextTab;
+            uncommentSelection.IsEnabled = hasTextTab;
             toggleBreakpoint.IsEnabled = hasTextTab;
             toggleBookmark.IsEnabled = hasTextTab;
         };
@@ -210,7 +240,37 @@ public partial class EditorPane : UserControl
 
     private void OnEditorKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space && (e.KeyModifiers & KeyModifiers.Control) != 0)
+        if (e.Key == Key.Escape && _peekPopup?.IsOpen == true)
+        {
+            _peekPopup.Close();
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+K,C / Ctrl+K,U 注释/取消注释（VS 和弦键）
+        if (_commentChordPending)
+        {
+            _commentChordPending = false;
+            if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                EditorHost.CommentSelection();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.U && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                EditorHost.UncommentSelection();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
+        {
+            _commentChordPending = true;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space && (e.KeyModifiers & KeyModifiers.Control) != 0)
         {
             ShowCompletion();
             e.Handled = true;
@@ -218,6 +278,21 @@ public partial class EditorPane : UserControl
         else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.None)
         {
             GoToDefinition();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.Alt)
+        {
+            ShowPeekDefinition();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            FindReferencesAtCaret();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
+        {
+            _ = RenameSymbolAtCaretAsync();
             e.Handled = true;
         }
         else if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
@@ -362,7 +437,176 @@ public partial class EditorPane : UserControl
         if (target == null)
             return;
 
+        _peekPopup?.Close();
         NavigationRequested?.Invoke(target);
+    }
+
+    private static IReadOnlyList<(string FilePath, string Content)> CollectAnalysisFiles(
+        EditorTabViewModel tab, MainViewModel vm)
+    {
+        var files = vm.CollectSearchFiles(SearchScope.Solution).ToList();
+        if (!files.Any(f => string.Equals(f.FilePath, tab.FilePath, StringComparison.OrdinalIgnoreCase)))
+            files.Insert(0, (tab.FilePath, tab.Content));
+        return files;
+    }
+
+    /// <summary>Shift+F12：查找光标处符号在项目/解决方案内的所有引用，展示到查找结果面板。</summary>
+    public bool FindReferencesAtCaret()
+    {
+        var tab = EditorTabs?.ActiveTab;
+        var vm = MainViewModel.Shared;
+        if (tab is not { IsVirtual: false, IsDesigner: false } || vm == null) return false;
+
+        var offset = EditorHost.Editor.TextArea.Caret.Offset;
+        var files = CollectAnalysisFiles(tab, vm);
+        var result = ReferenceSearchService.FindReferences(
+            tab.FilePath, tab.Content, offset, files, vm.SolutionTree.GetContext(tab.FilePath));
+        if (result.Error != null)
+        {
+            vm.StatusBar.StatusText = "查找引用：" + result.Error;
+            return false;
+        }
+
+        var matches = result.Locations
+            .Select(loc => new SearchMatch(
+                loc.FilePath, loc.Line, loc.Column, loc.Length, loc.LineText, result.SymbolName, loc.Offset))
+            .ToList();
+        var fileCount = result.Locations
+            .Select(loc => loc.FilePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        vm.ShowReferenceResults(result.SymbolName, matches,
+            $"符号 \"{result.SymbolName}\" 共 {matches.Count} 处引用，{fileCount} 个文件");
+        SearchResultsUpdated?.Invoke();
+        return true;
+    }
+
+    /// <summary>Alt+F12：在编辑器内嵌浮窗查看光标处符号的定义片段。</summary>
+    public void ShowPeekDefinition()
+    {
+        var tab = EditorTabs?.ActiveTab;
+        var vm = MainViewModel.Shared;
+        if (tab is not { IsVirtual: false, IsDesigner: false } || vm == null) return;
+
+        var host = EnsureSemanticHost();
+        if (host == null) return;
+        var offset = EditorHost.Editor.TextArea.Caret.Offset;
+        var target = GoToDefinitionProvider.FindTarget(host, offset);
+        if (target == null)
+        {
+            vm.StatusBar.StatusText = "查看定义：光标处没有可定位的定义";
+            return;
+        }
+
+        string? text = null;
+        var open = vm.FindOpenTabViewModel(target.FilePath);
+        if (open is { IsVirtual: false, IsDesigner: false })
+            text = open.Content;
+        else if (File.Exists(target.FilePath))
+        {
+            try { text = File.ReadAllText(target.FilePath); }
+            catch { /* 忽略读取失败 */ }
+        }
+        var snippet = PeekDefinitionProvider.Build(target.FilePath, text, target.Line, target.Column);
+        if (snippet == null)
+        {
+            vm.StatusBar.StatusText = "查看定义：无法读取定义文件";
+            return;
+        }
+
+        _peekPopup?.Close();
+        var codeBlock = new SelectableTextBlock
+        {
+            Text = snippet.Text,
+            FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.Parse("#DCDCDC")),
+            TextWrapping = TextWrapping.NoWrap,
+        };
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"查看定义  {snippet.Title}    F12 转到定义 · Esc 关闭",
+            FontSize = 11,
+            Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
+        });
+        panel.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 240,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = codeBlock,
+        });
+        var border = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#252526")),
+            BorderBrush = new SolidColorBrush(Color.Parse("#4C9AFF")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(10, 8),
+            MaxWidth = 720,
+            Child = panel,
+        };
+        var popup = new Popup
+        {
+            PlacementTarget = EditorHost.Editor.TextArea,
+            Placement = PlacementMode.Pointer,
+            IsLightDismissEnabled = true,
+            Child = border,
+        };
+        _peekPopup = popup;
+        popup.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_peekPopup, popup)) _peekPopup = null;
+        };
+        popup.Open();
+        vm.StatusBar.StatusText = "查看定义：" + snippet.Title;
+    }
+
+    /// <summary>Ctrl+R / 右键菜单：语义重命名光标处符号（跨打开标签与项目文件）。</summary>
+    public async Task RenameSymbolAtCaretAsync()
+    {
+        var tab = EditorTabs?.ActiveTab;
+        var vm = MainViewModel.Shared;
+        if (tab is not { IsVirtual: false, IsDesigner: false } || vm == null) return;
+
+        var offset = EditorHost.Editor.TextArea.Caret.Offset;
+        var files = CollectAnalysisFiles(tab, vm);
+        var references = ReferenceSearchService.FindReferences(
+            tab.FilePath, tab.Content, offset, files, vm.SolutionTree.GetContext(tab.FilePath));
+        if (references.Error != null)
+        {
+            vm.StatusBar.StatusText = "重命名：" + references.Error;
+            return;
+        }
+
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        if (owner == null) return;
+        var symbolName = references.SymbolName;
+        var dialog = new TextInputDialog("重命名符号",
+            $"将 \"{symbolName}\"（{references.Locations.Count} 处引用）重命名为：", symbolName);
+        var input = await dialog.ShowDialog<string?>(owner);
+        if (input == null) return;
+
+        var plan = RenameService.BuildPlan(files, references.Locations, symbolName, input);
+        if (plan.Error != null)
+        {
+            var errorDialog = new ConfirmDialog("重命名符号", plan.Error, "确定", "", showCancel: false);
+            await errorDialog.ShowDialog<bool>(owner);
+            return;
+        }
+
+        var (changedFiles, occurrences, error) = vm.ApplyRenamedFiles(plan);
+        if (error != null)
+        {
+            var errorDialog = new ConfirmDialog("重命名符号", "重命名失败：" + error, "确定", "", showCancel: false);
+            await errorDialog.ShowDialog<bool>(owner);
+            return;
+        }
+
+        var message = $"已重命名 {symbolName} → {input.Trim()}：{occurrences} 处，{changedFiles} 个文件";
+        vm.StatusBar.StatusText = message;
+        vm.Output.AppendLine(message);
     }
 
     // ─── 编辑命令（菜单/工具栏转发到编辑器）───
@@ -393,6 +637,10 @@ public partial class EditorPane : UserControl
 
     /// <summary>打开文件内查找面板（Ctrl+F）。</summary>
     public void ShowFind() => EditorHost.ShowFind();
+
+    /// <summary>注释/取消注释选中行（菜单转发）。</summary>
+    public void CommentSelection() => EditorHost.CommentSelection();
+    public void UncommentSelection() => EditorHost.UncommentSelection();
 
     /// <summary>设置当前文件断点行（可选禁用断点行，空心圆展示）。</summary>
     public void SetBreakpoints(IEnumerable<int> lines, IEnumerable<int>? disabledLines = null)

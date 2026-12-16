@@ -242,6 +242,62 @@ public partial class EditorView : UserControl
     public void Paste() => TextEditor.Paste();
     public void SelectAll() => TextEditor.SelectAll();
 
+    /// <summary>注释选中行（无选区则当前行）：行首插入 "// "。</summary>
+    public void CommentSelection() => TransformSelectedLines(comment: true);
+
+    /// <summary>取消注释选中行（无选区则当前行）：去掉行首缩进后的 "// " 或 "//"。</summary>
+    public void UncommentSelection() => TransformSelectedLines(comment: false);
+
+    private void TransformSelectedLines(bool comment)
+    {
+        var document = TextEditor.Document;
+        if (document == null) return;
+        var selectionStart = TextEditor.SelectionStart;
+        var selectionLength = TextEditor.SelectionLength;
+        var startOffset = Math.Clamp(selectionStart, 0, document.TextLength);
+        var endOffset = Math.Clamp(selectionStart + selectionLength, 0, document.TextLength);
+        var firstLine = document.GetLineByOffset(startOffset).LineNumber;
+        var lastLine = document.GetLineByOffset(endOffset).LineNumber;
+        if (selectionLength > 0 && endOffset == document.GetLineByOffset(endOffset).Offset && lastLine > firstLine)
+            lastLine--;
+
+        document.BeginUpdate();
+        try
+        {
+            // 从后往前改，前面行的偏移不受影响。
+            for (var lineNumber = lastLine; lineNumber >= firstLine; lineNumber--)
+            {
+                var line = document.GetLineByNumber(lineNumber);
+                var text = document.GetText(line.Offset, line.Length);
+                var indent = 0;
+                while (indent < text.Length && (text[indent] == ' ' || text[indent] == '\t')) indent++;
+                if (comment)
+                {
+                    document.Insert(line.Offset, "// ");
+                }
+                else if (indent + 1 < text.Length && text[indent] == '/' && text[indent + 1] == '/')
+                {
+                    var remove = 2;
+                    if (indent + 2 < text.Length && text[indent + 2] == ' ') remove = 3;
+                    document.Remove(line.Offset + indent, remove);
+                }
+            }
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+
+        // 尽量选中被修改的行范围，便于连续操作。
+        if (firstLine >= 1 && lastLine <= document.LineCount)
+        {
+            var first = document.GetLineByNumber(firstLine);
+            var last = document.GetLineByNumber(Math.Min(lastLine, document.LineCount));
+            TextEditor.Select(first.Offset, last.Offset + last.Length - first.Offset);
+        }
+        TextEditor.Focus();
+    }
+
     private static string? GetHighlightingName(string? filePath)
     {
         if (filePath == null) return null;

@@ -49,6 +49,12 @@ public partial class MainWindow : Window
         // 标签拖出 → 独立浮动窗口
         Pane.TabDetached += OnTabDetached;
         Pane.BookmarkNavigateRequested += NavigateBookmark;
+        Pane.SearchResultsUpdated += () =>
+        {
+            ShowBottomTab(7);
+            if (ViewModel.Search.Results.Count > 0)
+                SearchResultsListBox.SelectedIndex = 0;
+        };
 
         // 编辑命令 → 转发到编辑器
         ViewModel.EditActionRequested += action =>
@@ -468,6 +474,16 @@ public partial class MainWindow : Window
         ViewModel.ClearBreakpoints();
         ViewModel.StatusBar.StatusText = "已清除所有断点";
     }
+
+    private void OnFindReferencesClick(object? sender, RoutedEventArgs e) => Pane.FindReferencesAtCaret();
+
+    private void OnPeekDefinitionClick(object? sender, RoutedEventArgs e) => Pane.ShowPeekDefinition();
+
+    private async void OnRenameSymbolClick(object? sender, RoutedEventArgs e) => await Pane.RenameSymbolAtCaretAsync();
+
+    private void OnCommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.CommentSelection();
+
+    private void OnUncommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.UncommentSelection();
 
     private async void OnDebugConditionalBreakpoint(object? sender, RoutedEventArgs e)
     {
