@@ -24,6 +24,8 @@ namespace Cocoa.CodeGen.Interpreter
         private volatile DebugPauseReason _pauseReason = DebugPauseReason.Entry;
         private volatile bool _stopRequested;
         private volatile bool _breakAtEntry;
+        private volatile bool _breakOnFirstChanceExceptions;
+        private volatile Exception? _pausedException;
 
         private StepMode _stepMode = StepMode.None;
         private int _stepStartDepth;
@@ -53,6 +55,16 @@ namespace Cocoa.CodeGen.Interpreter
         public DebugPauseReason PauseReason => _pauseReason;
         public object? ReturnValue { get; private set; }
         public Exception? UnhandledException { get; private set; }
+
+        /// <summary>首次异常断点：异常抛出（即使随后被 catch）时是否在抛出点暂停。</summary>
+        public bool BreakOnFirstChanceExceptions
+        {
+            get => _breakOnFirstChanceExceptions;
+            set => _breakOnFirstChanceExceptions = value;
+        }
+
+        /// <summary>触发当前异常暂停的异常对象（非异常暂停为 null）。</summary>
+        public Exception? PausedException => _pausedException;
 
         /// <summary>断点命中 / 单步完成 / 异常暂停时触发（求值线程）。</summary>
         public event Action<DebugPauseReason>? Paused;
@@ -159,6 +171,14 @@ namespace Cocoa.CodeGen.Interpreter
                 var snapshot = _evaluator.BuildSnapshot();
                 return snapshot.CallStack.Count > 0 ? snapshot.TopLocals : null;
             }
+        }
+
+        /// <summary>指定调用栈帧（0 = 顶帧）的局部变量快照；越界返回 null。</summary>
+        public IReadOnlyList<LocalVariable>? GetFrameLocals(int frameIndex)
+        {
+            var snapshot = _evaluator.BuildSnapshot();
+            if (frameIndex < 0 || frameIndex >= snapshot.CallStack.Count) return null;
+            return snapshot.CallStack[frameIndex].Locals;
         }
 
         /// <summary>等待暂停（测试/宿主同步用）。</summary>
@@ -283,16 +303,30 @@ namespace Cocoa.CodeGen.Interpreter
         {
         }
 
-        private void Pause(DebugPauseReason reason, string file, int line)
+        /// <summary>IExecutionHook（3.5）：首次异常断点——异常抛出且尚未展开调用栈时暂停。</summary>
+        public void OnExceptionThrown(Exception exception, TextLocation? location, int frameCount, Func<ExecutionSnapshot> snapshotFactory)
+        {
+            if (!_breakOnFirstChanceExceptions) return;
+            if (_stopRequested) throw new DebuggerStopException();
+            if (location is not { Text: not null } loc) return;
+
+            var file = loc.FileName;
+            var line = loc.StartLine + 1;
+            Pause(DebugPauseReason.Exception, file, line, exception);
+        }
+
+        private void Pause(DebugPauseReason reason, string file, int line, Exception? exception = null)
         {
             _stepMode = StepMode.None;
             _pauseReason = reason;
+            _pausedException = exception;
             _lastPause = (file, line);
             _state = DebugExecutionState.Paused;
 
             _resume.Reset();
-            _pausedSignal.Set();
+            // 先通知暂停事件再放行 WaitForPause 等待者，避免调用方在事件回调完成前观察到半成品状态。
             Paused?.Invoke(reason);
+            _pausedSignal.Set();
 
             _resume.Wait();
 

@@ -21,6 +21,8 @@ public sealed class DebuggerService
         new(StringComparer.OrdinalIgnoreCase);
     private DebuggerSession? _session;
     private string[]? _pendingArgs;
+    private int _selectedFrameIndex;
+    private bool _breakOnFirstChanceExceptions;
 
     /// <summary>某文件断点集变化（UI 线程）。</summary>
     public event Action<string>? BreakpointsChanged;
@@ -45,9 +47,54 @@ public sealed class DebuggerService
     public bool IsActive => _session is { State: DebugExecutionState.Running or DebugExecutionState.Paused };
     public object? ReturnValue => _session?.ReturnValue;
     public Exception? Error => _session?.UnhandledException;
+    public DebugPauseReason PauseReason => _session?.PauseReason ?? DebugPauseReason.Entry;
+    public Exception? PausedException => _session?.PausedException;
 
     public IReadOnlyList<StackFrame> CallStack => _session?.CallStack ?? Array.Empty<StackFrame>();
-    public IReadOnlyList<LocalVariable>? Locals => _session?.CurrentLocals;
+    public IReadOnlyList<LocalVariable>? Locals => SelectedFrameLocals;
+
+    /// <summary>首次异常断点开关：异常抛出即暂停（即使会被 catch 捕获）。</summary>
+    public bool BreakOnFirstChanceExceptions
+    {
+        get => _breakOnFirstChanceExceptions;
+        set
+        {
+            _breakOnFirstChanceExceptions = value;
+            if (_session != null) _session.BreakOnFirstChanceExceptions = value;
+        }
+    }
+
+    /// <summary>当前选中的调用栈帧序号（0 = 顶帧）。</summary>
+    public int SelectedFrameIndex => _selectedFrameIndex;
+
+    /// <summary>当前选中的调用栈帧（越界时回到顶帧）。</summary>
+    public StackFrame? SelectedFrame
+    {
+        get
+        {
+            var frames = CallStack;
+            if (frames.Count == 0) return null;
+            return frames[Math.Clamp(_selectedFrameIndex, 0, frames.Count - 1)];
+        }
+    }
+
+    /// <summary>当前选中帧的局部变量（供局部变量窗口与监视求值使用）。</summary>
+    public IReadOnlyList<LocalVariable>? SelectedFrameLocals
+    {
+        get
+        {
+            if (_session == null) return null;
+            if (_selectedFrameIndex <= 0) return _session.CurrentLocals;
+            return _session.GetFrameLocals(_selectedFrameIndex) ?? _session.CurrentLocals;
+        }
+    }
+
+    /// <summary>切换调用栈帧（越界钳制到有效范围）；切换后监视/立即窗口按该帧局部变量求值。</summary>
+    public void SelectFrame(int index)
+    {
+        var frames = CallStack;
+        _selectedFrameIndex = frames.Count == 0 ? 0 : Math.Clamp(index, 0, frames.Count - 1);
+    }
 
     public void SetArguments(string[]? args) => _pendingArgs = args;
 
@@ -217,8 +264,12 @@ public sealed class DebuggerService
             return false;
         }
 
-        return DebugExpressionEvaluator.TryEvaluate(expression, Locals, out value, out error);
+        return DebugExpressionEvaluator.TryEvaluate(expression, SelectedFrameLocals, out value, out error);
     }
+
+    /// <summary>立即窗口求值：在当前选中调用栈帧上下文求值表达式。</summary>
+    public bool TryEvaluateImmediate(string expression, out object? value, out string? error)
+        => TryEvaluateWatch(expression, out value, out error);
 
     // ─── 会话 ───
 
@@ -227,13 +278,19 @@ public sealed class DebuggerService
         Stop();
 
         var session = DebuggerSession.Create(compilation, args ?? _pendingArgs);
+        session.BreakOnFirstChanceExceptions = _breakOnFirstChanceExceptions;
         foreach (var breakpoint in AllBreakpointInfos)
         {
             if (!breakpoint.IsEnabled) continue;
             session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition);
         }
 
-        session.Paused += _ => Dispatcher.UIThread.Post(() => Paused?.Invoke());
+        _selectedFrameIndex = 0;
+        session.Paused += _ => Dispatcher.UIThread.Post(() =>
+        {
+            _selectedFrameIndex = 0;
+            Paused?.Invoke();
+        });
         session.Exited += () =>
         {
             RestoreConsole();
@@ -273,6 +330,7 @@ public sealed class DebuggerService
     {
         _session?.Stop();
         _session = null;
+        _selectedFrameIndex = 0;
         RestoreConsole();
     }
 

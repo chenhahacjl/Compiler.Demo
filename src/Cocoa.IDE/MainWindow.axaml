@@ -128,8 +128,10 @@
                 <Separator />
                 <MenuItem Header="切换断点" Command="{Binding ToggleBreakpointCommand}" InputGesture="F9" />
                 <MenuItem Header="条件断点…" Click="OnDebugConditionalBreakpoint" />
+                <MenuItem Header="首次异常时中断" Click="OnToggleBreakOnFirstChance" />
                 <MenuItem Header="删除所有断点" Command="{Binding ClearAllBreakpointsCommand}" />
                 <Separator />
+                <MenuItem Header="立即窗口" Click="OnShowImmediatePanel" />
                 <MenuItem Header="启动参数…" Click="OnProjectStartArguments" />
             </MenuItem>
             <MenuItem Header="工具(_T)">
@@ -411,9 +413,11 @@
                         </ListBox>
                     </TabItem>
                     <TabItem Header="调用栈">
-                        <ListBox ItemsSource="{Binding DebugCallStack}"
+                        <ListBox x:Name="CallStackListBox"
+                                 ItemsSource="{Binding DebugCallStack}"
                                  Background="Transparent" Foreground="{DynamicResource TextBrush}"
-                                 BorderThickness="0">
+                                 BorderThickness="0"
+                                 SelectionChanged="OnCallStackSelectionChanged">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid ColumnDefinitions="200,*,Auto">
@@ -433,6 +437,9 @@
                                     BorderThickness="0,0,0,1"
                                     Padding="4,2">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                    <CheckBox Content="异常时中断" FontSize="11"
+                                              IsChecked="{Binding BreakOnFirstChanceExceptions, Mode=TwoWay}"
+                                              ToolTip.Tip="首次异常时在抛出点暂停（即使异常会被 catch 捕获）" />
                                     <Button Content="跳转" FontSize="11" Padding="8,2" Click="OnBreakpointGotoClick" />
                                     <Button Content="编辑条件…" FontSize="11" Padding="8,2" Click="OnBreakpointConditionClick" />
                                     <Button Content="删除" FontSize="11" Padding="8,2" Click="OnBreakpointRemoveClick" />
@@ -607,6 +614,37 @@
                                             <TextBlock Grid.Column="1" Text="{Binding LineText}" FontSize="12"
                                                        TextTrimming="CharacterEllipsis" />
                                         </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="立即窗口">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBox x:Name="ImmediateInputBox" Width="360" FontSize="11"
+                                             Text="{Binding ImmediateInput, Mode=TwoWay}"
+                                             Watermark="表达式（如 x + 1 或 name.Length），回车求值"
+                                             KeyDown="OnImmediateKeyDown" />
+                                    <Button Content="求值" FontSize="11" Padding="8,2" Click="OnImmediateEvaluateClick" />
+                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnImmediateClearClick" />
+                                    <TextBlock Text="在所选调用栈帧上下文求值" FontSize="11"
+                                               Foreground="{DynamicResource SubtleTextBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="ImmediateHistoryListBox"
+                                     ItemsSource="{Binding ImmediateHistory}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="12" />
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

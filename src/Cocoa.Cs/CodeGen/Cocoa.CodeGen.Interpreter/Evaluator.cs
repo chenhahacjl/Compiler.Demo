@@ -64,7 +64,8 @@ namespace Cocoa.CodeGen.Interpreter
                 var frame = frames[i];
                 string? file = frame.Function.Declaration?.Location.FileName;
                 var line = frame.Function.Declaration is { } d ? d.Location.StartLine + 1 : 0;
-                callStack.Add(new StackFrame(frame.Function.Name, file, line, SnapshotLocals(frame, includeGlobals: i == 0)));
+                // 全局变量在所有帧都可见，便于选中任意调用栈帧时监视/立即窗口求值一致。
+                callStack.Add(new StackFrame(frame.Function.Name, file, line, SnapshotLocals(frame, includeGlobals: true)));
             }
 
             var topLocals = callStack.Count > 0 ? callStack[0].Locals : AnnotatedLocals(_globals);
@@ -195,8 +196,22 @@ namespace Cocoa.CodeGen.Interpreter
             return Evaluate(null);
         }
 
+        /// <summary>最近一次已通知钩子的异常实例（同一异常逐层展开时不重复触发首次异常暂停）。</summary>
+        private Exception? _notifiedException;
+
+        private void NotifyExceptionThrown(Exception exception, TextLocation? location)
+        {
+            if (ReferenceEquals(_notifiedException, exception)) return;
+            _notifiedException = exception;
+            _executionHook?.OnExceptionThrown(exception, location, _frames.Count, BuildSnapshot);
+        }
+
+        internal static bool IsControlFlowException(Exception exception)
+            => exception is YieldBreakException || exception.GetType().Name == "DebuggerStopException";
+
         public object? Evaluate(string[]? args)
         {
+            _notifiedException = null;
             var function = _program.MainFunction ?? _program.ScriptFunction;
 
             if (function == null)
@@ -255,6 +270,7 @@ namespace Cocoa.CodeGen.Interpreter
         /// </summary>
         public object? EvaluateFunction(FunctionSymbol function, object? thisReceiver, object?[] rawArgs)
         {
+            _notifiedException = null;
             var canonicalFunction = CanonicalFunction(function);
             if (canonicalFunction != null)
             {

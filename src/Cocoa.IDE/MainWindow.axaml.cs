@@ -412,6 +412,30 @@ public partial class MainWindow : Window
         }
         // 调试暂停时切到底部「局部变量」页，便于立刻查看当前帧变量。
         ShowBottomTab(2);
+        if (CallStackListBox.SelectedIndex != 0)
+            CallStackListBox.SelectedIndex = 0;
+        else
+            ViewModel.SelectDebugFrame(0);
+    }
+
+    private void OnCallStackSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (CallStackListBox.SelectedIndex < 0) return;
+        if (ViewModel.DebuggerService.State != Cocoa.CodeGen.Interpreter.DebugExecutionState.Paused) return;
+        var frame = ViewModel.SelectDebugFrame(CallStackListBox.SelectedIndex);
+        if (frame?.FilePath == null || frame.Line <= 0) return;
+
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        if (tab == null || !string.Equals(tab.FilePath, frame.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            ViewModel.OpenFile(frame.FilePath);
+            tab = ViewModel.EditorTabs.ActiveTab;
+        }
+        if (tab != null && string.Equals(tab.FilePath, frame.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            Pane.NavigateTo(tab, frame.Line, 1);
+            Pane.SetCurrentDebugLine(frame.Line);
+        }
     }
 
     // ─── R9.16：底部面板 / 断点 / 监视 / 书签 / 全局查找替换 ───
@@ -427,6 +451,7 @@ public partial class MainWindow : Window
     private void OnShowWatchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(5);
     private void OnShowBookmarksPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(6);
     private void OnShowSearchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(7);
+    private void OnShowImmediatePanel(object? sender, RoutedEventArgs e) => ShowBottomTab(8);
 
     /// <summary>底部列表右键：先把右键命中的条目设为选中项，让 ContextMenu 操作作用于该项。</summary>
     private void OnPanelListPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -484,6 +509,30 @@ public partial class MainWindow : Window
     private void OnCommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.CommentSelection();
 
     private void OnUncommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.UncommentSelection();
+
+    private void OnToggleBreakOnFirstChance(object? sender, RoutedEventArgs e)
+        => ViewModel.BreakOnFirstChanceExceptions = !ViewModel.BreakOnFirstChanceExceptions;
+
+    private void OnImmediateKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        EvaluateImmediateFromBox();
+        e.Handled = true;
+    }
+
+    private void OnImmediateEvaluateClick(object? sender, RoutedEventArgs e) => EvaluateImmediateFromBox();
+
+    private void OnImmediateClearClick(object? sender, RoutedEventArgs e) => ViewModel.ClearImmediate();
+
+    private void EvaluateImmediateFromBox()
+    {
+        var expression = ImmediateInputBox.Text;
+        if (string.IsNullOrWhiteSpace(expression)) return;
+        ViewModel.EvaluateImmediate(expression);
+        ImmediateInputBox.Text = "";
+        var last = ViewModel.ImmediateHistory.LastOrDefault();
+        if (last != null) ImmediateHistoryListBox.ScrollIntoView(last);
+    }
 
     private async void OnDebugConditionalBreakpoint(object? sender, RoutedEventArgs e)
     {

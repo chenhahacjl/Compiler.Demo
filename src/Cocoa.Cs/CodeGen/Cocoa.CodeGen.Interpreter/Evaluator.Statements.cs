@@ -49,6 +49,8 @@ namespace Cocoa.CodeGen.Interpreter
 
             var index = 0;
 
+            try
+            {
             while (index < statements.Length)
             {
                 var statement = statements[index];
@@ -140,12 +142,33 @@ namespace Cocoa.CodeGen.Interpreter
                         }
                         index++;
                         break;
+                    case BoundNodeKind.ThrowStatement:
+                        EvaluateThrowStatement((BoundThrowStatement)statement);
+                        index++;
+                        break;
                     default:
                         throw new Exception($"Unexpected node {statement.Kind}");
                 }
             }
 
             return _lastValue;
+            }
+            catch (Exception ex) when (!IsControlFlowException(ex))
+            {
+                NotifyExceptionThrown(ex, index >= 0 && index < locations.Length ? locations[index] : null);
+                throw;
+            }
+        }
+
+        private void EvaluateThrowStatement(BoundThrowStatement node)
+        {
+            var value = EvaluateExpression(node.Expression);
+            _lastValue = value;
+            if (value is Exception exception)
+            {
+                throw exception;
+            }
+            throw new Exception(DebugExpressionEvaluator.FormatValue(value));
         }
 
         private void EvaluateVariableDeclaration(BoundVariableDeclaration node)
@@ -166,6 +189,8 @@ namespace Cocoa.CodeGen.Interpreter
         {
             _executionHook?.OnStatementBoundary(statement, statement.Syntax?.Location, statement is BoundSequencePointStatement, _frames.Count, BuildSnapshot);
 
+            try
+            {
             switch (statement.Kind)
             {
                 case BoundNodeKind.NopStatement:
@@ -200,6 +225,9 @@ namespace Cocoa.CodeGen.Interpreter
                     break;
                 case BoundNodeKind.YieldBreakStatement:
                     throw new YieldBreakException();
+                case BoundNodeKind.ThrowStatement:
+                    EvaluateThrowStatement((BoundThrowStatement)statement);
+                    break;
                 case BoundNodeKind.TryStatement:
                     EvaluateTryStatement((BoundTryStatement)statement);
                     break;
@@ -210,6 +238,12 @@ namespace Cocoa.CodeGen.Interpreter
                     break;
                 default:
                     throw new Exception($"Unexpected node in nested block: {statement.Kind}");
+            }
+            }
+            catch (Exception ex) when (!IsControlFlowException(ex))
+            {
+                NotifyExceptionThrown(ex, statement.Syntax?.Location);
+                throw;
             }
         }
 

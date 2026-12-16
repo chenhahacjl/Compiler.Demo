@@ -38,6 +38,19 @@ public partial class MainViewModel : ObservableObject
     /// <summary>M7 调试面板数据。</summary>
     public ObservableCollection<LocalVariable> DebugLocals { get; } = new();
     public ObservableCollection<StackFrame> DebugCallStack { get; } = new();
+    public ObservableCollection<string> ImmediateHistory { get; } = new();
+
+    [ObservableProperty]
+    private string _immediateInput = "";
+
+    [ObservableProperty]
+    private bool _breakOnFirstChanceExceptions;
+
+    partial void OnBreakOnFirstChanceExceptionsChanged(bool value)
+    {
+        DebuggerService.BreakOnFirstChanceExceptions = value;
+        StatusBar.StatusText = value ? "首次异常时中断：已开启" : "首次异常时中断：已关闭";
+    }
 
     /// <summary>断点窗口 / 监视窗口 / 书签窗口 / 查找结果数据。</summary>
     public ObservableCollection<BreakpointItemViewModel> BreakpointItems { get; } = new();
@@ -789,6 +802,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         Output.Clear();
+        ImmediateHistory.Clear();
         var argumentsText = ProjectFileService.GetStartArguments(project.FilePath);
         var arguments = CommandLineArguments.Split(argumentsText);
         Output.AppendLine($"开始调试 '{project.Name}'（{BuildConfiguration}）…");
@@ -817,14 +831,13 @@ public partial class MainViewModel : ObservableObject
         DebugLocals.Clear();
         DebugCallStack.Clear();
         RefreshWatches();
+        DebuggerService.SelectFrame(0);
         StatusBar.StatusText = "已停止调试";
     }
 
     private void OnDebugPaused()
     {
-        DebugLocals.Clear();
-        foreach (var local in DebuggerService.Locals ?? Enumerable.Empty<LocalVariable>())
-            DebugLocals.Add(local);
+        RefreshDebugFrameLocals();
 
         DebugCallStack.Clear();
         var frames = DebuggerService.CallStack;
@@ -834,13 +847,71 @@ public partial class MainViewModel : ObservableObject
         RefreshWatches();
 
         var top = frames.FirstOrDefault();
-        StatusBar.StatusText = top != null && !string.IsNullOrEmpty(top.Function)
-            ? $"调试暂停：{top.Function}（{frames.Count} 帧）"
-            : $"调试暂停（{frames.Count} 帧）";
+        var exception = DebuggerService.PausedException;
+        if (exception != null)
+        {
+            Output.AppendLine("首次异常：" + exception.GetType().Name + "：" + exception.Message);
+            StatusBar.StatusText = $"调试暂停（首次异常：{exception.Message}，{frames.Count} 帧）";
+        }
+        else
+        {
+            StatusBar.StatusText = top != null && !string.IsNullOrEmpty(top.Function)
+                ? $"调试暂停：{top.Function}（{frames.Count} 帧）"
+                : $"调试暂停（{frames.Count} 帧）";
+        }
 
         if (top?.FilePath != null && top.Line > 0)
             DebugPausedAt?.Invoke(top.FilePath, top.Line);
     }
+
+    private void RefreshDebugFrameLocals()
+    {
+        DebugLocals.Clear();
+        foreach (var local in DebuggerService.SelectedFrameLocals ?? Enumerable.Empty<LocalVariable>())
+            DebugLocals.Add(local);
+    }
+
+    /// <summary>切换调用栈选中帧：刷新局部变量并基于该帧重算监视表达式；返回选中帧供宿主导航。</summary>
+    public StackFrame? SelectDebugFrame(int index)
+    {
+        if (DebuggerService.State != DebugExecutionState.Paused) return null;
+        DebuggerService.SelectFrame(index);
+        RefreshDebugFrameLocals();
+        RefreshWatches();
+        var frame = DebuggerService.SelectedFrame;
+        if (frame != null)
+        {
+            var indexText = DebuggerService.SelectedFrameIndex + 1;
+            var frameCount = DebuggerService.CallStack.Count;
+            StatusBar.StatusText = $"调试帧：{frame.Function}（{indexText}/{frameCount}）";
+        }
+        return frame;
+    }
+
+    /// <summary>立即窗口：在所选调用栈帧上下文求值，并把输入/结果/错误追加到历史。</summary>
+    public bool EvaluateImmediate(string? expression)
+    {
+        var text = expression?.Trim() ?? "";
+        if (text.Length == 0) return false;
+        ImmediateHistory.Add("> " + text);
+
+        if (DebuggerService.State != DebugExecutionState.Paused)
+        {
+            ImmediateHistory.Add("错误：调试器未暂停");
+            return false;
+        }
+
+        if (DebuggerService.TryEvaluateImmediate(text, out var value, out var error))
+        {
+            ImmediateHistory.Add(DebugExpressionEvaluator.FormatValue(value));
+            return true;
+        }
+
+        ImmediateHistory.Add("错误：" + (error ?? "求值失败"));
+        return false;
+    }
+
+    public void ClearImmediate() => ImmediateHistory.Clear();
 
     private void OnDebugExited()
     {

@@ -23,5 +23,8 @@ namespace Cocoa.CodeGen.Interpreter
 
         /// <summary>函数/脚本退出（帧弹栈后触发）。</summary>
         void OnFunctionExit(FunctionSymbol function) { }
+
+        /// <summary>异常抛出（首次异常）：在栈展开之前、当前帧仍完整时触发；求值器会按异常实例去重。</summary>
+        void OnExceptionThrown(Exception exception, TextLocation? location, int frameCount, Func<ExecutionSnapshot> snapshotFactory) { }
     }
 }
