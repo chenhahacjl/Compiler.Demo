@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Cocoa.IDE.ViewModels"
         xmlns:controls="using:Cocoa.IDE.Controls"
+        xmlns:ide="using:Cocoa.IDE"
         x:Class="Cocoa.IDE.MainWindow"
         Title="Cocoa IDE"
         Width="1360" Height="860"
@@ -60,6 +61,19 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Padding" Value="10,5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 工具栏单色矢量图标（随按钮前景色/主题渲染，替代彩色 emoji） -->
+        <Style Selector="PathIcon.toolIcon">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="PathIcon.panelIcon">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
     </Window.Styles>
@@ -206,21 +220,45 @@
                 BorderThickness="0,0,0,1"
                 Padding="6,4">
             <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Classes="toolButton" Content="➕" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}" />
-                <Button Classes="toolButton" Content="📂" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}" />
-                <Button Classes="toolButton" Content="📁" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}" />
+                <Button Classes="toolButton" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.NewProject}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.OpenFile}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.OpenSolution}" />
+                </Button>
                 <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" Content="↩" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}" />
-                <Button Classes="toolButton" Content="↪" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}" />
+                <Button Classes="toolButton" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Undo}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Redo}" />
+                </Button>
                 <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" Content="✂" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}" />
-                <Button Classes="toolButton" Content="📋" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}" />
-                <Button Classes="toolButton" Content="📥" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}" />
+                <Button Classes="toolButton" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Cut}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Copy}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Paste}" />
+                </Button>
                 <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" Content="🔨" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}" />
-                <Button Classes="toolButton" Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
-                <Button Classes="toolButton" Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
-                <Button Classes="toolButton" Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
+                <Button Classes="toolButton" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Build}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Run}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Debug}" />
+                </Button>
+                <Button Classes="toolButton" ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}">
+                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Stop}" />
+                </Button>
                 <Border Classes="toolbarSeparator" />
                 <TextBlock Text="配置:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="2,0" />
                 <ComboBox ItemsSource="{Binding BuildConfigurations}"
@@ -271,11 +309,21 @@
                         <!-- 工具栏 -->
                         <Border DockPanel.Dock="Top" Classes="panelToolbar">
                             <StackPanel Orientation="Horizontal" Spacing="3">
-                                <Button Classes="panelToolButton" Content="⟳" ToolTip.Tip="刷新" Click="OnTreeRefresh" />
-                                <Button Classes="panelToolButton" Content="⌄" ToolTip.Tip="折叠全部" Click="OnTreeCollapseAll" />
-                                <ToggleButton Classes="panelToolButton" Content="⇄" ToolTip.Tip="与活动文档同步" IsChecked="{Binding SolutionTree.AutoSync}" />
-                                <ToggleButton Classes="panelToolButton" Content="👁" ToolTip.Tip="显示所有文件" IsChecked="{Binding SolutionTree.ShowAllFiles}" />
-                                <Button Classes="panelToolButton" Content="ⓘ" ToolTip.Tip="属性" Click="OnTreeProperties" />
+                                <Button Classes="panelToolButton" ToolTip.Tip="刷新" Click="OnTreeRefresh">
+                                    <PathIcon Classes="panelIcon" Data="{x:Static ide:Icons.Refresh}" />
+                                </Button>
+                                <Button Classes="panelToolButton" ToolTip.Tip="折叠全部" Click="OnTreeCollapseAll">
+                                    <PathIcon Classes="panelIcon" Data="{x:Static ide:Icons.CollapseAll}" />
+                                </Button>
+                                <ToggleButton Classes="panelToolButton" ToolTip.Tip="与活动文档同步" IsChecked="{Binding SolutionTree.AutoSync}">
+                                    <PathIcon Classes="panelIcon" Data="{x:Static ide:Icons.Sync}" />
+                                </ToggleButton>
+                                <ToggleButton Classes="panelToolButton" ToolTip.Tip="显示所有文件" IsChecked="{Binding SolutionTree.ShowAllFiles}">
+                                    <PathIcon Classes="panelIcon" Data="{x:Static ide:Icons.ShowAllFiles}" />
+                                </ToggleButton>
+                                <Button Classes="panelToolButton" ToolTip.Tip="属性" Click="OnTreeProperties">
+                                    <PathIcon Classes="panelIcon" Data="{x:Static ide:Icons.Info}" />
+                                </Button>
                             </StackPanel>
                         </Border>
                         <TreeView x:Name="SolutionTree"

@@ -44,6 +44,8 @@
                     <SolidColorBrush x:Key="IconReferenceBrush" Color="#4EC9B0" />
                     <SolidColorBrush x:Key="InspectorRowHoverBrush" Color="#2A2D2E" />
                     <SolidColorBrush x:Key="InspectorSelectedBrush" Color="#35507A" />
+                    <SolidColorBrush x:Key="InspectorSelectedHoverBrush" Color="#3F5E8A" />
+                    <SolidColorBrush x:Key="SelectedTextBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="InspectorLockedBrush" Color="#FFD166" />
                 </ResourceDictionary>
 
@@ -86,6 +88,8 @@
                     <SolidColorBrush x:Key="IconReferenceBrush" Color="#267F99" />
                     <SolidColorBrush x:Key="InspectorRowHoverBrush" Color="#E8E8E8" />
                     <SolidColorBrush x:Key="InspectorSelectedBrush" Color="#CCE4F7" />
+                    <SolidColorBrush x:Key="InspectorSelectedHoverBrush" Color="#B8DCF5" />
+                    <SolidColorBrush x:Key="SelectedTextBrush" Color="#1E1E1E" />
                     <SolidColorBrush x:Key="InspectorLockedBrush" Color="#9A6700" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -93,7 +97,13 @@
     </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme />
+        <!-- 统一 Fluent 强调色，覆盖系统强调色：复选框/单选框/开关/焦点/默认选中均跟随 IDE 主色。 -->
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#007ACC" />
+                <ColorPaletteResources x:Key="Light" Accent="#007ACC" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
 
         <!-- ═══ 全局基础样式：统一字体、字号、控件高度、圆角与颜色 ═══ -->
@@ -147,6 +157,81 @@
         </Style>
         <Style Selector="MenuItem">
             <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- 列表/树统一：24px 行高、6,2 内边距、2px 圆角；悬停/选中走 IDE 调色板（不使用系统强调色）。 -->
+        <Style Selector="ListBox">
+            <Setter Property="Padding" Value="2" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+        </Style>
+        <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+        </Style>
+
+        <Style Selector="TreeViewItem">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+        </Style>
+        <Style Selector="TreeViewItem:pointerover /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected:pointerover /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedHoverBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:pressed /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:pointerover /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+        </Style>
+        <Style Selector="TreeViewItem:selected:pointerover /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
         </Style>
 
         <!-- IDE 面板页签统一样式（右侧属性/大纲、底部输出/调试面板，与设计器检查器一致）：

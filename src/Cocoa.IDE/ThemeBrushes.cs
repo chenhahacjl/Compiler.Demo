@@ -50,6 +50,8 @@ public static class ThemeBrushes
         ["TabActiveTextBrush"] = "#FFFFFF",
         ["InspectorRowHoverBrush"] = "#2A2D2E",
         ["InspectorSelectedBrush"] = "#35507A",
+        ["InspectorSelectedHoverBrush"] = "#3F5E8A",
+        ["SelectedTextBrush"] = "#FFFFFF",
         ["InspectorLockedBrush"] = "#FFD166",
         ["EmptyStateTextBrush"] = "#6E6E6E",
     };

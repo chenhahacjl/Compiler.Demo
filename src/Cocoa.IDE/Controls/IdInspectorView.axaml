@@ -23,17 +23,13 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="TreeViewItem">
-            <Setter Property="MinHeight" Value="24" />
-            <Setter Property="Padding" Value="4,2" />
-            <Setter Property="FontSize" Value="12" />
-        </Style>
+        <!-- 大纲/列表行高与悬停/选中态由全局 TreeViewItem/ListBoxItem 样式统一（IDE 主题色）。 -->
     </UserControl.Styles>
 
     <Border Background="{DynamicResource PanelBrush}"
             BorderBrush="{DynamicResource SeparatorBrush}"
             BorderThickness="1,0,0,0">
-        <TabControl Classes="ideTabs" SelectedIndex="0">
+        <TabControl SelectedIndex="0">
             <TabItem Header="属性">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding Properties.Items}">

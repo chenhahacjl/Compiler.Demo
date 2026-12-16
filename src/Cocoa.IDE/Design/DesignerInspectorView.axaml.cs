@@ -316,7 +316,7 @@ public partial class DesignerInspectorView : UserControl
         grid.Children.Add(icon);
 
         var isLocked = row.Item?.IsLocked == true;
-        var name = new TextBlock { Text = isLocked ? row.Name + "  🔒" : row.Name };
+        var name = new TextBlock { Text = isLocked ? row.Name + "（锁定）" : row.Name };
         name.Classes.Add(isLocked ? "outlineNameLocked" : "outlineName");
         if (isLocked)
             ToolTip.SetTip(name, "控件已锁定（右键解锁）");

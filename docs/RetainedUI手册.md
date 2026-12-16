@@ -594,7 +594,7 @@ namespace DesignerDemo
     同尺寸、水平/垂直等距）改走纯逻辑 `DesignLayoutTools`，自动跳过已锁定控件，未锁定项不足
     时提示且不修改文档。控件锁定：属性面板 `Locked` 复选框或右键「锁定/解锁控件」；锁定后
     画布拖动、缩放、删除、剪切、方向键移动、对齐/分布/统一尺寸、修改父容器均被禁止，几何
-    输入框只读，大纲显示 🔒；锁定以 `.Design.co` 内 `// designer-lock` 注释往返（不生成
+    输入框只读，大纲以金色名称和“（锁定）”标注；锁定以 `.Design.co` 内 `// designer-lock` 注释往返（不生成
     运行时属性），含锁定子项的容器不可删除/移动。属性面板新增搜索框按名称/说明/分类过滤
     属性与事件页，排序按钮循环「分类（设计/布局/外观/行为/数据/其他）/A-Z/原序」并显示分组
     标题。事件绑定向导（属性页「绑定向导…」/右键「事件绑定向导…」）：选择事件后新建处理器
@@ -641,6 +641,15 @@ namespace DesignerDemo
     `HeadlessWindowHost` 消息循环与 DPI/`DpiChanged`、宿主逻辑↔物理↔输入换算与 DPI 切换、
     DrawList 自动扩容、`DpiScale`/`ViewScale` 换算、`Viewbox` 各 Stretch/Direction 模式
     渲染变换/命中/点击）。
+  - R9.23 follow-up 视觉统一收尾（IDE）：`App.axaml` 通过 `FluentTheme.Palettes` 将深/浅主题的
+    Fluent 强调色固定为 IDE 主色 `#007ACC`（复选框、单选框、开关、选中 ToggleButton、焦点等
+    不再跟随 Windows 系统强调色）；全局 `ListBoxItem`/`TreeViewItem` 样式将悬停/选中/按下态
+    绑定到 `InspectorRowHoverBrush`/`InspectorSelectedBrush`/`InspectorSelectedHoverBrush`/
+    `SelectedTextBrush`（24px 行高、2px 圆角），解决方案树与面板/检查器列表在深/浅色下统一为
+    IDE 蓝色高亮（`ThemeBrushes` 补齐选中/文字回退色）。顶部工具栏与资源管理器工具条改用
+    `Icons.cs` 的 24×24 单色矢量 `PathIcon`（新建/打开文件/打开解决方案/撤销/重做/剪切/复制/
+    粘贴/生成/运行/调试/停止，刷新/折叠全部/同步/显示所有文件/属性），随按钮前景色与
+    选中/禁用态渲染，替代彩色 emoji；设计器大纲锁定项改为金色名称 +“（锁定）”标注。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
