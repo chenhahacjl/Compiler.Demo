@@ -51,7 +51,8 @@ namespace System.UI
 
             var io = new ImGuiIO()
             _io = io
-            // 首次显示：客户区尺寸就绪后触发 Load（WinForms Form.Load / WPF Loaded）。
+            // 首次显示：同步宿主 DPI，客户区尺寸（逻辑 DIP）就绪后触发 Load。
+            window.SetDpiScale(host.DpiScale())
             window.SetClientSize(host.Width(), host.Height())
             window.OnLoad()
             var lastNow = host.NowMillis()
@@ -146,7 +147,8 @@ namespace System.UI
             {
                 var io = new ImGuiIO()
                 _io = io
-                // 对话框首次显示：客户区尺寸就绪后触发 Load。
+                // 对话框首次显示：同步 DPI，客户区尺寸（逻辑 DIP）就绪后触发 Load。
+                dialog.SetDpiScale(host.DpiScale())
                 dialog.SetClientSize(host.Width(), host.Height())
                 dialog.OnLoad()
                 var lastNow = host.NowMillis()
@@ -229,6 +231,7 @@ namespace System.UI
             let now = _host.NowMillis()
             _dispatcher.ProcessTimers(now)
             _dispatcher.ProcessQueue()
+            _window.SetDpiScale(_host.DpiScale())
             if _host.NeedsRepaint()
             {
                 _window.Invalidate()
@@ -269,6 +272,9 @@ namespace System.UI
             let now = host.NowMillis()
             dispatcher.ProcessTimers(now)
             dispatcher.ProcessQueue()
+
+            // DPI 可能随跨显示器变化：同步到 Window（变化时触发 DpiChanged/重画）。
+            window.SetDpiScale(host.DpiScale())
 
             // 系统重绘请求（首次显示/撤销遮挡/调整大小）→ 标记失效。
             if host.NeedsRepaint()

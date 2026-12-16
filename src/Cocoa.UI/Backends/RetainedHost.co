@@ -20,6 +20,7 @@ namespace System.UI.Backends
         private field _lastW: i32
         private field _lastH: i32
         private field _started: bool
+        private field _scale: f32
 
         public constructor(platform: IPlatformWindow, target: IRenderTarget,
                            backend: IRenderBackend, options: RenderOptions, capacity: i32)
@@ -33,6 +34,7 @@ namespace System.UI.Backends
             _lastW = 0
             _lastH = 0
             _started = false
+            _scale = f32(1.0)
         }
 
         /// <summary>初始化后端并把文本引擎注入控件树；失败返回 false（Stop 负责清理）。</summary>
@@ -47,6 +49,7 @@ namespace System.UI.Backends
             _drawList = new ImGuiDrawList(_capacity)
             _lastW = _platform.Width()
             _lastH = _platform.Height()
+            _scale = ViewScale.Normalize(_platform.DpiScale())
             _started = true
 
             if !_backend.Initialize(_target, _options)
@@ -54,6 +57,7 @@ namespace System.UI.Backends
                 return false
             }
 
+            _backend.SetScale(_scale)
             let textEngine = _backend.TextEngine()
             if textEngine != null
             {
@@ -76,13 +80,36 @@ namespace System.UI.Backends
                 return false
             }
 
+            // 平台层自动跟随窗口 DPI：变化时同步后端缩放因子。
+            let nextScale = ViewScale.Normalize(_platform.DpiScale())
+            if nextScale != _scale
+            {
+                _scale = nextScale
+                _backend.SetScale(_scale)
+            }
+
             let w = _platform.Width()
             let h = _platform.Height()
             if w != _lastW || h != _lastH
             {
                 _lastW = w
                 _lastH = h
+            }
+
+            // 每帧交给后端确认尺寸：Skia 对未变化尺寸 O(1) 早退；上次 Resize 失败可在
+            // 后续帧重试恢复（_initialized=false 时不会被同尺寸早退拦截）。
+            if w > 0 && h > 0
+            {
                 _backend.Resize(w, h)
+            }
+
+            // 物理输入坐标（Win32）→ 逻辑 DIP 坐标，供控件树命中/布局使用。
+            if _scale != f32(1.0) && io != null
+            {
+                io.MouseX = io.MouseX / _scale
+                io.MouseY = io.MouseY / _scale
+                io.DisplayWidth = io.DisplayWidth / _scale
+                io.DisplayHeight = io.DisplayHeight / _scale
             }
 
             return true
@@ -90,12 +117,17 @@ namespace System.UI.Backends
 
         public function Width(): i32
         {
-            return _platform.Width()
+            return ViewScale.LogicalSize(_platform.Width(), _scale)
         }
 
         public function Height(): i32
         {
-            return _platform.Height()
+            return ViewScale.LogicalSize(_platform.Height(), _scale)
+        }
+
+        public function DpiScale(): f32
+        {
+            return _scale
         }
 
         public function NowMillis(): i64
@@ -140,6 +172,7 @@ namespace System.UI.Backends
             _started = false
             _backend.Dispose()
             _platform.Destroy()
+            _scale = f32(1.0)
         }
 
         /// <summary>便捷入口：交给 Application 的消息循环进行失效驱动调度。</summary>

@@ -117,7 +117,7 @@ function Main(): i32
 
 | 类型 | 说明 |
 |------|------|
-| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`（继承自 `UIElement`）、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
+| `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`（继承自 `UIElement`）、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；`DpiScale`（只读 `DpiScale`）/`DpiChanged` 事件；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
 | `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Foreground/Background`（ABGR `i32`，`0` = 主题默认/透明）、`FontSize`（像素，`0` = 默认）、`TextColor/FontHeight/DrawText`（外观绘制辅助）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
 | `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`TabIndex`（Tab 键焦点顺序，0 起）、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
 | `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
@@ -134,6 +134,7 @@ function Main(): i32
 | `Min/Max` | `UIElement.MinWidth/MinHeight/MaxWidth/MaxHeight`（0 = 不限制） |
 | `ToolTip` | 任意 `UIElement.ToolTip`；悬停 0.5s 后在鼠标附近绘制 |
 | `Border` | `Content`、`Padding`、`BorderColor`；`Background` 继承自 `UIElement` |
+| `Viewbox` | 单子元素缩放容器：`Child`、`Stretch`（`None`/`Fill`/`Uniform`/`UniformToFill`，默认 `Uniform`）、`StretchDirection`（`Both`/`UpOnly`/`DownOnly`）；渲染/命中/输入按变换缩放并居中，超出边界裁剪 |
 | `TextBlock` | `Text`；`Foreground/FontSize` 继承自 `UIElement` |
 | `Button` | `Content`、`Click` 事件 `(Object, EventArgs)`、`PerformClick()`、`DialogResult`；点击/Enter/Space 触发；`Command` 仅旧文件兼容 |
 | `DialogResult` | `None/OK/Cancel/Abort/Retry/Ignore/Yes/No`（数值与 WinForms 一致） |
@@ -601,12 +602,45 @@ namespace DesignerDemo
     桩；已有函数扫描跳过注释与字符串，`HasHandler` 同步精确化。
     回归：`RetainedR922DesignerTests`（对齐/分布/统一尺寸跳过锁定、子树锁定判断、锁定克隆与
     设计文件往返、属性分类/搜索/排序模式、事件处理器扫描与签名预览）。
+  - R9.23 运行时质量/发布（运行时 + IDE 发布）：命中测试按父容器边界裁剪——`UIElement`/
+    `Control.HitTest` 先校验自身 `Bounds`，`Window.HitTest` 再按客户区裁剪，`ScrollViewer`
+    滚动到视口外的子控件不再拦截点击/悬停/右键；`Window.InvalidateMeasure` 覆写为直接
+    `MarkLayoutDirty`（根节点自身属性失效生效）；`Control.IsEnabled=false` 触发重画、清除
+    焦点与悬停状态；`ImGuiDrawList` 顶点/索引/文本缓冲不足时自动倍增扩容（小容量构造不再
+    丢图元或越界，`Clear` 保留容量复用）。WPF 风格 DPI 缩放语义：布局/输入坐标统一为
+    逻辑 DIP（1/96 英寸），`Win32Dpi` 在建窗前启用 `SetProcessDpiAwarenessContext`
+    （PER_MONITOR_AWARE_V2，失败回退 `SetProcessDPIAware`），`Win32PlatformWindow` 用
+    `GetDpiForWindow` 自动读取窗口 DPI 并按 DIP 创建/调整物理窗口；`WM_DPICHANGED` 时更新
+    scale、保持逻辑客户区尺寸重设物理窗口并重绘；`RetainedHost` 返回逻辑客户区尺寸、把
+    Win32 物理鼠标坐标换算为逻辑坐标，并随 DPI 变化同步 `IRenderBackend.SetScale`；
+    `SkiaRenderBackend` 自动按 scale 缩放顶点/文本坐标、字号与文本裁剪。`Window.DpiScale`
+    返回只读 `DpiScale`（`DpiScaleX/Y`、`PixelsPerInchX/Y`），DPI 变化触发
+    `DpiChanged(Object, DpiChangedEventArgs)`（`OldDpi/NewDpi`）；`Application` 每帧从宿主
+    同步 DPI。应用不需要也不能指定缩放开关（WPF 语义无 `RenderOptions.Scale`/`RunScaled`）。
+    `SkiaRenderBackend.Initialize` 幂等清理旧 native 上下文避免重复创建泄漏，`Resize` 失败
+    保留句柄，`RetainedHost` 每帧确认尺寸使后续帧可重试恢复。新增 `Viewbox` 缩放容器：
+    `Child`、`Stretch`（None/Fill/Uniform/UniformToFill）、`StretchDirection`
+    （Both/UpOnly/DownOnly），子元素按自然 DesiredSize 布局后视觉缩放并居中（默认 Uniform
+    居中），通过 `RenderContext.PushTransform/PopTransform` 复合变换绘制几何/文字/裁剪，
+    并按 Viewbox 边界裁剪；命中测试、滚轮与 `Window` 指针输入沿祖先链做逆变换，子控件
+    点击/坐标保持正确。新增内置 `HeadlessWindowHost`（无 HWND/无 native 的确定性
+    `IWindowHost`：虚拟时钟、按需渲染计数、`Scale` 模拟 DPI、`LastSnapshot`/`LastDrawList`、
+    `CloseAfterFrames` 自动结束），可直接 `Application.Run(window, host)` 跑完整消息循环。
+    IDE 移除未使用的 `Avalonia.Fonts.Inter` 包与 `.WithInterFont()`（发布目录更小，使用系统
+    字体回退）。可移植包同步重建的 `System.UI.coa`/`System.UI.Skia.coa`。
+    回归：`RetainedR923RuntimeTests`（滚动容器/窗口命中裁剪、布局与禁用失效/焦点清除、
+    `HeadlessWindowHost` 消息循环与 DPI/`DpiChanged`、宿主逻辑↔物理↔输入换算与 DPI 切换、
+    DrawList 自动扩容、`DpiScale`/`ViewScale` 换算、`Viewbox` 各 Stretch/Direction 模式
+    渲染变换/命中/点击）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
 - 宿主：承载 `libCocoaUISkia.dll` 时使用其注册的 `CocoaHostWindow` 类（正常标题栏/
   最小化/最大化/关闭）。边框缩放为非模态：每帧 `SetWindowPos`，缩放过程中控件持续
-  重排/绘制（不消失、不白屏）。
+  重排/绘制（不消失、不白屏）。DPI 缩放自动生效（WPF 语义）：应用用逻辑 DIP 布局，
+  平台/宿主读取窗口 DPI 并把绘制换算到物理像素；`Window.DpiScale` 可查询当前值，
+  `DpiChanged` 在跨显示器 DPI 变化时触发。测试/CI 可用内置 `HeadlessWindowHost`
+  直接驱动 `Application.Run(window, host)`，`Scale` 模拟不同 DPI。
   缺少 shim DLL 时窗口退回内建 `BUTTON` 类：标题栏正常，但渲染不可用（Skia 后端初始化
   会明确报错退出，不再回退 GDI）。
 - 渲染调度：`OnDemand` 下**程序化修改纯外观属性**（颜色/选中/数值等）需由控件调用
@@ -663,6 +697,7 @@ namespace DesignerDemo
 | R9.20 | ✅ 调试器深化：调用栈帧切换与逐帧局部/监视求值、首次异常断点、立即窗口、解释器异常钩子与 `throw`（2026-12-16） |
 | R9.21 | ✅ 编辑器效率包：自研代码格式化（Ctrl+K,D）、Tab 代码片段展开、TODO 任务列表、导航栏（类型/成员下拉）（2026-12-16） |
 | R9.22 | ✅ 设计器进阶：对齐/分布工具条跳过锁定控件、控件锁定（画布/属性/设计文件往返）、属性分类与搜索、事件绑定向导（2026-12-16） |
+| R9.23 | ✅ 运行时质量/发布：命中按父容器/窗口裁剪、窗口测量失效、禁用重画清焦点、DrawList 自动扩容、WPF 风格自动 DPI 缩放（DIP 布局/`Window.DpiScale`/`DpiChanged`/`WM_DPICHANGED`/Skia 自动缩放）、`Viewbox` 缩放容器、`HeadlessWindowHost` 无窗口宿主、Skia 上下文幂等清理、IDE 依赖瘦身（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

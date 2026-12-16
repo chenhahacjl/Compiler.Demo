@@ -78,6 +78,14 @@ namespace System.UI.Backends
                     _repaintRequested = true
                 }
 
+                // WM_DPICHANGED(0x02E0)：窗口移到不同 DPI 显示器；平台层随后读取新 DPI
+                // 并保持逻辑尺寸重设物理窗口，这里只标记重绘并跳过默认派发。
+                if m == 736
+                {
+                    _repaintRequested = true
+                    continue
+                }
+
                 // WM_CLOSE(0x0010)：交给宿主 Dispose 清后端后再 DestroyWindow，避免销毁后仍呈现。
                 if m == 16
                 {
@@ -313,6 +321,12 @@ namespace System.UI.Backends
         public static function Now(): i32
         {
             return Kernel32.GetTickCount()
+        }
+
+        /// <summary>显式请求一次重绘（DPI 变化/平台调整窗口后由宿主调用）。</summary>
+        public static function RequestRepaint(): void
+        {
+            _repaintRequested = true
         }
 
         /// <summary>消费一次系统重绘请求（有则返回 true 并清标记）。</summary>

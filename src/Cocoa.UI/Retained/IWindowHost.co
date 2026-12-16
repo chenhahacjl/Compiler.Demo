@@ -15,6 +15,9 @@ namespace System.UI
         function Width(): i32
         function Height(): i32
 
+        /// <summary>当前窗口 DPI 缩放（1.0 = 96 DPI；Application 同步到 Window.DpiScale）。</summary>
+        function DpiScale(): f32
+
         /// <summary>单调毫秒时钟（DispatcherTimer / 帧间隔）。</summary>
         function NowMillis(): i64
 

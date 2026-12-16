@@ -151,7 +151,30 @@ namespace System.UI
             }
             set
             {
+                if _enabled == value
+                {
+                    return
+                }
+
                 _enabled = value
+                if !value
+                {
+                    if _focused
+                    {
+                        let container = FindContainerControl()
+                        if container != null
+                        {
+                            container.ClearActiveControl()
+                        }
+                    }
+
+                    if _hovered
+                    {
+                        SetHoverState(false)
+                    }
+                }
+
+                InvalidateVisual()
             }
         }
 
@@ -315,6 +338,12 @@ namespace System.UI
                 return null
             }
 
+            // 父容器边界裁剪：滚动容器/裁剪容器外溢的子控件不可被命中。
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return null
+            }
+
             var i = _children.Count - 1
             while i >= 0
             {
@@ -327,12 +356,7 @@ namespace System.UI
                 i = i - 1
             }
 
-            if px >= _bounds.X && px <= _bounds.X + _bounds.Width && py >= _bounds.Y && py <= _bounds.Y + _bounds.Height
-            {
-                return this
-            }
-
-            return null
+            return this
         }
 
         public override function CollectFocus(list: Control[], count: i32): i32

@@ -354,7 +354,7 @@ namespace System.UI
 
             if _textCount >= _textCapacity
             {
-                return
+                GrowText()
             }
 
             _textX[_textCount] = x
@@ -472,6 +472,11 @@ namespace System.UI
 
         public function AddVertex(x: f32, y: f32, u: f32, v: f32, col: i32): void
         {
+            if _vtxCount >= _posX.Length
+            {
+                GrowVertices()
+            }
+
             _posX[_vtxCount] = x
             _posY[_vtxCount] = y
             _uvX[_vtxCount] = u
@@ -482,8 +487,114 @@ namespace System.UI
 
         public function AddIndex(i: i32): void
         {
+            if _idxCount >= _idx.Length
+            {
+                GrowIndices()
+            }
+
             _idx[_idxCount] = i
             _idxCount = _idxCount + 1
+        }
+
+        /// <summary>顶点缓冲不足时倍增扩容（复杂界面不再因容量上限丢图元）。</summary>
+        private function GrowVertices(): void
+        {
+            var cap = _posX.Length * 2
+            if cap < 32
+            {
+                cap = 32
+            }
+
+            var nx = new f32[cap]
+            var ny = new f32[cap]
+            var nu = new f32[cap]
+            var nv = new f32[cap]
+            var nc = new i32[cap]
+            var i: i32 = 0
+            while i < _vtxCount
+            {
+                nx[i] = _posX[i]
+                ny[i] = _posY[i]
+                nu[i] = _uvX[i]
+                nv[i] = _uvY[i]
+                nc[i] = _col[i]
+                i = i + 1
+            }
+
+            _posX = nx
+            _posY = ny
+            _uvX = nu
+            _uvY = nv
+            _col = nc
+        }
+
+        private function GrowIndices(): void
+        {
+            var cap = _idx.Length * 2
+            if cap < 96
+            {
+                cap = 96
+            }
+
+            var next = new i32[cap]
+            var i: i32 = 0
+            while i < _idxCount
+            {
+                next[i] = _idx[i]
+                i = i + 1
+            }
+
+            _idx = next
+        }
+
+        private function GrowText(): void
+        {
+            var cap = _textCapacity * 2
+            if cap < 32
+            {
+                cap = 32
+            }
+
+            var nx = new f32[cap]
+            var ny = new f32[cap]
+            var nColor = new i32[cap]
+            var nSize = new f32[cap]
+            var nText = new string[cap]
+            var nHasClip = new bool[cap]
+            var nHidden = new bool[cap]
+            var nClipX0 = new f32[cap]
+            var nClipY0 = new f32[cap]
+            var nClipX1 = new f32[cap]
+            var nClipY1 = new f32[cap]
+            var i: i32 = 0
+            while i < _textCount
+            {
+                nx[i] = _textX[i]
+                ny[i] = _textY[i]
+                nColor[i] = _textColor[i]
+                nSize[i] = _textSizes[i]
+                nText[i] = _texts[i]
+                nHasClip[i] = _textHasClip[i]
+                nHidden[i] = _textHidden[i]
+                nClipX0[i] = _textClipX0[i]
+                nClipY0[i] = _textClipY0[i]
+                nClipX1[i] = _textClipX1[i]
+                nClipY1[i] = _textClipY1[i]
+                i = i + 1
+            }
+
+            _textX = nx
+            _textY = ny
+            _textColor = nColor
+            _textSizes = nSize
+            _texts = nText
+            _textHasClip = nHasClip
+            _textHidden = nHidden
+            _textClipX0 = nClipX0
+            _textClipY0 = nClipY0
+            _textClipX1 = nClipX1
+            _textClipY1 = nClipY1
+            _textCapacity = cap
         }
 
         /// <summary>实心矩形。 顶点 + 6 索引）。/summary>

@@ -1,6 +1,7 @@
 // Cocoa UI 库 · System.UI · Retained 模式
-// RenderContext —— 控件绘制上下文（DrawList + 主题 + 字体度量）。
+// RenderContext —— 控件绘制上下文（DrawList + 主题 + 字体度量 + 视觉变换栈）。
 // 控件只依赖该门面，不直接触碰 ImGui 状态机。
+// Viewbox 等缩放容器通过 PushTransform 把子元素逻辑坐标映射到父空间（复合嵌套）。
 
 using System.UI.Text
 
@@ -12,11 +13,24 @@ namespace System.UI
         private field _style: ImGuiStyle
         private field _textEngine: ITextEngine
 
+        private field _scaleX: f32
+        private field _scaleY: f32
+        private field _offsetX: f32
+        private field _offsetY: f32
+        private field _transformStack: f32[]
+        private field _transformDepth: i32
+
         public constructor(drawList: ImGuiDrawList, style: ImGuiStyle, textEngine: ITextEngine)
         {
             _drawList = drawList
             _style = style
             _textEngine = textEngine
+            _scaleX = f32(1.0)
+            _scaleY = f32(1.0)
+            _offsetX = f32(0.0)
+            _offsetY = f32(0.0)
+            _transformStack = new f32[256]
+            _transformDepth = 0
         }
 
         public property Style: ImGuiStyle
@@ -27,6 +41,51 @@ namespace System.UI
             }
         }
 
+        /// <summary>
+        /// 压入子空间变换：子坐标 (x,y) → 当前空间 (offsetX + scaleX*x, offsetY + scaleY*y)。
+        /// 与当前变换复合（支持嵌套 Viewbox）。须配对 PopTransform。
+        /// </summary>
+        public function PushTransform(scaleX: f32, scaleY: f32, offsetX: f32, offsetY: f32): void
+        {
+            if _transformDepth < 64
+            {
+                let i = _transformDepth * 4
+                _transformStack[i] = _scaleX
+                _transformStack[i + 1] = _scaleY
+                _transformStack[i + 2] = _offsetX
+                _transformStack[i + 3] = _offsetY
+                _transformDepth = _transformDepth + 1
+            }
+
+            let parentScaleX = _scaleX
+            let parentScaleY = _scaleY
+            let parentOffsetX = _offsetX
+            let parentOffsetY = _offsetY
+            _offsetX = parentOffsetX + parentScaleX * offsetX
+            _offsetY = parentOffsetY + parentScaleY * offsetY
+            _scaleX = parentScaleX * scaleX
+            _scaleY = parentScaleY * scaleY
+        }
+
+        public function PopTransform(): void
+        {
+            if _transformDepth <= 0
+            {
+                _scaleX = f32(1.0)
+                _scaleY = f32(1.0)
+                _offsetX = f32(0.0)
+                _offsetY = f32(0.0)
+                return
+            }
+
+            _transformDepth = _transformDepth - 1
+            let i = _transformDepth * 4
+            _scaleX = _transformStack[i]
+            _scaleY = _transformStack[i + 1]
+            _offsetX = _transformStack[i + 2]
+            _offsetY = _transformStack[i + 3]
+        }
+
         public function Color(idx: i32): i32
         {
             return _style.GetColor(idx)
@@ -34,35 +93,69 @@ namespace System.UI
 
         public function FillRect(x: f32, y: f32, w: f32, h: f32, color: i32): void
         {
-            _drawList.AddRectFilled(x, y, x + w, y + h, color)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            _drawList.AddRectFilled(tx, ty, tx + w * _scaleX, ty + h * _scaleY, color)
         }
 
         public function StrokeRect(x: f32, y: f32, w: f32, h: f32, color: i32): void
         {
-            _drawList.AddRect(x, y, x + w, y + h, color)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            _drawList.AddRect(tx, ty, tx + w * _scaleX, ty + h * _scaleY, color)
         }
 
         public function CircleFilled(cx: f32, cy: f32, radius: f32, color: i32): void
         {
-            _drawList.AddCircleFilled(cx, cy, radius, color)
+            let tx = _offsetX + _scaleX * cx
+            let ty = _offsetY + _scaleY * cy
+            let sr = radius * ((_scaleX + _scaleY) * f32(0.5))
+            _drawList.AddCircleFilled(tx, ty, sr, color)
         }
 
         public function Text(x: f32, y: f32, color: i32, text: string): void
         {
-            _drawList.AddText(x, y, color, text)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            if _scaleY == f32(1.0)
+            {
+                _drawList.AddText(tx, ty, color, text)
+            }
+            else
+            {
+                _drawList.AddTextSized(tx, ty, color, text, f32(15.0) * _scaleY)
+            }
         }
 
         public function TextSized(x: f32, y: f32, color: i32, text: string, size: f32): void
         {
-            _drawList.AddTextSized(x, y, color, text, size)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            if _scaleY == f32(1.0)
+            {
+                _drawList.AddTextSized(tx, ty, color, text, size)
+            }
+            else
+            {
+                var scaledSize = size
+                if scaledSize <= f32(0.0)
+                {
+                    scaledSize = f32(15.0)
+                }
+
+                _drawList.AddTextSized(tx, ty, color, text, scaledSize * _scaleY)
+            }
         }
 
         /// <summary>不透明覆盖层：隐藏该矩形下已登记的底层文本（弹层背景用）。</summary>
         public function OccludeText(x: f32, y: f32, w: f32, h: f32): void
         {
-            _drawList.HideTextInRect(x, y, w, h)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            _drawList.HideTextInRect(tx, ty, w * _scaleX, h * _scaleY)
         }
 
+        /// <summary>文本度量返回当前子空间逻辑宽度（不乘 Viewbox 视觉变换，布局仍按自然尺寸）。</summary>
         public function MeasureText(text: string): f32
         {
             if _textEngine == null
@@ -85,7 +178,9 @@ namespace System.UI
 
         public function PushClip(x: f32, y: f32, w: f32, h: f32): void
         {
-            _drawList.PushClipRect(x, y, x + w, y + h)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            _drawList.PushClipRect(tx, ty, tx + w * _scaleX, ty + h * _scaleY)
         }
 
         public function PopClip(): void
@@ -96,7 +191,9 @@ namespace System.UI
         /// <summary>文本专用裁剪（UIElement.Render 自动按控件 Bounds 调用；不影响边框/焦点框）。</summary>
         public function PushTextClip(x: f32, y: f32, w: f32, h: f32): void
         {
-            _drawList.PushTextClipRect(x, y, x + w, y + h)
+            let tx = _offsetX + _scaleX * x
+            let ty = _offsetY + _scaleY * y
+            _drawList.PushTextClipRect(tx, ty, tx + w * _scaleX, ty + h * _scaleY)
         }
 
         public function PopTextClip(): void

@@ -18,6 +18,8 @@ namespace System.UI.Platform
         function Pump(io: ImGuiIO): bool
         function Width(): i32
         function Height(): i32
+        /// <summary>当前窗口 DPI 缩放（1.0 = 96 DPI；逻辑 DIP → 物理像素）。</summary>
+        function DpiScale(): f32
         function NativeHandle(): nint
         function NowMillis(): i64
         function NeedsRepaint(): bool

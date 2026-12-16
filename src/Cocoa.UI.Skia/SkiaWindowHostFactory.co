@@ -50,8 +50,10 @@ namespace System.UI.Skia
                 return null
             }
 
+            // WindowOptions 为逻辑 DIP；Win32PlatformWindow 按窗口 DPI 自动换算物理尺寸。
+            let windowOptions = window.CreateWindowOptions()
             var platform = new Win32PlatformWindow()
-            if !platform.CreateWith(window.CreateWindowOptions())
+            if !platform.CreateWith(windowOptions)
             {
                 LastError = 1
                 return null

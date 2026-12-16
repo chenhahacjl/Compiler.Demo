@@ -23,6 +23,10 @@ namespace System.UI.Backends
             static stdcall function ReleaseDC(hWnd: nint, hDC: nint): i32
             static stdcall function GetClientRect(hWnd: nint, lpRect: i32[]): i32
             static stdcall function GetWindowRect(hWnd: nint, lpRect: i32[]): i32
+            static stdcall function GetDpiForWindow(hWnd: nint): i32
+            static stdcall function GetDpiForSystem(): i32
+            static stdcall function SetProcessDpiAwarenessContext(value: nint): i32
+            static stdcall function SetProcessDPIAware(): i32
             static stdcall function AdjustWindowRectEx(lpRect: i32[], dwStyle: i32, bMenu: i32, dwExStyle: i32): i32
             static stdcall function ClientToScreen(hWnd: nint, lpPoint: i32[]): i32
             static stdcall function SetWindowPos(hWnd: nint, hWndInsertAfter: nint, x: i32, y: i32, cx: i32, cy: i32, uFlags: i32): i32

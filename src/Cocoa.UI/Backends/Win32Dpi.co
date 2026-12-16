@@ -1,0 +1,70 @@
+// Cocoa UI 库 · System.UI.Backends
+// Win32Dpi —— 进程 DPI 感知与窗口 DPI 查询（WPF 风格 DIP 缩放的基础）。
+// 建窗前启用 PER_MONITOR_AWARE_V2（失败回退系统 DPI 感知）；Scale = DPI / 96。
+
+using System.UI.Rendering
+
+namespace System.UI.Backends
+{
+    public static class Win32Dpi
+    {
+        private static field _awarenessTried: bool
+
+        /// <summary>进程级 DPI 感知（幂等）：必须早于创建任何窗口。失败/已设置时忽略。</summary>
+        public static function EnsureAwareness(): void
+        {
+            if _awarenessTried
+            {
+                return
+            }
+
+            _awarenessTried = true
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (HANDLE)-4
+            if User32.SetProcessDpiAwarenessContext(nint(-4)) == 0
+            {
+                // Vista+ 回退（或已由 manifest 设置过 DPI 感知）。
+                User32.SetProcessDPIAware()
+            }
+        }
+
+        public static function DpiToScale(dpi: i32): f32
+        {
+            if dpi <= 0
+            {
+                return f32(1.0)
+            }
+
+            return ViewScale.Normalize(f32(dpi) / f32(96.0))
+        }
+
+        /// <summary>系统 DPI 缩放（建窗前的初始估算）。</summary>
+        public static function SystemScale(): f32
+        {
+            EnsureAwareness()
+            var dpi = User32.GetDpiForSystem()
+            if dpi <= 0
+            {
+                dpi = 96
+            }
+
+            return DpiToScale(dpi)
+        }
+
+        /// <summary>窗口当前 DPI 缩放（1.0 = 96 DPI）。</summary>
+        public static function WindowScale(hwnd: nint): f32
+        {
+            if hwnd == 0
+            {
+                return f32(1.0)
+            }
+
+            var dpi = User32.GetDpiForWindow(hwnd)
+            if dpi <= 0
+            {
+                dpi = 96
+            }
+
+            return DpiToScale(dpi)
+        }
+    }
+}

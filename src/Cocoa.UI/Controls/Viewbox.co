@@ -1,0 +1,302 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// Viewbox —— 单子元素缩放容器（WPF Viewbox 语义）：
+//   子元素按自然 DesiredSize 布局，再按 Stretch / StretchDirection 做视觉缩放并居中；
+//   绘制走 RenderContext 变换栈，命中/滚轮/指针坐标做逆变换，子控件交互保持正确。
+
+namespace System.UI.Controls
+{
+    /// <summary>Viewbox 拉伸模式（数值顺序对齐 WPF Stretch 枚举）。</summary>
+    public enum Stretch
+    {
+        None = 0,
+        Fill = 1,
+        Uniform = 2,
+        UniformToFill = 3,
+    }
+
+    /// <summary>Viewbox 缩放方向限制（数值顺序对齐 WPF StretchDirection）。</summary>
+    public enum StretchDirection
+    {
+        Both = 0,
+        UpOnly = 1,
+        DownOnly = 2,
+    }
+
+    public class Viewbox extends UIElement
+    {
+        private field _child: UIElement
+        private field _stretch: Stretch
+        private field _stretchDirection: StretchDirection
+        private field _scaleX: f32
+        private field _scaleY: f32
+        private field _offsetX: f32
+        private field _offsetY: f32
+
+        public constructor()
+        {
+            _child = null
+            _stretch = Stretch.Uniform
+            _stretchDirection = StretchDirection.Both
+            _scaleX = f32(1.0)
+            _scaleY = f32(1.0)
+            _offsetX = f32(0.0)
+            _offsetY = f32(0.0)
+        }
+
+        /// <summary>被缩放的唯一子元素（WPF Viewbox.Child）。</summary>
+        public property Child: UIElement
+        {
+            get
+            {
+                return _child
+            }
+            set
+            {
+                _children.Clear()
+                _child = value
+                if value != null
+                {
+                    _children.Add(value)
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        public property Stretch: Stretch
+        {
+            get
+            {
+                return _stretch
+            }
+            set
+            {
+                _stretch = value
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public property StretchDirection: StretchDirection
+        {
+            get
+            {
+                return _stretchDirection
+            }
+            set
+            {
+                _stretchDirection = value
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            if _child == null
+            {
+                SetDesired(f32(0.0), f32(0.0))
+                return
+            }
+
+            // 与 WPF Viewbox 一致：子元素按无限可用空间测量自然尺寸。
+            _child.MeasureIn(f32(100000.0), f32(100000.0))
+            SetDesired(_child.DesiredSize.Width, _child.DesiredSize.Height)
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _child == null
+            {
+                _scaleX = f32(1.0)
+                _scaleY = f32(1.0)
+                _offsetX = x
+                _offsetY = y
+                return
+            }
+
+            var nw = _child.DesiredSize.Width
+            var nh = _child.DesiredSize.Height
+            if nw < f32(0.0)
+            {
+                nw = f32(0.0)
+            }
+
+            if nh < f32(0.0)
+            {
+                nh = f32(0.0)
+            }
+
+            // 子元素保持自然布局尺寸（位于 Viewbox 局部坐标系原点），视觉缩放由变换完成。
+            _child.ArrangeIn(f32(0.0), f32(0.0), nw, nh)
+
+            var sx = f32(1.0)
+            var sy = f32(1.0)
+            if _stretch == Stretch.Fill
+            {
+                if nw > f32(0.0) && w > f32(0.0)
+                {
+                    sx = w / nw
+                }
+
+                if nh > f32(0.0) && h > f32(0.0)
+                {
+                    sy = h / nh
+                }
+
+                if _stretchDirection == StretchDirection.UpOnly
+                {
+                    if sx < f32(1.0)
+                    {
+                        sx = f32(1.0)
+                    }
+
+                    if sy < f32(1.0)
+                    {
+                        sy = f32(1.0)
+                    }
+                }
+                else if _stretchDirection == StretchDirection.DownOnly
+                {
+                    if sx > f32(1.0)
+                    {
+                        sx = f32(1.0)
+                    }
+
+                    if sy > f32(1.0)
+                    {
+                        sy = f32(1.0)
+                    }
+                }
+            }
+            else if _stretch == Stretch.Uniform || _stretch == Stretch.UniformToFill
+            {
+                if nw > f32(0.0) && nh > f32(0.0) && w > f32(0.0) && h > f32(0.0)
+                {
+                    let fx = w / nw
+                    let fy = h / nh
+                    var s = fx
+                    if _stretch == Stretch.Uniform
+                    {
+                        if fy < fx
+                        {
+                            s = fy
+                        }
+                    }
+                    else
+                    {
+                        if fy > fx
+                        {
+                            s = fy
+                        }
+                    }
+
+                    if _stretchDirection == StretchDirection.UpOnly && s < f32(1.0)
+                    {
+                        s = f32(1.0)
+                    }
+                    else if _stretchDirection == StretchDirection.DownOnly && s > f32(1.0)
+                    {
+                        s = f32(1.0)
+                    }
+
+                    sx = s
+                    sy = s
+                }
+            }
+
+            if sx <= f32(0.0)
+            {
+                sx = f32(1.0)
+            }
+
+            if sy <= f32(0.0)
+            {
+                sy = f32(1.0)
+            }
+
+            _scaleX = sx
+            _scaleY = sy
+            var ox = x
+            var oy = y
+            if _stretch != Stretch.Fill
+            {
+                ox = x + (w - nw * sx) * f32(0.5)
+                oy = y + (h - nh * sy) * f32(0.5)
+            }
+
+            _offsetX = ox
+            _offsetY = oy
+        }
+
+        /// <summary>父坐标 → 子元素布局坐标（命中/滚轮/指针逆变换用）。</summary>
+        public function MapToChild(px: f32, py: f32): Point
+        {
+            var sx = _scaleX
+            var sy = _scaleY
+            if sx <= f32(0.0)
+            {
+                sx = f32(1.0)
+            }
+
+            if sy <= f32(0.0)
+            {
+                sy = f32(1.0)
+            }
+
+            return new Point((px - _offsetX) / sx, (py - _offsetY) / sy)
+        }
+
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
+            ctx.PushTransform(_scaleX, _scaleY, _offsetX, _offsetY)
+            RenderChildren(ctx)
+            ctx.PopTransform()
+            ctx.PopClip()
+        }
+
+        public override function HitTest(px: f32, py: f32): Control
+        {
+            if !_visible || _child == null
+            {
+                return null
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return null
+            }
+
+            let p = MapToChild(px, py)
+            return _child.HitTest(p.X, p.Y)
+        }
+
+        public override function OnMouseWheel(px: f32, py: f32, delta: f32): void
+        {
+            if !_visible || _child == null
+            {
+                return
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            let p = MapToChild(px, py)
+            _child.OnMouseWheel(p.X, p.Y, delta)
+        }
+    }
+}

@@ -17,6 +17,7 @@ namespace System.UI.Skia
         private field _height: i32
         private field _clearColor: i32
         private field _initialized: bool
+        private field _scale: f32
 
         private field _capacity: i32
         private field _xs: f32[]
@@ -35,6 +36,7 @@ namespace System.UI.Skia
             _height = 0
             _clearColor = 0
             _initialized = false
+            _scale = f32(1.0)
             _capacity = 0
             _xs = new f32[16]
             _ys = new f32[16]
@@ -91,6 +93,15 @@ namespace System.UI.Skia
                 return false
             }
 
+            // 幂等重入（TryCreate 已初始化，RetainedHost.Start 还会再调用一次）：
+            // 先释放旧 native 上下文，避免重复创建导致 GDI/Skia 资源泄漏。
+            if _handle != 0
+            {
+                SkiaImports.cocoa_ui_destroy(_handle)
+                _handle = 0
+                _initialized = false
+            }
+
             _handle = SkiaImports.cocoa_ui_create(target.NativeHandle(), target.Width(), target.Height())
             if _handle == 0
             {
@@ -100,31 +111,41 @@ namespace System.UI.Skia
             _width = target.Width()
             _height = target.Height()
             _clearColor = options.ClearColor
+            _scale = f32(1.0)
             _textEngine = new SkiaTextEngine(_handle)
             _initialized = true
             return true
         }
 
+        /// <summary>更新 DPI/界面缩放（由 RetainedHost 按窗口 DPI 自动同步）。</summary>
+        public function SetScale(scale: f32): void
+        {
+            _scale = ViewScale.Normalize(scale)
+        }
+
         public function Resize(width: i32, height: i32): void
         {
-            if !_initialized || width <= 0 || height <= 0
+            if _handle == 0 || width <= 0 || height <= 0
             {
                 return
             }
 
-            if width == _width && height == _height
+            if _initialized && width == _width && height == _height
             {
                 return
             }
 
             if SkiaImports.cocoa_ui_resize(_handle, width, height) == 0
             {
+                // 保留句柄：下一帧尺寸变化或重试时仍可恢复离屏表面。
                 _initialized = false
                 return
             }
 
             _width = width
             _height = height
+            _initialized = true
+            _textEngine = new SkiaTextEngine(_handle)
         }
 
         public function BeginFrame(clearColor: i32): void
@@ -143,6 +164,7 @@ namespace System.UI.Skia
                 return
             }
 
+            let scale = _scale
             let vertexCount = drawList.VertexCount
             let indexCount = drawList.IndexCount
             if vertexCount > 0 && indexCount > 0
@@ -150,6 +172,17 @@ namespace System.UI.Skia
                 EnsureCapacity(vertexCount, indexCount)
                 drawList.CopyVertexData(_xs, _ys, _us, _vs, _colors)
                 drawList.CopyIndexData(_indices)
+                if scale != f32(1.0)
+                {
+                    var vi: i32 = 0
+                    while vi < vertexCount
+                    {
+                        _xs[vi] = _xs[vi] * scale
+                        _ys[vi] = _ys[vi] * scale
+                        vi = vi + 1
+                    }
+                }
+
                 SkiaImports.cocoa_ui_draw_vertices(_handle, _xs, _ys, _us, _vs, _colors, _indices, vertexCount, indexCount)
             }
 
@@ -160,27 +193,52 @@ namespace System.UI.Skia
                 // 被不透明弹层遮蔽的底层文本跳过（几何先画、文本后画，背景盖不住）。
                 if !drawList.TextHidden(t)
                 {
-                    let fontSize = drawList.TextSize(t)
-                    if drawList.TextHasClip(t)
+                    let baseFont = drawList.TextSize(t)
+                    var tx = drawList.TextX(t)
+                    var ty = drawList.TextY(t)
+                    var fontSize = baseFont
+                    if scale != f32(1.0)
                     {
+                        tx = tx * scale
+                        ty = ty * scale
                         if fontSize > f32(0.0)
                         {
-                            SkiaImports.cocoa_ui_draw_text_sized(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), fontSize, 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                            fontSize = fontSize * scale
+                        }
+                    }
+
+                    if drawList.TextHasClip(t)
+                    {
+                        var cx0 = drawList.TextClipX0(t)
+                        var cy0 = drawList.TextClipY0(t)
+                        var cx1 = drawList.TextClipX1(t)
+                        var cy1 = drawList.TextClipY1(t)
+                        if scale != f32(1.0)
+                        {
+                            cx0 = cx0 * scale
+                            cy0 = cy0 * scale
+                            cx1 = cx1 * scale
+                            cy1 = cy1 * scale
+                        }
+
+                        if fontSize > f32(0.0)
+                        {
+                            SkiaImports.cocoa_ui_draw_text_sized(_handle, tx, ty, drawList.TextColor(t), drawList.Text(t), fontSize, 1, cx0, cy0, cx1, cy1)
                         }
                         else
                         {
-                            SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 1, drawList.TextClipX0(t), drawList.TextClipY0(t), drawList.TextClipX1(t), drawList.TextClipY1(t))
+                            SkiaImports.cocoa_ui_draw_text(_handle, tx, ty, drawList.TextColor(t), drawList.Text(t), 1, cx0, cy0, cx1, cy1)
                         }
                     }
                     else
                     {
                         if fontSize > f32(0.0)
                         {
-                            SkiaImports.cocoa_ui_draw_text_sized(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), fontSize, 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                            SkiaImports.cocoa_ui_draw_text_sized(_handle, tx, ty, drawList.TextColor(t), drawList.Text(t), fontSize, 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
                         }
                         else
                         {
-                            SkiaImports.cocoa_ui_draw_text(_handle, drawList.TextX(t), drawList.TextY(t), drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
+                            SkiaImports.cocoa_ui_draw_text(_handle, tx, ty, drawList.TextColor(t), drawList.Text(t), 0, f32(0.0), f32(0.0), f32(0.0), f32(0.0))
                         }
                     }
                 }
@@ -207,6 +265,7 @@ namespace System.UI.Skia
 
             _textEngine = new SkiaTextEngine(0)
             _initialized = false
+            _scale = f32(1.0)
         }
 
         private function EnsureCapacity(vertexCount: i32, indexCount: i32): void

@@ -1,0 +1,75 @@
+// Cocoa UI 库 · System.UI.Rendering
+// ViewScale —— 逻辑坐标与物理像素的缩放换算（DPI / 界面缩放）。
+// 布局与输入保持逻辑坐标；Skia 后端按比例把绘制坐标/字号/裁剪缩放到物理目标。
+
+namespace System.UI.Rendering
+{
+    public static class ViewScale
+    {
+        /// <summary>规范化缩放因子：&lt;= 0 回退 1.0；限制在 0.25..4.0。</summary>
+        public static function Normalize(scale: f32): f32
+        {
+            if scale <= f32(0.0)
+            {
+                return f32(1.0)
+            }
+
+            if scale < f32(0.25)
+            {
+                return f32(0.25)
+            }
+
+            if scale > f32(4.0)
+            {
+                return f32(4.0)
+            }
+
+            return scale
+        }
+
+        /// <summary>四舍五入到整数（f32 -&gt; i32，避免截断误差）。</summary>
+        public static function Round(value: f32): i32
+        {
+            if value >= f32(0.0)
+            {
+                return i32(value + f32(0.5))
+            }
+
+            return i32(value - f32(0.5))
+        }
+
+        public static function ToPhysical(logical: f32, scale: f32): f32
+        {
+            return logical * Normalize(scale)
+        }
+
+        public static function ToLogical(physical: f32, scale: f32): f32
+        {
+            return physical / Normalize(scale)
+        }
+
+        /// <summary>逻辑尺寸 → 物理像素尺寸（至少 1 像素）。</summary>
+        public static function PhysicalSize(logical: i32, scale: f32): i32
+        {
+            var v = Round(f32(logical) * Normalize(scale))
+            if v < 1
+            {
+                v = 1
+            }
+
+            return v
+        }
+
+        /// <summary>物理像素尺寸 → 逻辑尺寸（不小于 0）。</summary>
+        public static function LogicalSize(physical: i32, scale: f32): i32
+        {
+            var v = Round(f32(physical) / Normalize(scale))
+            if v < 0
+            {
+                v = 0
+            }
+
+            return v
+        }
+    }
+}

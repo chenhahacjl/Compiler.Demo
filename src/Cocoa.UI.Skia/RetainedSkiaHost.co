@@ -35,6 +35,7 @@ namespace System.UI.Skia
                 return 1
             }
 
+            // DPI 由 Win32PlatformWindow 按窗口 DPI 自动读取并换算；应用无需指定缩放。
             return Application.Run(window, host)
         }
     }

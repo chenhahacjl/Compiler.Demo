@@ -1,0 +1,81 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// DpiScale / DpiChangedEventArgs —— WPF 风格 DPI 信息（逻辑单位 DIP ↔ 物理像素）。
+// 1.0 = 96 DPI（100%）；PixelsPerInch = DpiScale * 96。
+
+using System.UI.Rendering
+
+namespace System.UI
+{
+    public class DpiScale
+    {
+        private field _dpiScaleX: f32
+        private field _dpiScaleY: f32
+
+        public constructor(dpiScaleX: f32, dpiScaleY: f32)
+        {
+            _dpiScaleX = ViewScale.Normalize(dpiScaleX)
+            _dpiScaleY = ViewScale.Normalize(dpiScaleY)
+        }
+
+        public property DpiScaleX: f32
+        {
+            get
+            {
+                return _dpiScaleX
+            }
+        }
+
+        public property DpiScaleY: f32
+        {
+            get
+            {
+                return _dpiScaleY
+            }
+        }
+
+        public property PixelsPerInchX: f32
+        {
+            get
+            {
+                return _dpiScaleX * f32(96.0)
+            }
+        }
+
+        public property PixelsPerInchY: f32
+        {
+            get
+            {
+                return _dpiScaleY * f32(96.0)
+            }
+        }
+    }
+
+    /// <summary>Window.DpiChanged 事件参数（WPF DpiChangedEventArgs 最小面）。</summary>
+    public class DpiChangedEventArgs extends EventArgs
+    {
+        private field _oldDpi: DpiScale
+        private field _newDpi: DpiScale
+
+        public constructor(oldDpi: DpiScale, newDpi: DpiScale)
+        {
+            _oldDpi = oldDpi
+            _newDpi = newDpi
+        }
+
+        public property OldDpi: DpiScale
+        {
+            get
+            {
+                return _oldDpi
+            }
+        }
+
+        public property NewDpi: DpiScale
+        {
+            get
+            {
+                return _newDpi
+            }
+        }
+    }
+}

@@ -4,6 +4,7 @@
 
 using System.UI
 using System.UI.Platform
+using System.UI.Rendering
 
 namespace System.UI.Backends
 {
@@ -12,6 +13,9 @@ namespace System.UI.Backends
         private field _hwnd: nint
         private field _width: i32
         private field _height: i32
+        private field _scale: f32
+        private field _logicalW: i32
+        private field _logicalH: i32
         private field _mouseWasDown: bool
         private field _resizeEdges: i32
         private field _startMouseX: i32
@@ -27,6 +31,9 @@ namespace System.UI.Backends
             _hwnd = 0
             _width = 0
             _height = 0
+            _scale = f32(1.0)
+            _logicalW = 0
+            _logicalH = 0
             _mouseWasDown = false
             _resizeEdges = 0
             _startMouseX = 0
@@ -41,6 +48,7 @@ namespace System.UI.Backends
         /// <summary>平台中立选项 → Win32 style/exStyle/showCmd（映射与 Window.CreateParams 一致）。</summary>
         public function CreateWith(options: WindowOptions): bool
         {
+            Win32Dpi.EnsureAwareness()
             options.Normalize()
             var style = 0x00CA0000
             if !options.Decorations
@@ -77,10 +85,48 @@ namespace System.UI.Backends
                 showCmd = 3
             }
 
-            return Create(options.Title, options.Width, options.Height, style, exStyle, showCmd)
+            // WPF 语义：WindowOptions.Width/Height 为逻辑 DIP；建窗前换算为物理像素。
+            let plannedScale = Win32Dpi.SystemScale()
+            let physW = ViewScale.PhysicalSize(options.Width, plannedScale)
+            let physH = ViewScale.PhysicalSize(options.Height, plannedScale)
+            if !CreateCore(options.Title, physW, physH, style, exStyle, showCmd)
+            {
+                return false
+            }
+
+            _logicalW = options.Width
+            _logicalH = options.Height
+            _scale = Win32Dpi.WindowScale(_hwnd)
+            if _scale != plannedScale
+            {
+                // 初始落点所在显示器 DPI 与系统 DPI 不同：按实际 DPI 保持逻辑客户区尺寸。
+                ResizeClientForLogical(false)
+            }
+            else
+            {
+                ReadClientSize()
+            }
+
+            return true
         }
 
+        /// <summary>Win32 兼容入口：width/height 为物理客户端像素（CreateParams 兼容语义）。</summary>
         public function Create(title: string, width: i32, height: i32, style: i32, exStyle: i32, showCmd: i32): bool
+        {
+            Win32Dpi.EnsureAwareness()
+            if !CreateCore(title, width, height, style, exStyle, showCmd)
+            {
+                return false
+            }
+
+            _scale = Win32Dpi.WindowScale(_hwnd)
+            ReadClientSize()
+            _logicalW = ViewScale.LogicalSize(_width, _scale)
+            _logicalH = ViewScale.LogicalSize(_height, _scale)
+            return true
+        }
+
+        private function CreateCore(title: string, width: i32, height: i32, style: i32, exStyle: i32, showCmd: i32): bool
         {
             _hwnd = Win32Window.Create(title, width, height, style, exStyle, showCmd)
             _width = width
@@ -88,6 +134,49 @@ namespace System.UI.Backends
             // WS_THICKFRAME(0x00040000)：仅可缩放窗口才走自定义边框拖动。
             _resizable = (style & 0x00040000) != 0
             return _hwnd != 0
+        }
+
+        private function ReadClientSize(): void
+        {
+            let rc = new i32[4]
+            User32.GetClientRect(_hwnd, rc)
+            if rc[2] > 0 && rc[3] > 0
+            {
+                _width = rc[2]
+                _height = rc[3]
+            }
+        }
+
+        /// <summary>按当前 DPI 把物理窗口调整到逻辑客户区尺寸（DPI 变化时 keepCenter=true）。</summary>
+        private function ResizeClientForLogical(keepCenter: bool): void
+        {
+            if _hwnd == 0
+            {
+                return
+            }
+
+            let targetW = ViewScale.PhysicalSize(_logicalW, _scale)
+            let targetH = ViewScale.PhysicalSize(_logicalH, _scale)
+            let wr = new i32[4]
+            let cr = new i32[4]
+            User32.GetWindowRect(_hwnd, wr)
+            User32.GetClientRect(_hwnd, cr)
+            let frameW = (wr[2] - wr[0]) - cr[2]
+            let frameH = (wr[3] - wr[1]) - cr[3]
+            let outerW = targetW + frameW
+            let outerH = targetH + frameH
+            var nx = wr[0]
+            var ny = wr[1]
+            if keepCenter
+            {
+                let cx = (wr[0] + wr[2]) / 2
+                let cy = (wr[1] + wr[3]) / 2
+                nx = cx - outerW / 2
+                ny = cy - outerH / 2
+            }
+
+            User32.SetWindowPos(_hwnd, 0, nx, ny, outerW, outerH, 0x0014)
+            ReadClientSize()
         }
 
         public function Pump(io: ImGuiIO): bool
@@ -98,6 +187,16 @@ namespace System.UI.Backends
             }
 
             var alive = Win32Window.Pump(io, _hwnd)
+
+            // 跨显示器 DPI 变化：更新 scale 并按新 DPI 重设物理窗口（保持逻辑客户区尺寸）。
+            let nextScale = Win32Dpi.WindowScale(_hwnd)
+            if nextScale != _scale
+            {
+                _scale = nextScale
+                ResizeClientForLogical(true)
+                Win32Window.RequestRepaint()
+            }
+
             var rc = new i32[4]
             User32.GetClientRect(_hwnd, rc)
             // 最小化/切换期间客户区可能为 0：保持上次尺寸，避免后端按 0 重建。
@@ -105,6 +204,8 @@ namespace System.UI.Backends
             {
                 _width = rc[2]
                 _height = rc[3]
+                _logicalW = ViewScale.LogicalSize(_width, _scale)
+                _logicalH = ViewScale.LogicalSize(_height, _scale)
             }
 
             HandleResize(io)
@@ -173,7 +274,7 @@ namespace System.UI.Backends
                 return
             }
 
-            let margin = 10
+            let margin = ViewScale.PhysicalSize(10, _scale)
             var edges = 0
             if pt[0] <= wr[0] + margin
             {
@@ -243,8 +344,8 @@ namespace System.UI.Backends
                 nh = _startHeight + dy
             }
 
-            let minW = 160
-            let minH = 120
+            let minW = ViewScale.PhysicalSize(160, _scale)
+            let minH = ViewScale.PhysicalSize(120, _scale)
             if nw < minW
             {
                 if (_resizeEdges & 1) != 0
@@ -274,6 +375,8 @@ namespace System.UI.Backends
             {
                 _width = rc[2]
                 _height = rc[3]
+                _logicalW = ViewScale.LogicalSize(_width, _scale)
+                _logicalH = ViewScale.LogicalSize(_height, _scale)
             }
         }
 
@@ -285,6 +388,11 @@ namespace System.UI.Backends
         public function Height(): i32
         {
             return _height
+        }
+
+        public function DpiScale(): f32
+        {
+            return _scale
         }
 
         public function NativeHandle(): nint

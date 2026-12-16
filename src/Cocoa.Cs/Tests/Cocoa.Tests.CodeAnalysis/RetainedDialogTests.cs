@@ -146,6 +146,11 @@ class FakeHost extends IWindowHost
         return 300
     }
 
+    public function DpiScale(): f32
+    {
+        return f32(1.0)
+    }
+
     public function NowMillis(): i64
     {
         _now = _now + 16

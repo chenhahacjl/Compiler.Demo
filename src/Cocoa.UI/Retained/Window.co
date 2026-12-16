@@ -6,6 +6,7 @@
 
 using System.UI.Text
 using System.UI.Platform
+using System.UI.Rendering
 using System.UI.Controls
 
 namespace System.UI
@@ -50,6 +51,7 @@ namespace System.UI
         private field _cancelButton: Button
         private field _modal: bool
         private field _closed: bool
+        private field _dpiScale: f32
 
         public constructor()
         {
@@ -93,6 +95,7 @@ namespace System.UI
             _cancelButton = null
             _modal = false
             _closed = false
+            _dpiScale = f32(1.0)
             Focusable = false
         }
 
@@ -363,6 +366,34 @@ namespace System.UI
                 _padding = value
                 MarkLayoutDirty()
             }
+        }
+
+        /// <summary>当前窗口 DPI 信息（只读；WPF DpiScale 语义）。</summary>
+        public property DpiScale: DpiScale
+        {
+            get
+            {
+                return new DpiScale(_dpiScale, _dpiScale)
+            }
+        }
+
+        /// <summary>
+        /// 由宿主/消息循环同步当前窗口 DPI（1.0 = 96 DPI）；变化时触发 DpiChanged
+        /// 并请求重画。应用代码无需调用，WPF 语义下由运行时自动维护。
+        /// </summary>
+        public function SetDpiScale(scale: f32): void
+        {
+            let next = ViewScale.Normalize(scale)
+            if next == _dpiScale
+            {
+                return
+            }
+
+            let oldDpi = new DpiScale(_dpiScale, _dpiScale)
+            _dpiScale = next
+            let newDpi = new DpiScale(next, next)
+            DpiChanged(this, new DpiChangedEventArgs(oldDpi, newDpi))
+            Invalidate()
         }
 
         /// <summary>当前焦点控件（兼容别名；实现由 ContainerControl.ActiveControl 维护）。</summary>
@@ -647,12 +678,24 @@ namespace System.UI
 
         public override function HitTest(px: f32, py: f32): Control
         {
-            if _content == null
+            if !_visible || _content == null
+            {
+                return null
+            }
+
+            // 客户区裁剪：窗口外的点不参与命中（Win32 客户区天然裁剪）。
+            if px < f32(0.0) || py < f32(0.0) || px > _clientW || py > _clientH
             {
                 return null
             }
 
             return _content.HitTest(px, py)
+        }
+
+        /// <summary>窗口自身属性/内容失效时直接标脏布局（根节点无上级布局宿主）。</summary>
+        public override function InvalidateMeasure(): void
+        {
+            MarkLayoutDirty()
         }
 
         /// <summary>Tab / Shift+Tab 焦点遍历（页面顺序 = 视觉树顺序）。</summary>
@@ -788,6 +831,9 @@ namespace System.UI
         public event FormClosing: (Object, EventArgs) -> void
         public event FormClosed: (Object, EventArgs) -> void
 
+        /// <summary>窗口 DPI 变化（WPF Window.DpiChanged 语义；移动窗口到不同 DPI 显示器时触发）。</summary>
+        public event DpiChanged: (Object, DpiChangedEventArgs) -> void
+
         /// <summary>由 Application 在首次显示后调用：触发 Load 与 Shown。</summary>
         public virtual function OnLoad(): void
         {
@@ -845,7 +891,8 @@ namespace System.UI
 
             if down && _mouseWasDown && _captured != null
             {
-                _captured.OnPointerMove(io.MouseX, io.MouseY)
+                let local = MapToControl(_captured, io.MouseX, io.MouseY)
+                _captured.OnPointerMove(local.X, local.Y)
             }
 
             _mouseWasDown = down
@@ -1082,7 +1129,8 @@ namespace System.UI
                     SetFocused(hit)
                 }
 
-                hit.OnPointerDown(x, y)
+                let local = MapToControl(hit, x, y)
+                hit.OnPointerDown(local.X, local.Y)
             }
         }
 
@@ -1090,9 +1138,45 @@ namespace System.UI
         {
             if _captured != null
             {
-                _captured.OnPointerUp(x, y)
+                let local = MapToControl(_captured, x, y)
+                _captured.OnPointerUp(local.X, local.Y)
                 _captured = null
             }
+        }
+
+        /// <summary>
+        /// 窗口坐标 → 命中控件局部坐标：沿祖先链由外到内应用 Viewbox 逆变换
+        /// （未经过缩放容器时坐标保持不变）。
+        /// </summary>
+        private function MapToControl(hit: Control, x: f32, y: f32): Point
+        {
+            var chain = new UIElement[64]
+            var count: i32 = 0
+            var node: UIElement = hit.Parent
+            while node != null && count < 64
+            {
+                chain[count] = node
+                count = count + 1
+                node = node.Parent
+            }
+
+            var px = x
+            var py = y
+            var i = count - 1
+            while i >= 0
+            {
+                let vb = chain[i] as Viewbox
+                if vb != null
+                {
+                    let p = vb.MapToChild(px, py)
+                    px = p.X
+                    py = p.Y
+                }
+
+                i = i - 1
+            }
+
+            return new Point(px, py)
         }
 
         private function PointerRightDown(x: f32, y: f32): void
@@ -1148,7 +1232,8 @@ namespace System.UI
                 node = parentControl
             }
 
-            hit.OnRightClick(x, y)
+            let localHit = MapToControl(hit, x, y)
+            hit.OnRightClick(localHit.X, localHit.Y)
         }
 
         private function KeyPressed(vk: i32, io: ImGuiIO): void

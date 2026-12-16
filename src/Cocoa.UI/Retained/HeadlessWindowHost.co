@@ -1,0 +1,266 @@
+// Cocoa UI 库 · System.UI · Retained 模式
+// HeadlessWindowHost —— 无窗口/无 GPU 的确定性宿主（CI 与回归测试用）。
+// 完整实现 IWindowHost：虚拟时钟、按需渲染计数、DrawList 摘要；不创建 HWND，
+// 不加载 native 渲染库。Application.Run(window, host) 可直接跑完整个消息循环。
+
+using System.UI.Text
+using System.UI.Rendering
+
+namespace System.UI
+{
+    public class HeadlessWindowHost extends IWindowHost
+    {
+        private field _width: i32
+        private field _height: i32
+        private field _scale: f32
+        private field _capacity: i32
+        private field _drawList: ImGuiDrawList
+        private field _started: bool
+        private field _nowMs: i64
+        private field _pumpCount: i32
+        private field _renderCount: i32
+        private field _closeAfterFrames: i32
+        private field _closed: bool
+        private field _needsRepaint: bool
+        private field _lastSnapshot: string
+
+        public constructor(width: i32, height: i32)
+        {
+            Init(width, height, 4096)
+        }
+
+        public constructor(width: i32, height: i32, capacity: i32)
+        {
+            Init(width, height, capacity)
+        }
+
+        private function Init(width: i32, height: i32, capacity: i32): void
+        {
+            _width = width
+            if _width < 1
+            {
+                _width = 320
+            }
+
+            _height = height
+            if _height < 1
+            {
+                _height = 200
+            }
+
+            _capacity = capacity
+            if _capacity < 64
+            {
+                _capacity = 64
+            }
+
+            _drawList = new ImGuiDrawList(_capacity)
+            _scale = f32(1.0)
+            _started = false
+            _nowMs = i64(0)
+            _pumpCount = 0
+            _renderCount = 0
+            _closeAfterFrames = 0
+            _closed = false
+            _needsRepaint = true
+            _lastSnapshot = ""
+        }
+
+        /// <summary>模拟窗口 DPI 缩放（1.0 = 96 DPI）；供无窗口测试验证 DpiScale/DpiChanged。</summary>
+        public property Scale: f32
+        {
+            get
+            {
+                return ViewScale.Normalize(_scale)
+            }
+            set
+            {
+                let next = ViewScale.Normalize(value)
+                if next != _scale
+                {
+                    _scale = next
+                    _needsRepaint = true
+                }
+            }
+        }
+
+        /// <summary>自动结束：Pump 次数超过该值后返回 false（0 = 不自动结束）。</summary>
+        public property CloseAfterFrames: i32
+        {
+            get
+            {
+                return _closeAfterFrames
+            }
+            set
+            {
+                _closeAfterFrames = value
+            }
+        }
+
+        public property RenderCount: i32
+        {
+            get
+            {
+                return _renderCount
+            }
+        }
+
+        public property PumpCount: i32
+        {
+            get
+            {
+                return _pumpCount
+            }
+        }
+
+        public property ClientWidth: i32
+        {
+            get
+            {
+                return _width
+            }
+        }
+
+        public property ClientHeight: i32
+        {
+            get
+            {
+                return _height
+            }
+        }
+
+        public function SetSize(width: i32, height: i32): void
+        {
+            if width > 0
+            {
+                _width = width
+            }
+
+            if height > 0
+            {
+                _height = height
+            }
+
+            _needsRepaint = true
+        }
+
+        public function Close(): void
+        {
+            _closed = true
+        }
+
+        public function RequestRepaint(): void
+        {
+            _needsRepaint = true
+        }
+
+        public function LastSnapshot(): string
+        {
+            return _lastSnapshot
+        }
+
+        public function LastDrawList(): ImGuiDrawList
+        {
+            return _drawList
+        }
+
+        public function Start(window: Window): bool
+        {
+            if window == null
+            {
+                return false
+            }
+
+            _drawList = new ImGuiDrawList(_capacity)
+            _started = true
+            _closed = false
+            _pumpCount = 0
+            _renderCount = 0
+            _nowMs = i64(0)
+            _needsRepaint = true
+            _lastSnapshot = ""
+            window.TextEngine = new ApproximateTextEngine()
+            return true
+        }
+
+        public function Pump(io: ImGuiIO): bool
+        {
+            if !_started || _closed
+            {
+                return false
+            }
+
+            _pumpCount = _pumpCount + 1
+            if _closeAfterFrames > 0 && _pumpCount > _closeAfterFrames
+            {
+                return false
+            }
+
+            _nowMs = _nowMs + i64(16)
+            if io != null
+            {
+                io.DisplayWidth = f32(_width)
+                io.DisplayHeight = f32(_height)
+            }
+
+            return true
+        }
+
+        public function Width(): i32
+        {
+            return _width
+        }
+
+        public function Height(): i32
+        {
+            return _height
+        }
+
+        public function DpiScale(): f32
+        {
+            return ViewScale.Normalize(_scale)
+        }
+
+        public function NowMillis(): i64
+        {
+            return _nowMs
+        }
+
+        public function NeedsRepaint(): bool
+        {
+            if _needsRepaint
+            {
+                _needsRepaint = false
+                return true
+            }
+
+            return false
+        }
+
+        public function Render(window: Window): void
+        {
+            if !_started || window == null
+            {
+                return
+            }
+
+            _drawList.Clear()
+            window.RenderTo(_drawList)
+            _lastSnapshot = _drawList.Snapshot()
+            _renderCount = _renderCount + 1
+        }
+
+        public function Sleep(ms: i32): void
+        {
+            if ms > 0
+            {
+                _nowMs = _nowMs + i64(ms)
+            }
+        }
+
+        public function Stop(): void
+        {
+            _started = false
+        }
+    }
+}

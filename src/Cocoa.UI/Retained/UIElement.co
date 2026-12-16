@@ -669,7 +669,7 @@ namespace System.UI
         }
 
         /// <summary>通知父级/窗口重新测量（WPF InvalidateMeasure 的简化版）。</summary>
-        public function InvalidateMeasure(): void
+        public virtual function InvalidateMeasure(): void
         {
             if _layoutOwner != null
             {
@@ -975,10 +975,15 @@ namespace System.UI
             }
         }
 
-        /// <summary>命中测试：返回最上层可交互控件（默认向下遍历子元素）。</summary>
+        /// <summary>命中测试：返回最上层可交互控件（默认向下遍历子元素；子元素按父边界裁剪）。</summary>
         public virtual function HitTest(px: f32, py: f32): Control
         {
             if !_visible
+            {
+                return null
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
             {
                 return null
             }
