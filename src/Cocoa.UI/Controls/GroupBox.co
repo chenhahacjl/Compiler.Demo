@@ -105,6 +105,11 @@ namespace System.UI.Controls
             }
 
             let hh = HeaderHeight()
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
             ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
             ctx.FillRect(_bounds.X + f32(1.0), _bounds.Y + f32(1.0), _bounds.Width - f32(2.0), hh - f32(1.0), ctx.Color(10))
             var arrow = "> "

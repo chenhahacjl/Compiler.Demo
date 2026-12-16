@@ -233,6 +233,65 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.Panel:
+            {
+                var stroke = Accent("#DCDCAA");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 2,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 5,
+                    Height = 5,
+                    Background = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(4, 4, 0, 0),
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 4,
+                    Height = 1.5,
+                    Background = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 2, 3),
+                });
+                break;
+            }
+
+            case DesignItemKind.GroupBox:
+            {
+                var stroke = Accent("#DCDCAA");
+                var frame = new Border
+                {
+                    Width = size - 2,
+                    Height = size - 3,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var body = new StackPanel
+                {
+                    Spacing = 1.5,
+                    Margin = new Thickness(2, 4, 2, 2),
+                };
+                body.Children.Add(new Border { Height = 2, Background = stroke });
+                body.Children.Add(new Border { Height = 1.5, Background = Accent("#6A6A6A") });
+                frame.Child = body;
+                icon.Children.Add(frame);
+                break;
+            }
+
             default:
             {
                 var stroke = Accent("#C586C0");

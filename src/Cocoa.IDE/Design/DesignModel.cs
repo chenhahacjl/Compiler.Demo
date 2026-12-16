@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Cocoa.IDE.Design;
 
@@ -14,6 +15,8 @@ public enum DesignItemKind
     ComboBox = 5,
     ScrollViewer = 6,
     ListBox = 7,
+    Panel = 8,
+    GroupBox = 9,
 }
 
 /// <summary>设计期控件快照（对应 Co 侧 DesignItem）。</summary>
@@ -21,6 +24,11 @@ public sealed class DesignItem
 {
     public string Name { get; set; } = "";
     public DesignItemKind Kind { get; set; } = DesignItemKind.Button;
+
+    /// <summary>父容器（Panel / GroupBox）；null 表示直接位于窗体画布上。</summary>
+    public DesignItem? Parent { get; set; }
+
+    /// <summary>设计期坐标始终是相对窗体客户区的绝对坐标；容器子项写入 .Design.co 时转为相对坐标。</summary>
     public int Left { get; set; }
     public int Top { get; set; }
     public int Width { get; set; } = 100;
@@ -73,6 +81,18 @@ public sealed class DesignItem
     /// <summary>是否已显式设置 TabIndex（用于 .Design.co 往返；未设置时不生成）。</summary>
     public bool TabIndexSet { get; set; }
 
+    /// <summary>是否可容纳子控件（Panel / GroupBox）。</summary>
+    public bool IsContainer => Kind is DesignItemKind.Panel or DesignItemKind.GroupBox;
+
+    /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器与 TextBlock 不参与）。</summary>
+    public bool IsFocusControl =>
+        Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox);
+
+    /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，Panel 与自身重合。</summary>
+    public (int X, int Y) ContentOrigin => Kind == DesignItemKind.GroupBox
+        ? (Left + 8, Top + 24)
+        : (Left, Top);
+
     public string TypeName => Kind switch
     {
         DesignItemKind.TextBlock => "TextBlock",
@@ -82,6 +102,8 @@ public sealed class DesignItem
         DesignItemKind.ComboBox => "ComboBox",
         DesignItemKind.ScrollViewer => "ScrollViewer",
         DesignItemKind.ListBox => "ListBox",
+        DesignItemKind.Panel => "Panel",
+        DesignItemKind.GroupBox => "GroupBox",
         _ => "Button",
     };
 
@@ -91,6 +113,7 @@ public sealed class DesignItem
         {
             Name = Name,
             Kind = Kind,
+            Parent = null,
             Left = Left,
             Top = Top,
             Width = Width,
@@ -168,10 +191,160 @@ public sealed class DesignDocument
 
     public void Add(DesignItem item) => _items.Add(item);
 
+    public int IndexOf(DesignItem? item)
+    {
+        if (item == null) return -1;
+        for (var i = 0; i < _items.Count; i++)
+            if (ReferenceEquals(_items[i], item)) return i;
+        return -1;
+    }
+
+    /// <summary>判断 item 是否位于 ancestor 的子树内（不含自身）。</summary>
+    public static bool IsDescendantOf(DesignItem item, DesignItem ancestor)
+    {
+        var p = item.Parent;
+        while (p != null)
+        {
+            if (ReferenceEquals(p, ancestor)) return true;
+            p = p.Parent;
+        }
+        return false;
+    }
+
+    /// <summary>节点在树中的深度（根级控件为 0）。</summary>
+    public int GetDepth(int index)
+    {
+        if (index < 0 || index >= _items.Count) return 0;
+        var depth = 0;
+        var p = _items[index].Parent;
+        while (p != null && IndexOf(p) >= 0)
+        {
+            depth++;
+            p = p.Parent;
+        }
+        return depth;
+    }
+
+    /// <summary>按文档顺序返回直接子项。</summary>
+    public List<DesignItem> ChildrenOf(DesignItem parent)
+    {
+        var list = new List<DesignItem>();
+        foreach (var item in _items)
+            if (ReferenceEquals(item.Parent, parent)) list.Add(item);
+        return list;
+    }
+
+    /// <summary>子树在扁平列表中的结束下标（不含）；扁平列表保持先序（父在子前）。</summary>
+    public int SubtreeEnd(int index)
+    {
+        if (index < 0 || index >= _items.Count) return index;
+        var end = index + 1;
+        var root = _items[index];
+        while (end < _items.Count && IsDescendantOf(_items[end], root)) end++;
+        return end;
+    }
+
+    /// <summary>按 Parent 关系插入到父容器子树的末尾（保持先序）；根级追加到末尾。</summary>
+    public void AddTree(DesignItem item)
+    {
+        if (item.Parent == null || IndexOf(item.Parent) < 0)
+        {
+            item.Parent = null;
+            _items.Add(item);
+            return;
+        }
+
+        var pi = IndexOf(item.Parent);
+        var idx = pi + 1;
+        while (idx < _items.Count && IsDescendantOf(_items[idx], item.Parent)) idx++;
+        _items.Insert(idx, item);
+    }
+
     public void RemoveAt(int index)
     {
         if (index < 0 || index >= _items.Count) return;
         _items.RemoveAt(index);
+    }
+
+    /// <summary>删除整个子树（容器连同其所有子控件）。</summary>
+    public void RemoveSubtreeAt(int index)
+    {
+        if (index < 0 || index >= _items.Count) return;
+        var end = SubtreeEnd(index);
+        _items.RemoveRange(index, end - index);
+    }
+
+    /// <summary>同级 Z 顺序重排：选中项在同父级的兄弟中移到最前/最后，子树随父移动。</summary>
+    public void ReorderSiblings(IEnumerable<DesignItem> selected, bool toFront)
+    {
+        var selectedSet = new HashSet<DesignItem>(selected);
+        if (selectedSet.Count == 0) return;
+
+        var roots = new List<DesignItem>();
+        var groups = new Dictionary<DesignItem, List<DesignItem>>();
+        foreach (var item in _items)
+        {
+            var parent = item.Parent != null && IndexOf(item.Parent) >= 0 ? item.Parent : null;
+            if (parent == null)
+            {
+                roots.Add(item);
+            }
+            else
+            {
+                if (!groups.TryGetValue(parent, out var list))
+                {
+                    list = new List<DesignItem>();
+                    groups[parent] = list;
+                }
+                list.Add(item);
+            }
+        }
+
+        if (roots.Any(selectedSet.Contains))
+        {
+            var chosen = roots.Where(selectedSet.Contains).ToList();
+            var rest = roots.Where(i => !selectedSet.Contains(i)).ToList();
+            roots = toFront ? rest.Concat(chosen).ToList() : chosen.Concat(rest).ToList();
+        }
+        foreach (var pair in groups)
+        {
+            var list = pair.Value;
+            if (!list.Any(selectedSet.Contains)) continue;
+            var chosen = list.Where(selectedSet.Contains).ToList();
+            var rest = list.Where(i => !selectedSet.Contains(i)).ToList();
+            groups[pair.Key] = toFront ? rest.Concat(chosen).ToList() : chosen.Concat(rest).ToList();
+        }
+
+        _items.Clear();
+        void Emit(DesignItem item)
+        {
+            _items.Add(item);
+            if (groups.TryGetValue(item, out var children))
+            {
+                foreach (var child in children)
+                    Emit(child);
+            }
+        }
+        foreach (var root in roots)
+            Emit(root);
+    }
+
+    /// <summary>用另一文档的控件树替换当前控件（保留 Parent 层级，撤销/重做/读取共用）。</summary>
+    public void CopyItemsFrom(DesignDocument other)
+    {
+        _items.Clear();
+        var map = new Dictionary<DesignItem, DesignItem>();
+        foreach (var item in other._items)
+        {
+            var copy = item.Clone();
+            map[item] = copy;
+            _items.Add(copy);
+        }
+        foreach (var item in other._items)
+        {
+            if (item.Parent != null && map.TryGetValue(item.Parent, out var parent))
+                map[item].Parent = parent;
+        }
     }
 
     /// <summary>层级重排：把 sourceIndex 移到 targetIndex。</summary>
@@ -197,19 +370,37 @@ public sealed class DesignDocument
             DesignItemKind.ComboBox => "comboBox",
             DesignItemKind.ScrollViewer => "scrollViewer",
             DesignItemKind.ListBox => "listBox",
+            DesignItemKind.Panel => "panel",
+            DesignItemKind.GroupBox => "groupBox",
             _ => "button",
         };
-        return prefix + (_items.Count + 1);
+        var n = _items.Count + 1;
+        while (_items.Any(it => string.Equals(it.Name, prefix + n, StringComparison.OrdinalIgnoreCase)))
+            n++;
+        return prefix + n;
     }
 
-    public DesignItem AddItem(DesignItemKind kind)
+    /// <summary>新增控件；parent 非空时作为该容器的子项（Left/Top 仍存设计期绝对坐标）。</summary>
+    public DesignItem AddItem(DesignItemKind kind, DesignItem? parent = null)
     {
+        var siblings = parent != null ? ChildrenOf(parent).Count : 0;
+        var originX = 0;
+        var originY = 0;
+        if (parent != null)
+        {
+            var origin = parent.ContentOrigin;
+            originX = origin.X;
+            originY = origin.Y;
+        }
+        var offset = parent != null ? 8 + siblings * 8 : 20 + _items.Count * 8;
+
         var item = new DesignItem
         {
             Kind = kind,
             Name = NextName(kind),
-            Left = 20 + _items.Count * 8,
-            Top = 20 + _items.Count * 8,
+            Parent = parent,
+            Left = originX + offset,
+            Top = originY + offset,
             Width = 120,
             Height = 28,
             Text = "Button",
@@ -253,9 +444,21 @@ public sealed class DesignDocument
                 item.Height = 100;
                 item.SelectedIndex = 0;
                 break;
+            case DesignItemKind.Panel:
+                item.Text = "";
+                item.Width = 260;
+                item.Height = 160;
+                item.Focusable = false;
+                break;
+            case DesignItemKind.GroupBox:
+                item.Text = "Group";
+                item.Width = 240;
+                item.Height = 160;
+                item.Focusable = false;
+                break;
         }
 
-        _items.Add(item);
+        AddTree(item);
         return item;
     }
 
@@ -272,7 +475,7 @@ public sealed class DesignDocument
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;
-        foreach (var item in _items) copy.Add(item.Clone());
+        copy.CopyItemsFrom(this);
         return copy;
     }
 }

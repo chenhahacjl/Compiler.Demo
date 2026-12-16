@@ -22,6 +22,10 @@ public sealed class DesignItemPreview : Control
     private static readonly IPen SelectionPen = new Pen(new SolidColorBrush(Color.FromRgb(0, 122, 204)), 2);
     private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Color.FromRgb(127, 180, 255)), 1);
     private static readonly IBrush HoverTint = new SolidColorBrush(Color.FromArgb(28, 127, 180, 255));
+    private static readonly IBrush PanelFill = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255));
+    private static readonly IBrush GroupHeaderFill = new SolidColorBrush(Color.FromRgb(45, 45, 48));
+    private static readonly IPen ContainerPen = new Pen(
+        new SolidColorBrush(Color.FromRgb(140, 140, 140)), 1, new DashStyle(new double[] { 3, 2 }, 0));
     private static readonly Typeface Face = new("Segoe UI");
 
     private readonly DesignItem _item;
@@ -147,6 +151,19 @@ public sealed class DesignItemPreview : Control
             case DesignItemKind.ScrollViewer:
                 context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
                 DrawText(context, _item.Text, TextAlignment.Left, w, h, 6, textBrush);
+                break;
+
+            case DesignItemKind.Panel:
+                context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
+                context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+
+            case DesignItemKind.GroupBox:
+                if (_customBackground != null)
+                    context.FillRectangle(_customBackground, new Rect(0, 0, w, h));
+                context.FillRectangle(GroupHeaderFill, new Rect(1, 1, Math.Max(0, w - 2), 21));
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                DrawTextAt(context, "v " + _item.Text, 6, 4, textBrush);
                 break;
         }
 

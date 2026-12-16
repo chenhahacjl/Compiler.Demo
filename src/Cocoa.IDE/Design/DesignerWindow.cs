@@ -102,6 +102,8 @@ public sealed class DesignerView : UserControl
     private double _zoom = 1.0;
     private LayoutTransformControl? _formScale;
     private readonly List<DesignItem> _clipboard = new();
+    private readonly Dictionary<DesignItem, DesignItem?> _clipboardSourceParents = new();
+    private int _pasteOffset;
 
     private bool _marqueeActive;
     private Point _marqueeStart;
@@ -142,6 +144,8 @@ public sealed class DesignerView : UserControl
         new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
         new("ComboBox", "下拉框", DesignItemKind.ComboBox),
         new("ListBox", "列表框", DesignItemKind.ListBox),
+        new("Panel", "面板", DesignItemKind.Panel),
+        new("GroupBox", "分组框", DesignItemKind.GroupBox),
         new("ScrollViewer", "滚动容器", DesignItemKind.ScrollViewer),
     };
 
@@ -699,12 +703,24 @@ public sealed class DesignerView : UserControl
             e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
         {
             var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+            var dx = e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0;
+            var dy = e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0;
+            var moving = new HashSet<int>();
+            var selectedIndices = _selection.Count > 0 ? _selection : new HashSet<int> { _primary };
+            foreach (var index in selectedIndices)
+            {
+                if (index < 0 || index >= _doc.Count) continue;
+                // 选中容器时子控件随容器一起微调。
+                var end = _doc.SubtreeEnd(index);
+                for (var j = index; j < end; j++) moving.Add(j);
+            }
+            if (moving.Count == 0) return;
             _history.Record(_doc);
-            var item = _doc[_primary];
-            if (e.Key == Key.Left) item.Left -= step;
-            else if (e.Key == Key.Right) item.Left += step;
-            else if (e.Key == Key.Up) item.Top -= step;
-            else item.Top += step;
+            foreach (var index in moving)
+            {
+                _doc[index].Left += dx;
+                _doc[index].Top += dy;
+            }
             e.Handled = true;
             Refresh();
             return;
@@ -1064,13 +1080,17 @@ public sealed class DesignerView : UserControl
     {
         _history.Record(_doc);
         var hasTabOrder = _doc.HasExplicitTabOrder;
-        var item = _doc.AddItem(kind);
-        if (hasTabOrder && kind != DesignItemKind.TextBlock)
+        // 当前选中容器时新控件直接加入容器（VS 设计器行为）；否则放在窗体画布上。
+        var parent = _primary >= 0 && _primary < _doc.Count && _doc[_primary].IsContainer
+            ? _doc[_primary]
+            : null;
+        var item = _doc.AddItem(kind, parent);
+        if (hasTabOrder && item.IsFocusControl)
         {
             item.TabIndex = _doc.NextTabIndex();
             item.TabIndexSet = true;
         }
-        _primary = _doc.Count - 1;
+        _primary = _doc.IndexOf(item);
         _selection.Clear();
         _selection.Add(_primary);
         Refresh();
@@ -1079,11 +1099,33 @@ public sealed class DesignerView : UserControl
     private void DeleteSelected()
     {
         if (_selection.Count == 0) return;
+
+        // 选中容器时连同其子树一起删除；同时选中父子时只删顶层根项。
+        var selectedItems = _selection
+            .Where(i => i >= 0 && i < _doc.Count)
+            .Select(i => _doc[i])
+            .ToList();
+        var selectedSet = new HashSet<DesignItem>(selectedItems);
+        var roots = selectedItems
+            .Where(it =>
+            {
+                var p = it.Parent;
+                while (p != null)
+                {
+                    if (selectedSet.Contains(p)) return false;
+                    p = p.Parent;
+                }
+                return true;
+            })
+            .Select(it => _doc.IndexOf(it))
+            .Where(i => i >= 0)
+            .OrderByDescending(i => i)
+            .ToList();
+        if (roots.Count == 0) return;
+
         _history.Record(_doc);
-        foreach (var index in _selection.OrderByDescending(i => i))
-        {
-            _doc.RemoveAt(index);
-        }
+        foreach (var index in roots)
+            _doc.RemoveSubtreeAt(index);
         ClearSelection();
         Refresh();
     }
@@ -1119,8 +1161,7 @@ public sealed class DesignerView : UserControl
         _doc.Events.Clear();
         foreach (var pair in doc.Events)
             _doc.Events[pair.Key] = pair.Value;
-        _doc.Clear();
-        foreach (var item in doc.Items) _doc.Add(item.Clone());
+        _doc.CopyItemsFrom(doc);
         ClearSelection();
         Refresh();
     }
@@ -1138,7 +1179,7 @@ public sealed class DesignerView : UserControl
     /// <summary>当前 Tab 键焦点顺序：按 TabIndex 稳定排序，相同值保持视觉树顺序。</summary>
     private List<int> TabOrderSequence() =>
         Enumerable.Range(0, _doc.Count)
-            .Where(i => _doc[i].Kind != DesignItemKind.TextBlock && _doc[i].Focusable)
+            .Where(i => _doc[i].IsFocusControl && _doc[i].Focusable)
             .OrderBy(i => _doc[i].TabIndex)
             .ThenBy(i => i)
             .ToList();
@@ -1209,9 +1250,9 @@ public sealed class DesignerView : UserControl
     private void AssignTabOrder(int index)
     {
         if (!_tabOrderMode || index < 0 || index >= _doc.Count) return;
-        if (_doc[index].Kind == DesignItemKind.TextBlock || !_doc[index].Focusable)
+        if (!_doc[index].IsFocusControl || !_doc[index].Focusable)
         {
-            _status.Text = "TextBlock / Focusable = false 的控件不参与 Tab 顺序";
+            _status.Text = "TextBlock / 容器 / Focusable = false 的控件不参与 Tab 顺序";
             return;
         }
         if (_tabOrderVisited.Contains(index))
@@ -1381,12 +1422,42 @@ public sealed class DesignerView : UserControl
     private void CopySelection()
     {
         _clipboard.Clear();
-        foreach (var index in _selection.OrderBy(i => i))
+        _clipboardSourceParents.Clear();
+        _pasteOffset = 0;
+        var selectedItems = _selection
+            .Where(i => i >= 0 && i < _doc.Count)
+            .Select(i => _doc[i])
+            .ToList();
+        var selectedSet = new HashSet<DesignItem>(selectedItems);
+        var roots = selectedItems
+            .Where(it =>
+            {
+                var p = it.Parent;
+                while (p != null)
+                {
+                    if (selectedSet.Contains(p)) return false;
+                    p = p.Parent;
+                }
+                return true;
+            })
+            .OrderBy(it => _doc.IndexOf(it))
+            .ToList();
+        foreach (var root in roots)
         {
-            if (index >= 0 && index < _doc.Count)
-                _clipboard.Add(_doc[index].Clone());
+            var clone = CloneIntoClipboard(root, null, _clipboard);
+            _clipboardSourceParents[clone] = root.Parent;
         }
         _status.Text = $"copied {_clipboard.Count}";
+    }
+
+    private DesignItem CloneIntoClipboard(DesignItem source, DesignItem? parentClone, List<DesignItem> target)
+    {
+        var copy = source.Clone();
+        copy.Parent = parentClone;
+        target.Add(copy);
+        foreach (var child in _doc.ChildrenOf(source))
+            CloneIntoClipboard(child, copy, target);
+        return copy;
     }
 
     private void CutSelection()
@@ -1437,36 +1508,30 @@ public sealed class DesignerView : UserControl
         menu.Open(target);
     }
 
-    /// <summary>把选中控件移到最前/最后（保持多选之间的相对顺序）。</summary>
+    /// <summary>把选中控件在同级兄弟中移到最前/最后（保持多选之间的相对顺序；子树随父移动）。</summary>
     private void MoveSelectionOrder(bool toFront)
     {
         if (_selection.Count == 0) return;
 
-        var selected = new HashSet<DesignItem>(
-            _selection.Where(i => i >= 0 && i < _doc.Count).Select(i => _doc[i]));
-        if (selected.Count == 0 || selected.Count == _doc.Count)
-        {
-            _status.Text = "已在该层";
-            return;
-        }
-
-        _history.Record(_doc);
+        var selectedItems = _selection
+            .Where(i => i >= 0 && i < _doc.Count)
+            .Select(i => _doc[i])
+            .ToList();
+        if (selectedItems.Count == 0) return;
+        var selected = new HashSet<DesignItem>(selectedItems);
         var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
 
-        var chosen = _doc.Items.Where(selected.Contains).ToList();
-        var rest = _doc.Items.Where(item => !selected.Contains(item)).ToList();
-        var ordered = toFront ? rest.Concat(chosen) : chosen.Concat(rest);
-
-        _doc.Clear();
-        foreach (var item in ordered)
-            _doc.Add(item);
+        _history.Record(_doc);
+        _doc.ReorderSiblings(selectedItems, toFront);
 
         _selection.Clear();
-        for (var i = 0; i < _doc.Count; i++)
-            if (selected.Contains(_doc[i]))
-                _selection.Add(i);
+        foreach (var item in selectedItems)
+        {
+            var index = _doc.IndexOf(item);
+            if (index >= 0) _selection.Add(index);
+        }
 
-        _primary = primaryItem != null ? IndexOf(primaryItem) : -1;
+        _primary = primaryItem != null ? _doc.IndexOf(primaryItem) : -1;
         if (_primary < 0 && _selection.Count > 0)
             _primary = _selection.Max();
 
@@ -1486,29 +1551,85 @@ public sealed class DesignerView : UserControl
     {
         if (_clipboard.Count == 0) return;
 
-        _history.Record(_doc);
-        _selection.Clear();
-        var hasTabOrder = _doc.HasExplicitTabOrder || _clipboard.Any(c => c.TabIndexSet);
-        var nextTab = _doc.HasExplicitTabOrder ? _doc.NextTabIndex() : 0;
-        for (var i = 0; i < _clipboard.Count; i++)
+        // 粘贴目标：选中容器 → 容器内；选中普通控件 → 其父容器（同级）；否则窗体画布。
+        DesignItem? targetParent = null;
+        if (_primary >= 0 && _primary < _doc.Count)
         {
-            var copy = _clipboard[i].Clone();
-            copy.Left += 10;
-            copy.Top += 10;
+            var selected = _doc[_primary];
+            if (selected.IsContainer)
+                targetParent = selected;
+            else if (selected.Parent != null && _doc.IndexOf(selected.Parent) >= 0)
+                targetParent = selected.Parent;
+        }
+        _history.Record(_doc);
+        _pasteOffset += 10;
+        var hasTabOrder = _doc.HasExplicitTabOrder || _clipboard.Any(c => c.IsFocusControl && c.TabIndexSet);
+        var nextTab = _doc.HasExplicitTabOrder ? _doc.NextTabIndex() : 0;
+
+        // 每个剪贴板根项（Parent == null）连同其后代一起平移；嵌套项保持相对偏移。
+        var rootDelta = new Dictionary<DesignItem, (int X, int Y)>();
+        var rootIndex = 0;
+        foreach (var root in _clipboard.Where(c => c.Parent == null))
+        {
+            int newLeft;
+            int newTop;
+            var originalParent = _clipboardSourceParents.TryGetValue(root, out var p) ? p : null;
+            if (targetParent != null && !ReferenceEquals(originalParent, targetParent))
+            {
+                var origin = targetParent.ContentOrigin;
+                newLeft = origin.X + 10 + rootIndex * 8;
+                newTop = origin.Y + 10 + rootIndex * 8;
+            }
+            else
+            {
+                newLeft = root.Left + _pasteOffset;
+                newTop = root.Top + _pasteOffset;
+            }
+            rootDelta[root] = (newLeft - root.Left, newTop - root.Top);
+            rootIndex++;
+        }
+
+        DesignItem ClipboardRoot(DesignItem item)
+        {
+            var r = item;
+            while (r.Parent != null) r = r.Parent;
+            return r;
+        }
+
+        var map = new Dictionary<DesignItem, DesignItem>();
+        var pastedRoots = new List<DesignItem>();
+        foreach (var source in _clipboard)
+        {
+            var copy = source.Clone();
             copy.Name = MakeUniqueName(copy.Name);
-            if (hasTabOrder && copy.Kind != DesignItemKind.TextBlock)
+            if (source.Parent != null && map.TryGetValue(source.Parent, out var parentClone))
+                copy.Parent = parentClone;
+            else
+                copy.Parent = targetParent;
+
+            var delta = rootDelta.TryGetValue(ClipboardRoot(source), out var d) ? d : (X: 0, Y: 0);
+            copy.Left += delta.X;
+            copy.Top += delta.Y;
+            if (hasTabOrder && copy.IsFocusControl)
             {
                 copy.TabIndex = nextTab;
                 copy.TabIndexSet = true;
                 nextTab++;
             }
-            _doc.Add(copy);
-            _selection.Add(_doc.Count - 1);
-            // 连续粘贴继续偏移，避免完全重叠。
-            _clipboard[i] = copy.Clone();
+
+            map[source] = copy;
+            if (source.Parent == null)
+                pastedRoots.Add(copy);
+            _doc.AddTree(copy);
         }
 
-        _primary = _doc.Count - 1;
+        _selection.Clear();
+        foreach (var root in pastedRoots)
+        {
+            var index = _doc.IndexOf(root);
+            if (index >= 0) _selection.Add(index);
+        }
+        _primary = pastedRoots.Count > 0 ? _doc.IndexOf(pastedRoots[^1]) : -1;
         Refresh();
         _status.Text = $"pasted {_clipboard.Count}";
     }
@@ -1582,20 +1703,25 @@ public sealed class DesignerView : UserControl
             _history.Record(_doc);
             var item = _doc[_primary];
             if (!string.IsNullOrWhiteSpace(_nameBox.Text)) item.Name = _nameBox.Text!.Trim();
-            item.Left = ParseInt(_leftBox.Text, item.Left);
-            item.Top = ParseInt(_topBox.Text, item.Top);
+            var origin = item.Parent != null ? item.Parent.ContentOrigin : (X: 0, Y: 0);
+            item.Left = origin.X + ParseInt(_leftBox.Text, item.Left - origin.X);
+            item.Top = origin.Y + ParseInt(_topBox.Text, item.Top - origin.Y);
             item.Width = Math.Max(16, ParseInt(_wBox.Text, item.Width));
             item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
             item.Text = _textBox.Text ?? "";
             item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
             item.Command = _commandBox.Text?.Trim() ?? "";
-            item.Focusable = _focusBox.IsChecked == true;
-            if (item.Kind != DesignItemKind.TextBlock)
+            if (item.IsFocusControl)
             {
+                item.Focusable = _focusBox.IsChecked == true;
                 var tabIndex = Math.Max(0, ParseInt(_tabIndexBox.Text, item.TabIndex));
                 if (tabIndex != item.TabIndex || item.TabIndexSet)
                     item.TabIndexSet = true;
                 item.TabIndex = tabIndex;
+            }
+            else if (item.IsContainer)
+            {
+                item.Focusable = false;
             }
             item.Visible = _visibleBox.IsChecked == true;
             item.Enabled = _enabledBox.IsChecked == true;
@@ -1700,7 +1826,11 @@ public sealed class DesignerView : UserControl
         {
             new(0, _doc.ClassName, "Window", null),
         };
-        rows.AddRange(_doc.Items.Select(it => new OutlineRow(1, it.Name, it.TypeName, it.Kind)));
+        for (var i = 0; i < _doc.Count; i++)
+        {
+            var it = _doc[i];
+            rows.Add(new OutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind));
+        }
 
         _syncing = true;
         _hierarchy.ItemsSource = rows;
@@ -1728,8 +1858,9 @@ public sealed class DesignerView : UserControl
 
         var item = _doc[_primary];
         _nameBox.Text = item.Name;
-        _leftBox.Text = item.Left.ToString(CultureInfo.InvariantCulture);
-        _topBox.Text = item.Top.ToString(CultureInfo.InvariantCulture);
+        var origin = item.Parent != null ? item.Parent.ContentOrigin : (X: 0, Y: 0);
+        _leftBox.Text = (item.Left - origin.X).ToString(CultureInfo.InvariantCulture);
+        _topBox.Text = (item.Top - origin.Y).ToString(CultureInfo.InvariantCulture);
         _wBox.Text = item.Width.ToString(CultureInfo.InvariantCulture);
         _hBox.Text = item.Height.ToString(CultureInfo.InvariantCulture);
         _textBox.Text = item.Text;
@@ -1773,25 +1904,36 @@ public sealed class DesignerView : UserControl
             _propHeader.Text = $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
             rows.Add(("(Name)", _nameBox, "控件字段名（生成到 .Design.co 的 private field）。"));
-            rows.Add(("Left", _leftBox, "相对窗体客户区左边距（像素）。"));
-            rows.Add(("Top", _topBox, "相对窗体客户区上边距（像素）。"));
+            rows.Add(("Left", _leftBox,
+                item.Parent != null ? "相对父容器内容区左边距（像素）。" : "相对窗体客户区左边距（像素）。"));
+            rows.Add(("Top", _topBox,
+                item.Parent != null ? "相对父容器内容区上边距（像素）。" : "相对窗体客户区上边距（像素）。"));
             rows.Add(("Width", _wBox, "控件宽度（像素）。"));
             rows.Add(("Height", _hBox, "控件高度（像素）。"));
             rows.Add(("Background", _backgroundEditor,
-                "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
-            rows.Add(("FontSize", _fontSizeBox,
-                item.Kind == DesignItemKind.ScrollViewer
-                    ? "内容文本字号（像素；留空 = 默认 15）。"
-                    : "字号（像素；留空 = 主题默认 15）。"));
-            rows.Add(("Foreground", _foregroundEditor,
-                item.Kind == DesignItemKind.ScrollViewer
-                    ? "内容文本颜色（#RRGGBB / #AARRGGBB；留空 = 默认）。"
-                    : "文字颜色（#RRGGBB / #AARRGGBB；留空 = 主题默认）。"));
+                item.Kind == DesignItemKind.Panel
+                    ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
+                    : "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
+            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox))
+            {
+                rows.Add(("FontSize", _fontSizeBox,
+                    item.Kind == DesignItemKind.ScrollViewer
+                        ? "内容文本字号（像素；留空 = 默认 15）。"
+                        : "字号（像素；留空 = 主题默认 15）。"));
+                rows.Add(("Foreground", _foregroundEditor,
+                    item.Kind == DesignItemKind.ScrollViewer
+                        ? "内容文本颜色（#RRGGBB / #AARRGGBB；留空 = 默认）。"
+                        : "文字颜色（#RRGGBB / #AARRGGBB；留空 = 主题默认）。"));
+            }
 
             if (item.Kind is DesignItemKind.TextBlock or DesignItemKind.TextBox or DesignItemKind.Button
                 or DesignItemKind.CheckBox or DesignItemKind.RadioButton)
             {
                 rows.Add(("Text", _textBox, "显示文本（Button 为 Content）。"));
+            }
+            else if (item.Kind == DesignItemKind.GroupBox)
+            {
+                rows.Add(("Header", _textBox, "分组标题（生成 Header）。"));
             }
 
             if (item.Kind is DesignItemKind.ComboBox or DesignItemKind.ListBox)
@@ -1810,18 +1952,21 @@ public sealed class DesignerView : UserControl
                 rows.Add(("DialogResult", _dialogResultBox,
                     "None/OK/Cancel/Abort/Retry/Ignore/Yes/No；None 时不生成。"));
 
-            rows.Add(("ToolTip", _toolTipBox, "鼠标悬停提示（生成 ToolTip）。"));
-            if (item.Kind != DesignItemKind.TextBlock)
+            if (item.Kind != DesignItemKind.Panel)
+                rows.Add(("ToolTip", _toolTipBox, "鼠标悬停提示（生成 ToolTip）。"));
+            if (item.IsFocusControl)
                 rows.Add(("TabIndex", _tabIndexBox, "Tab 键焦点顺序（0 起；数字小的先获得焦点）。"));
             rows.Add(("Visible", _visibleBox, "运行时是否显示；设计画布仍会显示以便继续编辑。"));
 
             if (item.Kind != DesignItemKind.TextBlock)
             {
-                rows.Add(("Enabled", _enabledBox, "取消后生成 IsEnabled = false。"));
-                rows.Add(("Focusable", _focusBox,
-                    item.Kind == DesignItemKind.Button
-                        ? "false 时按钮不抢焦点，键盘统一由窗体处理。"
-                        : "控件是否可获得键盘焦点。"));
+                if (item.Kind != DesignItemKind.Panel)
+                    rows.Add(("Enabled", _enabledBox, "取消后生成 IsEnabled = false。"));
+                if (item.IsFocusControl)
+                    rows.Add(("Focusable", _focusBox,
+                        item.Kind == DesignItemKind.Button
+                            ? "false 时按钮不抢焦点，键盘统一由窗体处理。"
+                            : "控件是否可获得键盘焦点。"));
             }
         }
         else
@@ -1974,8 +2119,8 @@ public sealed class DesignerView : UserControl
                 break;
         }
 
-        // 所有 Control（除纯展示的 TextBlock）都有的通用事件。
-        if (kind != DesignItemKind.TextBlock)
+        // 所有 Control（除纯展示的 TextBlock 与容器 Panel/GroupBox）都有的通用事件。
+        if (kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox))
         {
             events.Add(("MouseEnter", "鼠标进入控件（sender: Object, e: EventArgs）。"));
             events.Add(("MouseLeave", "鼠标离开控件（sender: Object, e: EventArgs）。"));
@@ -2553,7 +2698,11 @@ public sealed class DesignerView : UserControl
         _dragOrig.Clear();
         foreach (var i in _selection)
         {
-            if (i >= 0 && i < _doc.Count) _dragOrig[i] = (_doc[i].Left, _doc[i].Top);
+            if (i < 0 || i >= _doc.Count) continue;
+            // 拖动容器时子控件随容器一起平移。
+            var end = _doc.SubtreeEnd(i);
+            for (var j = i; j < end; j++)
+                _dragOrig[j] = (_doc[j].Left, _doc[j].Top);
         }
         _dragPrimaryOrigX = _doc[index].Left;
         _dragPrimaryOrigY = _doc[index].Top;

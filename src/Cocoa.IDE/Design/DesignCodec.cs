@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace Cocoa.IDE.Design;
@@ -24,10 +26,13 @@ public static class DesignCodec
         s.Append("public partial class ").Append(doc.ClassName).Append('\n');
         s.Append("{\n");
 
+        var fieldNames = new Dictionary<DesignItem, string>();
         var index = 0;
         foreach (var item in doc.Items)
         {
-            s.Append("    private field ").Append(FieldName(item, index)).Append(": ")
+            var fieldName = FieldName(item, index);
+            fieldNames[item] = fieldName;
+            s.Append("    private field ").Append(fieldName).Append(": ")
                 .Append(item.TypeName).Append('\n');
             index++;
         }
@@ -55,17 +60,36 @@ public static class DesignCodec
 
         var needSplit = false;
         var needLabel = false;
-        index = 0;
+
+        // 先序输出控件树：根项加入 canvas，容器子项加入父容器（坐标转为相对内容区）。
+        var childrenMap = new Dictionary<DesignItem, List<DesignItem>>();
+        var roots = new List<DesignItem>();
         foreach (var item in doc.Items)
         {
-            var name = FieldName(item, index);
-            index++;
+            var parent = item.Parent != null && fieldNames.ContainsKey(item.Parent) ? item.Parent : null;
+            if (parent == null)
+            {
+                roots.Add(item);
+            }
+            else
+            {
+                if (!childrenMap.TryGetValue(parent, out var children))
+                {
+                    children = new List<DesignItem>();
+                    childrenMap[parent] = children;
+                }
+                children.Add(item);
+            }
+        }
 
+        void WriteItem(DesignItem item, string parentRef, int originX, int originY)
+        {
+            var name = fieldNames[item];
             s.Append('\n');
             s.Append("        ").Append(name).Append(" = new ").Append(item.TypeName).Append("()\n");
             s.Append("        ").Append(name).Append(".Name = ").Append(Quote(item.Name)).Append('\n');
-            s.Append("        ").Append(name).Append(".Left = ").Append(F32(item.Left)).Append('\n');
-            s.Append("        ").Append(name).Append(".Top = ").Append(F32(item.Top)).Append('\n');
+            s.Append("        ").Append(name).Append(".Left = ").Append(F32(item.Left - originX)).Append('\n');
+            s.Append("        ").Append(name).Append(".Top = ").Append(F32(item.Top - originY)).Append('\n');
             s.Append("        ").Append(name).Append(".Width = ").Append(F32(item.Width)).Append('\n');
             s.Append("        ").Append(name).Append(".Height = ").Append(F32(item.Height)).Append('\n');
 
@@ -87,21 +111,28 @@ public static class DesignCodec
                     s.Append("        ").Append(name).Append(".ViewportHeight = ").Append(F32(item.Height)).Append('\n');
                     needLabel = true;
                     break;
+                case DesignItemKind.Panel:
+                    break;
+                case DesignItemKind.GroupBox:
+                    s.Append("        ").Append(name).Append(".Header = ").Append(Quote(item.Text)).Append('\n');
+                    s.Append("        var ").Append(name).Append("Content = new Canvas()\n");
+                    s.Append("        ").Append(name).Append(".Content = ").Append(name).Append("Content\n");
+                    break;
                 default:
                     s.Append("        ").Append(name).Append(".Content = ").Append(Quote(item.Text)).Append('\n');
                     break;
             }
 
-            if (!item.Focusable && item.Kind != DesignItemKind.TextBlock)
+            if (item.IsFocusControl && !item.Focusable)
                 s.Append("        ").Append(name).Append(".Focusable = false\n");
-            if (item.TabIndexSet && item.Kind != DesignItemKind.TextBlock)
+            if (item.IsFocusControl && item.TabIndexSet)
                 s.Append("        ").Append(name).Append(".TabIndex = ")
                     .Append(item.TabIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
 
             // 设计期属性：只写非默认值，保持生成文件干净（与 WinForms 设计器一致）。
             if (!item.Visible)
                 s.Append("        ").Append(name).Append(".Visible = false\n");
-            if (!item.Enabled && item.Kind != DesignItemKind.TextBlock)
+            if (!item.Enabled && item.Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel))
                 s.Append("        ").Append(name).Append(".IsEnabled = false\n");
             if (item.Checked && item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
                 s.Append("        ").Append(name).Append(".IsChecked = true\n");
@@ -117,7 +148,8 @@ public static class DesignCodec
 
             // 外观属性：颜色/字号为 0 时省略，保持生成文件干净。
             // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
-            if (item.Foreground != 0)
+            var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox);
+            if (item.Foreground != 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
                 if (item.Kind == DesignItemKind.ScrollViewer)
@@ -129,7 +161,7 @@ public static class DesignCodec
                 s.Append("        ").Append(name).Append(".Background = ")
                     .Append(ColorExpr(item.Background)).Append('\n');
 
-            if (item.FontSize > 0)
+            if (item.FontSize > 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
                 if (item.Kind == DesignItemKind.ScrollViewer)
@@ -150,8 +182,18 @@ public static class DesignCodec
             if (!string.IsNullOrWhiteSpace(item.Command))
                 s.Append("        ").Append(name).Append(".Command = ").Append(item.Command.Trim()).Append('\n');
 
-            s.Append("        canvas.Children.Add(").Append(name).Append(")\n");
+            s.Append("        ").Append(parentRef).Append(".Children.Add(").Append(name).Append(")\n");
+
+            if (childrenMap.TryGetValue(item, out var children))
+            {
+                var childParentRef = item.Kind == DesignItemKind.GroupBox ? name + "Content" : name;
+                foreach (var child in children)
+                    WriteItem(child, childParentRef, item.ContentOrigin.X, item.ContentOrigin.Y);
+            }
         }
+
+        foreach (var root in roots)
+            WriteItem(root, "canvas", 0, 0);
 
         s.Append('\n');
         s.Append("        ResumeLayout()\n");
@@ -188,6 +230,15 @@ public static class DesignCodec
         var inInit = false;
         DesignItem? current = null;
         var currentName = "";
+        var varMap = new Dictionary<string, DesignItem>(StringComparer.Ordinal);
+
+        void ShiftSubtree(DesignItem item, int dx, int dy)
+        {
+            item.Left += dx;
+            item.Top += dy;
+            foreach (var child in doc.ChildrenOf(item))
+                ShiftSubtree(child, dx, dy);
+        }
 
         foreach (var raw in lines)
         {
@@ -239,21 +290,55 @@ public static class DesignCodec
             else if (line.Contains(" = new ") && line.EndsWith("()"))
             {
                 var type = Between(line, " = new ", "()");
-                if (type != "Canvas")
+                var name = line.StartsWith("var ")
+                    ? Between(line, "var ", " = new ")
+                    : BeforeToken(line, " = new ");
+                if (type == "Canvas")
                 {
-                    var name = line.StartsWith("var ")
-                        ? Between(line, "var ", " = new ")
-                        : BeforeToken(line, " = new ");
+                    // GroupBox 内部 Canvas 变量：<groupBox>Content = new Canvas()。
+                    if (name.EndsWith("Content", StringComparison.Ordinal))
+                    {
+                        var ownerVar = name.Substring(0, name.Length - "Content".Length);
+                        if (varMap.TryGetValue(ownerVar, out var owner) && owner.Kind == DesignItemKind.GroupBox)
+                            varMap[name] = owner;
+                    }
+                }
+                else
+                {
+                    var kind = KindOf(type);
                     var item = new DesignItem
                     {
                         Name = name,
-                        Kind = KindOf(type),
+                        Kind = kind,
                         Width = 120,
                         Height = 28,
+                        Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox),
                     };
                     doc.Add(item);
+                    varMap[name] = item;
                     current = item;
                     currentName = name;
+                }
+            }
+            else if (line.Contains(".Children.Add("))
+            {
+                // 容器子项：groupBoxContent.Children.Add(btn) / panel.Children.Add(btn)。
+                var marker = line.IndexOf(".Children.Add(", StringComparison.Ordinal);
+                var open = line.IndexOf('(', marker);
+                var close = line.IndexOf(')', open + 1);
+                if (marker > 0 && open > marker && close > open + 1)
+                {
+                    var parentVar = line.Substring(0, marker).Trim();
+                    var childVar = line.Substring(open + 1, close - open - 1).Trim();
+                    if (varMap.TryGetValue(parentVar, out var parent) &&
+                        varMap.TryGetValue(childVar, out var child) &&
+                        !ReferenceEquals(parent, child) &&
+                        !DesignDocument.IsDescendantOf(parent, child))
+                    {
+                        child.Parent = parent;
+                        var origin = parent.ContentOrigin;
+                        ShiftSubtree(child, origin.X, origin.Y);
+                    }
                 }
             }
             else if (current != null && line.StartsWith(currentName + "."))
@@ -278,9 +363,16 @@ public static class DesignCodec
                 {
                     current.Text = StringArg(line);
                 }
-                else if (line.Contains(".Content = ") || line.Contains(".Text = "))
+                else if (line.Contains(".Header = "))
                 {
                     current.Text = Unquote(AfterEquals(line));
+                }
+                else if (line.Contains(".Content = ") || line.Contains(".Text = "))
+                {
+                    // groupBox.Content = groupBoxContent 是内容 Canvas 绑定，不覆盖 Header 文本。
+                    var value = AfterEquals(line);
+                    if (!line.Contains(".Content = ") || value.StartsWith("\""))
+                        current.Text = Unquote(value);
                 }
                 else if (line.Contains(".SelectedIndex = "))
                 {
@@ -378,6 +470,8 @@ public static class DesignCodec
         "ComboBox" => DesignItemKind.ComboBox,
         "ScrollViewer" => DesignItemKind.ScrollViewer,
         "ListBox" => DesignItemKind.ListBox,
+        "Panel" => DesignItemKind.Panel,
+        "GroupBox" => DesignItemKind.GroupBox,
         _ => DesignItemKind.Button,
     };
 

@@ -181,5 +181,16 @@ namespace System.UI.Controls
                 i = i + 1
             }
         }
+
+        /// <summary>Panel 只绘制可选背景，再绘制子元素（Background = 0 时透明）。</summary>
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            RenderChildren(ctx)
+        }
     }
 }

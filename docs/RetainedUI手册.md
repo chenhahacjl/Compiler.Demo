@@ -430,6 +430,12 @@ namespace DesignerDemo
   - 工具栏「Tab 顺序」/ 菜单「视图 > Tab 顺序」：点击式设置 `TabIndex`（0 起编号徽标，
     点完自动退出，Esc 退出；首次点击可 Ctrl+Z 整体撤销），Ctrl+S 写回 `.TabIndex`；
     设计器未打开时菜单项禁用，自动退出时菜单勾选同步清除。
+  - 容器：工具箱 `Panel`（面板，背景可透明）与 `GroupBox`（分组框，`Header` 为标题）。
+    选中容器后从工具箱添加控件或粘贴会加入容器内容区；文档大纲缩进显示嵌套层级；
+    拖动/方向键微调/删除/复制粘贴会连同子树一起处理；属性面板 `Left/Top` 显示相对父容器
+    内容区的坐标。`.Design.co` 生成 `panel.Children.Add(child)`；GroupBox 自动生成内部
+    `Canvas` 内容变量（`groupBox.Content = groupBoxContent`），读取时还原绝对坐标与父子关系。
+    容器不参与 Tab 顺序与焦点属性；容器背景在画布预览与运行时都生效。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -473,6 +479,7 @@ namespace DesignerDemo
 | R9.1 | ✅ 设计器补全：右键 Z 顺序（置顶/置底）、剪贴板菜单、ListBox 预览/属性、Visible/Enabled/ToolTip/Checked/MaxLength/DialogResult 属性（2026-12-11） |
 | R9.2 | ✅ 外观属性：`UIElement.Foreground/Background/FontSize`、Skia 单段字号文本、设计器颜色/字号编辑与画布预览、`.Design.co` 往返（2026-12-15） |
 | R9.3 | ✅ Tab 顺序：`Control.TabIndex` 稳定排序、设计器点击式编号（工具栏/视图菜单）、`.Design.co` 往返、隐藏/禁用控件运行时跳过（2026-12-16） |
+| R9.4 | ✅ 容器：`Panel`/`GroupBox` 嵌套子控件（工具箱添加、文档大纲层级、拖动/删除/复制粘贴子树、相对坐标属性、`.Design.co` 往返）、Panel/GroupBox 背景绘制（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 
