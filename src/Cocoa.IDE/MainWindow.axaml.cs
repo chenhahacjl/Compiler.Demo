@@ -150,6 +150,7 @@ public partial class MainWindow : Window
             ViewTabOrderItem.IsChecked = designer?.IsTabOrderMode == true;
             if (designer != null)
             {
+                designer.RefreshToolbox();
                 // 点完自动退出时同步菜单勾选状态。
                 designer.TabOrderModeChanged -= OnDesignerTabOrderModeChanged;
                 designer.TabOrderModeChanged += OnDesignerTabOrderModeChanged;
@@ -404,6 +405,7 @@ public partial class MainWindow : Window
             if (node.CanCreateFile)
             {
                 add.Items.Add(Item("新建项…", OnCtxNewFile));
+                add.Items.Add(Item("新建用户控件…", OnCtxNewUserControl));
                 add.Items.Add(Item("现有项…", OnCtxAddExistingItem));
             }
             if (node.IsProjectOrDependencies)
@@ -496,6 +498,69 @@ public partial class MainWindow : Window
     {
         if (CtxNode(sender) is { } node)
             ViewModel.SolutionTree.RequestNewFile(node);
+    }
+
+    /// <summary>新建 UserControl：生成 `Name.co`（extends UserControl）+ `Name.Design.co` 并打开设计器。</summary>
+    private async void OnCtxNewUserControl(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is not { } node) return;
+        var dir = ViewModel.SolutionTree.DirectoryFor(node);
+        if (dir == null) return;
+
+        var input = await ShowTextInputAsync("新建用户控件", "类名（例如 MyWidget）");
+        var name = input?.Trim() ?? "";
+        if (name.Length == 0) return;
+
+        var valid = (char.IsLetter(name[0]) || name[0] == '_') &&
+                    name.All(c => char.IsLetterOrDigit(c) || c == '_');
+        if (!valid || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            await ShowTextInputAsync("提示", "类名必须是合法的 Co 标识符（字母/下划线开头，仅含字母数字下划线）");
+            return;
+        }
+
+        var codePath = Path.Combine(dir, name + ".co");
+        var designPath = Path.Combine(dir, name + ".Design.co");
+        if (File.Exists(codePath) || File.Exists(designPath))
+        {
+            await ShowTextInputAsync("提示", "同名文件已存在");
+            return;
+        }
+
+        var code = "using System\n" +
+                   "using System.UI\n" +
+                   "using System.UI.Controls\n" +
+                   "\n" +
+                   $"public partial class {name} extends UserControl\n" +
+                   "{\n" +
+                   "    public constructor()\n" +
+                   "    {\n" +
+                   "        InitializeComponent()\n" +
+                   "    }\n" +
+                   "}\n";
+        var doc = new Design.DesignDocument
+        {
+            ClassName = name,
+            Title = name,
+            IsUserControl = true,
+            Width = 240,
+            Height = 160,
+        };
+
+        try
+        {
+            File.WriteAllText(codePath, code);
+            File.WriteAllText(designPath, Design.DesignCodec.Write(doc));
+        }
+        catch (Exception ex)
+        {
+            await ShowTextInputAsync("提示", "创建失败：" + ex.Message);
+            return;
+        }
+
+        ViewModel.SolutionTree.AddSourceToProject(node, codePath);
+        ViewModel.SolutionTree.AddSourceToProject(node, designPath);
+        OpenDesignerFile(designPath);
     }
 
     private void OnCtxRemove(object? sender, RoutedEventArgs e)

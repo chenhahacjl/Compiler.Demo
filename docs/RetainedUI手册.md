@@ -418,7 +418,7 @@ namespace DesignerDemo
   - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附/Tab 顺序），缩放与状态在画布列底部。
   - 右侧为属性/事件（下划线页签）+ 文档大纲；A-Z 排序/刷新在属性头右侧。
   - 双击 `X.co`（窗体节点）进设计器；双击 `X.Design.co` 打开其生成代码文本；设计器内 F7 打开 `X.co`。
-  - 解决方案资源管理器图标区分：窗体节点为窗口图标，`.Design.co` 为紫色文件，普通源码为橙色文件。
+  - 解决方案资源管理器图标区分：窗体节点为橙色窗口图标，UserControl（`extends UserControl`）为蓝色复合控件图标，`.Design.co` 为紫色文件，普通源码为橙色文件。
   - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
   - 右键控件：置于顶层/底层（Z 顺序）、剪切/复制/粘贴/删除、属性；右键画布空白可粘贴。
   - 属性除 Name/Left/Top/Width/Height/Text/Items/SelectedIndex/Focusable 外，还有
@@ -436,6 +436,13 @@ namespace DesignerDemo
     内容区的坐标。`.Design.co` 生成 `panel.Children.Add(child)`；GroupBox 自动生成内部
     `Canvas` 内容变量（`groupBox.Content = groupBoxContent`），读取时还原绝对坐标与父子关系。
     容器不参与 Tab 顺序与焦点属性；容器背景在画布预览与运行时都生效。
+  - UserControl：解决方案树右键「添加 > 新建用户控件…」生成 `Name.co`（`extends UserControl`）
+    + `Name.Design.co`。运行时 `System.UI.Controls.UserControl` 提供 `Content/Padding/Background`、
+    命中测试、子控件布局与焦点遍历（默认不抢焦点，可显式开启）。设计器通过配对 `Name.co`
+    识别基类：根节点不生成 `Title`，根事件为 `MouseEnter/MouseLeave/GotFocus/LostFocus`；
+    项目内所有 `extends UserControl` 的控件自动出现在其他窗体的工具箱中，放置后生成
+    `字段名: ClassName` + `new ClassName()`，`Focusable/TabIndex/Background/Visible/Enabled/ToolTip`
+    与通用事件可按窗体控件方式设置；`Name.Design.co` 可重新打开往返，不写 `Title`。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -480,6 +487,7 @@ namespace DesignerDemo
 | R9.2 | ✅ 外观属性：`UIElement.Foreground/Background/FontSize`、Skia 单段字号文本、设计器颜色/字号编辑与画布预览、`.Design.co` 往返（2026-12-15） |
 | R9.3 | ✅ Tab 顺序：`Control.TabIndex` 稳定排序、设计器点击式编号（工具栏/视图菜单）、`.Design.co` 往返、隐藏/禁用控件运行时跳过（2026-12-16） |
 | R9.4 | ✅ 容器：`Panel`/`GroupBox` 嵌套子控件（工具箱添加、文档大纲层级、拖动/删除/复制粘贴子树、相对坐标属性、`.Design.co` 往返）、Panel/GroupBox 背景绘制（2026-12-16） |
+| R9.5 | ✅ UserControl：运行时 `UserControl`（Content/Padding/Background/命中/焦点）、新建用户控件模板、基类识别与根属性/事件、项目内用户控件自动进入工具箱、窗体引用与 `.Design.co` 往返（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

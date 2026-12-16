@@ -233,6 +233,41 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.UserControl:
+            {
+                var stroke = Accent("#4C9AFF");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 2,
+                    CornerRadius = new CornerRadius(2),
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 5,
+                    Height = 3,
+                    Background = Accent("#DCDCAA"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(3, 3, 0, 0),
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 6,
+                    Height = 2,
+                    Background = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 3, 3),
+                });
+                break;
+            }
+
             case DesignItemKind.Panel:
             {
                 var stroke = Accent("#DCDCAA");

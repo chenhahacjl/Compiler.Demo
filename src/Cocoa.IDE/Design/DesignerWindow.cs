@@ -150,12 +150,34 @@ public sealed class DesignerView : UserControl
     };
 
     private List<ToolboxEntry> _toolboxFiltered = new();
+    private readonly List<ToolboxEntry> _toolboxItems = new();
 
-    private sealed record ToolboxEntry(string English, string Chinese, DesignItemKind Kind)
+    private sealed record ToolboxEntry(string English, string Chinese, DesignItemKind Kind, string? CustomType = null)
     {
         public bool Matches(string query) =>
             English.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             Chinese.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>重建工具箱：标准控件 + 项目内发现的 UserControl。</summary>
+    private void ReloadToolboxItems()
+    {
+        _toolboxItems.Clear();
+        _toolboxItems.AddRange(ToolboxItems);
+        var currentCode = CodeFilePath();
+        foreach (var info in UserControlSupport.Discover(_filePath))
+        {
+            if (currentCode != null && string.Equals(info.CodePath, currentCode, StringComparison.OrdinalIgnoreCase))
+                continue;
+            _toolboxItems.Add(new ToolboxEntry(info.Name, "用户控件", DesignItemKind.UserControl, info.Name));
+        }
+    }
+
+    /// <summary>供 IDE 在切换回设计器标签时刷新工具箱（项目可能新增了 UserControl）。</summary>
+    public void RefreshToolbox()
+    {
+        ReloadToolboxItems();
+        ApplyToolboxFilter();
     }
 
     private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind);
@@ -594,6 +616,9 @@ public sealed class DesignerView : UserControl
         _toolbox.ItemTemplate = new FuncDataTemplate<ToolboxEntry>((entry, _) => BuildToolboxRow(entry));
         _hierarchy.ItemTemplate = new FuncDataTemplate<OutlineRow>((row, _) => BuildOutlineRow(row));
 
+        if (!string.IsNullOrWhiteSpace(designFilePath))
+            _filePath = designFilePath;
+        ReloadToolboxItems();
         ApplyToolboxFilter();
         Refresh();
         // Ctrl+S 用隧道事件，避免焦点在属性文本框时被 TextBox 吞掉。
@@ -607,7 +632,6 @@ public sealed class DesignerView : UserControl
         // 从解决方案树打开时：载入指定 `.Design.co`（不存在的路径仅预填，便于新建另存）。
         if (!string.IsNullOrWhiteSpace(designFilePath))
         {
-            _filePath = designFilePath;
             if (File.Exists(designFilePath))
                 Load();
             else
@@ -763,7 +787,7 @@ public sealed class DesignerView : UserControl
     private void ApplyToolboxFilter()
     {
         var query = _toolboxSearch.Text?.Trim() ?? "";
-        _toolboxFiltered = ToolboxItems
+        _toolboxFiltered = _toolboxItems
             .Where(t => query.Length == 0 || t.Matches(query))
             .ToList();
         _toolbox.ItemsSource = _toolboxFiltered;
@@ -877,7 +901,10 @@ public sealed class DesignerView : UserControl
     {
         var index = _toolbox.SelectedIndex;
         if (index >= 0 && index < _toolboxFiltered.Count)
-            Add(_toolboxFiltered[index].Kind);
+        {
+            var entry = _toolboxFiltered[index];
+            Add(entry.Kind, entry.CustomType);
+        }
     }
 
     /// <summary>属性头右侧的小工具按钮（A-Z / 刷新）。</summary>
@@ -1076,7 +1103,7 @@ public sealed class DesignerView : UserControl
         return panel;
     }
 
-    private void Add(DesignItemKind kind)
+    private void Add(DesignItemKind kind, string? customType = null)
     {
         _history.Record(_doc);
         var hasTabOrder = _doc.HasExplicitTabOrder;
@@ -1084,8 +1111,8 @@ public sealed class DesignerView : UserControl
         var parent = _primary >= 0 && _primary < _doc.Count && _doc[_primary].IsContainer
             ? _doc[_primary]
             : null;
-        var item = _doc.AddItem(kind, parent);
-        if (hasTabOrder && item.IsFocusControl)
+        var item = _doc.AddItem(kind, parent, customType);
+        if (hasTabOrder && item.IsFocusControl && item.Focusable)
         {
             item.TabIndex = _doc.NextTabIndex();
             item.TabIndexSet = true;
@@ -1155,6 +1182,7 @@ public sealed class DesignerView : UserControl
         _doc.Namespace = doc.Namespace;
         _doc.ClassName = doc.ClassName;
         _doc.Title = doc.Title;
+        _doc.IsUserControl = doc.IsUserControl;
         _doc.Width = doc.Width;
         _doc.Height = doc.Height;
         _doc.Background = doc.Background;
@@ -1610,7 +1638,7 @@ public sealed class DesignerView : UserControl
             var delta = rootDelta.TryGetValue(ClipboardRoot(source), out var d) ? d : (X: 0, Y: 0);
             copy.Left += delta.X;
             copy.Top += delta.Y;
-            if (hasTabOrder && copy.IsFocusControl)
+            if (hasTabOrder && copy.IsFocusControl && copy.Focusable)
             {
                 copy.TabIndex = nextTab;
                 copy.TabIndexSet = true;
@@ -1714,6 +1742,13 @@ public sealed class DesignerView : UserControl
             if (item.IsFocusControl)
             {
                 item.Focusable = _focusBox.IsChecked == true;
+                // 已存在显式 Tab 顺序时，首次开启 Focusable 的控件接着编号（如 UserControl 实例）。
+                if (item.Focusable && _doc.HasExplicitTabOrder && !item.TabIndexSet)
+                {
+                    item.TabIndex = _doc.NextTabIndex();
+                    item.TabIndexSet = true;
+                    _tabIndexBox.Text = item.TabIndex.ToString(CultureInfo.InvariantCulture);
+                }
                 var tabIndex = Math.Max(0, ParseInt(_tabIndexBox.Text, item.TabIndex));
                 if (tabIndex != item.TabIndex || item.TabIndexSet)
                     item.TabIndexSet = true;
@@ -1767,7 +1802,20 @@ public sealed class DesignerView : UserControl
         // 设计器生成的格式以 Canvas 为根；手写 DockPanel/Grid 布局无法往返，禁止保存覆盖。
         _foreignFormat = !text.Contains("Content = canvas", StringComparison.Ordinal) &&
                          !text.Contains("new Canvas()", StringComparison.Ordinal);
-        var doc = DesignCodec.Read(text);
+
+        // 基类（Window / UserControl）来自配对代码文件 X.co；设计器据此切换根属性/标题/事件。
+        var codePath = CodeFilePath();
+        var siblingCode = codePath != null && File.Exists(codePath) ? File.ReadAllText(codePath) : "";
+        var isUserControl = UserControlSupport.IsUserControlSource(siblingCode);
+        ReloadToolboxItems();
+        var userControlNames = _toolboxItems
+            .Where(t => t.Kind == DesignItemKind.UserControl && !string.IsNullOrEmpty(t.CustomType))
+            .Select(t => t.CustomType!)
+            .ToList();
+        var doc = DesignCodec.Read(text, userControlNames);
+        doc.IsUserControl = isUserControl;
+        if (isUserControl)
+            doc.Title = doc.ClassName;
         _history.Clear();
         Replace(doc);
         _status.Text = _foreignFormat
@@ -1782,7 +1830,7 @@ public sealed class DesignerView : UserControl
         _canvas.Background = _doc.Background == 0
             ? CanvasBg
             : new SolidColorBrush(DesignColors.ToColor(_doc.Background));
-        _formTitle.Text = _doc.Title;
+        _formTitle.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
         _canvas.Children.Clear();
         _borders.Clear();
         _handleSets.Clear();
@@ -1824,7 +1872,8 @@ public sealed class DesignerView : UserControl
 
         var rows = new List<OutlineRow>
         {
-            new(0, _doc.ClassName, "Window", null),
+            new(0, _doc.ClassName, _doc.IsUserControl ? "UserControl" : "Window",
+                _doc.IsUserControl ? DesignItemKind.UserControl : null),
         };
         for (var i = 0; i < _doc.Count; i++)
         {
@@ -1847,7 +1896,7 @@ public sealed class DesignerView : UserControl
     {
         if (_primary < 0 || _primary >= _doc.Count)
         {
-            _formTitleBox.Text = _doc.Title;
+            _formTitleBox.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
             _formWBox.Text = _doc.Width.ToString(CultureInfo.InvariantCulture);
             _formHBox.Text = _doc.Height.ToString(CultureInfo.InvariantCulture);
             _formBackgroundBox.Text = DesignCodec.ColorToHex(_doc.Background);
@@ -1901,7 +1950,9 @@ public sealed class DesignerView : UserControl
         if (_primary >= 0 && _primary < _doc.Count)
         {
             var item = _doc[_primary];
-            _propHeader.Text = $"{item.Name}  System.UI.Controls.{item.TypeName}";
+            _propHeader.Text = item.Kind == DesignItemKind.UserControl
+                ? $"{item.Name}  {item.TypeName} (UserControl)"
+                : $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
             rows.Add(("(Name)", _nameBox, "控件字段名（生成到 .Design.co 的 private field）。"));
             rows.Add(("Left", _leftBox,
@@ -1914,7 +1965,7 @@ public sealed class DesignerView : UserControl
                 item.Kind == DesignItemKind.Panel
                     ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
                     : "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
-            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox))
+            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl))
             {
                 rows.Add(("FontSize", _fontSizeBox,
                     item.Kind == DesignItemKind.ScrollViewer
@@ -1971,12 +2022,16 @@ public sealed class DesignerView : UserControl
         }
         else
         {
-            _propHeader.Text = $"{_doc.ClassName}  System.UI.Window";
-            rows.Add(("Title", _formTitleBox, "窗体标题。"));
-            rows.Add(("Width", _formWBox, "窗体客户区宽度（像素）。"));
-            rows.Add(("Height", _formHBox, "窗体客户区高度（像素）。"));
+            var baseType = _doc.IsUserControl ? "System.UI.Controls.UserControl" : "System.UI.Window";
+            _propHeader.Text = $"{_doc.ClassName}  {baseType}";
+            if (!_doc.IsUserControl)
+                rows.Add(("Title", _formTitleBox, "窗体标题。"));
+            rows.Add(("Width", _formWBox, _doc.IsUserControl ? "UserControl 宽度（像素）。" : "窗体客户区宽度（像素）。"));
+            rows.Add(("Height", _formHBox, _doc.IsUserControl ? "UserControl 高度（像素）。" : "窗体客户区高度（像素）。"));
             rows.Add(("Background", _formBackgroundEditor,
-                "窗体背景色（#RRGGBB / #AARRGGBB；留空 = 主题 WindowBg）。"));
+                _doc.IsUserControl
+                    ? "UserControl 背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
+                    : "窗体背景色（#RRGGBB / #AARRGGBB；留空 = 主题 WindowBg）。"));
         }
 
         if (_alphaSort)
@@ -1987,7 +2042,9 @@ public sealed class DesignerView : UserControl
 
         _propDescription.Text = _primary >= 0 && _primary < _doc.Count
             ? "编辑后按 Enter 或点击别处提交；拖动控件可移动，拖白色/蓝色手柄可改尺寸。"
-            : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
+            : _doc.IsUserControl
+                ? "UserControl 根节点：可直接改尺寸和背景，拖四周白色手柄也可缩放；运行时由使用它的窗体实例化。"
+                : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
     }
 
     private void SetPropertyTab(bool events)
@@ -2019,7 +2076,9 @@ public sealed class DesignerView : UserControl
         if (_primary >= 0 && _primary < _doc.Count)
         {
             var item = _doc[_primary];
-            _propHeader.Text = $"{item.Name}  System.UI.Controls.{item.TypeName}";
+            _propHeader.Text = item.Kind == DesignItemKind.UserControl
+                ? $"{item.Name}  {item.TypeName} (UserControl)"
+                : $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
             foreach (var (eventName, eventDescription) in EventsFor(item.Kind))
             {
@@ -2059,8 +2118,11 @@ public sealed class DesignerView : UserControl
         }
         else
         {
-            _propHeader.Text = $"{_doc.ClassName}  System.UI.Window";
-            foreach (var (eventName, eventDescription) in FormEvents)
+            _propHeader.Text = _doc.IsUserControl
+                ? $"{_doc.ClassName}  System.UI.Controls.UserControl"
+                : $"{_doc.ClassName}  System.UI.Window";
+            var formEvents = _doc.IsUserControl ? UserControlEvents : FormEvents;
+            foreach (var (eventName, eventDescription) in formEvents)
             {
                 var box = new TextBox
                 {
@@ -2090,7 +2152,9 @@ public sealed class DesignerView : UserControl
                 _eventBoxes[name] = box;
                 rows.Add((eventName, box, eventDescription));
             }
-            description = "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
+            description = _doc.IsUserControl
+                ? "事件页：UserControl 根事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。"
+                : "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
         }
 
         foreach (var row in rows)
@@ -2137,6 +2201,14 @@ public sealed class DesignerView : UserControl
         ("Shown", "窗体首次显示（sender/e）。"),
         ("FormClosing", "窗体关闭前（sender/e）。"),
         ("FormClosed", "窗体关闭后（sender/e）。"),
+    };
+
+    private static readonly (string Name, string Description)[] UserControlEvents =
+    {
+        ("MouseEnter", "鼠标进入 UserControl（sender: Object, e: EventArgs）。"),
+        ("MouseLeave", "鼠标离开 UserControl（sender: Object, e: EventArgs）。"),
+        ("GotFocus", "UserControl 获得焦点（sender: Object, e: EventArgs）。"),
+        ("LostFocus", "UserControl 失去焦点（sender: Object, e: EventArgs）。"),
     };
 
     private static string DefaultHandlerName(DesignItem item, string eventName)
@@ -2258,6 +2330,14 @@ public sealed class DesignerView : UserControl
     /// <summary>双击窗体（标题栏/空白处）：默认生成 Load 处理器并跳到代码。</summary>
     private void AutoGenerateFormEvent(string eventName)
     {
+        if (_doc.IsUserControl)
+        {
+            // UserControl 没有 Load 等窗体事件；双击根表面直接打开代码，根事件在事件页绑定。
+            OpenCodeBehind();
+            _status.Text = "UserControl 根事件请在事件页选择 MouseEnter / MouseLeave / GotFocus / LostFocus";
+            return;
+        }
+
         if (!_doc.Events.TryGetValue(eventName, out var handler) || string.IsNullOrWhiteSpace(handler))
         {
             _history.Record(_doc);
@@ -2496,13 +2576,16 @@ public sealed class DesignerView : UserControl
         try
         {
             _history.Record(_doc);
-            var title = _formTitleBox.Text?.Trim();
-            if (!string.IsNullOrEmpty(title))
-                _doc.Title = title;
+            if (!_doc.IsUserControl)
+            {
+                var title = _formTitleBox.Text?.Trim();
+                if (!string.IsNullOrEmpty(title))
+                    _doc.Title = title;
+            }
             _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
             _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
             _doc.Background = background;
-            _formTitle.Text = _doc.Title;
+            _formTitle.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
             Refresh();
         }
         finally

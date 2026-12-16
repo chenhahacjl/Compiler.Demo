@@ -1,0 +1,137 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// UserControl —— 可复用复合控件：继承 Control 事件/启用/焦点能力，
+// 提供 Content 内容区（设计器生成的 Canvas）与 Padding，背景可选。
+
+namespace System.UI.Controls
+{
+    public class UserControl extends Control
+    {
+        private field _content: UIElement
+        private field _padding: f32
+
+        public constructor()
+        {
+            _content = null
+            _padding = f32(0.0)
+            Focusable = false
+        }
+
+        /// <summary>复合控件内容（通常为设计器生成的 Canvas）。</summary>
+        public property Content: UIElement
+        {
+            get
+            {
+                return _content
+            }
+            set
+            {
+                _children.Clear()
+                _content = value
+                if value != null
+                {
+                    _children.Add(value)
+                }
+
+                InvalidateMeasure()
+            }
+        }
+
+        /// <summary>内容区内边距（像素；默认 0）。</summary>
+        public property Padding: f32
+        {
+            get
+            {
+                return _padding
+            }
+            set
+            {
+                _padding = value
+                InvalidateMeasure()
+            }
+        }
+
+        public override property DisplayRectangle: Rect
+        {
+            get
+            {
+                let x = _bounds.X + _padding
+                let y = _bounds.Y + _padding
+                var w = _bounds.Width - _padding * f32(2.0)
+                var h = _bounds.Height - _padding * f32(2.0)
+                if w < f32(0.0)
+                {
+                    w = f32(0.0)
+                }
+
+                if h < f32(0.0)
+                {
+                    h = f32(0.0)
+                }
+
+                return new Rect(x, y, w, h)
+            }
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            let innerW = availableW - _padding * f32(2.0)
+            let innerH = availableH - _padding * f32(2.0)
+            var cw = f32(0.0)
+            var ch = f32(0.0)
+            if _content != null
+            {
+                _content.MeasureIn(innerW, innerH)
+                cw = _content.DesiredSize.Width
+                ch = _content.DesiredSize.Height
+            }
+
+            SetDesired(cw + _padding * f32(2.0), ch + _padding * f32(2.0))
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            if _content != null
+            {
+                _content.ArrangeIn(x + _padding, y + _padding, w - _padding * f32(2.0), h - _padding * f32(2.0))
+            }
+        }
+
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            RenderChildren(ctx)
+        }
+
+        public override function HitTest(px: f32, py: f32): Control
+        {
+            if !_visible
+            {
+                return null
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return null
+            }
+
+            var i = _children.Count - 1
+            while i >= 0
+            {
+                let hit = _children[i].HitTest(px, py)
+                if hit != null
+                {
+                    return hit
+                }
+
+                i = i - 1
+            }
+
+            return this
+        }
+    }
+}

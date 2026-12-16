@@ -192,6 +192,19 @@ public partial class SolutionTreeViewModel : ObservableObject
         GroupDesignerFiles(projectNode);
     }
 
+    private static bool IsUserControlSourceFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+        try
+        {
+            return Design.UserControlSupport.IsUserControlSource(File.ReadAllText(path));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>把 `X.Design.co` 挂到同目录的 `X.co` 节点下（窗体和设计器文件合成一组）。</summary>
     private static void GroupDesignerFiles(TreeNodeViewModel node)
     {
@@ -215,7 +228,10 @@ public partial class SolutionTreeViewModel : ObservableObject
             design.Parent = form;
             form.Children.Add(design);
             form.MarkExpandable();
-            form.MarkAsForm();
+            if (IsUserControlSourceFile(form.FullPath))
+                form.MarkAsUserControl();
+            else
+                form.MarkAsForm();
         }
     }
 
@@ -633,6 +649,9 @@ public partial class TreeNodeViewModel : ObservableObject
 
     /// <summary>标记为窗体节点：换成窗口图标（与普通代码文件区分）。</summary>
     internal void MarkAsForm() => (Icon, IconBrush) = Icons.ForForm();
+
+    /// <summary>标记为 UserControl 节点：换成蓝色复合控件图标。</summary>
+    internal void MarkAsUserControl() => (Icon, IconBrush) = Icons.ForUserControl();
 
     /// <summary>可添加引用（项目或“引用”容器节点）。</summary>
     public bool IsProjectOrDependencies => Kind is NodeKind.Project or NodeKind.Dependencies;

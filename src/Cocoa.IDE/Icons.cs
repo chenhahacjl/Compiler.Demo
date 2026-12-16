@@ -18,6 +18,10 @@ public static class Icons
     public const string Form =
         "F0 M3 3H21V21H3Z M5 8H19V19H5Z M7 10H11V12H7Z M7 15H17V17H7Z";
 
+    // UserControl：窗口框 + 两块内部子控件（复合控件）。
+    public const string UserControl =
+        "F0 M3 3H21V21H3Z M5 5H19V19H5Z M7 7H11V11H7Z M13 13H17V17H13Z";
+
     private static readonly Dictionary<string, Geometry> Cache = new();
 
     public static Geometry Get(string data)
@@ -46,6 +50,10 @@ public static class Icons
     /// <summary>窗体节点（`X.co` 且同目录存在 `X.Design.co`）→ 窗口图标。</summary>
     public static (Geometry Geometry, IBrush Brush) ForForm() =>
         (Get(Form), B("#E37933", "#B85C00"));
+
+    /// <summary>UserControl 节点（`X.co` 声明 extends UserControl 且有 `X.Design.co`）→ 蓝色复合控件图标。</summary>
+    public static (Geometry Geometry, IBrush Brush) ForUserControl() =>
+        (Get(UserControl), B("#4C9AFF", "#0066CC"));
 
     /// <summary>树节点种类 →（图标, 强调色）；源文件按扩展名区色。</summary>
     public static (Geometry Geometry, IBrush Brush) ForNode(ViewModels.NodeKind kind, string name)

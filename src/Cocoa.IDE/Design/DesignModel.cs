@@ -17,6 +17,7 @@ public enum DesignItemKind
     ListBox = 7,
     Panel = 8,
     GroupBox = 9,
+    UserControl = 10,
 }
 
 /// <summary>设计期控件快照（对应 Co 侧 DesignItem）。</summary>
@@ -24,6 +25,9 @@ public sealed class DesignItem
 {
     public string Name { get; set; } = "";
     public DesignItemKind Kind { get; set; } = DesignItemKind.Button;
+
+    /// <summary>UserControl 实例的自定义类名（如 `MyWidget`）；普通控件为空。</summary>
+    public string CustomType { get; set; } = "";
 
     /// <summary>父容器（Panel / GroupBox）；null 表示直接位于窗体画布上。</summary>
     public DesignItem? Parent { get; set; }
@@ -104,6 +108,7 @@ public sealed class DesignItem
         DesignItemKind.ListBox => "ListBox",
         DesignItemKind.Panel => "Panel",
         DesignItemKind.GroupBox => "GroupBox",
+        DesignItemKind.UserControl => string.IsNullOrWhiteSpace(CustomType) ? "UserControl" : CustomType,
         _ => "Button",
     };
 
@@ -113,6 +118,7 @@ public sealed class DesignItem
         {
             Name = Name,
             Kind = Kind,
+            CustomType = CustomType,
             Parent = null,
             Left = Left,
             Top = Top,
@@ -148,6 +154,10 @@ public sealed class DesignDocument
     public string Namespace { get; set; } = "DesignerDemo";
     public string ClassName { get; set; } = "Form1";
     public string Title { get; set; } = "Form1";
+
+    /// <summary>true = 设计的是 UserControl（基类 UserControl，不生成 Title/窗体事件）；false = Window 窗体。</summary>
+    public bool IsUserControl { get; set; }
+
     public int Width { get; set; } = 640;
     public int Height { get; set; } = 480;
 
@@ -359,7 +369,7 @@ public sealed class DesignDocument
         _items.Insert(targetIndex, item);
     }
 
-    public string NextName(DesignItemKind kind)
+    public string NextName(DesignItemKind kind, string? customType = null)
     {
         var prefix = kind switch
         {
@@ -372,6 +382,7 @@ public sealed class DesignDocument
             DesignItemKind.ListBox => "listBox",
             DesignItemKind.Panel => "panel",
             DesignItemKind.GroupBox => "groupBox",
+            DesignItemKind.UserControl => UserControlPrefix(customType),
             _ => "button",
         };
         var n = _items.Count + 1;
@@ -380,8 +391,17 @@ public sealed class DesignDocument
         return prefix + n;
     }
 
+    private static string UserControlPrefix(string? customType)
+    {
+        var name = (customType ?? "").Trim();
+        if (name.Length == 0) return "userControl";
+        var chars = name.ToCharArray();
+        chars[0] = char.ToLowerInvariant(chars[0]);
+        return new string(chars);
+    }
+
     /// <summary>新增控件；parent 非空时作为该容器的子项（Left/Top 仍存设计期绝对坐标）。</summary>
-    public DesignItem AddItem(DesignItemKind kind, DesignItem? parent = null)
+    public DesignItem AddItem(DesignItemKind kind, DesignItem? parent = null, string? customType = null)
     {
         var siblings = parent != null ? ChildrenOf(parent).Count : 0;
         var originX = 0;
@@ -397,7 +417,8 @@ public sealed class DesignDocument
         var item = new DesignItem
         {
             Kind = kind,
-            Name = NextName(kind),
+            Name = NextName(kind, customType),
+            CustomType = customType ?? "",
             Parent = parent,
             Left = originX + offset,
             Top = originY + offset,
@@ -456,6 +477,12 @@ public sealed class DesignDocument
                 item.Height = 160;
                 item.Focusable = false;
                 break;
+            case DesignItemKind.UserControl:
+                item.Text = "";
+                item.Width = 200;
+                item.Height = 120;
+                item.Focusable = false;
+                break;
         }
 
         AddTree(item);
@@ -469,6 +496,7 @@ public sealed class DesignDocument
             Namespace = Namespace,
             ClassName = ClassName,
             Title = Title,
+            IsUserControl = IsUserControl,
             Width = Width,
             Height = Height,
             Background = Background,

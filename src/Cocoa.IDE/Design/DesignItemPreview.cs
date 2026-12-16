@@ -24,6 +24,8 @@ public sealed class DesignItemPreview : Control
     private static readonly IBrush HoverTint = new SolidColorBrush(Color.FromArgb(28, 127, 180, 255));
     private static readonly IBrush PanelFill = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255));
     private static readonly IBrush GroupHeaderFill = new SolidColorBrush(Color.FromRgb(45, 45, 48));
+    private static readonly IBrush UserControlFill = new SolidColorBrush(Color.FromRgb(38, 48, 62));
+    private static readonly IPen UserControlPen = new Pen(new SolidColorBrush(Color.FromRgb(76, 154, 255)), 1);
     private static readonly IPen ContainerPen = new Pen(
         new SolidColorBrush(Color.FromRgb(140, 140, 140)), 1, new DashStyle(new double[] { 3, 2 }, 0));
     private static readonly Typeface Face = new("Segoe UI");
@@ -156,6 +158,12 @@ public sealed class DesignItemPreview : Control
             case DesignItemKind.Panel:
                 context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
                 context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+
+            case DesignItemKind.UserControl:
+                context.DrawRectangle(_customBackground ?? UserControlFill, null, new Rect(0, 0, w, h));
+                context.DrawRectangle(null, UserControlPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                DrawText(context, _item.TypeName, TextAlignment.Center, w, h, 4, textBrush);
                 break;
 
             case DesignItemKind.GroupBox:

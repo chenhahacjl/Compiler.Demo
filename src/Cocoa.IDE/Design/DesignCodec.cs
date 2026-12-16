@@ -42,7 +42,8 @@ public static class DesignCodec
         s.Append("    {\n");
         s.Append("        SuspendLayout()\n");
         s.Append('\n');
-        s.Append("        Title = ").Append(Quote(doc.Title)).Append('\n');
+        if (!doc.IsUserControl)
+            s.Append("        Title = ").Append(Quote(doc.Title)).Append('\n');
         s.Append("        Width = ").Append(doc.Width.ToString(CultureInfo.InvariantCulture)).Append('\n');
         s.Append("        Height = ").Append(doc.Height.ToString(CultureInfo.InvariantCulture)).Append('\n');
         if (doc.Background != 0)
@@ -112,6 +113,7 @@ public static class DesignCodec
                     needLabel = true;
                     break;
                 case DesignItemKind.Panel:
+                case DesignItemKind.UserControl:
                     break;
                 case DesignItemKind.GroupBox:
                     s.Append("        ").Append(name).Append(".Header = ").Append(Quote(item.Text)).Append('\n');
@@ -123,8 +125,19 @@ public static class DesignCodec
                     break;
             }
 
-            if (item.IsFocusControl && !item.Focusable)
-                s.Append("        ").Append(name).Append(".Focusable = false\n");
+            if (item.IsFocusControl)
+            {
+                // UserControl 运行时不抢焦点，只有显式开启时才生成 Focusable = true。
+                if (item.Kind == DesignItemKind.UserControl)
+                {
+                    if (item.Focusable)
+                        s.Append("        ").Append(name).Append(".Focusable = true\n");
+                }
+                else if (!item.Focusable)
+                {
+                    s.Append("        ").Append(name).Append(".Focusable = false\n");
+                }
+            }
             if (item.IsFocusControl && item.TabIndexSet)
                 s.Append("        ").Append(name).Append(".TabIndex = ")
                     .Append(item.TabIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -148,7 +161,7 @@ public static class DesignCodec
 
             // 外观属性：颜色/字号为 0 时省略，保持生成文件干净。
             // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
-            var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox);
+            var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl);
             if (item.Foreground != 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
@@ -223,7 +236,7 @@ public static class DesignCodec
         return s.ToString();
     }
 
-    public static DesignDocument Read(string text)
+    public static DesignDocument Read(string text, IReadOnlyCollection<string>? userControlTypes = null)
     {
         var doc = new DesignDocument();
         var lines = text.Split('\n');
@@ -306,13 +319,21 @@ public static class DesignCodec
                 else
                 {
                     var kind = KindOf(type);
+                    var customUserControl = false;
+                    if (kind == DesignItemKind.Button && userControlTypes != null &&
+                        userControlTypes.Any(t => string.Equals(t, type, StringComparison.Ordinal)))
+                    {
+                        kind = DesignItemKind.UserControl;
+                        customUserControl = true;
+                    }
                     var item = new DesignItem
                     {
                         Name = name,
                         Kind = kind,
+                        CustomType = customUserControl ? type : "",
                         Width = 120,
                         Height = 28,
-                        Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox),
+                        Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl),
                     };
                     doc.Add(item);
                     varMap[name] = item;
