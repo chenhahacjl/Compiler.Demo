@@ -106,6 +106,9 @@ namespace System.UI.Controls
             _selectedIndex = 0
         }
 
+        /// <summary>选中页变化事件（sender/e）。</summary>
+        public event SelectedIndexChanged: (Object, EventArgs) -> void
+
         public property Items: TabItemCollection
         {
             get
@@ -143,6 +146,8 @@ namespace System.UI.Controls
                     _selectedIndex = next
                     SyncContent()
                     InvalidateMeasure()
+                    InvalidateVisual()
+                    SelectedIndexChanged(this, new EventArgs())
                 }
             }
         }
@@ -238,6 +243,15 @@ namespace System.UI.Controls
             if !_visible
             {
                 return
+            }
+
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+            else
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y + StripHeight(), _bounds.Width, _bounds.Height - StripHeight(), ctx.Color(1))
             }
 
             let hh = StripHeight()

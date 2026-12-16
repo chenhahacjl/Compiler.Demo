@@ -245,6 +245,31 @@ public sealed class DesignItemPreview : Control
                 break;
             }
 
+            case DesignItemKind.TabControl:
+            {
+                var stripH = Math.Min(28.0, h);
+                if (_customBackground != null)
+                    context.FillRectangle(_customBackground, new Rect(0, 0, w, h));
+                else if (h > stripH)
+                    context.FillRectangle(FrameFill, new Rect(0, stripH, w, h - stripH));
+                context.FillRectangle(GroupHeaderFill, new Rect(0, 0, w, stripH));
+                var headers = DesignCodec.ParseTabPages(_item.Text);
+                var selected = Math.Clamp(_item.SelectedIndex, 0, headers.Count - 1);
+                var tx = 4.0;
+                for (var i = 0; i < headers.Count && tx < w; i++)
+                {
+                    var tw = Math.Max(48.0, MeasureTextWidth(headers[i], _fontSize) + 24);
+                    var drawW = Math.Min(tw, w - tx);
+                    context.FillRectangle(i == selected ? ButtonFill : FrameFill, new Rect(tx, 0, drawW, stripH));
+                    context.DrawRectangle(null, BorderPen,
+                        new Rect(tx + 0.5, 0.5, Math.Max(0, drawW - 1), Math.Max(0, stripH - 1)));
+                    DrawCentered(context, headers[i], tx, 0, drawW, stripH, textBrush);
+                    tx += tw;
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
             case DesignItemKind.Panel:
                 context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
                 context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
@@ -355,6 +380,14 @@ public sealed class DesignItemPreview : Control
         var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             Face, _fontSize, brush);
         context.DrawText(formatted, new Point(x, y));
+    }
+
+    private static double MeasureTextWidth(string text, double fontSize)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            Face, fontSize, Brushes.White);
+        return formatted.Width;
     }
 
     private void DrawCentered(DrawingContext context, string text, double x, double y,

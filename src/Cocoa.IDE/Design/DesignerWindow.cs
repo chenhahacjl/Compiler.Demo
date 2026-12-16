@@ -182,6 +182,7 @@ public sealed class DesignerView : UserControl
         new("ProgressBar", "进度条", DesignItemKind.ProgressBar),
         new("Slider", "滑块", DesignItemKind.Slider),
         new("TreeView", "树形视图", DesignItemKind.TreeView),
+        new("TabControl", "多页签", DesignItemKind.TabControl),
         new("Separator", "分隔线", DesignItemKind.Separator),
         new("Panel", "面板", DesignItemKind.Panel),
         new("GroupBox", "分组框", DesignItemKind.GroupBox),
@@ -1158,6 +1159,8 @@ public sealed class DesignerView : UserControl
             ? _doc[_primary]
             : null;
         var item = _doc.AddItem(kind, parent, customType);
+        if (parent is { Kind: DesignItemKind.TabControl })
+            item.TabPageIndex = TabPageIndexFor(parent, parent.SelectedIndex);
         if (hasTabOrder && item.IsFocusControl && item.Focusable)
         {
             item.TabIndex = _doc.NextTabIndex();
@@ -1253,7 +1256,7 @@ public sealed class DesignerView : UserControl
     /// <summary>当前 Tab 键焦点顺序：按 TabIndex 稳定排序，相同值保持视觉树顺序。</summary>
     private List<int> TabOrderSequence() =>
         Enumerable.Range(0, _doc.Count)
-            .Where(i => _doc[i].IsFocusControl && _doc[i].Focusable)
+            .Where(i => _doc[i].IsFocusControl && _doc[i].Focusable && IsItemVisibleInSelectedPage(_doc[i]))
             .OrderBy(i => _doc[i].TabIndex)
             .ThenBy(i => i)
             .ToList();
@@ -1430,6 +1433,8 @@ public sealed class DesignerView : UserControl
             deltas[item] = (x - item.Left, y - item.Top);
             if (item.Kind == DesignItemKind.GroupBox)
                 contentRects[item] = (x + 8, y + 24, Math.Max(0, w - 16), Math.Max(0, h - 32));
+            else if (item.Kind == DesignItemKind.TabControl)
+                contentRects[item] = (x, y + 28, w, Math.Max(0, h - 28));
             else if (item.Kind == DesignItemKind.Panel)
                 contentRects[item] = (x, y, w, h);
         }
@@ -1785,9 +1790,16 @@ public sealed class DesignerView : UserControl
             var copy = source.Clone();
             copy.Name = MakeUniqueName(copy.Name);
             if (source.Parent != null && map.TryGetValue(source.Parent, out var parentClone))
+            {
                 copy.Parent = parentClone;
+            }
             else
+            {
                 copy.Parent = targetParent;
+                copy.TabPageIndex = targetParent is { Kind: DesignItemKind.TabControl }
+                    ? TabPageIndexFor(targetParent, targetParent.SelectedIndex)
+                    : 0;
+            }
 
             var delta = rootDelta.TryGetValue(ClipboardRoot(source), out var d) ? d : (X: 0, Y: 0);
             copy.Left += delta.X;
@@ -1864,7 +1876,56 @@ public sealed class DesignerView : UserControl
         ApplyProperties();
     }
 
-    /// <summary>判断 parent 能否作为 item 的新父容器（必须是文档内的 Panel/GroupBox，且不能形成环）。</summary>
+    /// <summary>TabControl 的页签下标钳制到有效范围。</summary>
+    private static int TabPageIndexFor(DesignItem tabControl, int pageIndex)
+    {
+        var count = DesignCodec.ParseTabPages(tabControl.Text).Count;
+        return Math.Clamp(pageIndex, 0, Math.Max(0, count - 1));
+    }
+
+    /// <summary>控件是否位于其祖先 TabControl 的当前选中页（未选中的页在设计画布中隐藏）。</summary>
+    private bool IsItemVisibleInSelectedPage(DesignItem item)
+    {
+        var child = item;
+        var parent = item.Parent;
+        while (parent != null)
+        {
+            if (parent.Kind == DesignItemKind.TabControl)
+            {
+                var selected = TabPageIndexFor(parent, parent.SelectedIndex);
+                var page = TabPageIndexFor(parent, child.TabPageIndex);
+                if (page != selected) return false;
+            }
+            child = parent;
+            parent = parent.Parent;
+        }
+        return true;
+    }
+
+    /// <summary>选中被隐藏页中的控件时，把祖先 TabControl 切到对应页签。</summary>
+    private static bool EnsureAncestorTabsShowSelection(DesignItem item)
+    {
+        var changed = false;
+        var child = item;
+        var parent = item.Parent;
+        while (parent != null)
+        {
+            if (parent.Kind == DesignItemKind.TabControl)
+            {
+                var page = TabPageIndexFor(parent, child.TabPageIndex);
+                if (parent.SelectedIndex != page)
+                {
+                    parent.SelectedIndex = page;
+                    changed = true;
+                }
+            }
+            child = parent;
+            parent = parent.Parent;
+        }
+        return changed;
+    }
+
+    /// <summary>判断 parent 能否作为 item 的新父容器（必须是文档内的 Panel/GroupBox/TabControl，且不能形成环）。</summary>
     private bool IsValidParent(DesignItem item, DesignItem? parent)
     {
         if (parent == null) return true;
@@ -1941,6 +2002,9 @@ public sealed class DesignerView : UserControl
         }
 
         _history.Record(_doc);
+        item.TabPageIndex = target is { Kind: DesignItemKind.TabControl }
+            ? TabPageIndexFor(target, target.SelectedIndex)
+            : 0;
         _doc.Reparent(item, target);
         _primary = _doc.IndexOf(item);
         _selection.Clear();
@@ -2016,7 +2080,12 @@ public sealed class DesignerView : UserControl
 
         _history.Record(_doc);
         foreach (var root in valid)
+        {
+            root.TabPageIndex = newParent is { Kind: DesignItemKind.TabControl }
+                ? TabPageIndexFor(newParent, newParent.SelectedIndex)
+                : 0;
             _doc.Reparent(root, newParent);
+        }
 
         _selection.Clear();
         foreach (var root in roots)
@@ -2173,7 +2242,18 @@ public sealed class DesignerView : UserControl
             if (_anchorBox.SelectedIndex >= 0 && _anchorBox.SelectedIndex < AnchorPresets.Length)
                 item.Anchor = AnchorPresets[_anchorBox.SelectedIndex].Value;
             item.Text = _textBox.Text ?? "";
-            item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
+            if (item.Kind == DesignItemKind.TabControl)
+            {
+                var pages = DesignCodec.ParseTabPages(item.Text);
+                item.Text = string.Join(";", pages);
+                item.SelectedIndex = Math.Clamp(ParseInt(_selBox.Text, item.SelectedIndex), 0, pages.Count - 1);
+                foreach (var child in _doc.ChildrenOf(item))
+                    child.TabPageIndex = Math.Clamp(child.TabPageIndex, 0, pages.Count - 1);
+            }
+            else
+            {
+                item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
+            }
             if (item.Kind == DesignItemKind.NumericUpDown)
             {
                 item.Minimum = pendingMin;
@@ -2305,6 +2385,8 @@ public sealed class DesignerView : UserControl
                 Height = rect.H,
                 IsSelected = _selection.Contains(i),
             };
+            if (item.Parent != null && !IsItemVisibleInSelectedPage(item))
+                preview.IsVisible = false;
             Canvas.SetLeft(preview, rect.X);
             Canvas.SetTop(preview, rect.Y);
             preview.PointerPressed += (_, e) => OnItemPressed(index, preview, e);
@@ -2440,8 +2522,8 @@ public sealed class DesignerView : UserControl
                 item.Kind == DesignItemKind.Panel
                     ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
                     : "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
-            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl
-                    or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl
+                    or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator))
             {
                 rows.Add(("FontSize", _fontSizeBox,
                     item.Kind == DesignItemKind.ScrollViewer
@@ -2467,6 +2549,11 @@ public sealed class DesignerView : UserControl
             {
                 rows.Add(("Items", _textBox, "候选项，用 ';' 分隔。"));
                 rows.Add(("SelectedIndex", _selBox, "默认选中项下标（0 起）。"));
+            }
+            else if (item.Kind == DesignItemKind.TabControl)
+            {
+                rows.Add(("Pages", _textBox, "页签标题，用 ';' 分隔（至少 1 页）。"));
+                rows.Add(("SelectedIndex", _selBox, "当前选中的页签下标（0 起；设计预览与运行时共用）。"));
             }
 
             if (item.Kind == DesignItemKind.NumericUpDown)
@@ -2687,11 +2774,14 @@ public sealed class DesignerView : UserControl
             case DesignItemKind.TreeView:
                 events.Add(("SelectedChanged", "选中节点变化事件（sender: Object, e: EventArgs）。"));
                 break;
+            case DesignItemKind.TabControl:
+                events.Add(("SelectedIndexChanged", "选中页签变化事件（sender: Object, e: EventArgs）。"));
+                break;
         }
 
-        // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/ProgressBar/Separator）都有的通用事件。
+        // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/TabControl/ProgressBar/Separator）都有的通用事件。
         if (kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
-                or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+                or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator))
         {
             events.Add(("MouseEnter", "鼠标进入控件（sender: Object, e: EventArgs）。"));
             events.Add(("MouseLeave", "鼠标离开控件（sender: Object, e: EventArgs）。"));
@@ -2753,6 +2843,7 @@ public sealed class DesignerView : UserControl
         DesignItemKind.ComboBox or DesignItemKind.ListBox => "SelectedIndexChanged",
         DesignItemKind.NumericUpDown or DesignItemKind.Slider => "ValueChanged",
         DesignItemKind.TreeView => "SelectedChanged",
+        DesignItemKind.TabControl => "SelectedIndexChanged",
         _ => null,
     };
 
@@ -3418,6 +3509,13 @@ public sealed class DesignerView : UserControl
                         w = Math.Max(0, cr.W - 16);
                         h = Math.Max(0, cr.H - 32);
                     }
+                    else if (container.Kind == DesignItemKind.TabControl)
+                    {
+                        x = cr.X;
+                        y = cr.Y + 28;
+                        w = cr.W;
+                        h = Math.Max(0, cr.H - 28);
+                    }
                     else
                     {
                         x = cr.X;
@@ -3443,7 +3541,12 @@ public sealed class DesignerView : UserControl
             if (moves.Count > 0)
             {
                 foreach (var (item, target) in moves)
+                {
+                    item.TabPageIndex = target is { Kind: DesignItemKind.TabControl }
+                        ? TabPageIndexFor(target, target.SelectedIndex)
+                        : 0;
                     _doc.Reparent(item, target);
+                }
                 _selection.Clear();
                 foreach (var root in roots)
                 {
@@ -3767,6 +3870,11 @@ public sealed class DesignerView : UserControl
         _selection.Clear();
         _selection.Add(index - 1);
         _primary = index - 1;
+        if (EnsureAncestorTabsShowSelection(_doc[_primary]))
+        {
+            Refresh();
+            return;
+        }
         ApplySelectionVisuals();
         UpdatePropertyFields();
     }

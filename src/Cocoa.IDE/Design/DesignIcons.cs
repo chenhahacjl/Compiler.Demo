@@ -413,6 +413,41 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.TabControl:
+            {
+                var stroke = Accent("#DCDCAA");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 4,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, 1),
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 5,
+                    Height = 3,
+                    Background = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(2, 1, 0, 0),
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 5,
+                    Height = 3,
+                    Background = Accent("#6A6A6A"),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(8, 1, 0, 0),
+                });
+                break;
+            }
+
             case DesignItemKind.TreeView:
             {
                 var stroke = Accent("#73C991");

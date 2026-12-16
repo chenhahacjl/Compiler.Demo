@@ -23,6 +23,7 @@ public enum DesignItemKind
     Slider = 13,
     Separator = 14,
     TreeView = 15,
+    TabControl = 16,
 }
 
 /// <summary>WinForms DockStyle 数值与运行时 System.UI.DockStyle 对齐。</summary>
@@ -116,24 +117,31 @@ public sealed class DesignItem
     /// <summary>Slider 的整数模式（IsInteger）。</summary>
     public bool IsInteger { get; set; }
 
+    /// <summary>父容器为 TabControl 时，该控件所属页签下标（0 起）。</summary>
+    public int TabPageIndex { get; set; }
+
     /// <summary>Tab 键焦点顺序（0 起；数字小的先获得焦点）。</summary>
     public int TabIndex { get; set; }
 
     /// <summary>是否已显式设置 TabIndex（用于 .Design.co 往返；未设置时不生成）。</summary>
     public bool TabIndexSet { get; set; }
 
-    /// <summary>是否可容纳子控件（Panel / GroupBox）。</summary>
-    public bool IsContainer => Kind is DesignItemKind.Panel or DesignItemKind.GroupBox;
+    /// <summary>是否可容纳子控件（Panel / GroupBox / TabControl）。</summary>
+    public bool IsContainer =>
+        Kind is DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl;
 
     /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器、TextBlock 与纯展示控件不参与）。</summary>
     public bool IsFocusControl =>
         Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
-            or DesignItemKind.ProgressBar or DesignItemKind.Separator);
+            or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator);
 
-    /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，Panel 与自身重合。</summary>
-    public (int X, int Y) ContentOrigin => Kind == DesignItemKind.GroupBox
-        ? (Left + 8, Top + 24)
-        : (Left, Top);
+    /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，TabControl 顶部有 28px 页签条。</summary>
+    public (int X, int Y) ContentOrigin => Kind switch
+    {
+        DesignItemKind.GroupBox => (Left + 8, Top + 24),
+        DesignItemKind.TabControl => (Left, Top + 28),
+        _ => (Left, Top),
+    };
 
     public string TypeName => Kind switch
     {
@@ -151,6 +159,7 @@ public sealed class DesignItem
         DesignItemKind.Slider => "Slider",
         DesignItemKind.Separator => "Separator",
         DesignItemKind.TreeView => "TreeView",
+        DesignItemKind.TabControl => "TabControl",
         DesignItemKind.UserControl => string.IsNullOrWhiteSpace(CustomType) ? "UserControl" : CustomType,
         _ => "Button",
     };
@@ -186,6 +195,7 @@ public sealed class DesignItem
             Maximum = Maximum,
             Value = Value,
             IsInteger = IsInteger,
+            TabPageIndex = TabPageIndex,
             TabIndex = TabIndex,
             TabIndexSet = TabIndexSet,
         };
@@ -471,6 +481,7 @@ public sealed class DesignDocument
             DesignItemKind.Slider => "slider",
             DesignItemKind.Separator => "separator",
             DesignItemKind.TreeView => "treeView",
+            DesignItemKind.TabControl => "tabControl",
             DesignItemKind.UserControl => UserControlPrefix(customType),
             _ => "button",
         };
@@ -607,6 +618,12 @@ public sealed class DesignDocument
                 item.Text = "Root;>Child;>>Leaf;>Child2;Second";
                 item.Width = 180;
                 item.Height = 140;
+                break;
+            case DesignItemKind.TabControl:
+                item.Text = "Tab 1;Tab 2";
+                item.Width = 360;
+                item.Height = 240;
+                item.Focusable = false;
                 break;
         }
 

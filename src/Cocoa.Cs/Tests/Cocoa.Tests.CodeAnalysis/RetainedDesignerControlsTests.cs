@@ -84,6 +84,16 @@ class TreeProbe extends TreeView
     }
 }
 
+class TabProbe extends TabControl
+{
+    public field Changes: i32
+
+    public constructor()
+    {
+        Changes = 0
+    }
+}
+
 function OnNumChanged(sender: Object, e: EventArgs): void
 {
     let p = sender as NumProbe
@@ -99,6 +109,12 @@ function OnSliderChanged(sender: Object, e: EventArgs): void
 function OnTreeChanged(sender: Object, e: EventArgs): void
 {
     let p = sender as TreeProbe
+    p.Changes = p.Changes + 1
+}
+
+function OnTabChanged(sender: Object, e: EventArgs): void
+{
+    let p = sender as TabProbe
     p.Changes = p.Changes + 1
 }
 
@@ -134,10 +150,19 @@ function Main(): i32
     Console.WriteLine(""tree1="" + tree.Selected.Header + "","" + tree.Changes.ToString())
     tree.OnKeyPressed(40)
     Console.WriteLine(""tree2="" + tree.Selected.Header + "","" + tree.Changes.ToString())
+
+    var tabs = new TabProbe()
+    tabs.Add(""A"", new Canvas())
+    tabs.Add(""B"", new Canvas())
+    tabs.SelectedIndexChanged += OnTabChanged
+    tabs.SelectedIndex = 1
+    tabs.SelectedIndex = 1
+    tabs.OnKeyPressed(37)
+    Console.WriteLine(""tabs="" + tabs.SelectedIndex.ToString() + "","" + tabs.Changes.ToString())
     return 0
 }";
 
-        private const string Expected = "num=100,2\nslider=28,2\ntree1=Root,1\ntree2=Child,2\n";
+        private const string Expected = "num=100,2\nslider=28,2\ntree1=Root,1\ntree2=Child,2\ntabs=0,2\n";
 
         [Fact]
         public void Retained_DesignerControls_Events_Evaluator()

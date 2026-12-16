@@ -161,6 +161,22 @@ public static class DesignCodec
                 case DesignItemKind.TreeView:
                     WriteTreeNodes(s, name, item.Text);
                     break;
+                case DesignItemKind.TabControl:
+                {
+                    var pages = ParseTabPages(item.Text);
+                    var selected = Math.Clamp(item.SelectedIndex, 0, pages.Count - 1);
+                    if (selected != 0)
+                        s.Append("        ").Append(name).Append(".SelectedIndex = ")
+                            .Append(selected.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    for (var p = 0; p < pages.Count; p++)
+                    {
+                        var pageVar = name + "Page" + (p + 1).ToString(CultureInfo.InvariantCulture);
+                        s.Append("        var ").Append(pageVar).Append(" = new Canvas()\n");
+                        s.Append("        ").Append(name).Append(".Add(").Append(Quote(pages[p]))
+                            .Append(", ").Append(pageVar).Append(")\n");
+                    }
+                    break;
+                }
                 case DesignItemKind.Separator:
                     break;
                 default:
@@ -206,7 +222,8 @@ public static class DesignCodec
             // 外观属性：颜色/字号为 0 时省略，保持生成文件干净。
             // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
             var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
-                or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator);
+                or DesignItemKind.TabControl or DesignItemKind.UserControl
+                or DesignItemKind.ProgressBar or DesignItemKind.Separator);
             if (item.Foreground != 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
@@ -244,9 +261,26 @@ public static class DesignCodec
 
             if (childrenMap.TryGetValue(item, out var children))
             {
-                var childParentRef = item.Kind == DesignItemKind.GroupBox ? name + "Content" : name;
-                foreach (var child in children)
-                    WriteItem(child, childParentRef, item.ContentOrigin.X, item.ContentOrigin.Y);
+                if (item.Kind == DesignItemKind.TabControl)
+                {
+                    var pages = ParseTabPages(item.Text);
+                    for (var p = 0; p < pages.Count; p++)
+                    {
+                        var pageVar = name + "Page" + (p + 1).ToString(CultureInfo.InvariantCulture);
+                        foreach (var child in children)
+                        {
+                            var childPage = Math.Clamp(child.TabPageIndex, 0, pages.Count - 1);
+                            if (childPage == p)
+                                WriteItem(child, pageVar, item.ContentOrigin.X, item.ContentOrigin.Y);
+                        }
+                    }
+                }
+                else
+                {
+                    var childParentRef = item.Kind == DesignItemKind.GroupBox ? name + "Content" : name;
+                    foreach (var child in children)
+                        WriteItem(child, childParentRef, item.ContentOrigin.X, item.ContentOrigin.Y);
+                }
             }
         }
 
@@ -290,6 +324,8 @@ public static class DesignCodec
         var currentName = "";
         var varMap = new Dictionary<string, DesignItem>(StringComparer.Ordinal);
         var treeNodes = new Dictionary<string, (DesignItem Tree, int Depth)>(StringComparer.Ordinal);
+        var tabPages = new Dictionary<string, (DesignItem Owner, int PageIndex)>(StringComparer.Ordinal);
+        var tabPageCounts = new Dictionary<DesignItem, int>();
 
         void ShiftSubtree(DesignItem item, int dx, int dy)
         {
@@ -382,7 +418,8 @@ public static class DesignCodec
                         Minimum = 0,
                         Maximum = kind == DesignItemKind.NumericUpDown ? 100 : 1,
                         Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
-                            or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator),
+                            or DesignItemKind.TabControl or DesignItemKind.UserControl
+                            or DesignItemKind.ProgressBar or DesignItemKind.Separator),
                     };
                     doc.Add(item);
                     varMap[name] = item;
@@ -436,7 +473,17 @@ public static class DesignCodec
                 {
                     var parentVar = line.Substring(0, marker).Trim();
                     var childVar = line.Substring(open + 1, close - open - 1).Trim();
-                    if (varMap.TryGetValue(parentVar, out var parent) &&
+                    if (tabPages.TryGetValue(parentVar, out var pageInfo) &&
+                        varMap.TryGetValue(childVar, out var pageChild) &&
+                        !ReferenceEquals(pageInfo.Owner, pageChild) &&
+                        !DesignDocument.IsDescendantOf(pageInfo.Owner, pageChild))
+                    {
+                        pageChild.Parent = pageInfo.Owner;
+                        pageChild.TabPageIndex = pageInfo.PageIndex;
+                        var origin = pageInfo.Owner.ContentOrigin;
+                        ShiftSubtree(pageChild, origin.X, origin.Y);
+                    }
+                    else if (varMap.TryGetValue(parentVar, out var parent) &&
                         varMap.TryGetValue(childVar, out var child) &&
                         !ReferenceEquals(parent, child) &&
                         !DesignDocument.IsDescendantOf(parent, child))
@@ -479,6 +526,26 @@ public static class DesignCodec
                     var value = AfterEquals(line);
                     if (!line.Contains(".Content = ") || value.StartsWith("\""))
                         current.Text = Unquote(value);
+                }
+                else if (line.Contains(".Add(") && current.Kind == DesignItemKind.TabControl)
+                {
+                    // TabControl 页签：tabControl1.Add("Header", tabControl1Page1)。
+                    var header = StringArg(line);
+                    var lastQuote = line.LastIndexOf('"');
+                    var close = line.LastIndexOf(')');
+                    var comma = lastQuote >= 0 ? line.IndexOf(',', lastQuote + 1) : -1;
+                    if (comma > lastQuote && close > comma)
+                    {
+                        var pageVar = line.Substring(comma + 1, close - comma - 1).Trim();
+                        tabPageCounts.TryGetValue(current, out var pageIndex);
+                        if (header.Length == 0)
+                            header = "Tab " + (pageIndex + 1).ToString(CultureInfo.InvariantCulture);
+                        if (current.Text.Length > 0)
+                            current.Text += ";";
+                        current.Text += header;
+                        tabPages[pageVar] = (current, pageIndex);
+                        tabPageCounts[current] = pageIndex + 1;
+                    }
                 }
                 else if (line.Contains(".SelectedIndex = "))
                 {
@@ -592,6 +659,12 @@ public static class DesignCodec
             }
         }
 
+        foreach (var item in doc.Items)
+        {
+            if (item.Kind == DesignItemKind.TabControl && string.IsNullOrWhiteSpace(item.Text))
+                item.Text = "Tab 1";
+        }
+
         return doc;
     }
 
@@ -611,8 +684,27 @@ public static class DesignCodec
         "Slider" => DesignItemKind.Slider,
         "Separator" => DesignItemKind.Separator,
         "TreeView" => DesignItemKind.TreeView,
+        "TabControl" => DesignItemKind.TabControl,
         _ => DesignItemKind.Button,
     };
+
+    /// <summary>解析 TabControl 页签标题：';' 分隔；结果至少包含 1 页。</summary>
+    internal static List<string> ParseTabPages(string? text)
+    {
+        var pages = new List<string>();
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            foreach (var raw in text.Split(';'))
+            {
+                var header = raw.Trim();
+                if (header.Length > 0)
+                    pages.Add(header);
+            }
+        }
+        if (pages.Count == 0)
+            pages.Add("Tab 1");
+        return pages;
+    }
 
     /// <summary>解析 TreeView 节点文本：';' 分隔，前导 '>' 数量表示层级。</summary>
     internal static List<(int Depth, string Header)> ParseTreeNodes(string? spec)

@@ -447,6 +447,13 @@ namespace DesignerDemo
     关系与相对坐标，并拒绝移入自身/后代形成环。画布或文档大纲右键提供「选择父容器」与
     「父容器 > 移出到窗体 / 移入 容器名」；拖动控件或容器到另一容器内容区时按中心点
     自动改父级并保持屏幕位置；删除/复制粘贴/撤销重做与子树一起处理。
+  - TabControl 多页签容器：工具箱 `TabControl` 的页签标题用 `;` 分隔（`Pages`，至少 1 页），
+    `SelectedIndex` 为当前页；设计画布只显示选中页的控件，文档大纲/右键选中隐藏页的控件时
+    自动切到对应页。每页生成独立 `Canvas`（`tabControl.Add("标题", tabControlPageN)`），
+    子控件按所属页生成到对应页 `Children.Add`；支持嵌套容器、工具箱添加、拖动改父级、
+    复制粘贴/删除子树与属性面板父容器切换；`.Design.co` 往返保留页标题、选中页和各页
+    子控件（相对坐标按顶部 28px 页签条换算）。运行时新增 `SelectedIndexChanged` 事件与
+    背景色支持。
   - 控件补全：工具箱新增 `NumericUpDown`（Minimum/Maximum/Value，`ValueChanged`）、
     `ProgressBar`（Value 0..1）、`Slider`（Minimum/Maximum/Value/IsInteger/Label，`ValueChanged`）、
     `TreeView`（Nodes 文本用 `;` 分隔、前导 `>` 表示层级，`SelectedChanged`）与 `Separator`；
@@ -507,6 +514,7 @@ namespace DesignerDemo
 | R9.6 | ✅ Dock/Anchor：设计器属性编辑、`.Design.co` 往返、画布停靠预览与锚定图示、根 `Canvas` 停靠/锚定运行时布局（2026-12-16） |
 | R9.7 | ✅ 设计器控件补全：NumericUpDown/ProgressBar/Slider/Separator/TreeView 工具箱/属性/预览/事件/`.Design.co` 往返；运行时新增 `ValueChanged`/`SelectedChanged` 事件与自定义外观支持（2026-12-16） |
 | R9.8 | ✅ 父容器：属性面板 `Parent` 下拉切换（保持屏幕位置、自动环检测）、右键「选择父容器 / 移入移出」、跨容器拖动自动改父级、`.Design.co` 父子关系往返（2026-12-16） |
+| R9.9 | ✅ TabControl：设计器多页签容器（页签标题/SelectedIndex/每页独立 Canvas/隐藏页预览切换/嵌套与父容器操作/`.Design.co` 往返）；运行时 `SelectedIndexChanged` 与背景色支持（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 
