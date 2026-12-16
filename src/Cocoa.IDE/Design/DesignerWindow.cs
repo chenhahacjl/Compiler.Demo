@@ -53,6 +53,32 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _backgroundBox = new();
     private readonly TextBox _fontSizeBox = new();
     private readonly TextBox _tabIndexBox = new();
+    private readonly ComboBox _dockBox = new() { FontSize = 12 };
+    private readonly ComboBox _anchorBox = new() { FontSize = 12 };
+    private bool _syncingLayoutEditors;
+    private readonly Dictionary<int, (int X, int Y, int W, int H)> _displayBounds = new();
+
+    private static readonly string[] DockLabels = { "None", "Top", "Bottom", "Left", "Right", "Fill" };
+
+    private static readonly (string Label, int Value)[] AnchorPresets =
+    {
+        ("Top, Left", 5),
+        ("Top, Right", 9),
+        ("Bottom, Left", 6),
+        ("Bottom, Right", 10),
+        ("Top, Bottom", 3),
+        ("Left, Right", 12),
+        ("Top, Bottom, Left", 7),
+        ("Top, Bottom, Right", 11),
+        ("Top, Left, Right", 13),
+        ("Bottom, Left, Right", 14),
+        ("Top, Bottom, Left, Right", 15),
+        ("Top", 1),
+        ("Bottom", 2),
+        ("Left", 4),
+        ("Right", 8),
+        ("None", 0),
+    };
     private Control _foregroundEditor = null!;
     private Control _backgroundEditor = null!;
     private readonly Dictionary<TextBox, Border> _colorSwatches = new();
@@ -585,6 +611,11 @@ public sealed class DesignerView : UserControl
         _foregroundEditor = BuildColorEditor(_foregroundBox);
         _backgroundEditor = BuildColorEditor(_backgroundBox);
         _formBackgroundEditor = BuildColorEditor(_formBackgroundBox);
+
+        _dockBox.ItemsSource = DockLabels;
+        _anchorBox.ItemsSource = AnchorPresets.Select(p => p.Label).ToArray();
+        _dockBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
+        _anchorBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
         foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
@@ -1319,6 +1350,85 @@ public sealed class DesignerView : UserControl
         _status.Text = $"Tab 顺序：已设置 {_tabOrderVisited.Count}/{order.Count}（Esc 退出）";
     }
 
+    /// <summary>
+    /// 计算画布上每个控件的显示矩形：DockStyle 按运行时 Canvas 规则重新排布，
+    /// 停靠容器里的子控件随父容器的显示位置平移；Anchor 在设计期不改变位置。
+    /// </summary>
+    private void ComputeDisplayBounds()
+    {
+        _displayBounds.Clear();
+        var rootContent = (X: 0, Y: 0, W: _doc.Width, H: _doc.Height);
+        var rootDelta = (DX: 0, DY: 0);
+        var contentRects = new Dictionary<DesignItem, (int X, int Y, int W, int H)>();
+        var deltas = new Dictionary<DesignItem, (int DX, int DY)>();
+
+        for (var i = 0; i < _doc.Count; i++)
+        {
+            var item = _doc[i];
+            var parent = item.Parent != null && _doc.IndexOf(item.Parent) >= 0 ? item.Parent : null;
+            var content = parent == null
+                ? rootContent
+                : contentRects.TryGetValue(parent, out var cr) ? cr : rootContent;
+            var delta = parent == null
+                ? rootDelta
+                : deltas.TryGetValue(parent, out var d) ? d : rootDelta;
+
+            int x, y, w, h;
+            if (item.Dock != DesignDockStyle.None)
+            {
+                switch (item.Dock)
+                {
+                    case DesignDockStyle.Top:
+                        x = content.X; y = content.Y; w = content.W; h = item.Height;
+                        content = (content.X, content.Y + h, content.W, Math.Max(0, content.H - h));
+                        break;
+                    case DesignDockStyle.Bottom:
+                        h = item.Height;
+                        x = content.X; y = content.Y + Math.Max(0, content.H - h); w = content.W;
+                        content = (content.X, content.Y, content.W, Math.Max(0, content.H - h));
+                        break;
+                    case DesignDockStyle.Left:
+                        x = content.X; y = content.Y; w = item.Width; h = content.H;
+                        content = (content.X + w, content.Y, Math.Max(0, content.W - w), content.H);
+                        break;
+                    case DesignDockStyle.Right:
+                        w = item.Width;
+                        x = content.X + Math.Max(0, content.W - w); y = content.Y; h = content.H;
+                        content = (content.X, content.Y, Math.Max(0, content.W - w), content.H);
+                        break;
+                    default: // Fill
+                        x = content.X; y = content.Y; w = content.W; h = content.H;
+                        break;
+                }
+                if (parent == null) rootContent = content;
+                else contentRects[parent] = content;
+            }
+            else
+            {
+                x = item.Left + delta.DX;
+                y = item.Top + delta.DY;
+                w = item.Width;
+                h = item.Height;
+            }
+
+            _displayBounds[i] = (x, y, w, h);
+            deltas[item] = (x - item.Left, y - item.Top);
+            if (item.Kind == DesignItemKind.GroupBox)
+                contentRects[item] = (x + 8, y + 24, Math.Max(0, w - 16), Math.Max(0, h - 32));
+            else if (item.Kind == DesignItemKind.Panel)
+                contentRects[item] = (x, y, w, h);
+        }
+    }
+
+    private (int X, int Y, int W, int H) DisplayRect(int index)
+    {
+        if (index >= 0 && index < _doc.Count && _displayBounds.TryGetValue(index, out var rect))
+            return rect;
+        if (index < 0 || index >= _doc.Count) return (0, 0, 0, 0);
+        var item = _doc[index];
+        return (item.Left, item.Top, item.Width, item.Height);
+    }
+
     /// <summary>在画布上为每个可聚焦控件画一个编号徽标（不拦截鼠标）。</summary>
     private void RebuildTabBadges()
     {
@@ -1347,8 +1457,9 @@ public sealed class DesignerView : UserControl
                     VerticalAlignment = VerticalAlignment.Center,
                 },
             };
-            Canvas.SetLeft(badge, item.Left + 1);
-            Canvas.SetTop(badge, item.Top + 1);
+            var badgeRect = DisplayRect(index);
+            Canvas.SetLeft(badge, badgeRect.X + 1);
+            Canvas.SetTop(badge, badgeRect.Y + 1);
             _canvas.Children.Add(badge);
             _tabBadges[index] = badge;
         }
@@ -1703,6 +1814,20 @@ public sealed class DesignerView : UserControl
         Refresh();
     }
 
+    private void OnLayoutEditorChanged()
+    {
+        if (_syncingLayoutEditors || _applyingProperties) return;
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        ApplyProperties();
+    }
+
+    private static int AnchorPresetIndex(int anchor)
+    {
+        for (var i = 0; i < AnchorPresets.Length; i++)
+            if (AnchorPresets[i].Value == anchor) return i;
+        return 0;
+    }
+
     private void ApplyProperties()
     {
         if (_primary < 0 || _primary >= _doc.Count) { _status.Text = "no selection"; return; }
@@ -1736,6 +1861,10 @@ public sealed class DesignerView : UserControl
             item.Top = origin.Y + ParseInt(_topBox.Text, item.Top - origin.Y);
             item.Width = Math.Max(16, ParseInt(_wBox.Text, item.Width));
             item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
+            if (_dockBox.SelectedIndex >= 0 && _dockBox.SelectedIndex <= 5)
+                item.Dock = (DesignDockStyle)_dockBox.SelectedIndex;
+            if (_anchorBox.SelectedIndex >= 0 && _anchorBox.SelectedIndex < AnchorPresets.Length)
+                item.Anchor = AnchorPresets[_anchorBox.SelectedIndex].Value;
             item.Text = _textBox.Text ?? "";
             item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
             item.Command = _commandBox.Text?.Trim() ?? "";
@@ -1838,19 +1967,21 @@ public sealed class DesignerView : UserControl
         _guideLines.Clear();
         _marqueeActive = false;
         _marqueeRect = null;
+        ComputeDisplayBounds();
 
         for (var i = 0; i < _doc.Count; i++)
         {
             var index = i;
             var item = _doc[i];
+            var rect = DisplayRect(i);
             var preview = new DesignItemPreview(item)
             {
-                Width = item.Width,
-                Height = item.Height,
+                Width = rect.W,
+                Height = rect.H,
                 IsSelected = _selection.Contains(i),
             };
-            Canvas.SetLeft(preview, item.Left);
-            Canvas.SetTop(preview, item.Top);
+            Canvas.SetLeft(preview, rect.X);
+            Canvas.SetTop(preview, rect.Y);
             preview.PointerPressed += (_, e) => OnItemPressed(index, preview, e);
             preview.PointerMoved += (_, e) => { if (_dragActive) UpdateDrag(e); };
             preview.PointerEntered += (_, _) => preview.IsHovered = true;
@@ -1930,6 +2061,18 @@ public sealed class DesignerView : UserControl
             : "";
         UpdateColorSwatch(_foregroundBox);
         UpdateColorSwatch(_backgroundBox);
+        _syncingLayoutEditors = true;
+        try
+        {
+            _dockBox.SelectedIndex = item.Dock is >= DesignDockStyle.None and <= DesignDockStyle.Fill
+                ? (int)item.Dock
+                : 0;
+            _anchorBox.SelectedIndex = AnchorPresetIndex(item.Anchor);
+        }
+        finally
+        {
+            _syncingLayoutEditors = false;
+        }
         RefreshPropertyGrid();
     }
 
@@ -1961,6 +2104,10 @@ public sealed class DesignerView : UserControl
                 item.Parent != null ? "相对父容器内容区上边距（像素）。" : "相对窗体客户区上边距（像素）。"));
             rows.Add(("Width", _wBox, "控件宽度（像素）。"));
             rows.Add(("Height", _hBox, "控件高度（像素）。"));
+            rows.Add(("Anchor", _anchorBox,
+                "锚定边（WinForms AnchorStyles；容器尺寸变化时按锚定边移动/拉伸）。"));
+            rows.Add(("Dock", _dockBox,
+                "停靠方式（WinForms DockStyle；由父容器/窗体布局引擎处理）。"));
             rows.Add(("Background", _backgroundEditor,
                 item.Kind == DesignItemKind.Panel
                     ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
@@ -2797,6 +2944,11 @@ public sealed class DesignerView : UserControl
     private void UpdateDrag(PointerEventArgs e)
     {
         if (_selection.Count == 0 || !_dragOrig.ContainsKey(_primary)) return;
+        if (_primary >= 0 && _primary < _doc.Count && _doc[_primary].Dock != DesignDockStyle.None)
+        {
+            _status.Text = "Dock 控件由布局定位（将 Dock 设为 None 后可拖动）";
+            return;
+        }
         var p = e.GetPosition(_canvas);
         var dx = p.X - _dragStart.X;
         var dy = p.Y - _dragStart.Y;
@@ -2816,12 +2968,19 @@ public sealed class DesignerView : UserControl
         {
             var i = pair.Key;
             if (i < 0 || i >= _doc.Count || i >= _borders.Count) continue;
+            if (_doc[i].Dock != DesignDockStyle.None) continue;
             var left = Math.Max(0, pair.Value.X + ddx);
             var top = Math.Max(0, pair.Value.Y + ddy);
             _doc[i].Left = left;
             _doc[i].Top = top;
-            Canvas.SetLeft(_borders[i], left);
-            Canvas.SetTop(_borders[i], top);
+        }
+
+        ComputeDisplayBounds();
+        for (var i = 0; i < _doc.Count && i < _borders.Count; i++)
+        {
+            var rect = DisplayRect(i);
+            Canvas.SetLeft(_borders[i], rect.X);
+            Canvas.SetTop(_borders[i], rect.Y);
         }
 
         UpdateHandles();
@@ -2967,11 +3126,11 @@ public sealed class DesignerView : UserControl
     private void PositionHandleSet(int index)
     {
         if (!_handleSets.TryGetValue(index, out var set)) return;
-        var item = _doc[index];
+        var rect = DisplayRect(index);
         var primary = index == _primary;
         for (var i = 0; i < set.Length; i++)
         {
-            var (x, y) = HandlePosition(item, i);
+            var (x, y) = HandlePosition(rect.X, rect.Y, rect.W, rect.H, i);
             Canvas.SetLeft(set[i], x - 3.5);
             Canvas.SetTop(set[i], y - 3.5);
             set[i].Background = primary ? Brushes.White : HandleFill;
@@ -3012,12 +3171,12 @@ public sealed class DesignerView : UserControl
         return set;
     }
 
-    private static (double X, double Y) HandlePosition(DesignItem item, int handle)
+    private static (double X, double Y) HandlePosition(int x, int y, int width, int height, int handle)
     {
-        var left = (double)item.Left;
-        var top = (double)item.Top;
-        var right = left + item.Width;
-        var bottom = top + item.Height;
+        var left = (double)x;
+        var top = (double)y;
+        var right = left + width;
+        var bottom = top + height;
         var cx = (left + right) / 2;
         var cy = (top + bottom) / 2;
         return handle switch
@@ -3096,13 +3255,15 @@ public sealed class DesignerView : UserControl
         item.Width = right - left;
         item.Height = bottom - top;
 
+        ComputeDisplayBounds();
         if (_resizeIndex < _borders.Count)
         {
             var border = _borders[_resizeIndex];
-            border.Width = item.Width;
-            border.Height = item.Height;
-            Canvas.SetLeft(border, item.Left);
-            Canvas.SetTop(border, item.Top);
+            var rect = DisplayRect(_resizeIndex);
+            border.Width = rect.W;
+            border.Height = rect.H;
+            Canvas.SetLeft(border, rect.X);
+            Canvas.SetTop(border, rect.Y);
         }
 
         UpdateHandles();

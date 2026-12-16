@@ -20,6 +20,17 @@ public enum DesignItemKind
     UserControl = 10,
 }
 
+/// <summary>WinForms DockStyle 数值与运行时 System.UI.DockStyle 对齐。</summary>
+public enum DesignDockStyle
+{
+    None = 0,
+    Top = 1,
+    Bottom = 2,
+    Left = 3,
+    Right = 4,
+    Fill = 5,
+}
+
 /// <summary>设计期控件快照（对应 Co 侧 DesignItem）。</summary>
 public sealed class DesignItem
 {
@@ -79,6 +90,15 @@ public sealed class DesignItem
     /// <summary>字号（像素；0 = 主题默认 15）。</summary>
     public double FontSize { get; set; }
 
+    /// <summary>WinForms DockStyle：None/Top/Bottom/Left/Right/Fill。</summary>
+    public DesignDockStyle Dock { get; set; } = DesignDockStyle.None;
+
+    /// <summary>WinForms Anchor 位值：Top=1/Bottom=2/Left=4/Right=8；默认 Top | Left = 5。</summary>
+    public int Anchor { get; set; } = 5;
+
+    /// <summary>是否使用默认布局（Dock=None 且 Anchor=Top|Left）。</summary>
+    public bool HasDefaultLayout => Dock == DesignDockStyle.None && Anchor == 5;
+
     /// <summary>Tab 键焦点顺序（0 起；数字小的先获得焦点）。</summary>
     public int TabIndex { get; set; }
 
@@ -137,6 +157,8 @@ public sealed class DesignItem
             Foreground = Foreground,
             Background = Background,
             FontSize = FontSize,
+            Dock = Dock,
+            Anchor = Anchor,
             TabIndex = TabIndex,
             TabIndexSet = TabIndexSet,
         };

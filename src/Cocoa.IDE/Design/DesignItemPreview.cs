@@ -26,6 +26,9 @@ public sealed class DesignItemPreview : Control
     private static readonly IBrush GroupHeaderFill = new SolidColorBrush(Color.FromRgb(45, 45, 48));
     private static readonly IBrush UserControlFill = new SolidColorBrush(Color.FromRgb(38, 48, 62));
     private static readonly IPen UserControlPen = new Pen(new SolidColorBrush(Color.FromRgb(76, 154, 255)), 1);
+    private static readonly IBrush DockAccent = new SolidColorBrush(Color.FromRgb(76, 154, 255));
+    private static readonly IBrush AnchorBadgeBg = new SolidColorBrush(Color.FromArgb(200, 30, 30, 30));
+    private static readonly IBrush AnchorDot = new SolidColorBrush(Color.FromRgb(255, 209, 102));
     private static readonly IPen ContainerPen = new Pen(
         new SolidColorBrush(Color.FromRgb(140, 140, 140)), 1, new DashStyle(new double[] { 3, 2 }, 0));
     private static readonly Typeface Face = new("Segoe UI");
@@ -175,6 +178,12 @@ public sealed class DesignItemPreview : Control
                 break;
         }
 
+        if (_item.Dock != DesignDockStyle.None)
+            DrawDockAccent(context, w, h);
+
+        if (IsSelected && _item.Anchor != 5)
+            DrawAnchorGlyph(context, w, h);
+
         if (IsSelected)
         {
             context.DrawRectangle(null, SelectionPen, new Rect(1, 1, Math.Max(0, w - 2), Math.Max(0, h - 2)));
@@ -184,6 +193,53 @@ public sealed class DesignItemPreview : Control
             // 悬停：淡蓝色底 + 细边框，明确“可以点选/拖动”。
             context.DrawRectangle(HoverTint, HoverPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
         }
+    }
+
+    /// <summary>停靠边缘的蓝色标记条，便于在设计器里一眼看出 Dock 方向。</summary>
+    private void DrawDockAccent(DrawingContext context, double w, double h)
+    {
+        const double thickness = 3;
+        switch (_item.Dock)
+        {
+            case DesignDockStyle.Top:
+                context.FillRectangle(DockAccent, new Rect(0, 0, w, thickness));
+                break;
+            case DesignDockStyle.Bottom:
+                context.FillRectangle(DockAccent, new Rect(0, Math.Max(0, h - thickness), w, thickness));
+                break;
+            case DesignDockStyle.Left:
+                context.FillRectangle(DockAccent, new Rect(0, 0, thickness, h));
+                break;
+            case DesignDockStyle.Right:
+                context.FillRectangle(DockAccent, new Rect(Math.Max(0, w - thickness), 0, thickness, h));
+                break;
+            case DesignDockStyle.Fill:
+                context.DrawRectangle(null, new Pen(DockAccent, 2), new Rect(1, 1, Math.Max(0, w - 2), Math.Max(0, h - 2)));
+                break;
+        }
+    }
+
+    /// <summary>选中非默认 Anchor 时，在右上角画定位点（类似 WinForms 锚定图示）。</summary>
+    private void DrawAnchorGlyph(DrawingContext context, double w, double h)
+    {
+        const double size = 16;
+        var gx = Math.Max(2, w - size - 3);
+        var gy = 3;
+        if (w < size + 6 || h < size + 6) return;
+        context.FillRectangle(AnchorBadgeBg, new Rect(gx, gy, size, size));
+        var a = _item.Anchor;
+        var left = (a & 4) != 0;
+        var right = (a & 8) != 0;
+        var top = (a & 1) != 0;
+        var bottom = (a & 2) != 0;
+        var p0 = new Point(gx + 4, gy + 4);
+        var p1 = new Point(gx + size - 4, gy + 4);
+        var p2 = new Point(gx + 4, gy + size - 4);
+        var p3 = new Point(gx + size - 4, gy + size - 4);
+        if (left) { context.DrawEllipse(AnchorDot, null, p0, 2, 2); context.DrawEllipse(AnchorDot, null, p2, 2, 2); }
+        if (right) { context.DrawEllipse(AnchorDot, null, p1, 2, 2); context.DrawEllipse(AnchorDot, null, p3, 2, 2); }
+        if (top) { context.DrawEllipse(AnchorDot, null, p0, 2, 2); context.DrawEllipse(AnchorDot, null, p1, 2, 2); }
+        if (bottom) { context.DrawEllipse(AnchorDot, null, p2, 2, 2); context.DrawEllipse(AnchorDot, null, p3, 2, 2); }
     }
 
     private static string FirstItem(string text) =>

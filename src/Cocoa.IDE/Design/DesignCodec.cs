@@ -93,6 +93,10 @@ public static class DesignCodec
             s.Append("        ").Append(name).Append(".Top = ").Append(F32(item.Top - originY)).Append('\n');
             s.Append("        ").Append(name).Append(".Width = ").Append(F32(item.Width)).Append('\n');
             s.Append("        ").Append(name).Append(".Height = ").Append(F32(item.Height)).Append('\n');
+            if (item.Dock != DesignDockStyle.None)
+                s.Append("        ").Append(name).Append(".DockStyle = DockStyle.").Append(item.Dock).Append('\n');
+            if (item.Anchor != 5)
+                s.Append("        ").Append(name).Append(".Anchor = ").Append(AnchorExpr(item.Anchor)).Append('\n');
 
             switch (item.Kind)
             {
@@ -399,6 +403,14 @@ public static class DesignCodec
                 {
                     current.SelectedIndex = ParseInt(AfterEquals(line));
                 }
+                else if (line.Contains(".DockStyle = "))
+                {
+                    current.Dock = ParseDock(AfterEquals(line));
+                }
+                else if (line.Contains(".Anchor = "))
+                {
+                    current.Anchor = ParseAnchor(AfterEquals(line));
+                }
                 else if (line.Contains(".Focusable = "))
                 {
                     current.Focusable = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
@@ -534,6 +546,43 @@ public static class DesignCodec
                 return candidate;
         }
         return "None";
+    }
+
+    private static string AnchorExpr(int anchor)
+    {
+        if (anchor == 0) return "AnchorStyles.None";
+        var parts = new List<string>();
+        if ((anchor & 1) != 0) parts.Add("AnchorStyles.Top");
+        if ((anchor & 2) != 0) parts.Add("AnchorStyles.Bottom");
+        if ((anchor & 4) != 0) parts.Add("AnchorStyles.Left");
+        if ((anchor & 8) != 0) parts.Add("AnchorStyles.Right");
+        return string.Join(" | ", parts);
+    }
+
+    private static DesignDockStyle ParseDock(string value)
+    {
+        var name = value.Trim();
+        var dot = name.LastIndexOf('.');
+        if (dot >= 0) name = name.Substring(dot + 1);
+        return name switch
+        {
+            "Top" => DesignDockStyle.Top,
+            "Bottom" => DesignDockStyle.Bottom,
+            "Left" => DesignDockStyle.Left,
+            "Right" => DesignDockStyle.Right,
+            "Fill" => DesignDockStyle.Fill,
+            _ => DesignDockStyle.None,
+        };
+    }
+
+    private static int ParseAnchor(string value)
+    {
+        var result = 0;
+        if (value.Contains("Top", StringComparison.Ordinal)) result |= 1;
+        if (value.Contains("Bottom", StringComparison.Ordinal)) result |= 2;
+        if (value.Contains("Left", StringComparison.Ordinal)) result |= 4;
+        if (value.Contains("Right", StringComparison.Ordinal)) result |= 8;
+        return result;
     }
 
     private static string F32(int value) => "f32(" + value.ToString(CultureInfo.InvariantCulture) + ".0)";

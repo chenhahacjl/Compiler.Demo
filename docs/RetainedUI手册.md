@@ -436,6 +436,12 @@ namespace DesignerDemo
     内容区的坐标。`.Design.co` 生成 `panel.Children.Add(child)`；GroupBox 自动生成内部
     `Canvas` 内容变量（`groupBox.Content = groupBoxContent`），读取时还原绝对坐标与父子关系。
     容器不参与 Tab 顺序与焦点属性；容器背景在画布预览与运行时都生效。
+  - 布局属性：属性面板提供 `Anchor`（锚定边预设，默认 `Top, Left`）与 `Dock`
+    （`None/Top/Bottom/Left/Right/Fill`）。生成 `.DockStyle = DockStyle.Top` /
+    `.Anchor = AnchorStyles.Top | AnchorStyles.Right`（仅写非默认值），读写往返。
+    设计画布按 Dock 预览停靠后的位置与尺寸（边条显示停靠方向），选中非默认 Anchor
+    时显示锚定图示；Dock 控件由布局定位（拖动提示先设为 None）。运行时根 `Canvas`
+    与 `Panel` 采用相同的 Dock/Anchor 布局规则，窗体缩放时锚定控件跟随/拉伸。
   - UserControl：解决方案树右键「添加 > 新建用户控件…」生成 `Name.co`（`extends UserControl`）
     + `Name.Design.co`。运行时 `System.UI.Controls.UserControl` 提供 `Content/Padding/Background`、
     命中测试、子控件布局与焦点遍历（默认不抢焦点，可显式开启）。设计器通过配对 `Name.co`
@@ -488,6 +494,7 @@ namespace DesignerDemo
 | R9.3 | ✅ Tab 顺序：`Control.TabIndex` 稳定排序、设计器点击式编号（工具栏/视图菜单）、`.Design.co` 往返、隐藏/禁用控件运行时跳过（2026-12-16） |
 | R9.4 | ✅ 容器：`Panel`/`GroupBox` 嵌套子控件（工具箱添加、文档大纲层级、拖动/删除/复制粘贴子树、相对坐标属性、`.Design.co` 往返）、Panel/GroupBox 背景绘制（2026-12-16） |
 | R9.5 | ✅ UserControl：运行时 `UserControl`（Content/Padding/Background/命中/焦点）、新建用户控件模板、基类识别与根属性/事件、项目内用户控件自动进入工具箱、窗体引用与 `.Design.co` 往返（2026-12-16） |
+| R9.6 | ✅ Dock/Anchor：设计器属性编辑、`.Design.co` 往返、画布停靠预览与锚定图示、根 `Canvas` 停靠/锚定运行时布局（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 
@@ -576,7 +583,7 @@ WinForms 形态的布局入口，容器仍由自身 `Measure/Arrange` 实现：
 | `Layout` 事件 | `protected override OnLayout(LayoutEventArgs)` | `AffectedControl/AffectedProperty` |
 | `DisplayRectangle` | `DisplayRectangle` | 默认 = Bounds；`Window`/`Border` 扣 Padding |
 | `AutoSize` | `AutoSize` | 不参与 Stretch，按内容期望尺寸排列 |
-| `DockStyle` | `DockStyle` | None/Top/Bottom/Left/Right/Fill（默认 `Panel` 消费） |
+| `DockStyle` | `DockStyle` | None/Top/Bottom/Left/Right/Fill（默认 `Panel` 与根 `Canvas` 消费） |
 | `AnchorStyles` | `AnchorStyles`（i32 位值） | `Anchor = AnchorStyles.Top \| AnchorStyles.Left`；默认 Top\|Left |
 
 默认 `Panel` 布局：
@@ -603,8 +610,9 @@ header.Text = "Title"
 w.ResumeLayout()   // 合并为一次布局，触发 OnLayout
 ```
 
-限制：`Dock/Anchor` 目前由默认 `Panel` 布局消费；`StackPanel/Grid/DockPanel` 仍使用各自
-WPF 风格规则。运行中修改 `Window` 边框/状态不会重建 HWND（同 P1）。
+限制：`Dock/Anchor` 目前由默认 `Panel` 与根 `Canvas` 布局消费（设计器生成的窗体根控件即
+`Canvas`）；`StackPanel/Grid/DockPanel` 仍使用各自 WPF 风格规则。运行中修改 `Window`
+边框/状态不会重建 HWND（同 P1）。
 
 ## 12. 绘制与失效（P4）
 
