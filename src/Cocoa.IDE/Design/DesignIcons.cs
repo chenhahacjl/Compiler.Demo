@@ -547,6 +547,34 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.ContextMenuStrip:
+            {
+                var stroke = Accent("#DCDCAA");
+                var box = new Border
+                {
+                    Width = size - 4,
+                    Height = size - 4,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var rows = new StackPanel
+                {
+                    Spacing = 1.5,
+                    Margin = new Thickness(2, 0, 2, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                rows.Children.Add(new Border { Height = 1.5, Background = stroke });
+                rows.Children.Add(new Border { Height = 1.5, Width = 6, HorizontalAlignment = HorizontalAlignment.Left, Background = Accent("#6A6A6A") });
+                rows.Children.Add(new Border { Height = 1.5, Width = 5, HorizontalAlignment = HorizontalAlignment.Left, Background = Accent("#6A6A6A") });
+                box.Child = rows;
+                icon.Children.Add(box);
+                break;
+            }
+
             case DesignItemKind.ToolStrip:
             {
                 var stroke = Accent("#4C9AFF");
@@ -559,6 +587,56 @@ internal static class DesignIcons
                 items.Children.Add(new Border { Width = 5, Height = 7, Background = IconFill, BorderBrush = stroke, BorderThickness = new Thickness(1) });
                 items.Children.Add(new Border { Width = 5, Height = 7, Background = IconFill, BorderBrush = Accent("#6A6A6A"), BorderThickness = new Thickness(1) });
                 icon.Children.Add(items);
+                break;
+            }
+
+            case DesignItemKind.FlowLayoutPanel:
+            {
+                var stroke = Accent("#9CDCFE");
+                var wrap = new WrapPanel
+                {
+                    Width = size - 4,
+                    Height = size - 4,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                for (var i = 0; i < 4; i++)
+                {
+                    wrap.Children.Add(new Border
+                    {
+                        Width = 5,
+                        Height = 5,
+                        Margin = new Thickness(0.5),
+                        Background = IconFill,
+                        BorderBrush = i < 2 ? stroke : Accent("#6A6A6A"),
+                        BorderThickness = new Thickness(1),
+                    });
+                }
+                icon.Children.Add(wrap);
+                break;
+            }
+
+            case DesignItemKind.SplitContainer:
+            {
+                var stroke = Accent("#DCDCAA");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 4,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Border
+                {
+                    Width = 2,
+                    Height = size - 4,
+                    Background = Accent("#4C9AFF"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
                 break;
             }
 

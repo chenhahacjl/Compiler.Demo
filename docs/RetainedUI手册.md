@@ -513,6 +513,22 @@ namespace DesignerDemo
     `ReadOnly/IsEditing/BeginEdit/CommitEdit/CancelEdit/SetCellText/CellValueChanged`）；
     `ListView` 增加 `CheckBoxes`（点击切换 + `ItemChecked`/`IsItemChecked`/`SetItemChecked`）
     与列头点击排序（`SortColumn`/`SortOrder` + `Sort()`）。
+    R9.15 设计器体验升级（IDE 侧）：工具箱按「常用 / 数据 / 菜单与工具栏 / 容器 / 其他 / 用户控件」
+    分组显示，点击分组标题折叠/展开，搜索框按英文名/中文名/分类过滤并忽略折叠状态；
+    `FlowLayoutPanel`、`SplitContainer`、`ContextMenuStrip` 与 R9.14 的 TextBox
+    `Multiline/ReadOnly/PasswordChar`、ListView `CheckBoxes`、DataGridView `ReadOnly`
+    全部接入设计器工具箱、属性编辑、图标、画布预览、`.Design.co` 编解码与代码生成；
+    `ContextMenuStrip` 作为非可视组件生成（不加入画布 `Children`），控件属性页新增
+    `ContextMenu` 下拉绑定，绑定语句统一生成在所有控件创建之后。拖动支持边/中线对齐
+    参考线以及等间距吸附（两控件之间居中、匹配已有相邻间距），并绘制间距段与数值徽标；
+    TabControl 属性页新增 `TabPages` 管理列表（切换当前页、添加、删除、上移/下移/重命名，
+    子控件页号自动重映射，至少保留 1 页），画布上单击页签条也可切换当前页；
+    撤销/重做覆盖属性与窗体编辑、拖动/父容器变更、缩放手柄、页签切换与样式调整，
+    且只在文档内容真正变化时入栈；事件页为已绑定处理器显示代码同步状态（✓/缺失），
+    校验处理器名合法性，Ctrl+S 会先提交聚焦中的事件框，双击缺失处理器可自动补桩并跳转，
+    补桩定位类体时跳过注释/字符串中的大括号并避免 `Form1` 误匹配 `Form12`。
+    回归：`RetainedR915DesignerTests`（工具箱分组/搜索、TabPages 管理、智能参考线与等间距、
+    新控件编解码往返与生成代码编译运行、事件同步/历史快照）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -567,6 +583,7 @@ namespace DesignerDemo
 | R9.12 | ✅ 控件扩展：ListView/DataGridView/MenuStrip/ToolStrip/StatusStrip 运行时交互与事件、工具箱图标、属性/事件编辑、画布预览与 `.Design.co` 往返（2026-12-16） |
 | R9.13 | ✅ IDE 工程体验：新建窗体、文件重命名/删除确认与 `.coproj`/配对窗体/标签/项目属性同步、最近项目摘要与清理失效项、错误列表筛选/排序/去重、调试多标签未保存编译与状态提示（2026-12-16） |
 | R9.14 | ✅ 控件与通用对话框：MessageBox/文件/文件夹/颜色对话框、ContextMenuStrip、MenuStrip 子菜单/分隔线/快捷键提示、TextBox 多行/密码/只读/选区 API、FlowLayoutPanel、SplitContainer、DataGridView 单元格编辑、ListView 排序与复选框（2026-12-16） |
+| R9.15 | ✅ 设计器体验升级：工具箱分组/折叠/搜索、新控件与属性接入模型/编解码/预览/图标/代码生成、ContextMenuStrip 绑定、智能对齐与等间距参考线、TabControl 页签管理、撤销重做去重与事件/代码同步（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

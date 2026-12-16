@@ -61,6 +61,7 @@ public static class DesignCodec
 
         var needSplit = false;
         var needLabel = false;
+        var contextMenuBindings = new List<(string Control, string Menu)>();
 
         // 先序输出控件树：根项加入 canvas，容器子项加入父容器（坐标转为相对内容区）。
         var childrenMap = new Dictionary<DesignItem, List<DesignItem>>();
@@ -135,6 +136,23 @@ public static class DesignCodec
                 case DesignItemKind.Panel:
                 case DesignItemKind.UserControl:
                     break;
+                case DesignItemKind.FlowLayoutPanel:
+                    if (item.FlowDirection != DesignFlowDirection.LeftToRight)
+                        s.Append("        ").Append(name).Append(".FlowDirection = FlowDirection.")
+                            .Append(item.FlowDirection.ToString()).Append('\n');
+                    if (!item.WrapContents)
+                        s.Append("        ").Append(name).Append(".WrapContents = false\n");
+                    break;
+                case DesignItemKind.SplitContainer:
+                    if (!item.SplitVertical)
+                        s.Append("        ").Append(name).Append(".Orientation = Orientation.Horizontal\n");
+                    if (Math.Abs(item.SplitterDistance - 100) > 0.001)
+                        s.Append("        ").Append(name).Append(".SplitterDistance = f32(")
+                            .Append(F32Float(item.SplitterDistance)).Append(")\n");
+                    if (Math.Abs(item.SplitterWidth - 4) > 0.001)
+                        s.Append("        ").Append(name).Append(".SplitterWidth = f32(")
+                            .Append(F32Float(item.SplitterWidth)).Append(")\n");
+                    break;
                 case DesignItemKind.GroupBox:
                     s.Append("        ").Append(name).Append(".Header = ").Append(Quote(item.Text)).Append('\n');
                     s.Append("        var ").Append(name).Append("Content = new Canvas()\n");
@@ -197,6 +215,8 @@ public static class DesignCodec
                     if (!string.IsNullOrWhiteSpace(item.Columns))
                         s.Append("        ").Append(name).Append(".Columns = SplitItems(").Append(Quote(item.Columns)).Append(")\n");
                     s.Append("        ").Append(name).Append(".Items = SplitItems(").Append(Quote(item.Text)).Append(")\n");
+                    if (item.ListCheckBoxes)
+                        s.Append("        ").Append(name).Append(".CheckBoxes = true\n");
                     s.Append("        ").Append(name).Append(".SelectedIndex = ")
                         .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
                     needSplit = true;
@@ -205,6 +225,8 @@ public static class DesignCodec
                     if (!string.IsNullOrWhiteSpace(item.Columns))
                         s.Append("        ").Append(name).Append(".Columns = SplitItems(").Append(Quote(item.Columns)).Append(")\n");
                     s.Append("        ").Append(name).Append(".Rows = SplitItems(").Append(Quote(item.Text)).Append(")\n");
+                    if (item.ReadOnly)
+                        s.Append("        ").Append(name).Append(".ReadOnly = true\n");
                     s.Append("        ").Append(name).Append(".SelectedIndex = ")
                         .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
                     needSplit = true;
@@ -212,6 +234,7 @@ public static class DesignCodec
                 case DesignItemKind.MenuStrip:
                 case DesignItemKind.ToolStrip:
                 case DesignItemKind.StatusStrip:
+                case DesignItemKind.ContextMenuStrip:
                     s.Append("        ").Append(name).Append(".Items = SplitItems(").Append(Quote(item.Text)).Append(")\n");
                     s.Append("        ").Append(name).Append(".SelectedIndex = ")
                         .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -241,11 +264,37 @@ public static class DesignCodec
                 s.Append("        ").Append(name).Append(".TabIndex = ")
                     .Append(item.TabIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
 
+            if (item.Kind == DesignItemKind.TextBox)
+            {
+                if (item.Multiline)
+                    s.Append("        ").Append(name).Append(".Multiline = true\n");
+                if (item.ReadOnly)
+                    s.Append("        ").Append(name).Append(".ReadOnly = true\n");
+                if (!string.IsNullOrEmpty(item.PasswordChar))
+                    s.Append("        ").Append(name).Append(".PasswordChar = '")
+                        .Append(PasswordCharExpr(item.PasswordChar[0])).Append("'\n");
+            }
+
+            if (item.Kind != DesignItemKind.ContextMenuStrip &&
+                !string.IsNullOrWhiteSpace(item.ContextMenuName))
+            {
+                foreach (var candidate in doc.Items)
+                {
+                    if (candidate.Kind != DesignItemKind.ContextMenuStrip) continue;
+                    if (!string.Equals(candidate.Name, item.ContextMenuName, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(fieldNames[candidate], item.ContextMenuName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    contextMenuBindings.Add((name, fieldNames[candidate]));
+                    break;
+                }
+            }
+
             // 设计期属性：只写非默认值，保持生成文件干净（与 WinForms 设计器一致）。
             if (!item.Visible)
                 s.Append("        ").Append(name).Append(".Visible = false\n");
             if (!item.Enabled && item.Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel
-                    or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+                    or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                    or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer))
                 s.Append("        ").Append(name).Append(".IsEnabled = false\n");
             if (item.Checked && item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
                 s.Append("        ").Append(name).Append(".IsChecked = true\n");
@@ -263,7 +312,8 @@ public static class DesignCodec
             // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
             var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
                 or DesignItemKind.TabControl or DesignItemKind.UserControl
-                or DesignItemKind.ProgressBar or DesignItemKind.Separator);
+                or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer);
             if (item.Foreground != 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
@@ -297,7 +347,15 @@ public static class DesignCodec
             if (!string.IsNullOrWhiteSpace(item.Command))
                 s.Append("        ").Append(name).Append(".Command = ").Append(item.Command.Trim()).Append('\n');
 
-            s.Append("        ").Append(parentRef).Append(".Children.Add(").Append(name).Append(")\n");
+            // ContextMenuStrip 是非可视组件：不加入画布，由控件的 ContextMenuStrip 属性持有。
+            if (item.Kind == DesignItemKind.ContextMenuStrip)
+            {
+                // 组件没有画布父级，也不需要 Children.Add。
+            }
+            else
+            {
+                s.Append("        ").Append(parentRef).Append(".Children.Add(").Append(name).Append(")\n");
+            }
 
             if (childrenMap.TryGetValue(item, out var children))
             {
@@ -326,6 +384,11 @@ public static class DesignCodec
 
         foreach (var root in roots)
             WriteItem(root, "canvas", 0, 0);
+
+        // ContextMenuStrip 可能排在控件之后声明，统一在所有控件创建完成后再绑定。
+        foreach (var binding in contextMenuBindings)
+            s.Append("        ").Append(binding.Control).Append(".ContextMenuStrip = ")
+                .Append(binding.Menu).Append('\n');
 
         s.Append('\n');
         s.Append("        ResumeLayout()\n");
@@ -464,7 +527,9 @@ public static class DesignCodec
                         Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
                             or DesignItemKind.TabControl or DesignItemKind.UserControl
                             or DesignItemKind.ProgressBar or DesignItemKind.Separator
-                            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip),
+                            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip
+                            or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer
+                            or DesignItemKind.ContextMenuStrip),
                     };
                     doc.Add(item);
                     varMap[name] = item;
@@ -538,6 +603,14 @@ public static class DesignCodec
                         ShiftSubtree(child, origin.X, origin.Y);
                     }
                 }
+            }
+            else if (line.Contains(".ContextMenuStrip = "))
+            {
+                // ContextMenuStrip 绑定统一生成在 InitializeComponent 末尾，owner 不一定是当前 current。
+                var marker = line.IndexOf(".ContextMenuStrip = ", StringComparison.Ordinal);
+                var ownerName = line.Substring(0, marker).Trim();
+                if (varMap.TryGetValue(ownerName, out var ownerItem))
+                    ownerItem.ContextMenuName = AfterEquals(line).Trim();
             }
             else if (current != null && line.StartsWith(currentName + "."))
             {
@@ -709,6 +782,60 @@ public static class DesignCodec
                 {
                     current.FontSize = ParseF32(AfterEquals(line));
                 }
+                else if (line.Contains(".FlowDirection = FlowDirection."))
+                {
+                    var value = AfterEquals(line);
+                    var dot = value.LastIndexOf('.');
+                    var name = dot >= 0 ? value.Substring(dot + 1).Trim() : value.Trim();
+                    if (Enum.TryParse<DesignFlowDirection>(name, true, out var dir))
+                        current.FlowDirection = dir;
+                }
+                else if (line.Contains(".WrapContents = "))
+                {
+                    current.WrapContents = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".Orientation = Orientation."))
+                {
+                    current.SplitVertical = !AfterEquals(line).Contains("Horizontal", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".SplitterDistance = "))
+                {
+                    current.SplitterDistance = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".SplitterWidth = "))
+                {
+                    current.SplitterWidth = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".Multiline = "))
+                {
+                    current.Multiline = string.Equals(AfterEquals(line), "true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".ReadOnly = "))
+                {
+                    current.ReadOnly = string.Equals(AfterEquals(line), "true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".CheckBoxes = "))
+                {
+                    current.ListCheckBoxes = string.Equals(AfterEquals(line), "true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".PasswordChar = "))
+                {
+                    var value = AfterEquals(line).Trim();
+                    if (value.Length >= 3 && value[0] == '\'')
+                    {
+                        var ch = value[1];
+                        if (ch == '\\' && value.Length >= 4)
+                        {
+                            var esc = value[2];
+                            ch = esc == 'n' ? '\n' : esc == 'r' ? '\r' : esc == 't' ? '\t' : esc;
+                        }
+                        current.PasswordChar = ch.ToString();
+                    }
+                }
+                else if (line.Contains(".ContextMenuStrip = "))
+                {
+                    current.ContextMenuName = AfterEquals(line).Trim();
+                }
                 else if (line.Contains(".Command = "))
                 {
                     current.Command = AfterEquals(line);
@@ -775,6 +902,9 @@ public static class DesignCodec
         "MenuStrip" => DesignItemKind.MenuStrip,
         "ToolStrip" => DesignItemKind.ToolStrip,
         "StatusStrip" => DesignItemKind.StatusStrip,
+        "FlowLayoutPanel" => DesignItemKind.FlowLayoutPanel,
+        "SplitContainer" => DesignItemKind.SplitContainer,
+        "ContextMenuStrip" => DesignItemKind.ContextMenuStrip,
         _ => DesignItemKind.Button,
     };
 
@@ -868,6 +998,17 @@ public static class DesignCodec
         foreach (var parentVar in expanded)
             s.Append("        ").Append(parentVar).Append(".IsExpanded = true\n");
     }
+
+    /// <summary>PasswordChar 的 Co 字符字面量转义（单引号内）。</summary>
+    private static string PasswordCharExpr(char ch) => ch switch
+    {
+        '\\' => "\\\\",
+        '\'' => "\\'",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        '\t' => "\\t",
+        _ => ch.ToString(),
+    };
 
     /// <summary>把控件名规范成合法 Co 标识符（字段名不能为空、不能以数字开头）。</summary>
     private static string FieldName(DesignItem item, int index)
@@ -1095,7 +1236,12 @@ public static class DesignCodec
     }
 
     private static string Quote(string text) =>
-        "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        "\"" + text
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n")
+            .Replace("\t", "\\t") + "\"";
 
     private static string Between(string s, string startToken, string endToken)
     {
@@ -1119,14 +1265,39 @@ public static class DesignCodec
         return i < 0 ? "" : line.Substring(i + 3).Trim();
     }
 
-    private static string Unquote(string text)
+    internal static string Unquote(string text)
     {
         var t = text.Trim();
         if (t.Length >= 2 && t[0] == '"' && t[^1] == '"')
-        {
             t = t.Substring(1, t.Length - 2);
+        if (t.IndexOf('\\') < 0)
+            return t;
+
+        var sb = new StringBuilder(t.Length);
+        for (var i = 0; i < t.Length; i++)
+        {
+            if (t[i] != '\\' || i + 1 >= t.Length)
+            {
+                sb.Append(t[i]);
+                continue;
+            }
+            var next = t[++i];
+            switch (next)
+            {
+                case 'n': sb.Append('\n'); break;
+                case 'r': sb.Append('\r'); break;
+                case 't': sb.Append('\t'); break;
+                case '0': sb.Append('\0'); break;
+                case '\\': sb.Append('\\'); break;
+                case '"': sb.Append('"'); break;
+                case '\'': sb.Append('\''); break;
+                default:
+                    sb.Append('\\');
+                    sb.Append(next);
+                    break;
+            }
         }
-        return t.Replace("\\\\", "\\").Replace("\\\"", "\"");
+        return sb.ToString();
     }
 
     private static string StringArg(string line)

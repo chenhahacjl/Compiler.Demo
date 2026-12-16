@@ -118,7 +118,7 @@ public static class DesignLayout
                 contentRects[item] = (x + 8, y + 24, Math.Max(0, w - 16), Math.Max(0, h - 32));
             else if (item.Kind == DesignItemKind.TabControl)
                 contentRects[item] = (x, y + 28, w, Math.Max(0, h - 28));
-            else if (item.Kind == DesignItemKind.Panel)
+            else if (item.Kind is DesignItemKind.Panel or DesignItemKind.FlowLayoutPanel)
                 contentRects[item] = (x, y, w, h);
         }
         return bounds;

@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\CodeGen\Cocoa.CodeGen.Native\Cocoa.CodeGen.Native.csproj" />
     <ProjectReference Include="..\..\CodeGen\Cocoa.CodeGen.Managed\Cocoa.CodeGen.Managed.csproj" />
     <ProjectReference Include="..\..\CodeGen\Cocoa.CodeGen.ObjectFormat\Cocoa.CodeGen.ObjectFormat.csproj" />
+    <ProjectReference Include="..\..\..\Cocoa.IDE\Cocoa.IDE.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />

@@ -29,6 +29,18 @@ public enum DesignItemKind
     MenuStrip = 19,
     ToolStrip = 20,
     StatusStrip = 21,
+    FlowLayoutPanel = 22,
+    SplitContainer = 23,
+    ContextMenuStrip = 24,
+}
+
+/// <summary>FlowLayoutPanel 流式方向（与运行时 FlowDirection 对齐）。</summary>
+public enum DesignFlowDirection
+{
+    LeftToRight = 0,
+    TopDown = 1,
+    RightToLeft = 2,
+    BottomUp = 3,
 }
 
 /// <summary>WinForms DockStyle 数值与运行时 System.UI.DockStyle 对齐。</summary>
@@ -92,6 +104,36 @@ public sealed class DesignItem
     /// <summary>TextBox 最大字符数（运行时默认 128）。</summary>
     public int MaxLength { get; set; } = 128;
 
+    /// <summary>TextBox 多行模式。</summary>
+    public bool Multiline { get; set; }
+
+    /// <summary>TextBox / DataGridView 只读。</summary>
+    public bool ReadOnly { get; set; }
+
+    /// <summary>TextBox 密码掩码字符（空串 = 不掩码）。</summary>
+    public string PasswordChar { get; set; } = "";
+
+    /// <summary>ListView 每行显示复选框。</summary>
+    public bool ListCheckBoxes { get; set; }
+
+    /// <summary>FlowLayoutPanel 流式方向。</summary>
+    public DesignFlowDirection FlowDirection { get; set; } = DesignFlowDirection.LeftToRight;
+
+    /// <summary>FlowLayoutPanel 是否自动换行/换列（默认 true）。</summary>
+    public bool WrapContents { get; set; } = true;
+
+    /// <summary>SplitContainer 分隔条方向（true = 左右分栏 Vertical，false = 上下分栏 Horizontal）。</summary>
+    public bool SplitVertical { get; set; } = true;
+
+    /// <summary>SplitContainer 分隔条位置（像素）。</summary>
+    public double SplitterDistance { get; set; } = 100;
+
+    /// <summary>SplitContainer 分隔条宽度（像素）。</summary>
+    public double SplitterWidth { get; set; } = 4;
+
+    /// <summary>绑定到该控件的右键菜单名称（ContextMenuStrip.Name；空 = 不绑定）。</summary>
+    public string ContextMenuName { get; set; } = "";
+
     /// <summary>Button 的对话框返回值（None/OK/Cancel/...；None 时不生成）。</summary>
     public string DialogResult { get; set; } = "None";
 
@@ -146,15 +188,21 @@ public sealed class DesignItem
     /// <summary>是否已显式设置 TabIndex（用于 .Design.co 往返；未设置时不生成）。</summary>
     public bool TabIndexSet { get; set; }
 
-    /// <summary>是否可容纳子控件（Panel / GroupBox / TabControl）。</summary>
+    /// <summary>是否可容纳子控件（Panel / GroupBox / TabControl / FlowLayoutPanel）。</summary>
     public bool IsContainer =>
-        Kind is DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl;
+        Kind is DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl
+            or DesignItemKind.FlowLayoutPanel;
 
     /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器、TextBlock、菜单栏/状态栏与纯展示控件不参与）。</summary>
     public bool IsFocusControl =>
         Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
             or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator
-            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip);
+            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip
+            or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer
+            or DesignItemKind.ContextMenuStrip);
+
+    /// <summary>是否是非可视组件（ContextMenuStrip 在运行时单独实例化并由控件右键触发，不加入画布）。</summary>
+    public bool IsComponent => Kind == DesignItemKind.ContextMenuStrip;
 
     /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，TabControl 顶部有 28px 页签条。</summary>
     public (int X, int Y) ContentOrigin => Kind switch
@@ -186,6 +234,9 @@ public sealed class DesignItem
         DesignItemKind.MenuStrip => "MenuStrip",
         DesignItemKind.ToolStrip => "ToolStrip",
         DesignItemKind.StatusStrip => "StatusStrip",
+        DesignItemKind.FlowLayoutPanel => "FlowLayoutPanel",
+        DesignItemKind.SplitContainer => "SplitContainer",
+        DesignItemKind.ContextMenuStrip => "ContextMenuStrip",
         DesignItemKind.UserControl => string.IsNullOrWhiteSpace(CustomType) ? "UserControl" : CustomType,
         _ => "Button",
     };
@@ -212,6 +263,16 @@ public sealed class DesignItem
             Checked = Checked,
             ToolTip = ToolTip,
             MaxLength = MaxLength,
+            Multiline = Multiline,
+            ReadOnly = ReadOnly,
+            PasswordChar = PasswordChar,
+            ListCheckBoxes = ListCheckBoxes,
+            FlowDirection = FlowDirection,
+            WrapContents = WrapContents,
+            SplitVertical = SplitVertical,
+            SplitterDistance = SplitterDistance,
+            SplitterWidth = SplitterWidth,
+            ContextMenuName = ContextMenuName,
             DialogResult = DialogResult,
             Foreground = Foreground,
             Background = Background,
@@ -525,6 +586,9 @@ public sealed class DesignDocument
             DesignItemKind.MenuStrip => "menuStrip",
             DesignItemKind.ToolStrip => "toolStrip",
             DesignItemKind.StatusStrip => "statusStrip",
+            DesignItemKind.FlowLayoutPanel => "flowLayoutPanel",
+            DesignItemKind.SplitContainer => "splitContainer",
+            DesignItemKind.ContextMenuStrip => "contextMenuStrip",
             DesignItemKind.UserControl => UserControlPrefix(customType),
             _ => "button",
         };
@@ -702,6 +766,30 @@ public sealed class DesignDocument
                 item.SelectedIndex = -1;
                 item.Focusable = false;
                 break;
+            case DesignItemKind.FlowLayoutPanel:
+                item.Text = "";
+                item.Width = 320;
+                item.Height = 160;
+                item.Focusable = false;
+                item.FlowDirection = DesignFlowDirection.LeftToRight;
+                item.WrapContents = true;
+                break;
+            case DesignItemKind.SplitContainer:
+                item.Text = "";
+                item.Width = 360;
+                item.Height = 200;
+                item.Focusable = false;
+                item.SplitVertical = true;
+                item.SplitterDistance = 100;
+                item.SplitterWidth = 4;
+                break;
+            case DesignItemKind.ContextMenuStrip:
+                item.Text = "Cut;Copy;Paste";
+                item.Width = 180;
+                item.Height = 104;
+                item.SelectedIndex = -1;
+                item.Focusable = false;
+                break;
         }
 
         AddTree(item);
@@ -748,6 +836,13 @@ public sealed class DesignHistory
     public void Record(DesignDocument doc)
     {
         _undo.Add(doc.Clone());
+        _redo.Clear();
+    }
+
+    /// <summary>直接压入一份已经克隆好的修改前快照（用于“先修改再判断是否有变化”的场景，避免空操作污染撤销栈）。</summary>
+    public void RecordSnapshot(DesignDocument snapshot)
+    {
+        _undo.Add(snapshot.Clone());
         _redo.Clear();
     }
 

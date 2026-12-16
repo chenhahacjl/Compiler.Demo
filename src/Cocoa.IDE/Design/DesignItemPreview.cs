@@ -109,9 +109,31 @@ public sealed class DesignItemPreview : Control
                 break;
 
             case DesignItemKind.TextBox:
+            {
                 context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, w - 1, h - 1));
-                DrawText(context, _item.Text, TextAlignment.Left, w, h, 6, textBrush);
+                var display = _item.Text ?? "";
+                if (!string.IsNullOrEmpty(_item.PasswordChar) && display.Length > 0)
+                    display = new string(_item.PasswordChar[0], display.Length);
+                if (_item.Multiline)
+                {
+                    using (context.PushClip(new Rect(0, 0, w, h)))
+                    {
+                        var lines = display.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                        var lineH = _fontSize * 1.25;
+                        for (var line = 0; line < lines.Length; line++)
+                        {
+                            var y = 4 + line * lineH;
+                            if (y > h) break;
+                            DrawTextAt(context, lines[line], 6, y, textBrush);
+                        }
+                    }
+                }
+                else
+                {
+                    DrawText(context, display, TextAlignment.Left, w, h, 6, textBrush);
+                }
                 break;
+            }
 
             case DesignItemKind.TextBlock:
                 if (_customBackground != null)
@@ -291,7 +313,8 @@ public sealed class DesignItemPreview : Control
                     colCount = Math.Max(colCount, cells.Length);
                     parsedRows.Add(cells);
                 }
-                var colW = Math.Max(1.0, (w - 2) / colCount);
+                var checkW = _item.ListCheckBoxes ? 18.0 : 0.0;
+                var colW = Math.Max(1.0, (w - 2 - checkW) / colCount);
                 var headerH = cols.Count > 0 ? Math.Min(22.0, Math.Max(0.0, h - 2)) : 0.0;
                 var rowH = Math.Max(22.0, _fontSize * 1.2 + 6);
                 using (context.PushClip(new Rect(0, 0, w, h)))
@@ -301,7 +324,7 @@ public sealed class DesignItemPreview : Control
                         context.FillRectangle(GroupHeaderFill, new Rect(1, 1, Math.Max(0, w - 2), headerH));
                         for (var c = 0; c < cols.Count; c++)
                         {
-                            var cx = 1 + c * colW;
+                            var cx = 1 + checkW + c * colW;
                             if (c > 0)
                                 context.FillRectangle(SeparatorLine, new Rect(cx, 1, 1, headerH));
                             using (context.PushClip(new Rect(cx + 1, 1, Math.Max(0, colW - 1), headerH)))
@@ -313,10 +336,16 @@ public sealed class DesignItemPreview : Control
                         var y = 1 + headerH + i * rowH;
                         if (i == _item.SelectedIndex)
                             context.FillRectangle(ListSelectionFill, new Rect(1, y, Math.Max(0, w - 2), rowH));
+                        if (_item.ListCheckBoxes)
+                        {
+                            var boxSize = Math.Min(12.0, Math.Max(0.0, rowH - 8));
+                            var boxY = y + (rowH - boxSize) / 2;
+                            context.DrawRectangle(FrameFill, BorderPen, new Rect(4, boxY, boxSize, boxSize));
+                        }
                         var cells = parsedRows[i];
                         for (var c = 0; c < colCount; c++)
                         {
-                            var cx = 1 + c * colW;
+                            var cx = 1 + checkW + c * colW;
                             if (c > 0)
                                 context.FillRectangle(SeparatorLine, new Rect(cx, y, 1, rowH));
                             if (c < cells.Length && !string.IsNullOrEmpty(cells[c]))
@@ -383,6 +412,12 @@ public sealed class DesignItemPreview : Control
                     }
                 }
                 context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                if (_item.ReadOnly && w > 36 && h > 20)
+                {
+                    var label = "只读";
+                    var labelW = MeasureTextWidth(label, 10);
+                    DrawTextAt(context, label, Math.Max(2, w - labelW - 4), 3, new SolidColorBrush(DisabledTextColor));
+                }
                 break;
             }
 
@@ -393,13 +428,58 @@ public sealed class DesignItemPreview : Control
                 var x = 4.0;
                 for (var i = 0; i < items.Count; i++)
                 {
-                    var iw = Math.Max(40.0, MeasureTextWidth(items[i], _fontSize) + 24);
+                    var raw = items[i];
+                    if (raw == "-")
+                    {
+                        context.FillRectangle(SeparatorLine, new Rect(x + 4, Math.Max(0, h / 2), 1, Math.Max(0, h / 2)));
+                        x += 9;
+                        continue;
+                    }
+                    var label = MenuLabel(raw);
+                    var shortcut = MenuShortcut(raw);
+                    var shown = shortcut.Length > 0 ? label + "  " + shortcut : label;
+                    var iw = Math.Max(40.0, MeasureTextWidth(shown, _fontSize) + 24);
                     if (i == _item.SelectedIndex)
                         context.FillRectangle(ListSelectionFill, new Rect(x, 0, iw, Math.Max(0, h - 1)));
-                    DrawCentered(context, items[i], x, 0, iw, Math.Max(0, h - 1), textBrush);
+                    DrawCentered(context, shown, x, 0, iw, Math.Max(0, h - 1), textBrush);
                     x += iw;
                 }
                 context.FillRectangle(SeparatorLine, new Rect(0, Math.Max(0, h - 1), w, 1));
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.ContextMenuStrip:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var items = DesignCodec.ParseList(_item.Text);
+                var rowH = Math.Max(20.0, _fontSize * 1.2 + 8);
+                var selected = Math.Clamp(_item.SelectedIndex, -1, Math.Max(0, items.Count - 1));
+                using (context.PushClip(new Rect(1, 1, Math.Max(0, w - 2), Math.Max(0, h - 2))))
+                {
+                    for (var i = 0; i < items.Count; i++)
+                    {
+                        var y = 2 + i * rowH;
+                        if (y > h - 2) break;
+                        var raw = items[i];
+                        if (raw == "-")
+                        {
+                            context.FillRectangle(SeparatorLine, new Rect(6, y + rowH / 2, Math.Max(0, w - 12), 1));
+                            continue;
+                        }
+                        if (i == selected)
+                            context.FillRectangle(ListSelectionFill, new Rect(2, y, Math.Max(0, w - 4), rowH));
+                        var label = MenuLabel(raw);
+                        var shortcut = MenuShortcut(raw);
+                        var lineH = _fontSize * 1.2;
+                        DrawTextAt(context, label, 8, y + (rowH - lineH) / 2, textBrush);
+                        if (shortcut.Length > 0)
+                        {
+                            var sw = MeasureTextWidth(shortcut, _fontSize);
+                            DrawTextAt(context, shortcut, Math.Max(8, w - sw - 8), y + (rowH - lineH) / 2, textBrush);
+                        }
+                    }
+                }
                 context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
                 break;
             }
@@ -446,6 +526,42 @@ public sealed class DesignItemPreview : Control
                 context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
                 context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
                 break;
+
+            case DesignItemKind.FlowLayoutPanel:
+                context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
+                context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var flowGlyph = _item.FlowDirection switch
+                {
+                    DesignFlowDirection.TopDown => "↓",
+                    DesignFlowDirection.RightToLeft => "←",
+                    DesignFlowDirection.BottomUp => "↑",
+                    _ => "→",
+                };
+                if (_item.WrapContents) flowGlyph += " ↳";
+                DrawTextAt(context, flowGlyph, 4, 3, textBrush);
+                break;
+
+            case DesignItemKind.SplitContainer:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, null, new Rect(0, 0, w, h));
+                var splitter = Math.Max(2.0, _item.SplitterWidth);
+                if (_item.SplitVertical)
+                {
+                    var d = Math.Clamp(_item.SplitterDistance, 0, Math.Max(0, w - splitter));
+                    context.DrawRectangle(GroupHeaderFill, null, new Rect(d, 0, Math.Min(splitter, w - d), h));
+                    context.DrawRectangle(SeparatorLine, null, new Rect(d, 0, 1, h));
+                    context.DrawRectangle(SeparatorLine, null, new Rect(d + splitter - 1, 0, 1, h));
+                }
+                else
+                {
+                    var d = Math.Clamp(_item.SplitterDistance, 0, Math.Max(0, h - splitter));
+                    context.DrawRectangle(GroupHeaderFill, null, new Rect(0, d, w, Math.Min(splitter, h - d)));
+                    context.DrawRectangle(SeparatorLine, null, new Rect(0, d, w, 1));
+                    context.DrawRectangle(SeparatorLine, null, new Rect(0, d + splitter - 1, w, 1));
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
 
             case DesignItemKind.UserControl:
                 RenderUserControl(context, w, h, textBrush, activeUserControls);
@@ -588,6 +704,42 @@ public sealed class DesignItemPreview : Control
 
     private static string FirstItem(string text) =>
         text.Split(';').FirstOrDefault() ?? "";
+
+    /// <summary>MenuStrip/ContextMenuStrip 条目的显示主文本：`&amp;` 助记符去掉，`&gt;` 子菜单与 `\t` 快捷键截断。</summary>
+    private static string MenuLabel(string raw)
+    {
+        var label = raw;
+        var tab = label.IndexOf('\t');
+        if (tab >= 0) label = label.Substring(0, tab);
+        var gt = label.IndexOf('>');
+        if (gt >= 0) label = label.Substring(0, gt);
+        label = label.Replace("&", "");
+        return label;
+    }
+
+    private static string MenuShortcut(string raw)
+    {
+        var tab = raw.IndexOf('\t');
+        return tab >= 0 ? raw.Substring(tab + 1).Trim() : "";
+    }
+
+    /// <summary>命中 TabControl 顶部页签条中的第几个页签（设计画布点击切换当前页用）；未命中返回 -1。</summary>
+    public static int HitTestTabPage(DesignItem item, double x, double y)
+    {
+        if (item.Kind != DesignItemKind.TabControl) return -1;
+        var stripH = Math.Min(28.0, item.Height);
+        if (x < 0 || y < 0 || y > stripH) return -1;
+        var headers = DesignCodec.ParseTabPages(item.Text);
+        var fontSize = item.FontSize > 0 ? Math.Max(6, item.FontSize) : 13;
+        var tx = 4.0;
+        for (var i = 0; i < headers.Count; i++)
+        {
+            var tw = Math.Max(48.0, MeasureTextWidth(headers[i], fontSize) + 24);
+            if (x >= tx && x < tx + tw) return i;
+            tx += tw;
+        }
+        return -1;
+    }
 
     private void DrawText(DrawingContext context, string text, TextAlignment align,
         double width, double height, double left, IBrush brush)

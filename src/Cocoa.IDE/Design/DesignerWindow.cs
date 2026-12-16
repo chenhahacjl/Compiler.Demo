@@ -99,6 +99,17 @@ public sealed class DesignerView : UserControl
     private readonly CheckBox _enabledBox = new() { Content = "Enabled", IsChecked = true };
     private readonly CheckBox _checkedBox = new() { Content = "Checked" };
     private readonly CheckBox _isIntegerBox = new() { Content = "IsInteger" };
+    private readonly ComboBox _flowDirectionBox = new();
+    private readonly CheckBox _wrapContentsBox = new() { Content = "WrapContents", IsChecked = true };
+    private readonly ComboBox _splitOrientationBox = new();
+    private readonly TextBox _splitterDistanceBox = new();
+    private readonly TextBox _splitterWidthBox = new();
+    private readonly CheckBox _multilineBox = new() { Content = "Multiline" };
+    private readonly CheckBox _readOnlyBox = new() { Content = "ReadOnly" };
+    private readonly TextBox _passwordCharBox = new();
+    private readonly CheckBox _listCheckBoxesBox = new() { Content = "CheckBoxes" };
+    private readonly ComboBox _contextMenuBox = new() { FontSize = 12 };
+    private bool _syncingAuxEditors;
     private string _filePath = "Form1.Design.co";
     private readonly TextBlock _status = new() { Text = "ready" };
 
@@ -161,6 +172,10 @@ public sealed class DesignerView : UserControl
     private TextBlock? _sortLabel;
     private bool _showEvents;
     private readonly Dictionary<string, TextBox> _eventBoxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TextBlock> _eventIndicators = new(StringComparer.OrdinalIgnoreCase);
+    private DesignDocument? _dragBefore;
+    private DesignDocument? _resizeBefore;
+    private DesignDocument? _formResizeBefore;
 
     private ToggleButton? _tabOrderButton;
     private bool _tabOrderMode;
@@ -176,54 +191,24 @@ public sealed class DesignerView : UserControl
         Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
     };
 
-    private static readonly ToolboxEntry[] ToolboxItems =
-    {
-        new("Button", "按钮", DesignItemKind.Button),
-        new("Label", "标签", DesignItemKind.TextBlock),
-        new("TextBox", "文本框", DesignItemKind.TextBox),
-        new("CheckBox", "复选框", DesignItemKind.CheckBox),
-        new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
-        new("ComboBox", "下拉框", DesignItemKind.ComboBox),
-        new("ListBox", "列表框", DesignItemKind.ListBox),
-        new("ListView", "列表视图", DesignItemKind.ListView),
-        new("DataGridView", "数据表格", DesignItemKind.DataGridView),
-        new("NumericUpDown", "数值框", DesignItemKind.NumericUpDown),
-        new("ProgressBar", "进度条", DesignItemKind.ProgressBar),
-        new("Slider", "滑块", DesignItemKind.Slider),
-        new("TreeView", "树形视图", DesignItemKind.TreeView),
-        new("TabControl", "多页签", DesignItemKind.TabControl),
-        new("MenuStrip", "菜单栏", DesignItemKind.MenuStrip),
-        new("ToolStrip", "工具栏", DesignItemKind.ToolStrip),
-        new("StatusStrip", "状态栏", DesignItemKind.StatusStrip),
-        new("Separator", "分隔线", DesignItemKind.Separator),
-        new("Panel", "面板", DesignItemKind.Panel),
-        new("GroupBox", "分组框", DesignItemKind.GroupBox),
-        new("ScrollViewer", "滚动容器", DesignItemKind.ScrollViewer),
-    };
-
-    private List<ToolboxEntry> _toolboxFiltered = new();
-    private readonly List<ToolboxEntry> _toolboxItems = new();
+    private List<DesignToolboxEntry> _toolboxFiltered = new();
+    private readonly List<DesignToolboxEntry> _toolboxItems = new();
+    private readonly HashSet<string> _collapsedToolboxCategories = new(StringComparer.Ordinal);
     private UserControlPreviewResolver? _userControlResolver;
-
-    private sealed record ToolboxEntry(string English, string Chinese, DesignItemKind Kind, string? CustomType = null)
-    {
-        public bool Matches(string query) =>
-            English.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            Chinese.Contains(query, StringComparison.OrdinalIgnoreCase);
-    }
 
     /// <summary>重建工具箱：标准控件 + 项目内发现的 UserControl。</summary>
     private void ReloadToolboxItems()
     {
         _toolboxItems.Clear();
-        _toolboxItems.AddRange(ToolboxItems);
+        _toolboxItems.AddRange(DesignToolbox.StandardEntries);
         _userControlResolver = new UserControlPreviewResolver(_filePath);
         var currentCode = CodeFilePath();
         foreach (var info in UserControlSupport.Discover(_filePath))
         {
             if (currentCode != null && string.Equals(info.CodePath, currentCode, StringComparison.OrdinalIgnoreCase))
                 continue;
-            _toolboxItems.Add(new ToolboxEntry(info.Name, "用户控件", DesignItemKind.UserControl, info.Name));
+            _toolboxItems.Add(new DesignToolboxEntry(info.Name, "用户控件", DesignItemKind.UserControl,
+                info.Name, "用户控件"));
         }
     }
 
@@ -243,6 +228,7 @@ public sealed class DesignerView : UserControl
 
     private static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#4C9AFF"));
     private static readonly IBrush GuideBrush = new SolidColorBrush(Color.Parse("#FFD166"));
+    private static readonly IBrush SpacingGuideBrush = new SolidColorBrush(Color.Parse("#4EC9B0"));
     /// <summary>每个选中控件一套 8 个手柄（多选时每个都显示控制框）。</summary>
     private readonly Dictionary<int, Border[]> _handleSets = new();
     private readonly List<Control> _guideLines = new();
@@ -651,8 +637,17 @@ public sealed class DesignerView : UserControl
         _anchorBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
         _parentBox.SelectionChanged += (_, _) => OnParentEditorChanged();
 
+        _flowDirectionBox.ItemsSource = new[] { "LeftToRight", "TopDown", "RightToLeft", "BottomUp" };
+        _splitOrientationBox.ItemsSource = new[] { "Vertical（左右）", "Horizontal（上下）" };
+        _flowDirectionBox.SelectionChanged += (_, _) => { if (!_syncingAuxEditors) ApplyProperties(); };
+        _splitOrientationBox.SelectionChanged += (_, _) => { if (!_syncingAuxEditors) ApplyProperties(); };
+        _contextMenuBox.SelectionChanged += (_, _) => { if (!_syncingAuxEditors) ApplyProperties(); };
+        _passwordCharBox.Watermark = "如 *（留空 = 不掩码）";
+        _splitterDistanceBox.Watermark = "100";
+        _splitterWidthBox.Watermark = "4";
+
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _columnsBox, _selBox, _minBox, _maxBox, _valueBox, _marginBox, _minWBox, _maxWBox, _minHBox, _maxHBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _columnsBox, _selBox, _minBox, _maxBox, _valueBox, _marginBox, _minWBox, _maxWBox, _minHBox, _maxHBox, _commandBox, _toolTipBox, _maxLengthBox, _passwordCharBox, _splitterDistanceBox, _splitterWidthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -662,7 +657,7 @@ public sealed class DesignerView : UserControl
             };
             box.LostFocus += (_, _) => ApplyProperties();
         }
-        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox, _isIntegerBox })
+        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox, _isIntegerBox, _wrapContentsBox, _multilineBox, _readOnlyBox, _listCheckBoxesBox })
             box.Click += (_, _) => ApplyProperties();
 
         foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formPaddingBox, _formBackgroundBox })
@@ -678,7 +673,7 @@ public sealed class DesignerView : UserControl
 
         _toolbox.ItemContainerTheme = ListItemTheme;
         _hierarchy.ItemContainerTheme = ListItemTheme;
-        _toolbox.ItemTemplate = new FuncDataTemplate<ToolboxEntry>((entry, _) => BuildToolboxRow(entry));
+        _toolbox.ItemTemplate = new FuncDataTemplate<DesignToolboxEntry>((entry, _) => BuildToolboxRow(entry));
         _hierarchy.ItemTemplate = new FuncDataTemplate<OutlineRow>((row, _) => BuildOutlineRow(row));
         _hierarchy.PointerPressed += OnHierarchyPointerPressed;
 
@@ -716,9 +711,20 @@ public sealed class DesignerView : UserControl
 
     private void CommitPendingProperties()
     {
-        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox) return;
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox focused) return;
         // Tab 顺序模式下属性面板可能仍停留在旧值，不能用它覆盖刚设置的顺序。
         if (_tabOrderMode) return;
+        if (_showEvents)
+        {
+            foreach (var pair in _eventBoxes)
+            {
+                if (!ReferenceEquals(pair.Value, focused)) continue;
+                if (_primary >= 0 && _primary < _doc.Count) CommitEvent(pair.Key);
+                else CommitFormEvent(pair.Key);
+                return;
+            }
+            return;
+        }
         if (_primary >= 0 && _primary < _doc.Count) ApplyProperties();
         else ApplyFormProperties();
     }
@@ -853,21 +859,51 @@ public sealed class DesignerView : UserControl
     private void ApplyToolboxFilter()
     {
         var query = _toolboxSearch.Text?.Trim() ?? "";
-        _toolboxFiltered = _toolboxItems
-            .Where(t => query.Length == 0 || t.Matches(query))
-            .ToList();
+        _toolboxFiltered = DesignToolbox.BuildRows(_toolboxItems, query, _collapsedToolboxCategories);
         _toolbox.ItemsSource = _toolboxFiltered;
-        _toolbox.SelectedIndex = _toolboxFiltered.Count > 0 ? 0 : -1;
+        _toolbox.SelectedIndex = DesignToolbox.FirstSelectableIndex(_toolboxFiltered);
     }
 
-    /// <summary>工具箱行：图标 + 英文类型名 + 中文名。</summary>
-    private static Control BuildToolboxRow(ToolboxEntry entry)
+    /// <summary>点击工具箱分组标题折叠/展开该分类。</summary>
+    private void ToggleToolboxCategory(string category)
     {
+        DesignToolbox.ToggleCategory(_collapsedToolboxCategories, category);
+        ApplyToolboxFilter();
+    }
+
+    /// <summary>工具箱行：分组标题或 图标 + 英文类型名 + 中文名。</summary>
+    private Control BuildToolboxRow(DesignToolboxEntry entry)
+    {
+        if (entry.IsHeader)
+        {
+            var collapsed = _collapsedToolboxCategories.Contains(entry.Category);
+            var head = new Border
+            {
+                Height = 24,
+                Background = new SolidColorBrush(Color.Parse("#252526")),
+                Padding = new Thickness(4, 0, 6, 0),
+                Child = new TextBlock
+                {
+                    Text = (collapsed ? "▸ " : "▾ ") + entry.English + " (" + entry.Chinese + ")",
+                    FontSize = 11,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            head.PointerPressed += (_, e) =>
+            {
+                ToggleToolboxCategory(entry.Category);
+                e.Handled = true;
+            };
+            return head;
+        }
+
         var grid = new Grid
         {
             Height = 24,
             ColumnDefinitions = new ColumnDefinitions("24,*,Auto"),
-            Margin = new Thickness(6, 0, 8, 0),
+            Margin = new Thickness(10, 0, 8, 0),
         };
 
         var icon = DesignIcons.Create(entry.Kind);
@@ -969,6 +1005,7 @@ public sealed class DesignerView : UserControl
         if (index >= 0 && index < _toolboxFiltered.Count)
         {
             var entry = _toolboxFiltered[index];
+            if (entry.IsHeader) return;
             Add(entry.Kind, entry.CustomType);
         }
     }
@@ -1052,7 +1089,7 @@ public sealed class DesignerView : UserControl
         row.Children.Add(MakeToolButton(DesignToolIcons.SpaceHorizontal(), "水平间距", () => SpaceEvenly(true)));
         row.Children.Add(MakeToolButton(DesignToolIcons.SpaceVertical(), "垂直间距", () => SpaceEvenly(false)));
         row.Children.Add(MakeSeparator());
-        _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "网格吸附", _snap, ToggleSnap);
+        _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "吸附 / 智能参考线（对齐与等间距）", _snap, ToggleSnap);
         row.Children.Add(_snapButton);
         row.Children.Add(MakeSeparator());
         _tabOrderButton = MakeToolToggle(DesignToolIcons.TabOrder(), "Tab 顺序", false, ToggleTabOrder);
@@ -1221,6 +1258,16 @@ public sealed class DesignerView : UserControl
         _history.Record(_doc);
         foreach (var index in roots)
             _doc.RemoveSubtreeAt(index);
+        // 删除右键菜单组件后清理其他控件上的悬空绑定。
+        var menuNames = new HashSet<string>(
+            _doc.Items.Where(it => it.Kind == DesignItemKind.ContextMenuStrip)
+                .Select(it => it.Name),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var item in _doc.Items)
+        {
+            if (!string.IsNullOrEmpty(item.ContextMenuName) && !menuNames.Contains(item.ContextMenuName))
+                item.ContextMenuName = "";
+        }
         ClearSelection();
         Refresh();
     }
@@ -1267,7 +1314,7 @@ public sealed class DesignerView : UserControl
     {
         _snap = _snapButton?.IsChecked ?? !_snap;
         if (_snapButton != null)
-            ToolTip.SetTip(_snapButton, _snap ? "网格吸附：开" : "网格吸附：关");
+            ToolTip.SetTip(_snapButton, _snap ? "吸附 / 智能参考线：开" : "吸附 / 智能参考线：关");
         _status.Text = _snap ? "snap on" : "snap off";
     }
 
@@ -2089,6 +2136,148 @@ public sealed class DesignerView : UserControl
         return 0;
     }
 
+    /// <summary>判断设计文档自快照以来是否发生变化（按生成代码比较，覆盖所有持久化属性）。</summary>
+    private bool HasDocumentChanged(DesignDocument before) =>
+        !string.Equals(DesignCodec.Write(before), DesignCodec.Write(_doc), StringComparison.Ordinal);
+
+    /// <summary>有变化时才把修改前快照压入撤销栈，避免空操作污染撤销/重做。</summary>
+    private bool CommitHistoryIfChanged(DesignDocument before)
+    {
+        if (!HasDocumentChanged(before)) return false;
+        _history.RecordSnapshot(before);
+        return true;
+    }
+
+    private static Button MakeMiniButton(string content, string tip, Action action, bool enabled = true)
+    {
+        var button = new Button
+        {
+            Content = content,
+            Height = 22,
+            MinHeight = 22,
+            Padding = new Thickness(6, 0, 6, 0),
+            FontSize = 11,
+            IsEnabled = enabled,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(button, tip);
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    /// <summary>TabControl 属性页里的页签管理编辑器：切换当前页 / 添加 / 删除 / 上移 / 下移 / 重命名。</summary>
+    private Control BuildTabPageManager(DesignItem tab)
+    {
+        var pages = DesignTabPages.GetPages(tab);
+        var selected = Math.Clamp(tab.SelectedIndex, 0, pages.Count - 1);
+
+        var list = new ListBox
+        {
+            ItemsSource = pages,
+            SelectedIndex = selected,
+            Height = Math.Min(104, Math.Max(48, pages.Count * 22 + 4)),
+            FontSize = 12,
+        };
+
+        var renameBox = new TextBox
+        {
+            Text = pages[selected],
+            FontSize = 12,
+            Watermark = "页签标题（回车或点重命名）",
+        };
+
+        void SwitchPage(int index)
+        {
+            if (index < 0 || index >= pages.Count || index == tab.SelectedIndex) return;
+            var before = _doc.Clone();
+            tab.SelectedIndex = index;
+            CommitHistoryIfChanged(before);
+            _status.Text = "当前页签：" + pages[index];
+            Refresh();
+        }
+
+        list.SelectionChanged += (_, _) => SwitchPage(list.SelectedIndex);
+
+        var add = MakeMiniButton("＋", "添加页签（追加到末尾并选中）", () =>
+        {
+            var before = _doc.Clone();
+            var index = DesignTabPages.AddPage(_doc, tab);
+            CommitHistoryIfChanged(before);
+            _status.Text = index >= 0 ? "已添加页签：" + DesignTabPages.GetPages(tab)[index] : "无法添加页签";
+            Refresh();
+        });
+
+        var remove = MakeMiniButton("－", "删除当前页签（至少保留 1 页；该页控件移到相邻页）", () =>
+        {
+            var before = _doc.Clone();
+            if (!DesignTabPages.RemovePage(_doc, tab, Math.Clamp(tab.SelectedIndex, 0, pages.Count - 1)))
+            {
+                _status.Text = "至少保留 1 个页签";
+                return;
+            }
+            CommitHistoryIfChanged(before);
+            _status.Text = "已删除页签";
+            Refresh();
+        }, pages.Count > 1);
+
+        var up = MakeMiniButton("↑", "当前页签上移", () =>
+        {
+            var before = _doc.Clone();
+            if (!DesignTabPages.MovePage(_doc, tab, tab.SelectedIndex, tab.SelectedIndex - 1)) return;
+            CommitHistoryIfChanged(before);
+            _status.Text = "页签已上移";
+            Refresh();
+        }, selected > 0);
+
+        var down = MakeMiniButton("↓", "当前页签下移", () =>
+        {
+            var before = _doc.Clone();
+            if (!DesignTabPages.MovePage(_doc, tab, tab.SelectedIndex, tab.SelectedIndex + 1)) return;
+            CommitHistoryIfChanged(before);
+            _status.Text = "页签已下移";
+            Refresh();
+        }, selected < pages.Count - 1);
+
+        void RenameCurrent()
+        {
+            var before = _doc.Clone();
+            var index = Math.Clamp(tab.SelectedIndex, 0, DesignTabPages.GetPages(tab).Count - 1);
+            if (!DesignTabPages.RenamePage(tab, index, renameBox.Text))
+            {
+                _status.Text = "页签名称未变化";
+                return;
+            }
+            CommitHistoryIfChanged(before);
+            _status.Text = "页签已重命名";
+            Refresh();
+        }
+
+        var rename = MakeMiniButton("重命名", "把输入框文字应用到当前页签", RenameCurrent);
+        renameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            RenameCurrent();
+            e.Handled = true;
+        };
+
+        var buttonBar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 2,
+            Children = { add, remove, up, down },
+        };
+        var renameRow = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(rename, Dock.Right);
+        renameRow.Children.Add(rename);
+        renameRow.Children.Add(renameBox);
+
+        return new StackPanel
+        {
+            Spacing = 3,
+            Children = { list, buttonBar, renameRow },
+        };
+    }
+
     private void ApplyProperties()
     {
         if (_primary < 0 || _primary >= _doc.Count) { _status.Text = "no selection"; return; }
@@ -2112,6 +2301,21 @@ public sealed class DesignerView : UserControl
         }
 
         var selectedItem = _doc[_primary];
+        var before = _doc.Clone();
+        var splitterDistance = selectedItem.SplitterDistance;
+        var splitterWidth = selectedItem.SplitterWidth;
+        if (selectedItem.Kind == DesignItemKind.SplitContainer)
+        {
+            if (!TryParseNumber(_splitterDistanceBox.Text, selectedItem.SplitterDistance, out splitterDistance) ||
+                splitterDistance < 0 ||
+                !TryParseNumber(_splitterWidthBox.Text, selectedItem.SplitterWidth, out splitterWidth) ||
+                splitterWidth < 1)
+            {
+                _status.Text = "SplitterDistance 需为非负数字，SplitterWidth 需为不小于 1 的数字";
+                return;
+            }
+        }
+
         if (!TryParseMargin(_marginBox.Text, out var marginL, out var marginT, out var marginR, out var marginB))
         {
             _status.Text = "Margin 格式无效：用 L,T,R,B（也支持单值或 水平,垂直），非负数字";
@@ -2195,7 +2399,6 @@ public sealed class DesignerView : UserControl
         _applyingProperties = true;
         try
         {
-            _history.Record(_doc);
             var item = _doc[_primary];
             if (!string.IsNullOrWhiteSpace(_nameBox.Text)) item.Name = _nameBox.Text!.Trim();
             var origin = item.Parent != null ? item.Parent.ContentOrigin : (X: 0, Y: 0);
@@ -2273,14 +2476,44 @@ public sealed class DesignerView : UserControl
             item.Checked = _checkedBox.IsChecked == true;
             item.ToolTip = _toolTipBox.Text?.Trim() ?? "";
             if (item.Kind == DesignItemKind.TextBox)
+            {
                 item.MaxLength = Math.Max(0, ParseInt(_maxLengthBox.Text, item.MaxLength));
+                item.Multiline = _multilineBox.IsChecked == true;
+                item.ReadOnly = _readOnlyBox.IsChecked == true;
+                var pwd = _passwordCharBox.Text?.Trim() ?? "";
+                item.PasswordChar = pwd.Length > 0 ? pwd.Substring(0, 1) : "";
+            }
+            if (item.Kind == DesignItemKind.DataGridView)
+                item.ReadOnly = _readOnlyBox.IsChecked == true;
+            if (item.Kind == DesignItemKind.ListView)
+                item.ListCheckBoxes = _listCheckBoxesBox.IsChecked == true;
+            if (item.Kind == DesignItemKind.FlowLayoutPanel)
+            {
+                item.FlowDirection = _flowDirectionBox.SelectedIndex is >= 0 and <= 3
+                    ? (DesignFlowDirection)_flowDirectionBox.SelectedIndex
+                    : DesignFlowDirection.LeftToRight;
+                item.WrapContents = _wrapContentsBox.IsChecked == true;
+            }
+            if (item.Kind == DesignItemKind.SplitContainer)
+            {
+                item.SplitVertical = _splitOrientationBox.SelectedIndex != 1;
+                item.SplitterDistance = splitterDistance;
+                item.SplitterWidth = splitterWidth;
+            }
             if (item.Kind == DesignItemKind.Button)
                 item.DialogResult = DesignCodec.NormalizeDialogResult(_dialogResultBox.Text);
+            if (item.Kind != DesignItemKind.ContextMenuStrip)
+            {
+                var choice = _contextMenuBox.SelectedItem as string;
+                item.ContextMenuName = string.IsNullOrEmpty(choice) || choice == "(无)" ? "" : choice;
+            }
             item.Foreground = foreground;
             item.Background = background;
             item.FontSize = fontSize;
+            var changed = CommitHistoryIfChanged(before);
             _status.Text = "applied";
-            Refresh();
+            if (changed)
+                Refresh();
         }
         finally
         {
@@ -2462,6 +2695,13 @@ public sealed class DesignerView : UserControl
         _checkedBox.IsChecked = item.Checked;
         _toolTipBox.Text = item.ToolTip;
         _maxLengthBox.Text = item.MaxLength.ToString(CultureInfo.InvariantCulture);
+        _passwordCharBox.Text = item.PasswordChar;
+        _multilineBox.IsChecked = item.Multiline;
+        _readOnlyBox.IsChecked = item.ReadOnly;
+        _listCheckBoxesBox.IsChecked = item.ListCheckBoxes;
+        _wrapContentsBox.IsChecked = item.WrapContents;
+        _splitterDistanceBox.Text = item.SplitterDistance.ToString("0.####", CultureInfo.InvariantCulture);
+        _splitterWidthBox.Text = item.SplitterWidth.ToString("0.####", CultureInfo.InvariantCulture);
         _dialogResultBox.Text = item.DialogResult;
         _foregroundBox.Text = DesignCodec.ColorToHex(item.Foreground);
         _backgroundBox.Text = DesignCodec.ColorToHex(item.Background);
@@ -2471,16 +2711,45 @@ public sealed class DesignerView : UserControl
         UpdateColorSwatch(_foregroundBox);
         UpdateColorSwatch(_backgroundBox);
         _syncingLayoutEditors = true;
+        _syncingAuxEditors = true;
         try
         {
             _dockBox.SelectedIndex = item.Dock is >= DesignDockStyle.None and <= DesignDockStyle.Fill
                 ? (int)item.Dock
                 : 0;
             _anchorBox.SelectedIndex = AnchorPresetIndex(item.Anchor);
+            _flowDirectionBox.SelectedIndex = (int)item.FlowDirection is >= 0 and <= 3
+                ? (int)item.FlowDirection
+                : 0;
+            _splitOrientationBox.SelectedIndex = item.SplitVertical ? 0 : 1;
+
+            // 右键菜单绑定下拉：列出文档里的 ContextMenuStrip（不含自身）。
+            var menuNames = new List<string> { "(无)" };
+            foreach (var other in _doc.Items)
+            {
+                if (other.Kind != DesignItemKind.ContextMenuStrip) continue;
+                if (ReferenceEquals(other, item)) continue;
+                menuNames.Add(other.Name);
+            }
+            _contextMenuBox.ItemsSource = menuNames;
+            var menuIndex = 0;
+            if (!string.IsNullOrWhiteSpace(item.ContextMenuName))
+            {
+                for (var i = 1; i < menuNames.Count; i++)
+                {
+                    if (string.Equals(menuNames[i], item.ContextMenuName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        menuIndex = i;
+                        break;
+                    }
+                }
+            }
+            _contextMenuBox.SelectedIndex = menuIndex;
         }
         finally
         {
             _syncingLayoutEditors = false;
+            _syncingAuxEditors = false;
         }
         UpdateParentEditor();
         RefreshPropertyGrid();
@@ -2531,7 +2800,8 @@ public sealed class DesignerView : UserControl
                     ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
                     : "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
             if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl
-                    or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+                    or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                    or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer))
             {
                 rows.Add(("FontSize", _fontSizeBox,
                     item.Kind == DesignItemKind.ScrollViewer
@@ -2560,7 +2830,9 @@ public sealed class DesignerView : UserControl
             }
             else if (item.Kind == DesignItemKind.TabControl)
             {
-                rows.Add(("Pages", _textBox, "页签标题，用 ';' 分隔（至少 1 页）。"));
+                rows.Add(("TabPages", BuildTabPageManager(item),
+                    "页签管理：点击切换当前页（画布随之切换）；＋ 添加、－ 删除、↑/↓ 排序、改名。"));
+                rows.Add(("Pages", _textBox, "页签标题，用 ';' 分隔（至少 1 页；也可用上方页签管理增删改排序）。"));
                 rows.Add(("SelectedIndex", _selBox, "当前选中的页签下标（0 起；设计预览与运行时共用）。"));
             }
             else if (item.Kind is DesignItemKind.ListView or DesignItemKind.DataGridView)
@@ -2572,10 +2844,31 @@ public sealed class DesignerView : UserControl
                 rows.Add((item.Kind == DesignItemKind.ListView ? "Items" : "Rows", _textBox,
                     "行数据：';' 分隔多行，单元格用 '|' 分隔（如 A|1;B|2）。"));
                 rows.Add(("SelectedIndex", _selBox, "默认选中行下标（0 起；-1 = 无选中）。"));
+                if (item.Kind == DesignItemKind.ListView)
+                    rows.Add(("CheckBoxes", _listCheckBoxesBox, "每行左侧显示复选框（点击切换并触发 ItemChecked）。"));
+                else
+                    rows.Add(("ReadOnly", _readOnlyBox, "只读：禁止在表格中编辑单元格。"));
             }
-            else if (item.Kind is DesignItemKind.MenuStrip or DesignItemKind.ToolStrip or DesignItemKind.StatusStrip)
+            else if (item.Kind == DesignItemKind.FlowLayoutPanel)
             {
-                rows.Add(("Items", _textBox, "条目文本，用 ';' 分隔（如 File;Edit;View）。"));
+                rows.Add(("FlowDirection", _flowDirectionBox, "流式排列方向：LeftToRight/TopDown/RightToLeft/BottomUp。"));
+                rows.Add(("WrapContents", _wrapContentsBox, "内容超出可用空间时自动换行/换列。"));
+            }
+            else if (item.Kind == DesignItemKind.SplitContainer)
+            {
+                rows.Add(("Orientation", _splitOrientationBox, "分隔条方向：Vertical（左右分栏）/ Horizontal（上下分栏）。"));
+                rows.Add(("SplitterDistance", _splitterDistanceBox, "分隔条位置（像素）。"));
+                rows.Add(("SplitterWidth", _splitterWidthBox, "分隔条宽度（像素，至少 1）。"));
+            }
+            else if (item.Kind is DesignItemKind.MenuStrip or DesignItemKind.ToolStrip
+                     or DesignItemKind.StatusStrip or DesignItemKind.ContextMenuStrip)
+            {
+                rows.Add(("Items", _textBox,
+                    item.Kind == DesignItemKind.MenuStrip
+                        ? "条目用 ';' 分隔；'-' 分隔线；'File>New|Open|-|Exit' 二级子菜单；'\\t' 后为快捷键提示。"
+                        : item.Kind == DesignItemKind.ContextMenuStrip
+                            ? "菜单项用 ';' 分隔；'-' 为分隔线；'\\t' 后为快捷键提示（如 Cut\\tCtrl+X;Copy\\tCtrl+C;-;Paste）。"
+                            : "条目文本，用 ';' 分隔（如 File;Edit;View）。"));
                 rows.Add(("SelectedIndex", _selBox, "默认选中条目下标（0 起；-1 = 无选中）。"));
             }
 
@@ -2606,13 +2899,21 @@ public sealed class DesignerView : UserControl
                 rows.Add(("Checked", _checkedBox, "默认勾选状态（生成 IsChecked = true）。"));
 
             if (item.Kind == DesignItemKind.TextBox)
+            {
+                rows.Add(("Multiline", _multilineBox, "多行输入：Enter 换行，上下键换行移动。"));
+                rows.Add(("ReadOnly", _readOnlyBox, "只读：禁止编辑，仍可选中/复制。"));
+                rows.Add(("PasswordChar", _passwordCharBox, "密码掩码字符（单个字符，如 *；留空 = 不掩码）。"));
                 rows.Add(("MaxLength", _maxLengthBox, "最大字符数（运行时默认 128）。"));
+            }
 
             if (item.Kind == DesignItemKind.Button)
                 rows.Add(("DialogResult", _dialogResultBox,
                     "None/OK/Cancel/Abort/Retry/Ignore/Yes/No；None 时不生成。"));
 
-            if (item.Kind != DesignItemKind.Panel)
+            if (item.Kind != DesignItemKind.ContextMenuStrip)
+                rows.Add(("ContextMenu", _contextMenuBox,
+                    "右键菜单：绑定文档中的 ContextMenuStrip（生成 控件.ContextMenuStrip = contextMenuStrip1）。"));
+            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.FlowLayoutPanel))
                 rows.Add(("ToolTip", _toolTipBox, "鼠标悬停提示（生成 ToolTip）。"));
             if (item.IsFocusControl)
                 rows.Add(("TabIndex", _tabIndexBox, "Tab 键焦点顺序（0 起；数字小的先获得焦点）。"));
@@ -2620,7 +2921,8 @@ public sealed class DesignerView : UserControl
 
             if (item.Kind != DesignItemKind.TextBlock)
             {
-                if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+                if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                        or DesignItemKind.FlowLayoutPanel or DesignItemKind.SplitContainer))
                     rows.Add(("Enabled", _enabledBox, "取消后生成 IsEnabled = false。"));
                 if (item.IsFocusControl)
                     rows.Add(("Focusable", _focusBox,
@@ -2683,6 +2985,8 @@ public sealed class DesignerView : UserControl
     private void RefreshEventGrid()
     {
         _eventBoxes.Clear();
+        _eventIndicators.Clear();
+        var codeText = ReadCodeFileText();
         var rows = new List<(string Name, Control Editor, string Description)>();
         string description;
 
@@ -2695,13 +2999,16 @@ public sealed class DesignerView : UserControl
 
             foreach (var (eventName, eventDescription) in EventsFor(item.Kind))
             {
+                var initialHandler = item.Events.TryGetValue(eventName, out var bound) ? bound : "";
                 var box = new TextBox
                 {
-                    Text = item.Events.TryGetValue(eventName, out var handler) ? handler : "",
+                    Text = initialHandler,
                     Watermark = "函数名，如 " + DefaultHandlerName(item, eventName),
                     FontSize = 12,
                 };
                 var name = eventName;
+                var indicator = CreateEventIndicator(name, codeText, initialHandler);
+                box.TextChanged += (_, _) => UpdateEventIndicator(name, box.Text ?? "", codeText);
                 box.KeyDown += (_, e) =>
                 {
                     if (e.Key != Key.Enter) return;
@@ -2717,17 +3024,22 @@ public sealed class DesignerView : UserControl
                         box.Text = DefaultHandlerName(item, name);
                         CommitEvent(name);
                     }
+                    else if (!CodeHasHandler(ReadCodeFileText(), box.Text!.Trim()))
+                    {
+                        EnsureHandler(box.Text!.Trim());
+                        UpdateEventIndicator(name, box.Text!.Trim());
+                    }
                     NavigateToHandler(box.Text?.Trim());
                     e.Handled = true;
                 }, RoutingStrategies.Tunnel);
                 _eventBoxes[name] = box;
-                rows.Add((eventName, box, eventDescription));
+                rows.Add((eventName, WrapEventEditor(box, indicator), eventDescription));
             }
 
             if (rows.Count == 0)
                 rows.Add(("事件", Hint("该控件暂无事件"), "当前设计模型没有该控件的公开事件。"));
 
-            description = "事件页：只填函数名，生成 `控件.事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
+            description = "事件页：只填函数名，生成 `控件.事件 += 函数名`，签名 (sender: Object, e: EventArgs)。✓ 表示代码文件中已存在该处理器。";
         }
         else
         {
@@ -2737,13 +3049,16 @@ public sealed class DesignerView : UserControl
             var formEvents = _doc.IsUserControl ? UserControlEvents : FormEvents;
             foreach (var (eventName, eventDescription) in formEvents)
             {
+                var initialHandler = _doc.Events.TryGetValue(eventName, out var bound) ? bound : "";
                 var box = new TextBox
                 {
-                    Text = _doc.Events.TryGetValue(eventName, out var handler) ? handler : "",
+                    Text = initialHandler,
                     Watermark = "函数名，如 OnForm" + eventName,
                     FontSize = 12,
                 };
                 var name = eventName;
+                var indicator = CreateEventIndicator(name, codeText, initialHandler);
+                box.TextChanged += (_, _) => UpdateEventIndicator(name, box.Text ?? "", codeText);
                 box.KeyDown += (_, e) =>
                 {
                     if (e.Key != Key.Enter) return;
@@ -2759,11 +3074,16 @@ public sealed class DesignerView : UserControl
                         box.Text = DefaultFormHandlerName(_doc.ClassName, name);
                         CommitFormEvent(name);
                     }
+                    else if (!CodeHasHandler(ReadCodeFileText(), box.Text!.Trim()))
+                    {
+                        EnsureHandler(box.Text!.Trim());
+                        UpdateEventIndicator(name, box.Text!.Trim());
+                    }
                     NavigateToHandler(box.Text?.Trim());
                     e.Handled = true;
                 }, RoutingStrategies.Tunnel);
                 _eventBoxes[name] = box;
-                rows.Add((eventName, box, eventDescription));
+                rows.Add((eventName, WrapEventEditor(box, indicator), eventDescription));
             }
             description = _doc.IsUserControl
                 ? "事件页：UserControl 根事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。"
@@ -2773,6 +3093,83 @@ public sealed class DesignerView : UserControl
         foreach (var row in rows)
             _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
         _propDescription.Text = description;
+    }
+
+    private string? ReadCodeFileText()
+    {
+        var path = CodeFilePath();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+        try
+        {
+            return File.ReadAllText(path);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool CodeHasHandler(string? code, string handler) =>
+        DesignEventCode.HasHandler(code, handler);
+
+    private TextBlock CreateEventIndicator(string eventName, string? codeText, string handler)
+    {
+        var indicator = new TextBlock
+        {
+            FontSize = 10,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 0),
+        };
+        _eventIndicators[eventName] = indicator;
+        UpdateEventIndicator(eventName, handler, codeText);
+        return indicator;
+    }
+
+    private void UpdateEventIndicator(string eventName, string handler, string? codeText = null)
+    {
+        if (!_eventIndicators.TryGetValue(eventName, out var indicator)) return;
+        if (string.IsNullOrWhiteSpace(handler))
+        {
+            indicator.Text = "";
+            ToolTip.SetTip(indicator, null);
+            return;
+        }
+
+        if (codeText == null)
+            codeText = ReadCodeFileText();
+        if (codeText == null)
+        {
+            indicator.Text = "○";
+            indicator.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
+            ToolTip.SetTip(indicator, "代码文件尚未创建：" + handler);
+            return;
+        }
+
+        if (CodeHasHandler(codeText, handler))
+        {
+            indicator.Text = "✓";
+            indicator.Foreground = new SolidColorBrush(Color.Parse("#4EC9B0"));
+            ToolTip.SetTip(indicator, "代码中已存在处理器 " + handler);
+        }
+        else
+        {
+            indicator.Text = "缺失";
+            indicator.Foreground = new SolidColorBrush(Color.Parse("#FFD166"));
+            ToolTip.SetTip(indicator, "代码文件中还没有 " + handler + "，提交时会自动生成空处理器");
+        }
+    }
+
+    private static Control WrapEventEditor(TextBox box, TextBlock indicator)
+    {
+        var grid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+        };
+        box.SetValue(Grid.ColumnProperty, 0);
+        indicator.SetValue(Grid.ColumnProperty, 1);
+        grid.Children.Add(box);
+        grid.Children.Add(indicator);
+        return grid;
     }
 
     private static (string Name, string Description)[] EventsFor(DesignItemKind kind)
@@ -2806,9 +3203,11 @@ public sealed class DesignerView : UserControl
                 break;
             case DesignItemKind.ListView:
                 events.Add(("SelectedIndexChanged", "选中行变化事件（sender: Object, e: EventArgs）。"));
+                events.Add(("ItemChecked", "勾选状态变化事件（CheckBoxes = true 时；sender: Object, e: EventArgs）。"));
                 break;
             case DesignItemKind.DataGridView:
                 events.Add(("SelectionChanged", "选中单元格/行变化事件（sender: Object, e: EventArgs）。"));
+                events.Add(("CellValueChanged", "单元格编辑提交且值变化事件（sender: Object, e: EventArgs）。"));
                 break;
             case DesignItemKind.MenuStrip:
             case DesignItemKind.ToolStrip:
@@ -2816,11 +3215,16 @@ public sealed class DesignerView : UserControl
                 events.Add(("ItemClicked", "点击条目事件（选中变化后触发；sender: Object, e: EventArgs）。"));
                 events.Add(("SelectedIndexChanged", "选中条目变化事件（sender: Object, e: EventArgs）。"));
                 break;
+            case DesignItemKind.ContextMenuStrip:
+                events.Add(("ItemClicked", "点击菜单项事件（sender: Object, e: EventArgs）。"));
+                events.Add(("SelectedIndexChanged", "选中菜单项变化事件（sender: Object, e: EventArgs）。"));
+                break;
         }
 
-        // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/TabControl/ProgressBar/Separator）都有的通用事件。
+        // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/TabControl/ProgressBar/Separator/FlowLayoutPanel）都有的通用事件。
         if (kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
-                or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator))
+                or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                or DesignItemKind.FlowLayoutPanel))
         {
             events.Add(("MouseEnter", "鼠标进入控件（sender: Object, e: EventArgs）。"));
             events.Add(("MouseLeave", "鼠标离开控件（sender: Object, e: EventArgs）。"));
@@ -2886,8 +3290,11 @@ public sealed class DesignerView : UserControl
         DesignItemKind.ListView => "SelectedIndexChanged",
         DesignItemKind.DataGridView => "SelectionChanged",
         DesignItemKind.MenuStrip or DesignItemKind.ToolStrip or DesignItemKind.StatusStrip => "ItemClicked",
+        DesignItemKind.ContextMenuStrip => "ItemClicked",
         _ => null,
     };
+
+    private static bool IsValidIdentifier(string? name) => DesignEventCode.IsValidIdentifier(name);
 
     /// <summary>提交事件处理器名，并在代码文件里自动补一个空处理器（不存在时）。</summary>
     private void CommitEvent(string eventName)
@@ -2899,6 +3306,11 @@ public sealed class DesignerView : UserControl
         var handler = box.Text?.Trim() ?? "";
         var previous = item.Events.TryGetValue(eventName, out var value) ? value : "";
         if (string.Equals(handler, previous, StringComparison.Ordinal)) return;
+        if (handler.Length > 0 && !IsValidIdentifier(handler))
+        {
+            _status.Text = "处理器名无效：需为合法标识符（字母/下划线开头，仅含字母数字下划线）";
+            return;
+        }
 
         _history.Record(_doc);
         if (handler.Length == 0)
@@ -2912,6 +3324,7 @@ public sealed class DesignerView : UserControl
             _status.Text = eventName + " → " + handler;
             EnsureHandler(handler);
         }
+        UpdateEventIndicator(eventName, handler);
     }
 
     private void CommitFormEvent(string eventName)
@@ -2922,6 +3335,11 @@ public sealed class DesignerView : UserControl
         var handler = box.Text?.Trim() ?? "";
         var previous = _doc.Events.TryGetValue(eventName, out var value) ? value : "";
         if (string.Equals(handler, previous, StringComparison.Ordinal)) return;
+        if (handler.Length > 0 && !IsValidIdentifier(handler))
+        {
+            _status.Text = "处理器名无效：需为合法标识符（字母或下划线开头，仅含字母数字下划线）";
+            return;
+        }
 
         _history.Record(_doc);
         if (handler.Length == 0)
@@ -2935,6 +3353,7 @@ public sealed class DesignerView : UserControl
             _status.Text = eventName + " → " + handler;
             EnsureHandler(handler);
         }
+        UpdateEventIndicator(eventName, handler);
     }
 
     /// <summary>双击控件：没有绑定就生成默认处理器（`_btnBack` → `BtnBack_Click`），然后跳到代码。</summary>
@@ -3041,56 +3460,27 @@ public sealed class DesignerView : UserControl
     }
 
     /// <summary>在窗体类的类体内补一个空处理器：private function X(sender: Object, e: EventArgs): void。</summary>
-    private void EnsureHandler(string functionName)
+    private bool EnsureHandler(string functionName)
     {
         var path = CodeFilePath();
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
 
         try
         {
             var code = File.ReadAllText(path);
-            if (code.Contains("function " + functionName + "(", StringComparison.Ordinal))
-                return;
+            if (CodeHasHandler(code, functionName))
+                return true;
+            if (!DesignEventCode.AddHandlerStub(code, _doc.ClassName, functionName, out var updated))
+                return false;
 
-            // 找到窗体 partial class 的类体末尾（不能直接用文件最后一个 '}'，后面可能还有别的类）。
-            var classIndex = code.IndexOf("class " + _doc.ClassName, StringComparison.Ordinal);
-            if (classIndex < 0) return;
-
-            var openIndex = code.IndexOf('{', classIndex);
-            if (openIndex < 0) return;
-
-            var depth = 0;
-            var insertAt = -1;
-            for (var i = openIndex; i < code.Length; i++)
-            {
-                if (code[i] == '{')
-                {
-                    depth++;
-                }
-                else if (code[i] == '}')
-                {
-                    depth--;
-                    if (depth == 0)
-                    {
-                        insertAt = i;
-                        break;
-                    }
-                }
-            }
-
-            if (insertAt < 0) return;
-
-            var newline = code.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            var stub = newline + "    private function " + functionName +
-                       "(sender: Object, e: System.UI.EventArgs): void" + newline +
-                       "    {" + newline + "    }" + newline;
-
-            File.WriteAllText(path, code.Insert(insertAt, stub));
+            File.WriteAllText(path, updated);
             _status.Text = "已在 " + Path.GetFileName(path) + " 生成 " + functionName;
+            return true;
         }
         catch
         {
             // 代码文件不可写时忽略（事件名仍会写入 .Design.co）
+            return false;
         }
     }
 
@@ -3305,7 +3695,7 @@ public sealed class DesignerView : UserControl
         _applyingProperties = true;
         try
         {
-            _history.Record(_doc);
+            var before = _doc.Clone();
             if (!_doc.IsUserControl)
             {
                 var title = _formTitleBox.Text?.Trim();
@@ -3317,7 +3707,8 @@ public sealed class DesignerView : UserControl
             _doc.Padding = padding;
             _doc.Background = background;
             _formTitle.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
-            Refresh();
+            if (CommitHistoryIfChanged(before))
+                Refresh();
         }
         finally
         {
@@ -3482,6 +3873,31 @@ public sealed class DesignerView : UserControl
             return;
         }
 
+        // TabControl 顶部页签条：单击直接切换当前页（画布随之显示该页子控件）。
+        if (e.ClickCount == 1 && _doc[index].Kind == DesignItemKind.TabControl &&
+            e.GetCurrentPoint(border).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+        {
+            var pos = e.GetPosition(border);
+            var page = DesignItemPreview.HitTestTabPage(_doc[index], pos.X, pos.Y);
+            if (page >= 0)
+            {
+                _selection.Clear();
+                _selection.Add(index);
+                _primary = index;
+                if (_doc[index].SelectedIndex != page)
+                {
+                    var before = _doc.Clone();
+                    _doc[index].SelectedIndex = page;
+                    CommitHistoryIfChanged(before);
+                    var pages = DesignTabPages.GetPages(_doc[index]);
+                    _status.Text = "当前页签：" + (page < pages.Count ? pages[page] : page.ToString(CultureInfo.InvariantCulture));
+                }
+                Refresh();
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.ClickCount == 2)
         {
             AutoGenerateEvent(index, _doc[index].Kind);
@@ -3506,7 +3922,7 @@ public sealed class DesignerView : UserControl
             _primary = index;
         }
 
-        _history.Record(_doc);
+        _dragBefore = _doc.Clone();
         _dragActive = true;
         _dragMoved = false;
         _dragStart = e.GetPosition(_canvas);
@@ -3579,9 +3995,11 @@ public sealed class DesignerView : UserControl
     {
         var wasActive = _dragActive;
         var moved = _dragMoved;
+        var historyBefore = _dragBefore;
         _dragActive = false;
         _dragMoved = false;
         _dragOrig.Clear();
+        _dragBefore = null;
         ClearGuides();
 
         var reparented = false;
@@ -3669,6 +4087,10 @@ public sealed class DesignerView : UserControl
             }
         }
 
+        // 跳过纯点击（没有实际移动）时不污染撤销栈。
+        if (historyBefore != null && wasActive && moved)
+            CommitHistoryIfChanged(historyBefore);
+
         if (reparented)
         {
             Refresh();
@@ -3679,79 +4101,23 @@ public sealed class DesignerView : UserControl
         UpdatePropertyFields();
     }
 
-    /// <summary>拖动时寻找 4px 内的对齐线（其他控件左/中/右、上/中/下、画布中心）。</summary>
+    /// <summary>拖动时寻找 4px 内的对齐线/等间距（其他控件左/中/右、上/中/下、画布中心）。</summary>
     private void TryAlign(DesignItem item, ref int ddx, ref int ddy)
     {
         ClearGuides();
         if (!_snap) return;
 
         const int threshold = 4;
-        var xs = new List<int> { _doc.Width / 2 };
-        var ys = new List<int> { _doc.Height / 2 };
-        for (var i = 0; i < _doc.Count; i++)
-        {
-            if (i == _primary) continue;
-            var other = _doc[i];
-            xs.Add(other.Left);
-            xs.Add(other.Left + other.Width / 2);
-            xs.Add(other.Left + other.Width);
-            ys.Add(other.Top);
-            ys.Add(other.Top + other.Height / 2);
-            ys.Add(other.Top + other.Height);
-        }
-
         var left = _dragPrimaryOrigX + ddx;
         var top = _dragPrimaryOrigY + ddy;
-        var right = left + item.Width;
-        var bottom = top + item.Height;
-        var cx = left + item.Width / 2;
-        var cy = top + item.Height / 2;
-
-        var bestX = threshold + 1;
-        var deltaX = 0;
-        var guideX = 0;
-        foreach (var target in xs)
-        {
-            foreach (var moving in new[] { left, cx, right })
-            {
-                var d = target - moving;
-                if (Math.Abs(d) <= threshold && Math.Abs(d) < Math.Abs(bestX))
-                {
-                    bestX = Math.Abs(d);
-                    deltaX = d;
-                    guideX = target;
-                }
-            }
-        }
-
-        var bestY = threshold + 1;
-        var deltaY = 0;
-        var guideY = 0;
-        foreach (var target in ys)
-        {
-            foreach (var moving in new[] { top, cy, bottom })
-            {
-                var d = target - moving;
-                if (Math.Abs(d) <= threshold && Math.Abs(d) < Math.Abs(bestY))
-                {
-                    bestY = Math.Abs(d);
-                    deltaY = d;
-                    guideY = target;
-                }
-            }
-        }
-
-        if (bestX <= threshold)
-        {
-            ddx += deltaX;
-            AddGuide(vertical: true, guideX);
-        }
-
-        if (bestY <= threshold)
-        {
-            ddy += deltaY;
-            AddGuide(vertical: false, guideY);
-        }
+        var snap = DesignSmartGuides.Compute(_doc.Items, _primary, left, top, item.Width, item.Height,
+            _doc.Width, _doc.Height, threshold);
+        ddx += snap.DeltaX;
+        ddy += snap.DeltaY;
+        foreach (var guide in snap.Guides)
+            AddGuide(guide.Vertical, guide.Position);
+        foreach (var spacing in snap.Spacing)
+            AddSpacingGuide(spacing);
     }
 
     private void AddGuide(bool vertical, int position)
@@ -3768,6 +4134,101 @@ public sealed class DesignerView : UserControl
         _canvas.Children.Add(line);
         _guideLines.Add(line);
     }
+
+    /// <summary>画布上的等间距提示：间距线段 + 两端刻度 + 数值徽标。</summary>
+    private void AddSpacingGuide(DesignSpacingGuide guide)
+    {
+        if (guide.Horizontal)
+        {
+            var x0 = Math.Min(guide.GapStart, guide.GapEnd);
+            var x1 = Math.Max(guide.GapStart, guide.GapEnd);
+            var line = new Border
+            {
+                Background = SpacingGuideBrush,
+                IsHitTestVisible = false,
+                Width = Math.Max(1, x1 - x0),
+                Height = 1,
+            };
+            Canvas.SetLeft(line, x0);
+            Canvas.SetTop(line, guide.CrossPosition);
+            _canvas.Children.Add(line);
+            _guideLines.Add(line);
+
+            foreach (var x in new[] { x0, x1 })
+            {
+                var tick = new Border
+                {
+                    Background = SpacingGuideBrush,
+                    IsHitTestVisible = false,
+                    Width = 1,
+                    Height = 7,
+                };
+                Canvas.SetLeft(tick, x);
+                Canvas.SetTop(tick, guide.CrossPosition - 3);
+                _canvas.Children.Add(tick);
+                _guideLines.Add(tick);
+            }
+
+            var badge = MakeSpacingBadge(guide.Gap);
+            Canvas.SetLeft(badge, (x0 + x1) / 2.0 - 10);
+            Canvas.SetTop(badge, guide.CrossPosition - 22);
+            _canvas.Children.Add(badge);
+            _guideLines.Add(badge);
+        }
+        else
+        {
+            var y0 = Math.Min(guide.GapStart, guide.GapEnd);
+            var y1 = Math.Max(guide.GapStart, guide.GapEnd);
+            var line = new Border
+            {
+                Background = SpacingGuideBrush,
+                IsHitTestVisible = false,
+                Width = 1,
+                Height = Math.Max(1, y1 - y0),
+            };
+            Canvas.SetLeft(line, guide.CrossPosition);
+            Canvas.SetTop(line, y0);
+            _canvas.Children.Add(line);
+            _guideLines.Add(line);
+
+            foreach (var y in new[] { y0, y1 })
+            {
+                var tick = new Border
+                {
+                    Background = SpacingGuideBrush,
+                    IsHitTestVisible = false,
+                    Width = 7,
+                    Height = 1,
+                };
+                Canvas.SetLeft(tick, guide.CrossPosition - 3);
+                Canvas.SetTop(tick, y);
+                _canvas.Children.Add(tick);
+                _guideLines.Add(tick);
+            }
+
+            var badge = MakeSpacingBadge(guide.Gap);
+            Canvas.SetLeft(badge, guide.CrossPosition + 5);
+            Canvas.SetTop(badge, (y0 + y1) / 2.0 - 8);
+            _canvas.Children.Add(badge);
+            _guideLines.Add(badge);
+        }
+    }
+
+    private static Border MakeSpacingBadge(int gap) => new()
+    {
+        Background = new SolidColorBrush(Color.Parse("#DD252526")),
+        BorderBrush = SpacingGuideBrush,
+        BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(2),
+        Padding = new Thickness(3, 0, 3, 0),
+        IsHitTestVisible = false,
+        Child = new TextBlock
+        {
+            Text = "=" + gap.ToString(CultureInfo.InvariantCulture),
+            FontSize = 10,
+            Foreground = SpacingGuideBrush,
+        },
+    };
 
     private void ClearGuides()
     {
@@ -3853,7 +4314,10 @@ public sealed class DesignerView : UserControl
                 _resizeIndex = -1;
                 ClearGuides();
                 e.Pointer.Capture(null);
-                _status.Text = "resized";
+                var before = _resizeBefore;
+                _resizeBefore = null;
+                if (before != null && CommitHistoryIfChanged(before))
+                    _status.Text = "resized";
                 UpdatePropertyFields();
                 Refresh();
             };
@@ -3888,7 +4352,7 @@ public sealed class DesignerView : UserControl
     {
         if (index < 0 || index >= _doc.Count) return;
         var item = _doc[index];
-        _history.Record(_doc);
+        _resizeBefore = _doc.Clone();
         _resizeActive = true;
         _resizeIndex = index;
         _resizeHandle = handle;
@@ -3978,8 +4442,10 @@ public sealed class DesignerView : UserControl
         _selection.Clear();
         _selection.Add(index - 1);
         _primary = index - 1;
+        var before = _doc.Clone();
         if (EnsureAncestorTabsShowSelection(_doc[_primary]))
         {
+            CommitHistoryIfChanged(before);
             Refresh();
             return;
         }
@@ -4055,6 +4521,9 @@ public sealed class DesignerView : UserControl
             {
                 _formResizeActive = false;
                 e.Pointer.Capture(null);
+                var before = _formResizeBefore;
+                _formResizeBefore = null;
+                if (before != null) CommitHistoryIfChanged(before);
                 _status.Text = $"{_doc.Width} × {_doc.Height}";
                 Refresh();
             };
@@ -4101,7 +4570,7 @@ public sealed class DesignerView : UserControl
     private void BeginFormResize(int handle, PointerPressedEventArgs e, Border source)
     {
         if (_formSurface == null) return;
-        _history.Record(_doc);
+        _formResizeBefore = _doc.Clone();
         _formResizeActive = true;
         _formResizeHandle = handle;
         _formResizeOrig = (_doc.Width, _doc.Height);
