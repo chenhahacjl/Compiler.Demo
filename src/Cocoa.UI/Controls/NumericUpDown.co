@@ -19,6 +19,9 @@ namespace System.UI.Controls
             _command = null
         }
 
+        /// <summary>值改变事件（命令执行之后触发；sender/e）。</summary>
+        public event ValueChanged: (Object, EventArgs) -> void
+
         public property Minimum: i32
         {
             get
@@ -87,9 +90,14 @@ namespace System.UI.Controls
             {
                 _value = next
                 InvalidateVisual()
-                if notify && _command != null
+                if notify
                 {
-                    _command.Execute()
+                    if _command != null
+                    {
+                        _command.Execute()
+                    }
+
+                    ValueChanged(this, new EventArgs())
                 }
             }
         }
@@ -113,9 +121,16 @@ namespace System.UI.Controls
             let btnW = f32(20.0)
             let right = x + w
 
-            ctx.FillRect(x, y, w, h, ctx.Color(7))
+            var frame = ctx.Color(7)
+            if _background != 0
+            {
+                frame = _background
+            }
+
+            ctx.FillRect(x, y, w, h, frame)
             ctx.StrokeRect(x, y, w, h, ctx.Color(2))
-            ctx.Text(x + f32(8.0), y + f32(4.0), ctx.Color(0), _value.ToString())
+            let ty = y + (h - FontHeight()) * f32(0.5)
+            DrawText(ctx, x + f32(8.0), ty, _value.ToString())
 
             let minY = y + f32(1.0)
             let btnH = h - f32(2.0)
@@ -123,10 +138,10 @@ namespace System.UI.Controls
             ctx.FillRect(right - btnW, minY, btnW, btnH, ctx.Color(3))
             ctx.StrokeRect(right - btnW * f32(2.0), minY, btnW * f32(2.0), btnH, ctx.Color(2))
 
-            let minusW = ctx.MeasureText("-")
-            let plusW = ctx.MeasureText("+")
-            ctx.Text(right - btnW * f32(1.5) - minusW * f32(0.5), y + f32(4.0), ctx.Color(0), "-")
-            ctx.Text(right - btnW * f32(0.5) - plusW * f32(0.5), y + f32(4.0), ctx.Color(0), "+")
+            let minusW = ctx.MeasureTextSized("-", _fontSize)
+            let plusW = ctx.MeasureTextSized("+", _fontSize)
+            DrawText(ctx, right - btnW * f32(1.5) - minusW * f32(0.5), ty, "-")
+            DrawText(ctx, right - btnW * f32(0.5) - plusW * f32(0.5), ty, "+")
 
             if IsFocused
             {

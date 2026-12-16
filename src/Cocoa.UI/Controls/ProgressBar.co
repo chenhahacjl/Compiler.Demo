@@ -53,8 +53,20 @@ namespace System.UI.Controls
             let y = _bounds.Y
             let w = _bounds.Width
             let h = _bounds.Height
-            ctx.FillRect(x, y, w, h, ctx.Color(7))
-            ctx.FillRect(x, y, w * _value, h, ctx.Color(8))
+            var frame = ctx.Color(7)
+            if _background != 0
+            {
+                frame = _background
+            }
+
+            var bar = ctx.Color(8)
+            if _foreground != 0
+            {
+                bar = _foreground
+            }
+
+            ctx.FillRect(x, y, w, h, frame)
+            ctx.FillRect(x, y, w * _value, h, bar)
             ctx.StrokeRect(x, y, w, h, ctx.Color(2))
         }
     }

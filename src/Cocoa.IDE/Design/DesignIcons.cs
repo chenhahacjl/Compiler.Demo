@@ -327,6 +327,108 @@ internal static class DesignIcons
                 break;
             }
 
+            case DesignItemKind.NumericUpDown:
+            {
+                var stroke = Accent("#9CDCFE");
+                icon.Children.Add(new Border
+                {
+                    Width = size - 2,
+                    Height = size - 6,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new TextBlock
+                {
+                    Text = "±",
+                    FontSize = 9,
+                    Foreground = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, -1, 0, 0),
+                });
+                break;
+            }
+
+            case DesignItemKind.ProgressBar:
+            {
+                var stroke = Accent("#4EC9B0");
+                var frame = new Border
+                {
+                    Width = size - 2,
+                    Height = 6,
+                    Background = IconFill,
+                    BorderBrush = stroke,
+                    BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new Border
+                    {
+                        Width = size - 8,
+                        Height = 2,
+                        Background = stroke,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+                };
+                icon.Children.Add(frame);
+                break;
+            }
+
+            case DesignItemKind.Slider:
+            {
+                var stroke = Accent("#4C9AFF");
+                icon.Children.Add(new Rectangle
+                {
+                    Width = size - 3,
+                    Height = 2,
+                    Fill = Accent("#6A6A6A"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                icon.Children.Add(new Ellipse
+                {
+                    Width = 7,
+                    Height = 7,
+                    Fill = stroke,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(size * 0.25, 0, 0, 0),
+                });
+                break;
+            }
+
+            case DesignItemKind.Separator:
+            {
+                icon.Children.Add(new Rectangle
+                {
+                    Width = size - 3,
+                    Height = 2,
+                    Fill = Accent("#DCDCAA"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+                break;
+            }
+
+            case DesignItemKind.TreeView:
+            {
+                var stroke = Accent("#73C991");
+                var lines = new StackPanel
+                {
+                    Spacing = 2,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                lines.Children.Add(new Border { Width = size - 4, Height = 2, Background = stroke });
+                lines.Children.Add(new Border { Width = size - 8, Height = 2, Background = stroke, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 0, 0, 0) });
+                lines.Children.Add(new Border { Width = size - 10, Height = 2, Background = Accent("#6A6A6A"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(5, 0, 0, 0) });
+                icon.Children.Add(lines);
+                break;
+            }
+
             default:
             {
                 var stroke = Accent("#C586C0");

@@ -45,6 +45,9 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _hBox = new();
     private readonly TextBox _textBox = new();
     private readonly TextBox _selBox = new();
+    private readonly TextBox _minBox = new();
+    private readonly TextBox _maxBox = new();
+    private readonly TextBox _valueBox = new();
     private readonly TextBox _commandBox = new();
     private readonly TextBox _toolTipBox = new();
     private readonly TextBox _maxLengthBox = new();
@@ -86,6 +89,7 @@ public sealed class DesignerView : UserControl
     private readonly CheckBox _visibleBox = new() { Content = "Visible", IsChecked = true };
     private readonly CheckBox _enabledBox = new() { Content = "Enabled", IsChecked = true };
     private readonly CheckBox _checkedBox = new() { Content = "Checked" };
+    private readonly CheckBox _isIntegerBox = new() { Content = "IsInteger" };
     private string _filePath = "Form1.Design.co";
     private readonly TextBlock _status = new() { Text = "ready" };
 
@@ -170,6 +174,11 @@ public sealed class DesignerView : UserControl
         new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
         new("ComboBox", "下拉框", DesignItemKind.ComboBox),
         new("ListBox", "列表框", DesignItemKind.ListBox),
+        new("NumericUpDown", "数值框", DesignItemKind.NumericUpDown),
+        new("ProgressBar", "进度条", DesignItemKind.ProgressBar),
+        new("Slider", "滑块", DesignItemKind.Slider),
+        new("TreeView", "树形视图", DesignItemKind.TreeView),
+        new("Separator", "分隔线", DesignItemKind.Separator),
         new("Panel", "面板", DesignItemKind.Panel),
         new("GroupBox", "分组框", DesignItemKind.GroupBox),
         new("ScrollViewer", "滚动容器", DesignItemKind.ScrollViewer),
@@ -618,7 +627,7 @@ public sealed class DesignerView : UserControl
         _anchorBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _minBox, _maxBox, _valueBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -628,7 +637,7 @@ public sealed class DesignerView : UserControl
             };
             box.LostFocus += (_, _) => ApplyProperties();
         }
-        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox })
+        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox, _isIntegerBox })
             box.Click += (_, _) => ApplyProperties();
 
         foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formBackgroundBox })
@@ -1850,6 +1859,63 @@ public sealed class DesignerView : UserControl
             return;
         }
 
+        var selectedItem = _doc[_primary];
+        double pendingMin = 0;
+        double pendingMax = 0;
+        double pendingValue = 0;
+        if (selectedItem.Kind is DesignItemKind.NumericUpDown or DesignItemKind.Slider
+            or DesignItemKind.ProgressBar)
+        {
+            if (!TryParseNumber(_valueBox.Text, selectedItem.Value, out pendingValue))
+            {
+                _status.Text = "Value 需为数字";
+                return;
+            }
+
+            if (selectedItem.Kind == DesignItemKind.NumericUpDown)
+            {
+                if (!TryParseNumber(_minBox.Text, selectedItem.Minimum, out pendingMin) ||
+                    !TryParseNumber(_maxBox.Text, selectedItem.Maximum, out pendingMax))
+                {
+                    _status.Text = "Minimum/Maximum 需为整数";
+                    return;
+                }
+
+                pendingMin = Math.Round(pendingMin);
+                pendingMax = Math.Round(pendingMax);
+                if (pendingMin > pendingMax)
+                {
+                    _status.Text = "Minimum 不能大于 Maximum";
+                    return;
+                }
+
+                pendingValue = Math.Clamp(Math.Round(pendingValue), pendingMin, pendingMax);
+            }
+            else if (selectedItem.Kind == DesignItemKind.Slider)
+            {
+                if (!TryParseNumber(_minBox.Text, selectedItem.Minimum, out pendingMin) ||
+                    !TryParseNumber(_maxBox.Text, selectedItem.Maximum, out pendingMax))
+                {
+                    _status.Text = "Minimum/Maximum 需为数字";
+                    return;
+                }
+
+                if (pendingMin > pendingMax)
+                {
+                    _status.Text = "Minimum 不能大于 Maximum";
+                    return;
+                }
+
+                pendingValue = Math.Clamp(pendingValue, pendingMin, pendingMax);
+                if (_isIntegerBox.IsChecked == true)
+                    pendingValue = Math.Round(pendingValue);
+            }
+            else
+            {
+                pendingValue = Math.Clamp(pendingValue, 0.0, 1.0);
+            }
+        }
+
         _applyingProperties = true;
         try
         {
@@ -1867,6 +1933,24 @@ public sealed class DesignerView : UserControl
                 item.Anchor = AnchorPresets[_anchorBox.SelectedIndex].Value;
             item.Text = _textBox.Text ?? "";
             item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
+            if (item.Kind == DesignItemKind.NumericUpDown)
+            {
+                item.Minimum = pendingMin;
+                item.Maximum = pendingMax;
+                item.Value = pendingValue;
+                item.IsInteger = false;
+            }
+            else if (item.Kind == DesignItemKind.Slider)
+            {
+                item.Minimum = pendingMin;
+                item.Maximum = pendingMax;
+                item.Value = pendingValue;
+                item.IsInteger = _isIntegerBox.IsChecked == true;
+            }
+            else if (item.Kind == DesignItemKind.ProgressBar)
+            {
+                item.Value = pendingValue;
+            }
             item.Command = _commandBox.Text?.Trim() ?? "";
             if (item.IsFocusControl)
             {
@@ -2048,6 +2132,10 @@ public sealed class DesignerView : UserControl
         _commandBox.Text = item.Command;
         _focusBox.IsChecked = item.Focusable;
         _tabIndexBox.Text = item.TabIndex.ToString(CultureInfo.InvariantCulture);
+        _minBox.Text = FormatNumberValue(item, item.Minimum);
+        _maxBox.Text = FormatNumberValue(item, item.Maximum);
+        _valueBox.Text = FormatNumberValue(item, item.Value);
+        _isIntegerBox.IsChecked = item.IsInteger;
         _visibleBox.IsChecked = item.Visible;
         _enabledBox.IsChecked = item.Enabled;
         _checkedBox.IsChecked = item.Checked;
@@ -2112,7 +2200,8 @@ public sealed class DesignerView : UserControl
                 item.Kind == DesignItemKind.Panel
                     ? "面板背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
                     : "背景色（#RRGGBB / #AARRGGBB；留空 = 主题默认，TextBlock 为透明）。"));
-            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl))
+            if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl
+                    or DesignItemKind.ProgressBar or DesignItemKind.Separator))
             {
                 rows.Add(("FontSize", _fontSizeBox,
                     item.Kind == DesignItemKind.ScrollViewer
@@ -2140,6 +2229,29 @@ public sealed class DesignerView : UserControl
                 rows.Add(("SelectedIndex", _selBox, "默认选中项下标（0 起）。"));
             }
 
+            if (item.Kind == DesignItemKind.NumericUpDown)
+            {
+                rows.Add(("Minimum", _minBox, "最小值（整数）。"));
+                rows.Add(("Maximum", _maxBox, "最大值（整数；默认 100）。"));
+                rows.Add(("Value", _valueBox, "当前值（整数，自动钳制到 Min..Max）。"));
+            }
+            else if (item.Kind == DesignItemKind.Slider)
+            {
+                rows.Add(("Label", _textBox, "右侧说明文字（生成 Label）。"));
+                rows.Add(("Minimum", _minBox, "最小值（f32）。"));
+                rows.Add(("Maximum", _maxBox, "最大值（f32；默认 1）。"));
+                rows.Add(("Value", _valueBox, "当前值（f32，自动钳制到 Min..Max）。"));
+                rows.Add(("IsInteger", _isIntegerBox, "整数模式：值/键盘步长按整数处理。"));
+            }
+            else if (item.Kind == DesignItemKind.ProgressBar)
+            {
+                rows.Add(("Value", _valueBox, "完成比例（0..1，自动钳制）。"));
+            }
+            else if (item.Kind == DesignItemKind.TreeView)
+            {
+                rows.Add(("Nodes", _textBox, "节点：';' 分隔，前导 '>' 表示层级，如 Root;>Child;>>Leaf;Second。"));
+            }
+
             if (item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
                 rows.Add(("Checked", _checkedBox, "默认勾选状态（生成 IsChecked = true）。"));
 
@@ -2158,7 +2270,7 @@ public sealed class DesignerView : UserControl
 
             if (item.Kind != DesignItemKind.TextBlock)
             {
-                if (item.Kind != DesignItemKind.Panel)
+                if (item.Kind is not (DesignItemKind.Panel or DesignItemKind.ProgressBar or DesignItemKind.Separator))
                     rows.Add(("Enabled", _enabledBox, "取消后生成 IsEnabled = false。"));
                 if (item.IsFocusControl)
                     rows.Add(("Focusable", _focusBox,
@@ -2328,10 +2440,18 @@ public sealed class DesignerView : UserControl
             case DesignItemKind.ListBox:
                 events.Add(("SelectedIndexChanged", "选中项变化事件（sender: Object, e: EventArgs）。"));
                 break;
+            case DesignItemKind.NumericUpDown:
+            case DesignItemKind.Slider:
+                events.Add(("ValueChanged", "值变化事件（命令执行后触发；sender: Object, e: EventArgs）。"));
+                break;
+            case DesignItemKind.TreeView:
+                events.Add(("SelectedChanged", "选中节点变化事件（sender: Object, e: EventArgs）。"));
+                break;
         }
 
-        // 所有 Control（除纯展示的 TextBlock 与容器 Panel/GroupBox）都有的通用事件。
-        if (kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox))
+        // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/ProgressBar/Separator）都有的通用事件。
+        if (kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
+                or DesignItemKind.ProgressBar or DesignItemKind.Separator))
         {
             events.Add(("MouseEnter", "鼠标进入控件（sender: Object, e: EventArgs）。"));
             events.Add(("MouseLeave", "鼠标离开控件（sender: Object, e: EventArgs）。"));
@@ -2391,6 +2511,8 @@ public sealed class DesignerView : UserControl
         DesignItemKind.TextBox => "TextChanged",
         DesignItemKind.CheckBox or DesignItemKind.RadioButton => "CheckedChanged",
         DesignItemKind.ComboBox or DesignItemKind.ListBox => "SelectedIndexChanged",
+        DesignItemKind.NumericUpDown or DesignItemKind.Slider => "ValueChanged",
+        DesignItemKind.TreeView => "SelectedChanged",
         _ => null,
     };
 
@@ -2652,6 +2774,29 @@ public sealed class DesignerView : UserControl
         }
         return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && value >= 0;
     }
+
+    private static bool TryParseNumber(string? text, double fallback, out double value)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+        {
+            value = fallback;
+            return true;
+        }
+
+        if ((double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+             double.TryParse(t, NumberStyles.Float, CultureInfo.CurrentCulture, out value)) &&
+            !double.IsNaN(value) && !double.IsInfinity(value))
+            return true;
+
+        value = fallback;
+        return false;
+    }
+
+    private static string FormatNumberValue(DesignItem item, double value) =>
+        item.Kind == DesignItemKind.NumericUpDown
+            ? ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
+            : value.ToString("0.####", CultureInfo.InvariantCulture);
 
     private Control PropertyRow(string name, Control editor, string description)
     {

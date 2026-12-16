@@ -124,6 +124,45 @@ public static class DesignCodec
                     s.Append("        var ").Append(name).Append("Content = new Canvas()\n");
                     s.Append("        ").Append(name).Append(".Content = ").Append(name).Append("Content\n");
                     break;
+                case DesignItemKind.NumericUpDown:
+                {
+                    var min = (int)Math.Round(item.Minimum);
+                    var max = (int)Math.Round(item.Maximum);
+                    var val = (int)Math.Round(item.Value);
+                    if (min != 0)
+                        s.Append("        ").Append(name).Append(".Minimum = ").Append(min.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    if (max != 100)
+                        s.Append("        ").Append(name).Append(".Maximum = ").Append(max.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    if (val != 0)
+                        s.Append("        ").Append(name).Append(".Value = ").Append(val.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    break;
+                }
+                case DesignItemKind.ProgressBar:
+                {
+                    var val = Math.Clamp(item.Value, 0.0, 1.0);
+                    if (val != 0.0)
+                        s.Append("        ").Append(name).Append(".Value = f32(").Append(F32Float(val)).Append(")\n");
+                    break;
+                }
+                case DesignItemKind.Slider:
+                {
+                    if (item.Minimum != 0.0)
+                        s.Append("        ").Append(name).Append(".Minimum = f32(").Append(F32Float(item.Minimum)).Append(")\n");
+                    if (item.Maximum != 1.0)
+                        s.Append("        ").Append(name).Append(".Maximum = f32(").Append(F32Float(item.Maximum)).Append(")\n");
+                    if (item.IsInteger)
+                        s.Append("        ").Append(name).Append(".IsInteger = true\n");
+                    if (item.Value != 0.0)
+                        s.Append("        ").Append(name).Append(".Value = f32(").Append(F32Float(item.Value)).Append(")\n");
+                    if (!string.IsNullOrEmpty(item.Text))
+                        s.Append("        ").Append(name).Append(".Label = ").Append(Quote(item.Text)).Append('\n');
+                    break;
+                }
+                case DesignItemKind.TreeView:
+                    WriteTreeNodes(s, name, item.Text);
+                    break;
+                case DesignItemKind.Separator:
+                    break;
                 default:
                     s.Append("        ").Append(name).Append(".Content = ").Append(Quote(item.Text)).Append('\n');
                     break;
@@ -149,7 +188,8 @@ public static class DesignCodec
             // 设计期属性：只写非默认值，保持生成文件干净（与 WinForms 设计器一致）。
             if (!item.Visible)
                 s.Append("        ").Append(name).Append(".Visible = false\n");
-            if (!item.Enabled && item.Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel))
+            if (!item.Enabled && item.Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel
+                    or DesignItemKind.ProgressBar or DesignItemKind.Separator))
                 s.Append("        ").Append(name).Append(".IsEnabled = false\n");
             if (item.Checked && item.Kind is DesignItemKind.CheckBox or DesignItemKind.RadioButton)
                 s.Append("        ").Append(name).Append(".IsChecked = true\n");
@@ -165,7 +205,8 @@ public static class DesignCodec
 
             // 外观属性：颜色/字号为 0 时省略，保持生成文件干净。
             // ScrollViewer 本身不绘制文字，Foreground/FontSize 写到其内容标签上。
-            var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl);
+            var hasTextAppearance = item.Kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
+                or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator);
             if (item.Foreground != 0 && hasTextAppearance)
             {
                 s.Append("        ").Append(name);
@@ -248,6 +289,7 @@ public static class DesignCodec
         DesignItem? current = null;
         var currentName = "";
         var varMap = new Dictionary<string, DesignItem>(StringComparer.Ordinal);
+        var treeNodes = new Dictionary<string, (DesignItem Tree, int Depth)>(StringComparer.Ordinal);
 
         void ShiftSubtree(DesignItem item, int dx, int dy)
         {
@@ -337,12 +379,51 @@ public static class DesignCodec
                         CustomType = customUserControl ? type : "",
                         Width = 120,
                         Height = 28,
-                        Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.UserControl),
+                        Minimum = 0,
+                        Maximum = kind == DesignItemKind.NumericUpDown ? 100 : 1,
+                        Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
+                            or DesignItemKind.UserControl or DesignItemKind.ProgressBar or DesignItemKind.Separator),
                     };
                     doc.Add(item);
                     varMap[name] = item;
                     current = item;
                     currentName = name;
+                }
+            }
+            else if (line.StartsWith("var ") && line.Contains(".Add(", StringComparison.Ordinal) &&
+                     !line.Contains(".Children.Add(", StringComparison.Ordinal))
+            {
+                // TreeView 节点：var treeView1Node1 = treeView1.Add("Root") / 父节点.Add("Child")。
+                var nodeVar = Between(line, "var ", " = ").Trim();
+                var rest = AfterEquals(line);
+                var addIndex = rest.IndexOf(".Add(", StringComparison.Ordinal);
+                if (nodeVar.Length > 0 && addIndex > 0)
+                {
+                    var ownerName = rest.Substring(0, addIndex).Trim();
+                    var header = StringArg(rest);
+                    DesignItem? tree = null;
+                    var depth = 0;
+                    if (varMap.TryGetValue(ownerName, out var ownerItem))
+                    {
+                        if (ownerItem.Kind == DesignItemKind.TreeView)
+                        {
+                            tree = ownerItem;
+                            depth = 0;
+                        }
+                    }
+                    else if (treeNodes.TryGetValue(ownerName, out var info))
+                    {
+                        tree = info.Tree;
+                        depth = info.Depth + 1;
+                    }
+
+                    if (tree != null && header.Length > 0)
+                    {
+                        if (tree.Text.Length > 0)
+                            tree.Text += ";";
+                        tree.Text += new string('>', depth) + header;
+                        treeNodes[nodeVar] = (tree, depth);
+                    }
                 }
             }
             else if (line.Contains(".Children.Add("))
@@ -402,6 +483,26 @@ public static class DesignCodec
                 else if (line.Contains(".SelectedIndex = "))
                 {
                     current.SelectedIndex = ParseInt(AfterEquals(line));
+                }
+                else if (line.Contains(".Minimum = "))
+                {
+                    current.Minimum = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".Maximum = "))
+                {
+                    current.Maximum = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".Value = "))
+                {
+                    current.Value = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".IsInteger = "))
+                {
+                    current.IsInteger = string.Equals(AfterEquals(line), "true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".Label = "))
+                {
+                    current.Text = Unquote(AfterEquals(line));
                 }
                 else if (line.Contains(".DockStyle = "))
                 {
@@ -505,8 +606,62 @@ public static class DesignCodec
         "ListBox" => DesignItemKind.ListBox,
         "Panel" => DesignItemKind.Panel,
         "GroupBox" => DesignItemKind.GroupBox,
+        "NumericUpDown" => DesignItemKind.NumericUpDown,
+        "ProgressBar" => DesignItemKind.ProgressBar,
+        "Slider" => DesignItemKind.Slider,
+        "Separator" => DesignItemKind.Separator,
+        "TreeView" => DesignItemKind.TreeView,
         _ => DesignItemKind.Button,
     };
+
+    /// <summary>解析 TreeView 节点文本：';' 分隔，前导 '>' 数量表示层级。</summary>
+    internal static List<(int Depth, string Header)> ParseTreeNodes(string? spec)
+    {
+        var nodes = new List<(int Depth, string Header)>();
+        if (string.IsNullOrWhiteSpace(spec))
+            return nodes;
+
+        foreach (var raw in spec.Split(';'))
+        {
+            var entry = raw.Trim();
+            if (entry.Length == 0)
+                continue;
+            var depth = 0;
+            while (depth < entry.Length && entry[depth] == '>')
+                depth++;
+            var header = entry.Substring(depth).Trim();
+            if (header.Length == 0)
+                continue;
+            nodes.Add((depth, header));
+        }
+        return nodes;
+    }
+
+    /// <summary>生成 TreeView 节点构造代码（每个有子节点的节点自动展开，便于运行时/设计预览看到层级）。</summary>
+    private static void WriteTreeNodes(StringBuilder s, string name, string spec)
+    {
+        var nodes = ParseTreeNodes(spec);
+        var stack = new List<string>();
+        var expanded = new List<string>();
+        var counter = 0;
+        foreach (var (rawDepth, header) in nodes)
+        {
+            var depth = Math.Min(rawDepth, stack.Count);
+            var parentRef = depth == 0 ? name : stack[depth - 1];
+            if (depth > 0 && !expanded.Contains(parentRef))
+                expanded.Add(parentRef);
+
+            var varName = name + "Node" + (++counter).ToString(CultureInfo.InvariantCulture);
+            s.Append("        var ").Append(varName).Append(" = ").Append(parentRef)
+                .Append(".Add(").Append(Quote(header)).Append(")\n");
+            if (stack.Count > depth)
+                stack.RemoveRange(depth, stack.Count - depth);
+            stack.Add(varName);
+        }
+
+        foreach (var parentVar in expanded)
+            s.Append("        ").Append(parentVar).Append(".IsExpanded = true\n");
+    }
 
     /// <summary>把控件名规范成合法 Co 标识符（字段名不能为空、不能以数字开头）。</summary>
     private static string FieldName(DesignItem item, int index)

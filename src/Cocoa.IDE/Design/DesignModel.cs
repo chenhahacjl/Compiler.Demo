@@ -18,6 +18,11 @@ public enum DesignItemKind
     Panel = 8,
     GroupBox = 9,
     UserControl = 10,
+    NumericUpDown = 11,
+    ProgressBar = 12,
+    Slider = 13,
+    Separator = 14,
+    TreeView = 15,
 }
 
 /// <summary>WinForms DockStyle 数值与运行时 System.UI.DockStyle 对齐。</summary>
@@ -99,6 +104,18 @@ public sealed class DesignItem
     /// <summary>是否使用默认布局（Dock=None 且 Anchor=Top|Left）。</summary>
     public bool HasDefaultLayout => Dock == DesignDockStyle.None && Anchor == 5;
 
+    /// <summary>数值控件（NumericUpDown/Slider/ProgressBar）的最小值。</summary>
+    public double Minimum { get; set; }
+
+    /// <summary>数值控件的最大值（NumericUpDown 默认 100，Slider/ProgressBar 默认 1）。</summary>
+    public double Maximum { get; set; } = 1;
+
+    /// <summary>数值控件的当前值。</summary>
+    public double Value { get; set; }
+
+    /// <summary>Slider 的整数模式（IsInteger）。</summary>
+    public bool IsInteger { get; set; }
+
     /// <summary>Tab 键焦点顺序（0 起；数字小的先获得焦点）。</summary>
     public int TabIndex { get; set; }
 
@@ -108,9 +125,10 @@ public sealed class DesignItem
     /// <summary>是否可容纳子控件（Panel / GroupBox）。</summary>
     public bool IsContainer => Kind is DesignItemKind.Panel or DesignItemKind.GroupBox;
 
-    /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器与 TextBlock 不参与）。</summary>
+    /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器、TextBlock 与纯展示控件不参与）。</summary>
     public bool IsFocusControl =>
-        Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox);
+        Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
+            or DesignItemKind.ProgressBar or DesignItemKind.Separator);
 
     /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，Panel 与自身重合。</summary>
     public (int X, int Y) ContentOrigin => Kind == DesignItemKind.GroupBox
@@ -128,6 +146,11 @@ public sealed class DesignItem
         DesignItemKind.ListBox => "ListBox",
         DesignItemKind.Panel => "Panel",
         DesignItemKind.GroupBox => "GroupBox",
+        DesignItemKind.NumericUpDown => "NumericUpDown",
+        DesignItemKind.ProgressBar => "ProgressBar",
+        DesignItemKind.Slider => "Slider",
+        DesignItemKind.Separator => "Separator",
+        DesignItemKind.TreeView => "TreeView",
         DesignItemKind.UserControl => string.IsNullOrWhiteSpace(CustomType) ? "UserControl" : CustomType,
         _ => "Button",
     };
@@ -159,6 +182,10 @@ public sealed class DesignItem
             FontSize = FontSize,
             Dock = Dock,
             Anchor = Anchor,
+            Minimum = Minimum,
+            Maximum = Maximum,
+            Value = Value,
+            IsInteger = IsInteger,
             TabIndex = TabIndex,
             TabIndexSet = TabIndexSet,
         };
@@ -404,6 +431,11 @@ public sealed class DesignDocument
             DesignItemKind.ListBox => "listBox",
             DesignItemKind.Panel => "panel",
             DesignItemKind.GroupBox => "groupBox",
+            DesignItemKind.NumericUpDown => "numericUpDown",
+            DesignItemKind.ProgressBar => "progressBar",
+            DesignItemKind.Slider => "slider",
+            DesignItemKind.Separator => "separator",
+            DesignItemKind.TreeView => "treeView",
             DesignItemKind.UserControl => UserControlPrefix(customType),
             _ => "button",
         };
@@ -504,6 +536,42 @@ public sealed class DesignDocument
                 item.Width = 200;
                 item.Height = 120;
                 item.Focusable = false;
+                break;
+            case DesignItemKind.NumericUpDown:
+                item.Text = "";
+                item.Width = 120;
+                item.Height = 26;
+                item.Minimum = 0;
+                item.Maximum = 100;
+                item.Value = 0;
+                break;
+            case DesignItemKind.ProgressBar:
+                item.Text = "";
+                item.Width = 200;
+                item.Height = 16;
+                item.Minimum = 0;
+                item.Maximum = 1;
+                item.Value = 0.5;
+                item.Focusable = false;
+                break;
+            case DesignItemKind.Slider:
+                item.Text = "Slider";
+                item.Width = 220;
+                item.Height = 22;
+                item.Minimum = 0;
+                item.Maximum = 1;
+                item.Value = 0.5;
+                break;
+            case DesignItemKind.Separator:
+                item.Text = "";
+                item.Width = 220;
+                item.Height = 9;
+                item.Focusable = false;
+                break;
+            case DesignItemKind.TreeView:
+                item.Text = "Root;>Child;>>Leaf;>Child2;Second";
+                item.Width = 180;
+                item.Height = 140;
                 break;
         }
 

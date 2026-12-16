@@ -21,8 +21,19 @@ namespace System.UI.Controls
                 return
             }
 
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
+            var line = ctx.Color(11)
+            if _foreground != 0
+            {
+                line = _foreground
+            }
+
             let y = _bounds.Y + f32(4.0)
-            ctx.FillRect(_bounds.X, y, _bounds.Width, f32(1.0), ctx.Color(11))
+            ctx.FillRect(_bounds.X, y, _bounds.Width, f32(1.0), line)
         }
     }
 }

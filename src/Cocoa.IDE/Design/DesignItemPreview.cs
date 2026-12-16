@@ -24,6 +24,9 @@ public sealed class DesignItemPreview : Control
     private static readonly IBrush HoverTint = new SolidColorBrush(Color.FromArgb(28, 127, 180, 255));
     private static readonly IBrush PanelFill = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255));
     private static readonly IBrush GroupHeaderFill = new SolidColorBrush(Color.FromRgb(45, 45, 48));
+    private static readonly IBrush ProgressFill = new SolidColorBrush(Color.FromRgb(120, 120, 120));
+    private static readonly IBrush SliderKnob = new SolidColorBrush(Color.FromRgb(0, 122, 204));
+    private static readonly IBrush SeparatorLine = new SolidColorBrush(Color.FromRgb(63, 63, 70));
     private static readonly IBrush UserControlFill = new SolidColorBrush(Color.FromRgb(38, 48, 62));
     private static readonly IPen UserControlPen = new Pen(new SolidColorBrush(Color.FromRgb(76, 154, 255)), 1);
     private static readonly IBrush DockAccent = new SolidColorBrush(Color.FromRgb(76, 154, 255));
@@ -158,6 +161,90 @@ public sealed class DesignItemPreview : Control
                 DrawText(context, _item.Text, TextAlignment.Left, w, h, 6, textBrush);
                 break;
 
+            case DesignItemKind.NumericUpDown:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var valueText = ((int)Math.Round(_item.Value)).ToString(CultureInfo.InvariantCulture);
+                DrawText(context, valueText, TextAlignment.Left, w, h, 8, textBrush);
+                const double btnW = 20;
+                var btnH = Math.Max(0, h - 2);
+                if (w >= btnW * 2 + 4)
+                {
+                    var btnY = 1.0;
+                    context.FillRectangle(ButtonFill, new Rect(w - btnW * 2, btnY, btnW, btnH));
+                    context.FillRectangle(ButtonFill, new Rect(w - btnW, btnY, btnW, btnH));
+                    context.DrawRectangle(null, BorderPen, new Rect(w - btnW * 2 + 0.5, btnY + 0.5, btnW * 2 - 1, Math.Max(0, btnH - 1)));
+                    DrawCentered(context, "-", w - btnW * 1.5, btnY, btnW, btnH, textBrush);
+                    DrawCentered(context, "+", w - btnW * 0.5, btnY, btnW, btnH, textBrush);
+                }
+                break;
+            }
+
+            case DesignItemKind.ProgressBar:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, null, new Rect(0, 0, w, h));
+                var fraction = Math.Clamp(_item.Value, 0.0, 1.0);
+                if (fraction > 0)
+                    context.FillRectangle(_customForeground ?? ProgressFill,
+                        new Rect(0, 0, Math.Max(0, w * fraction), h));
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.Slider:
+            {
+                if (_customBackground != null)
+                    context.FillRectangle(_customBackground, new Rect(0, 0, w, h));
+                var tw = Math.Min(180.0, w);
+                var trackH = Math.Min(18.0, h);
+                var trackY = 2.0;
+                if (tw > 0 && trackH > 0)
+                {
+                    context.FillRectangle(FrameFill, new Rect(0, trackY, tw, trackH));
+                    var fraction = _item.Maximum > _item.Minimum
+                        ? Math.Clamp((_item.Value - _item.Minimum) / (_item.Maximum - _item.Minimum), 0.0, 1.0)
+                        : 0.0;
+                    if (fraction > 0)
+                        context.FillRectangle(ProgressFill, new Rect(0, trackY, tw * fraction, trackH));
+                    context.DrawRectangle(null, BorderPen,
+                        new Rect(0.5, trackY + 0.5, Math.Max(0, tw - 1), Math.Max(0, trackH - 1)));
+                    context.DrawEllipse(SliderKnob, null, new Point(tw * fraction, trackY + trackH / 2), 6, 6);
+                    var valueText = _item.IsInteger
+                        ? ((int)Math.Round(_item.Value)).ToString(CultureInfo.InvariantCulture)
+                        : _item.Value.ToString("0.###", CultureInfo.InvariantCulture);
+                    var label = _item.Text + "  " + valueText;
+                    DrawTextAt(context, label, tw + 8, (h - _fontSize * 1.2) / 2, textBrush);
+                }
+                break;
+            }
+
+            case DesignItemKind.Separator:
+            {
+                if (_customBackground != null)
+                    context.FillRectangle(_customBackground, new Rect(0, 0, w, h));
+                context.FillRectangle(_customForeground ?? SeparatorLine, new Rect(0, Math.Min(4, Math.Max(0, h - 1)), w, 1));
+                break;
+            }
+
+            case DesignItemKind.TreeView:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, null, new Rect(0, 0, w, h));
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var nodes = DesignCodec.ParseTreeNodes(_item.Text);
+                const double rowHeight = 20;
+                var maxRows = Math.Max(0, (int)((h - 8) / rowHeight));
+                for (var i = 0; i < nodes.Count && i < maxRows; i++)
+                {
+                    var node = nodes[i];
+                    var hasChild = i + 1 < nodes.Count && nodes[i + 1].Depth > node.Depth;
+                    var prefix = hasChild ? "v " : "  ";
+                    var textX = 8 + node.Depth * 16;
+                    var textY = 4 + i * rowHeight + (rowHeight - _fontSize * 1.2) / 2;
+                    DrawTextAt(context, prefix + node.Header, textX, textY, textBrush);
+                }
+                break;
+            }
+
             case DesignItemKind.Panel:
                 context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
                 context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
@@ -268,5 +355,16 @@ public sealed class DesignItemPreview : Control
         var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             Face, _fontSize, brush);
         context.DrawText(formatted, new Point(x, y));
+    }
+
+    private void DrawCentered(DrawingContext context, string text, double x, double y,
+        double width, double height, IBrush brush)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            Face, _fontSize, brush);
+        context.DrawText(formatted, new Point(
+            x + Math.Max(0, (width - formatted.Width) / 2),
+            y + Math.Max(0, (height - formatted.Height) / 2)));
     }
 }

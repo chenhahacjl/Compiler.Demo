@@ -26,6 +26,9 @@ namespace System.UI.Controls
             _command = null
         }
 
+        /// <summary>值改变事件（命令执行之后触发；sender/e）。</summary>
+        public event ValueChanged: (Object, EventArgs) -> void
+
         public property Minimum: f32
         {
             get
@@ -153,9 +156,14 @@ namespace System.UI.Controls
             if changed
             {
                 InvalidateMeasure()
-                if notify && _command != null
+                if notify
                 {
-                    _command.Execute()
+                    if _command != null
+                    {
+                        _command.Execute()
+                    }
+
+                    ValueChanged(this, new EventArgs())
                 }
             }
         }
@@ -209,6 +217,11 @@ namespace System.UI.Controls
             let tw = TrackWidth()
             let h = f32(18.0)
 
+            if _background != 0
+            {
+                ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, _background)
+            }
+
             ctx.FillRect(x, y, tw, h, ctx.Color(7))
             let f = Fraction()
             ctx.FillRect(x, y, tw * f, h, ctx.Color(8))
@@ -222,7 +235,7 @@ namespace System.UI.Controls
                 ctx.StrokeRect(x - f32(2.0), y - f32(2.0), tw + f32(4.0), h + f32(4.0), ctx.Color(12))
             }
 
-            ctx.Text(x + tw + f32(8.0), _bounds.Y + f32(1.0), ctx.Color(0), _label + "  " + ValueText())
+            DrawText(ctx, x + tw + f32(8.0), _bounds.Y + (_bounds.Height - FontHeight()) * f32(0.5), _label + "  " + ValueText())
         }
 
         private function UpdateFromX(px: f32): void

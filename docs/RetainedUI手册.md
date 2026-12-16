@@ -442,6 +442,11 @@ namespace DesignerDemo
     设计画布按 Dock 预览停靠后的位置与尺寸（边条显示停靠方向），选中非默认 Anchor
     时显示锚定图示；Dock 控件由布局定位（拖动提示先设为 None）。运行时根 `Canvas`
     与 `Panel` 采用相同的 Dock/Anchor 布局规则，窗体缩放时锚定控件跟随/拉伸。
+  - 控件补全：工具箱新增 `NumericUpDown`（Minimum/Maximum/Value，`ValueChanged`）、
+    `ProgressBar`（Value 0..1）、`Slider`（Minimum/Maximum/Value/IsInteger/Label，`ValueChanged`）、
+    `TreeView`（Nodes 文本用 `;` 分隔、前导 `>` 表示层级，`SelectedChanged`）与 `Separator`；
+    画布按主题暗色风格预览并支持自定义背景/文字颜色/字号；`.Design.co` 生成对应字段、
+    构造、属性、事件与 `TreeView.Add(...)` 节点（有子节点的节点自动展开）；只写非默认属性。
   - UserControl：解决方案树右键「添加 > 新建用户控件…」生成 `Name.co`（`extends UserControl`）
     + `Name.Design.co`。运行时 `System.UI.Controls.UserControl` 提供 `Content/Padding/Background`、
     命中测试、子控件布局与焦点遍历（默认不抢焦点，可显式开启）。设计器通过配对 `Name.co`
@@ -495,6 +500,7 @@ namespace DesignerDemo
 | R9.4 | ✅ 容器：`Panel`/`GroupBox` 嵌套子控件（工具箱添加、文档大纲层级、拖动/删除/复制粘贴子树、相对坐标属性、`.Design.co` 往返）、Panel/GroupBox 背景绘制（2026-12-16） |
 | R9.5 | ✅ UserControl：运行时 `UserControl`（Content/Padding/Background/命中/焦点）、新建用户控件模板、基类识别与根属性/事件、项目内用户控件自动进入工具箱、窗体引用与 `.Design.co` 往返（2026-12-16） |
 | R9.6 | ✅ Dock/Anchor：设计器属性编辑、`.Design.co` 往返、画布停靠预览与锚定图示、根 `Canvas` 停靠/锚定运行时布局（2026-12-16） |
+| R9.7 | ✅ 设计器控件补全：NumericUpDown/ProgressBar/Slider/Separator/TreeView 工具箱/属性/预览/事件/`.Design.co` 往返；运行时新增 `ValueChanged`/`SelectedChanged` 事件与自定义外观支持（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 
