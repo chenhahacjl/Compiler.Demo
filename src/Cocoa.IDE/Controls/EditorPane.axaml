@@ -148,6 +148,10 @@
                                     <TextBox Text="{Binding Subsystem}" Width="360" Watermark="console / windows（可空）" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="启动参数" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                    <TextBox Text="{Binding StartArguments}" Width="360" Watermark="命令行参数（保存在 .coproj.user）" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="警告视为错误" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <CheckBox IsChecked="{Binding TreatWarningsAsErrors}" />
                                 </StackPanel>
@@ -165,12 +169,19 @@
                                 <DataTemplate><TextBlock Text="{Binding}" Foreground="{DynamicResource IdentifierBrush}" FontSize="12" /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="引用（用解决方案树右键“添加引用”增删）" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
-                        <ItemsControl ItemsSource="{Binding References}">
-                            <ItemsControl.ItemTemplate>
+                        <TextBlock Text="引用（程序集 / 项目引用）" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
+                        <ListBox ItemsSource="{Binding References}"
+                                 SelectedItem="{Binding SelectedReference, Mode=TwoWay}"
+                                 MaxHeight="120"
+                                 Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
                                 <DataTemplate><TextBlock Text="{Binding}" Foreground="{DynamicResource IdentifierBrush}" FontSize="12" /></DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="添加引用…" Command="{Binding RequestAddReferenceCommand}" FontSize="12" Padding="8,2" />
+                            <Button Content="移除所选引用" Command="{Binding RequestRemoveReferenceCommand}" FontSize="12" Padding="8,2" />
+                        </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
                             <Button Content="保存" Command="{Binding SaveCommand}" MinWidth="90" />

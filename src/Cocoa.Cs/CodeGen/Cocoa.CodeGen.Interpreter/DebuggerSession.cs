@@ -14,7 +14,7 @@ namespace Cocoa.CodeGen.Interpreter
     {
         private readonly IExecutionHost _evaluator;
         private readonly string[]? _args;
-        private readonly HashSet<BreakpointKey> _breakpoints = new();
+        private readonly Dictionary<BreakpointKey, string?> _breakpoints = new();
 
         private readonly ManualResetEventSlim _resume = new(false);
         private readonly ManualResetEventSlim _pausedSignal = new(false);
@@ -60,9 +60,13 @@ namespace Cocoa.CodeGen.Interpreter
         /// <summary>会话结束（完成/停止/异常）时触发。</summary>
         public event Action? Exited;
 
-        public void SetBreakpoint(string filePath, int line)
+        public void SetBreakpoint(string filePath, int line, string? condition = null)
         {
-            lock (_breakpoints) _breakpoints.Add(new BreakpointKey(Normalize(filePath), line));
+            lock (_breakpoints)
+            {
+                _breakpoints[new BreakpointKey(Normalize(filePath), line)] =
+                    string.IsNullOrWhiteSpace(condition) ? null : condition.Trim();
+            }
         }
 
         public void RemoveBreakpoint(string filePath, int line)
@@ -221,9 +225,27 @@ namespace Cocoa.CodeGen.Interpreter
 
             if (!shouldPause)
             {
+                string? condition = null;
+                var hit = false;
                 lock (_breakpoints)
                 {
-                    if (_breakpoints.Contains(new BreakpointKey(Normalize(file), line)))
+                    hit = _breakpoints.TryGetValue(new BreakpointKey(Normalize(file), line), out condition);
+                }
+
+                if (hit)
+                {
+                    // 无条件断点直接暂停；条件断点用当前帧局部变量求值，仅当条件为 true 时暂停。
+                    // 条件表达式求值失败时保守暂停，便于在 IDE 中查看断点错误。
+                    var conditionTrue = true;
+                    if (!string.IsNullOrWhiteSpace(condition))
+                    {
+                        var snapshot = snapshotFactory();
+                        if (DebugExpressionEvaluator.TryEvaluate(condition, snapshot.TopLocals,
+                                out var value, out _) && value is bool b)
+                            conditionTrue = b;
+                    }
+
+                    if (conditionTrue)
                     {
                         shouldPause = true;
                         reason = DebugPauseReason.Breakpoint;

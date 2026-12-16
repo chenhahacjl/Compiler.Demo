@@ -233,6 +233,83 @@ public static class ProjectFileService
         }
     }
 
+    /// <summary>读取项目启动参数（存放在 `.coproj.user` 的 `&lt;StartArguments&gt;`，不污染共享的 `.coproj`）。</summary>
+    public static string GetStartArguments(string projectPath)
+    {
+        try
+        {
+            var userPath = projectPath + ".user";
+            if (!File.Exists(userPath)) return "";
+            var document = XDocument.Load(userPath);
+            return document.Root?.Descendants()
+                .FirstOrDefault(e => e.Name.LocalName == "StartArguments")?.Value.Trim() ?? "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    /// <summary>写入/清除启动参数到 `.coproj.user`；空白参数会移除元素。</summary>
+    public static bool SetStartArguments(string projectPath, string? arguments, out string? error)
+    {
+        error = null;
+        try
+        {
+            var userPath = projectPath + ".user";
+            var value = string.IsNullOrWhiteSpace(arguments) ? null : arguments.Trim();
+            if (!File.Exists(userPath) && value == null)
+                return true;
+
+            XDocument document;
+            if (File.Exists(userPath))
+            {
+                document = XDocument.Load(userPath);
+                if (document.Root == null || document.Root.Name.LocalName != "Project")
+                    throw new InvalidOperationException("user file has invalid root element; expected <Project>");
+            }
+            else
+            {
+                document = new XDocument(new XElement("Project"));
+            }
+
+            var root = document.Root!;
+            var element = root.Descendants().FirstOrDefault(e => e.Name.LocalName == "StartArguments");
+            if (value == null)
+            {
+                element?.Remove();
+                if (Directory.Exists(Path.GetDirectoryName(userPath)))
+                    Save(document, userPath);
+                else
+                    Save(document, userPath);
+                return true;
+            }
+
+            if (element != null)
+            {
+                element.Value = value;
+            }
+            else
+            {
+                var group = root.Elements().FirstOrDefault(e => e.Name.LocalName == "PropertyGroup");
+                if (group == null)
+                {
+                    group = new XElement("PropertyGroup");
+                    root.Add(group);
+                }
+                group.Add(new XElement("StartArguments", value));
+            }
+
+            Save(document, userPath);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
     private static XElement FindPropertyGroup(XElement root, string key)
     {
         var label = key switch
@@ -259,6 +336,9 @@ public static class ProjectFileService
 
     private static void Save(XDocument document, string projectPath)
     {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(projectPath));
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
         var settings = new XmlWriterSettings
         {
             Indent = true,

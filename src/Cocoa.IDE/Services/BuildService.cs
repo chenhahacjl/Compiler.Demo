@@ -32,22 +32,34 @@ public sealed class BuildService
     /// <summary>(file, line, col, message, isError) 定位诊断 — UI 线程触发</summary>
     public event Action<string, int, int, string, bool>? ErrorReported;
 
-    public async Task<bool> BuildProjectAsync(CocoaProjectFile project, bool noIncremental = false)
+    public async Task<bool> BuildProjectAsync(CocoaProjectFile project, bool noIncremental = false,
+        ProjectConfiguration? configuration = null)
     {
-        return await RunCoreAsync(w => ProjectBuilder.Build(project, new ProjectBuildOptions { NoIncremental = noIncremental }, w).Success);
+        return await RunCoreAsync(w => ProjectBuilder.Build(project, new ProjectBuildOptions
+        {
+            NoIncremental = noIncremental,
+            ConfigurationOverride = configuration,
+        }, w).Success);
     }
 
-    public async Task<bool> BuildSolutionAsync(CocoaSolutionFile solution, bool noIncremental = false)
+    public async Task<bool> BuildSolutionAsync(CocoaSolutionFile solution, bool noIncremental = false,
+        ProjectConfiguration? configuration = null)
     {
-        return await RunCoreAsync(w => SolutionBuilder.Build(solution, new ProjectBuildOptions { NoIncremental = noIncremental }, w));
+        return await RunCoreAsync(w => SolutionBuilder.Build(solution, new ProjectBuildOptions
+        {
+            NoIncremental = noIncremental,
+            ConfigurationOverride = configuration,
+        }, w));
     }
 
-    public async Task<bool> RunAsync(CocoaProjectFile project)
+    public async Task<bool> RunAsync(CocoaProjectFile project, ProjectConfiguration? configuration = null,
+        string? arguments = null)
     {
-        var built = await BuildProjectAsync(project);
+        var effectiveConfiguration = configuration ?? project.Configuration;
+        var built = await BuildProjectAsync(project, configuration: effectiveConfiguration);
         if (!built) return false;
 
-        var exePath = Path.Combine(project.GetOutputDirectory(), project.GetDefaultOutputFileName());
+        var exePath = ProjectLaunchHelper.GetExecutablePath(project, effectiveConfiguration);
         if (!File.Exists(exePath))
         {
             // 构建已通过 BuildFinished 汇报结果；此处仅报告缺少产物，不再重复触发
@@ -56,6 +68,7 @@ public sealed class BuildService
         }
 
         var workingDir = Path.GetDirectoryName(exePath) ?? project.Directory;
+        var extraArguments = arguments?.Trim() ?? "";
 
         return await Task.Run(() =>
         {
@@ -65,6 +78,7 @@ public sealed class BuildService
                 UseShellExecute = true,
                 CreateNoWindow = false,
                 WorkingDirectory = workingDir,
+                Arguments = extraArguments,
             };
 
             Process? proc = null;

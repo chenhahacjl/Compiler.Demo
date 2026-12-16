@@ -22,6 +22,14 @@ public static class EditorTabsRegistry
         NavigateRequested?.Invoke(tab, line, col);
     }
 
+    /// <summary>外部替换了标签内容（全局替换），请求对应窗口把编辑器文本同步为新内容。</summary>
+    public static event Action<EditorTabViewModel>? ReloadRequested;
+
+    public static void RequestReload(EditorTabViewModel tab)
+    {
+        ReloadRequested?.Invoke(tab);
+    }
+
     public static void Register(EditorTabsViewModel set)
     {
         lock (_sets) _sets.Add(set);

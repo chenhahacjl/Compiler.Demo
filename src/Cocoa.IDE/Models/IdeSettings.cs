@@ -13,6 +13,12 @@ public sealed class IdeSettings
     /// <summary>启动时是否弹出「最近/固定项目」窗口。</summary>
     public bool ShowStartDialog { get; set; } = true;
 
+    /// <summary>当前生成配置："Debug" / "Release"（工具栏配置下拉与构建/运行共用）。</summary>
+    public string BuildConfiguration { get; set; } = "Debug";
+
+    /// <summary>各解决方案/项目记住的启动项目路径（解决方案或项目文件路径 → 项目文件路径）。</summary>
+    public Dictionary<string, string> StartupProjects { get; set; } = new();
+
     public List<RecentEntry> RecentProjects { get; set; } = new();
 
     public List<RecentEntry> RecentFiles { get; set; } = new();

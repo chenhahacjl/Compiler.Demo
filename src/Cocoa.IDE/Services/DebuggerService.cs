@@ -4,11 +4,21 @@ using Cocoa.CodeGen.Interpreter;
 
 namespace Cocoa.IDE.Services;
 
+/// <summary>断点快照：文件、行号、可选条件与启用状态（供断点窗口与编辑器边距展示）。</summary>
+public sealed record BreakpointInfo(string FilePath, int Line, string? Condition, bool IsEnabled);
+
 /// <summary>M7 调试器服务：管理 <see cref="DebuggerSession"/> 生命周期与断点表；
 /// 求值线程的暂停/结束事件封送回 UI 线程。</summary>
 public sealed class DebuggerService
 {
-    private readonly Dictionary<string, HashSet<int>> _breakpoints = new(StringComparer.OrdinalIgnoreCase);
+    private sealed class BreakpointEntry
+    {
+        public string? Condition { get; set; }
+        public bool IsEnabled { get; set; } = true;
+    }
+
+    private readonly Dictionary<string, SortedDictionary<int, BreakpointEntry>> _breakpoints =
+        new(StringComparer.OrdinalIgnoreCase);
     private DebuggerSession? _session;
     private string[]? _pendingArgs;
 
@@ -47,29 +57,167 @@ public sealed class DebuggerService
     {
         if (string.IsNullOrEmpty(filePath) || line <= 0) return;
 
-        if (!_breakpoints.TryGetValue(filePath, out var set))
+        if (_breakpoints.TryGetValue(filePath, out var set) && set.ContainsKey(line))
         {
-            set = new HashSet<int>();
-            _breakpoints[filePath] = set;
+            set.Remove(line);
+            if (set.Count == 0) _breakpoints.Remove(filePath);
+        }
+        else
+        {
+            if (!_breakpoints.TryGetValue(filePath, out set))
+            {
+                set = new SortedDictionary<int, BreakpointEntry>();
+                _breakpoints[filePath] = set;
+            }
+            set[line] = new BreakpointEntry();
         }
 
-        if (!set.Add(line)) set.Remove(line);
+        SyncSessionBreakpoints();
         BreakpointsChanged?.Invoke(filePath);
     }
 
+    /// <summary>新增或更新断点（条件为空白时按无条件断点处理）。</summary>
+    public void SetBreakpoint(string filePath, int line, string? condition = null, bool enabled = true)
+    {
+        if (string.IsNullOrEmpty(filePath) || line <= 0) return;
+
+        if (!_breakpoints.TryGetValue(filePath, out var set))
+        {
+            set = new SortedDictionary<int, BreakpointEntry>();
+            _breakpoints[filePath] = set;
+        }
+
+        set[line] = new BreakpointEntry
+        {
+            Condition = string.IsNullOrWhiteSpace(condition) ? null : condition.Trim(),
+            IsEnabled = enabled,
+        };
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+    }
+
+    public bool SetBreakpointCondition(string filePath, int line, string? condition)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.TryGetValue(line, out var entry))
+            return false;
+
+        entry.Condition = string.IsNullOrWhiteSpace(condition) ? null : condition.Trim();
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    public bool SetBreakpointEnabled(string filePath, int line, bool enabled)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.TryGetValue(line, out var entry))
+            return false;
+
+        if (entry.IsEnabled == enabled) return true;
+        entry.IsEnabled = enabled;
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    public bool RemoveBreakpoint(string filePath, int line)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.Remove(line))
+            return false;
+
+        if (set.Count == 0) _breakpoints.Remove(filePath);
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    public bool HasBreakpoint(string filePath, int line)
+        => _breakpoints.TryGetValue(filePath, out var set) && set.ContainsKey(line);
+
     public IReadOnlyCollection<int> GetBreakpoints(string filePath)
-        => _breakpoints.TryGetValue(filePath, out var set) ? set.ToArray() : Array.Empty<int>();
+        => _breakpoints.TryGetValue(filePath, out var set) ? set.Keys.ToArray() : Array.Empty<int>();
+
+    public IReadOnlyList<BreakpointInfo> GetBreakpointInfos(string filePath)
+        => _breakpoints.TryGetValue(filePath, out var set)
+            ? set.Select(kv => new BreakpointInfo(filePath, kv.Key, kv.Value.Condition, kv.Value.IsEnabled)).ToList()
+            : Array.Empty<BreakpointInfo>();
 
     public IEnumerable<(string File, int Line)> AllBreakpoints
-        => _breakpoints.SelectMany(kv => kv.Value.Select(line => (kv.Key, line))).ToList();
+        => _breakpoints.SelectMany(kv => kv.Value.Keys.Select(line => (kv.Key, line))).ToList();
+
+    /// <summary>全部断点（含条件与启用状态），按文件、行号排序。</summary>
+    public IReadOnlyList<BreakpointInfo> AllBreakpointInfos
+        => _breakpoints
+            .SelectMany(kv => kv.Value.Select(p => new BreakpointInfo(kv.Key, p.Key, p.Value.Condition, p.Value.IsEnabled)))
+            .OrderBy(b => b.FilePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(b => b.Line)
+            .ToList();
 
     public void ClearBreakpoints()
     {
-        foreach (var file in _breakpoints.Keys.ToList())
-        {
-            _breakpoints[file].Clear();
+        var files = _breakpoints.Keys.ToList();
+        _breakpoints.Clear();
+        _session?.ClearBreakpoints();
+        foreach (var file in files)
             BreakpointsChanged?.Invoke(file);
+    }
+
+    /// <summary>文件删除时移除其全部断点。</summary>
+    public void RemoveBreakpointsForFile(string filePath)
+    {
+        if (_breakpoints.Remove(filePath))
+        {
+            SyncSessionBreakpoints();
+            BreakpointsChanged?.Invoke(filePath);
         }
+    }
+
+    /// <summary>文件重命名时迁移断点。</summary>
+    public void RenameFile(string oldPath, string newPath)
+    {
+        if (string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase)) return;
+        if (!_breakpoints.Remove(oldPath, out var set)) return;
+        if (!_breakpoints.TryGetValue(newPath, out var target))
+        {
+            target = new SortedDictionary<int, BreakpointEntry>();
+            _breakpoints[newPath] = target;
+        }
+        foreach (var pair in set) target[pair.Key] = pair.Value;
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(oldPath);
+        BreakpointsChanged?.Invoke(newPath);
+    }
+
+    private void SyncSessionBreakpoints()
+    {
+        if (_session == null) return;
+        _session.ClearBreakpoints();
+        foreach (var breakpoint in AllBreakpointInfos)
+        {
+            if (!breakpoint.IsEnabled) continue;
+            _session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition);
+        }
+    }
+
+    // ─── 监视表达式 ───
+
+    /// <summary>用当前暂停帧的局部变量/全局变量对监视表达式或断点条件求值。</summary>
+    public bool TryEvaluateWatch(string expression, out object? value, out string? error)
+    {
+        value = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            error = "表达式为空";
+            return false;
+        }
+
+        if (State != DebugExecutionState.Paused)
+        {
+            error = "调试器未暂停";
+            return false;
+        }
+
+        return DebugExpressionEvaluator.TryEvaluate(expression, Locals, out value, out error);
     }
 
     // ─── 会话 ───
@@ -79,8 +227,11 @@ public sealed class DebuggerService
         Stop();
 
         var session = DebuggerSession.Create(compilation, args ?? _pendingArgs);
-        foreach (var (file, line) in AllBreakpoints)
-            session.SetBreakpoint(file, line);
+        foreach (var breakpoint in AllBreakpointInfos)
+        {
+            if (!breakpoint.IsEnabled) continue;
+            session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition);
+        }
 
         session.Paused += _ => Dispatcher.UIThread.Post(() => Paused?.Invoke());
         session.Exited += () =>

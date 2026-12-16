@@ -32,6 +32,8 @@ public partial class EditorView : UserControl
     private readonly BreakpointMargin _breakpointMargin;
     private readonly SemanticColorizer _colorizer = new();
     private readonly HashSet<int> _breakpoints = new();
+    private readonly HashSet<int> _disabledBreakpoints = new();
+    private readonly HashSet<int> _bookmarks = new();
     private int? _currentDebugLine;
     private bool _isLoading;
     private string? _currentFilePath;
@@ -107,14 +109,29 @@ public partial class EditorView : UserControl
     }
 
     public IReadOnlyCollection<int> Breakpoints => _breakpoints;
+    public IReadOnlyCollection<int> DisabledBreakpoints => _disabledBreakpoints;
+    public IReadOnlyCollection<int> Bookmarks => _bookmarks;
     public int? CurrentDebugLine => _currentDebugLine;
 
-    /// <summary>设置当前文件的断点行集（重绘边距）。</summary>
-    public void SetBreakpoints(IEnumerable<int> lines)
+    /// <summary>设置当前文件的断点行集（可选禁用断点行，空心圆展示）。</summary>
+    public void SetBreakpoints(IEnumerable<int> lines, IEnumerable<int>? disabledLines = null)
     {
         _breakpoints.Clear();
         foreach (var line in lines) _breakpoints.Add(line);
+        _disabledBreakpoints.Clear();
+        if (disabledLines != null)
+            foreach (var line in disabledLines) _disabledBreakpoints.Add(line);
         _breakpointMargin.Invalidate();
+        TextEditor.TextArea.TextView.InvalidateVisual();
+    }
+
+    /// <summary>设置当前文件的书签行集（边距显示蓝色书签标记）。</summary>
+    public void SetBookmarks(IEnumerable<int> lines)
+    {
+        _bookmarks.Clear();
+        foreach (var line in lines) _bookmarks.Add(line);
+        _breakpointMargin.Invalidate();
+        TextEditor.TextArea.TextView.InvalidateVisual();
     }
 
     /// <summary>设置当前调试暂停行（黄色高亮）；null 清除。</summary>
@@ -397,6 +414,8 @@ public sealed class BreakpointMargin : AbstractMargin
 {
     private readonly EditorView _owner;
     private static readonly IBrush BreakpointBrush = new SolidColorBrush(Color.Parse("#E51400"));
+    private static readonly IBrush BookmarkBrush = new SolidColorBrush(Color.Parse("#3B82F6"));
+    private static readonly IPen DisabledBreakpointPen = new Pen(BreakpointBrush, 1.5);
 
     public BreakpointMargin(EditorView owner)
     {
@@ -416,11 +435,20 @@ public sealed class BreakpointMargin : AbstractMargin
         foreach (var visualLine in textView.VisualLines)
         {
             var line = visualLine.FirstDocumentLine.LineNumber;
+            var centerY = visualLine.VisualTop - textView.VerticalOffset + visualLine.Height / 2;
+            if (_owner.Bookmarks.Contains(line))
+            {
+                drawingContext.FillRectangle(BookmarkBrush, new Rect(1, centerY - 5, 3.5, 10));
+            }
+
             if (_owner.Breakpoints.Contains(line))
             {
                 // 边距同样在视图坐标绘制：扣除纵向滚动偏移
-                var center = new Point(8, visualLine.VisualTop - textView.VerticalOffset + visualLine.Height / 2);
-                drawingContext.DrawEllipse(BreakpointBrush, null, center, 4.5, 4.5);
+                var center = new Point(8.5, centerY);
+                if (_owner.DisabledBreakpoints.Contains(line))
+                    drawingContext.DrawEllipse(null, DisabledBreakpointPen, center, 4, 4);
+                else
+                    drawingContext.DrawEllipse(BreakpointBrush, null, center, 4.5, 4.5);
             }
         }
     }

@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Cocoa.Build;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.IDE.Controls;
 using Cocoa.IDE.Services;
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
 
         // 标签拖出 → 独立浮动窗口
         Pane.TabDetached += OnTabDetached;
+        Pane.BookmarkNavigateRequested += NavigateBookmark;
 
         // 编辑命令 → 转发到编辑器
         ViewModel.EditActionRequested += action =>
@@ -60,6 +62,31 @@ public partial class MainWindow : Window
                 case "Paste": Pane.EditPaste(); break;
                 case "SelectAll": Pane.EditSelectAll(); break;
                 case "Find": Pane.ShowFind(); break;
+                case "FindInFiles":
+                    ShowBottomTab(7);
+                    GlobalSearchBox.Focus();
+                    GlobalSearchBox.SelectAll();
+                    break;
+                case "ReplaceInFiles":
+                    ShowBottomTab(7);
+                    GlobalReplaceBox.Focus();
+                    GlobalReplaceBox.SelectAll();
+                    break;
+                case "QuickOpen":
+                    _ = ShowQuickOpenAsync();
+                    break;
+                case "ToggleBookmark":
+                    ToggleBookmarkAtCaret();
+                    break;
+                case "NextBookmark":
+                    NavigateBookmark(1);
+                    break;
+                case "PreviousBookmark":
+                    NavigateBookmark(-1);
+                    break;
+                case "ToggleBreakpoint":
+                    Pane.ToggleBreakpointAtCaret();
+                    break;
             }
         };
 
@@ -93,22 +120,30 @@ public partial class MainWindow : Window
         ViewModel.FileActivated += path =>
         {
             OnActiveTabChanged();
+            RefreshActiveBreakpoints();
+            RefreshActiveBookmarks();
         };
 
         // M7：断点边距 → 服务；服务断点变化 → 编辑器边距；调试暂停 → 打开并高亮
         Pane.BreakpointToggled += line =>
         {
-            var file = ViewModel.EditorTabs.ActiveTab?.FilePath;
-            if (file != null) ViewModel.DebuggerService.ToggleBreakpoint(file, line);
+            var tab = ViewModel.EditorTabs.ActiveTab;
+            if (tab is { IsVirtual: false, IsDesigner: false })
+                ViewModel.DebuggerService.ToggleBreakpoint(tab.FilePath, line);
         };
-        ViewModel.DebuggerService.BreakpointsChanged += RefreshBreakpoints;
+        ViewModel.DebuggerService.BreakpointsChanged += _ => RefreshActiveBreakpoints();
+        ViewModel.Bookmarks.Changed += _ => RefreshActiveBookmarks();
         ViewModel.DebuggerService.Resumed += () => Pane.SetCurrentDebugLine(null);
         ViewModel.DebuggerService.Exited += () => Pane.SetCurrentDebugLine(null);
         ViewModel.DebugPausedAt += NavigateDebug;
+        ViewModel.PropertiesAddReferenceRequested += props => _ = AddReferenceToPropertiesAsync(props);
         ViewModel.EditorTabs.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(EditorTabsViewModel.ActiveTab))
-                RefreshBreakpoints(ViewModel.EditorTabs.ActiveTab?.FilePath);
+            {
+                RefreshActiveBreakpoints();
+                RefreshActiveBookmarks();
+            }
         };
 
         // 错误列表等请求定位：若标签在本窗口则定位
@@ -333,11 +368,27 @@ public partial class MainWindow : Window
 
     // ─── M7 调试 UI ───
 
-    private void RefreshBreakpoints(string? file)
+    private void RefreshActiveBreakpoints()
     {
-        Pane.SetBreakpoints(file == null
-            ? Array.Empty<int>()
-            : ViewModel.DebuggerService.GetBreakpoints(file));
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        if (tab is not { IsVirtual: false, IsDesigner: false })
+        {
+            Pane.SetBreakpoints(Array.Empty<int>(), Array.Empty<int>());
+            return;
+        }
+
+        var infos = ViewModel.DebuggerService.GetBreakpointInfos(tab.FilePath);
+        Pane.SetBreakpoints(
+            infos.Where(b => b.IsEnabled).Select(b => b.Line),
+            infos.Where(b => !b.IsEnabled).Select(b => b.Line));
+    }
+
+    private void RefreshActiveBookmarks()
+    {
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        Pane.SetBookmarks(tab is { IsVirtual: false, IsDesigner: false }
+            ? ViewModel.Bookmarks.GetLines(tab.FilePath)
+            : Array.Empty<int>());
     }
 
     private void NavigateDebug(string file, int line)
@@ -350,7 +401,382 @@ public partial class MainWindow : Window
             Pane.SetCurrentDebugLine(line);
         }
         // 调试暂停时切到底部「局部变量」页，便于立刻查看当前帧变量。
-        BottomTabs.SelectedIndex = 2;
+        ShowBottomTab(2);
+    }
+
+    // ─── R9.16：底部面板 / 断点 / 监视 / 书签 / 全局查找替换 ───
+
+    private void ShowBottomTab(int index)
+    {
+        BottomPanel.IsVisible = true;
+        ShellGrid.RowDefinitions[1].Height = new GridLength(180);
+        BottomTabs.SelectedIndex = index;
+    }
+
+    private void OnShowBreakpointsPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(4);
+    private void OnShowWatchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(5);
+    private void OnShowBookmarksPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(6);
+    private void OnShowSearchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(7);
+
+    private BreakpointItemViewModel? SelectedBreakpoint => BreakpointsListBox.SelectedItem as BreakpointItemViewModel;
+
+    private void OnBreakpointGotoClick(object? sender, RoutedEventArgs e) => NavigateSelectedBreakpoint();
+
+    private void OnBreakpointDoubleTapped(object? sender, RoutedEventArgs e) => NavigateSelectedBreakpoint();
+
+    private void NavigateSelectedBreakpoint()
+    {
+        if (SelectedBreakpoint is not { } bp) return;
+        ViewModel.NavigateToLocation(bp.FilePath, bp.Line);
+    }
+
+    private async void OnBreakpointConditionClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedBreakpoint is not { } bp) return;
+        var input = await ShowTextInputAsync("断点条件",
+            $"{bp.Location}\n条件表达式（留空表示无条件，例如 i > 3 或 name == \"abc\"）：",
+            bp.Condition ?? "");
+        if (input == null) return;
+        ViewModel.SetBreakpointCondition(bp, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已清除条件：{bp.Location}"
+            : $"已设置条件：{bp.Location}（{input}）";
+    }
+
+    private void OnBreakpointRemoveClick(object? sender, RoutedEventArgs e)
+        => ViewModel.RemoveBreakpoint(SelectedBreakpoint);
+
+    private void OnBreakpointClearClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.ClearBreakpoints();
+        ViewModel.StatusBar.StatusText = "已清除所有断点";
+    }
+
+    private async void OnDebugConditionalBreakpoint(object? sender, RoutedEventArgs e)
+    {
+        if (!TryGetActiveTextLocation(out var file, out var line))
+        {
+            await ShowMessageAsync("条件断点", "请先打开源文件并把光标定位到要设置断点的行");
+            return;
+        }
+
+        var existing = ViewModel.FindBreakpoint(file, line);
+        var input = await ShowTextInputAsync("条件断点",
+            $"{Path.GetFileName(file)}({line})\n条件表达式（留空表示无条件）：",
+            existing?.Condition ?? "");
+        if (input == null) return;
+        ViewModel.SetConditionalBreakpoint(file, line, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已设置断点：{Path.GetFileName(file)}({line})"
+            : $"已设置条件断点：{Path.GetFileName(file)}({line})（{input}）";
+    }
+
+    private bool TryGetActiveTextLocation(out string file, out int line)
+    {
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        if (tab is { IsVirtual: false, IsDesigner: false })
+        {
+            file = tab.FilePath;
+            line = Math.Max(1, Pane.CaretLine);
+            return true;
+        }
+        file = "";
+        line = 0;
+        return false;
+    }
+
+    // ─── 监视窗口 ───
+
+    private void OnWatchAddClick(object? sender, RoutedEventArgs e) => AddWatchFromBox();
+
+    private void OnWatchExpressionKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        AddWatchFromBox();
+        e.Handled = true;
+    }
+
+    private void AddWatchFromBox()
+    {
+        var expression = WatchExpressionBox.Text?.Trim();
+        if (string.IsNullOrEmpty(expression)) return;
+        ViewModel.AddWatch(expression);
+        WatchExpressionBox.Text = "";
+    }
+
+    private void OnWatchRemoveClick(object? sender, RoutedEventArgs e)
+        => ViewModel.RemoveWatch(WatchListBox.SelectedItem as WatchItemViewModel);
+
+    private void OnWatchClearClick(object? sender, RoutedEventArgs e) => ViewModel.ClearWatches();
+
+    // ─── 书签窗口 ───
+
+    private void OnBookmarkToggleClick(object? sender, RoutedEventArgs e) => ToggleBookmarkAtCaret();
+
+    private void ToggleBookmarkAtCaret()
+    {
+        if (!TryGetActiveTextLocation(out var file, out var line)) return;
+        ViewModel.ToggleBookmark(file, line);
+    }
+
+    private void NavigateBookmark(int direction)
+    {
+        TryGetActiveTextLocation(out var file, out var line);
+        var entry = ViewModel.FindAdjacentBookmark(string.IsNullOrEmpty(file) ? null : file, line, direction);
+        if (entry == null)
+        {
+            ViewModel.StatusBar.StatusText = "没有书签";
+            return;
+        }
+        ViewModel.NavigateToLocation(entry.FilePath, entry.Line);
+    }
+
+    private void OnBookmarkGotoClick(object? sender, RoutedEventArgs e) => NavigateSelectedBookmark();
+
+    private void OnBookmarkDoubleTapped(object? sender, RoutedEventArgs e) => NavigateSelectedBookmark();
+
+    private void NavigateSelectedBookmark()
+    {
+        if (BookmarksListBox.SelectedItem is BookmarkItemViewModel item)
+            ViewModel.NavigateToLocation(item.FilePath, item.Line);
+    }
+
+    private void OnBookmarkRemoveClick(object? sender, RoutedEventArgs e)
+        => ViewModel.RemoveBookmark(BookmarksListBox.SelectedItem as BookmarkItemViewModel);
+
+    private void OnBookmarkClearClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.ClearBookmarks();
+        ViewModel.StatusBar.StatusText = "已清除所有书签";
+    }
+
+    // ─── 全局查找替换 / 快速打开 ───
+
+    private void OnGlobalSearchClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.RunGlobalSearch();
+    }
+
+    private void OnGlobalSearchClearClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.Search.ClearResults();
+    }
+
+    private async void OnGlobalReplaceAllClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(ViewModel.Search.SearchText))
+        {
+            ViewModel.RunGlobalSearch();
+            return;
+        }
+
+        ViewModel.RunGlobalSearch();
+        if (ViewModel.Search.Results.Count == 0)
+        {
+            await ShowMessageAsync("替换全部", ViewModel.Search.StatusText.Length > 0
+                ? ViewModel.Search.StatusText
+                : "未找到匹配项");
+            return;
+        }
+
+        var matchCount = ViewModel.Search.Results.Count;
+        var fileCount = ViewModel.Search.Results.Select(r => r.FilePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var confirm = await ShowConfirmAsync("替换全部",
+            $"将在当前范围替换 {matchCount} 处匹配（{fileCount} 个文件）。\n\n" +
+            "已打开的文件会立即更新内容并保留未保存标记；未打开的文件将直接写入磁盘。是否继续？",
+            "替换全部", "取消");
+        if (!confirm) return;
+
+        var (replaced, files, error) = ViewModel.ReplaceAllGlobalSearch();
+        if (error != null)
+        {
+            ViewModel.Output.AppendLine("error: 替换失败：" + error);
+            ViewModel.StatusBar.StatusText = "替换失败：" + error;
+            await ShowMessageAsync("替换全部", "替换失败：" + error);
+            return;
+        }
+
+        var message = $"已替换 {replaced} 处，共 {files} 个文件";
+        ViewModel.StatusBar.StatusText = message;
+        ViewModel.Output.AppendLine(message);
+    }
+
+    private void OnSearchResultDoubleTapped(object? sender, RoutedEventArgs e)
+    {
+        if (SearchResultsListBox.SelectedItem is SearchResultItemViewModel item)
+            ViewModel.NavigateToLocation(item.FilePath, item.Line, item.Column);
+    }
+
+    private async Task ShowQuickOpenAsync()
+    {
+        var files = ViewModel.GetQuickOpenFiles();
+        if (files.Count == 0)
+        {
+            await ShowMessageAsync("快速打开", "当前没有可打开的文件");
+            return;
+        }
+
+        var dialog = new QuickOpenDialog(files, ViewModel.QuickOpenBaseDirectory);
+        var path = await dialog.ShowDialog<string?>(this);
+        if (!string.IsNullOrEmpty(path))
+            ViewModel.OpenFile(path);
+    }
+
+    // ─── 项目引用 / 启动参数 / 项目属性菜单 ───
+
+    private async Task AddReferenceToPropertiesAsync(ProjectPropertiesViewModel props)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "添加引用",
+            AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("引用（程序集/项目）") { Patterns = new[] { "*.coa", "*.dll", "*.coproj" } },
+                new FilePickerFileType("Cocoa 程序集") { Patterns = new[] { "*.coa" } },
+                new FilePickerFileType("程序集") { Patterns = new[] { "*.dll" } },
+                new FilePickerFileType("Cocoa 项目") { Patterns = new[] { "*.coproj" } },
+                new FilePickerFileType("所有文件") { Patterns = new[] { "*.*" } },
+            },
+        });
+
+        var changed = false;
+        foreach (var file in files)
+        {
+            if (file.TryGetLocalPath() is not { } path) continue;
+            if (path.EndsWith(".coproj", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ViewModel.SolutionTree.AddProjectReferenceByPath(props.ProjectFilePath, path, out var error))
+                {
+                    changed = true;
+                    ViewModel.Output.AppendLine($"已添加项目引用：{Path.GetFileNameWithoutExtension(path)}");
+                }
+                else
+                {
+                    ViewModel.Output.AppendLine("error: 添加项目引用失败：" + error);
+                }
+            }
+            else
+            {
+                if (ProjectFileService.AddReference(props.ProjectFilePath, path, out var error))
+                {
+                    changed = true;
+                    ViewModel.Output.AppendLine($"已添加引用：{Path.GetFileName(path)}");
+                }
+                else
+                {
+                    ViewModel.Output.AppendLine("error: 添加引用失败：" + error);
+                }
+            }
+        }
+
+        if (changed)
+        {
+            ViewModel.SolutionTree.Refresh();
+            props.NotifyReferencesChanged();
+        }
+    }
+
+    private CocoaProjectFile? ResolveProjectForMenu()
+    {
+        if (SolutionTree.SelectedItem is TreeNodeViewModel node)
+        {
+            var byNode = ViewModel.SolutionTree.ResolveProject(node);
+            if (byNode != null && node.Kind != NodeKind.Solution) return byNode;
+        }
+        var tab = ViewModel.EditorTabs.ActiveTab;
+        if (tab is { IsVirtual: false, IsDesigner: false })
+        {
+            var byFile = ViewModel.SolutionTree.ResolveProjectForFile(tab.FilePath);
+            if (byFile != null) return byFile;
+        }
+        return ViewModel.SolutionTree.CurrentProject ?? ViewModel.SolutionTree.Projects.FirstOrDefault();
+    }
+
+    private async void OnProjectAddProjectReference(object? sender, RoutedEventArgs e)
+    {
+        var project = ResolveProjectForMenu();
+        if (project == null)
+        {
+            await ShowMessageAsync("添加项目引用", "请先打开项目或解决方案并选中目标项目");
+            return;
+        }
+        await AddProjectReferenceInteractiveAsync(project);
+    }
+
+    private async void OnCtxAddProjectReference(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is not { } node) return;
+        var project = ViewModel.SolutionTree.ResolveProject(node);
+        if (project == null) return;
+        await AddProjectReferenceInteractiveAsync(project);
+    }
+
+    private async Task AddProjectReferenceInteractiveAsync(CocoaProjectFile project)
+    {
+        var candidates = ViewModel.SolutionTree.Projects
+            .Where(p => !string.Equals(p.FilePath, project.FilePath, StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.Output != ProjectOutputFormat.Executable)
+            .Select(p => (Label: $"{p.Name}（{p.Output}）", Path: p.FilePath))
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            await ShowMessageAsync("添加项目引用",
+                "当前解决方案中没有可引用的类库/程序集项目。\n可在解决方案资源管理器右键项目 → 添加 → 引用…，选择 .coproj 或 .coa/.dll 文件。");
+            return;
+        }
+
+        var dialog = new ProjectPickerDialog(candidates);
+        var selected = await dialog.ShowDialog<string?>(this);
+        if (string.IsNullOrEmpty(selected)) return;
+
+        if (ViewModel.SolutionTree.AddProjectReferenceByPath(project.FilePath, selected, out var error))
+        {
+            ViewModel.Output.AppendLine($"已添加项目引用：{Path.GetFileNameWithoutExtension(selected)}");
+            ViewModel.StatusBar.StatusText = $"已添加项目引用：{Path.GetFileNameWithoutExtension(selected)}";
+            ViewModel.EditorTabs.ReloadProjectProperties(project.FilePath);
+        }
+        else
+        {
+            ViewModel.Output.AppendLine("error: 添加项目引用失败：" + error);
+            await ShowMessageAsync("添加项目引用", "添加失败：" + error);
+        }
+    }
+
+    private async void OnProjectStartArguments(object? sender, RoutedEventArgs e)
+    {
+        var project = ViewModel.TryResolveStartupProjectForEdit();
+        if (project == null)
+        {
+            await ShowMessageAsync("启动参数", "当前没有可用的项目");
+            return;
+        }
+
+        var initial = ProjectFileService.GetStartArguments(project.FilePath);
+        var input = await ShowTextInputAsync("启动参数",
+            $"项目：{project.Name}\n命令行参数（留空清除；保存在 {Path.GetFileName(project.FilePath)}.user）：",
+            initial);
+        if (input == null) return;
+        if (ProjectFileService.SetStartArguments(project.FilePath, input, out var error))
+        {
+            ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+                ? $"已清除启动参数：{project.Name}"
+                : $"已保存启动参数：{project.Name}";
+            ViewModel.EditorTabs.ReloadProjectProperties(project.FilePath);
+        }
+        else
+        {
+            await ShowMessageAsync("启动参数", "保存失败：" + error);
+        }
+    }
+
+    private void OnProjectPropertiesMenu(object? sender, RoutedEventArgs e)
+    {
+        var project = ResolveProjectForMenu();
+        if (project == null) return;
+        ViewModel.EditorTabs.OpenProjectProperties(project);
+        ViewModel.StatusBar.StatusText = $"项目属性：{project.Name}";
     }
 
     /// <summary>右键菜单：优先取菜单项 Tag，其次 DataContext，最后回退当前选中节点。</summary>
@@ -400,7 +826,11 @@ public partial class MainWindow : Window
             groups.Add(new() { Item("生成", OnCtxBuild), Item("重新生成", OnCtxRebuild), Item("清理", OnCtxClean) });
 
         if (node.IsProject)
-            groups.Add(new() { Item("设为启动项目", OnCtxSetStartup), Item("运行", OnCtxRun), Item("调试", OnCtxDebug) });
+        {
+            var setStartup = Item("设为启动项目", OnCtxSetStartup);
+            setStartup.IsEnabled = ViewModel.SolutionTree.ResolveProject(node)?.Output == ProjectOutputFormat.Executable;
+            groups.Add(new() { setStartup, Item("运行", OnCtxRun), Item("调试", OnCtxDebug) });
+        }
 
         if (node.CanAdd)
         {
@@ -416,6 +846,7 @@ public partial class MainWindow : Window
             {
                 if (add.Items.Count > 0) add.Items.Add(new Separator());
                 add.Items.Add(Item("引用…", OnCtxAddReference));
+                add.Items.Add(Item("项目引用…", OnCtxAddProjectReference));
             }
             if (node.IsSolution)
             {
@@ -846,6 +1277,12 @@ public partial class MainWindow : Window
         }
 
         foreach (var move in moves)
+        {
+            ViewModel.Bookmarks.RenameFile(move.OldPath, move.NewPath);
+            ViewModel.DebuggerService.RenameFile(move.OldPath, move.NewPath);
+        }
+
+        foreach (var move in moves)
             ViewModel.ErrorList.RemoveFile(move.OldPath);
         ViewModel.SolutionTree.Refresh();
 
@@ -944,6 +1381,8 @@ public partial class MainWindow : Window
                 await ShowMessageAsync("删除", "删除失败：" + ex.Message);
             }
             ViewModel.ErrorList.RemoveFile(file);
+            ViewModel.Bookmarks.RemoveFile(file);
+            ViewModel.DebuggerService.RemoveBreakpointsForFile(file);
         }
 
         if (!string.IsNullOrEmpty(projectPath))

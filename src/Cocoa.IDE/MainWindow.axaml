@@ -17,6 +17,10 @@
         <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAllCommand}" />
         <KeyBinding Gesture="Ctrl+W"  Command="{Binding CloseTabCommand}" />
         <KeyBinding Gesture="Ctrl+F"  Command="{Binding FindCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding FindInFilesCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+H" Command="{Binding ReplaceInFilesCommand}" />
+        <KeyBinding Gesture="Ctrl+P" Command="{Binding QuickOpenCommand}" />
+        <KeyBinding Gesture="Ctrl+F2" Command="{Binding ToggleBookmarkCommand}" />
         <KeyBinding Gesture="F6"      Command="{Binding BuildCommand}" />
         <KeyBinding Gesture="F5"      Command="{Binding DebugStartCommand}" />
         <KeyBinding Gesture="Ctrl+F5" Command="{Binding RunCommand}" />
@@ -24,6 +28,7 @@
         <KeyBinding Gesture="F7"      Command="{Binding ToggleDesignerCommand}" />
         <KeyBinding Gesture="F11"     Command="{Binding DebugStepIntoCommand}" />
         <KeyBinding Gesture="Shift+F11" Command="{Binding DebugStepOutCommand}" />
+        <KeyBinding Gesture="F9"      Command="{Binding ToggleBreakpointCommand}" />
     </Window.KeyBindings>
 
     <DockPanel>
@@ -35,6 +40,7 @@
                 <MenuItem Header="打开文件…"        Command="{Binding OpenFileCommand}" InputGesture="Ctrl+O" />
                 <MenuItem Header="打开解决方案…"    Command="{Binding OpenSolutionPickerCommand}" InputGesture="Ctrl+Shift+O" />
                 <MenuItem Header="打开最近项目…"    Command="{Binding OpenRecentProjectsCommand}" />
+                <MenuItem Header="快速打开…"        Command="{Binding QuickOpenCommand}" InputGesture="Ctrl+P" />
                 <Separator />
                 <MenuItem Header="保存"             Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
                 <MenuItem Header="全部保存"         Command="{Binding SaveAllCommand}" InputGesture="Ctrl+Shift+S" />
@@ -52,12 +58,23 @@
                 <MenuItem Header="全选" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                 <Separator />
                 <MenuItem Header="查找…" Command="{Binding FindCommand}" InputGesture="Ctrl+F" />
+                <MenuItem Header="在文件中查找…" Command="{Binding FindInFilesCommand}" InputGesture="Ctrl+Shift+F" />
+                <MenuItem Header="在文件中替换…" Command="{Binding ReplaceInFilesCommand}" InputGesture="Ctrl+Shift+H" />
+                <Separator />
+                <MenuItem Header="切换书签" Command="{Binding ToggleBookmarkCommand}" InputGesture="Ctrl+F2" />
+                <MenuItem Header="下一个书签" Command="{Binding NextBookmarkCommand}" InputGesture="F2" />
+                <MenuItem Header="上一个书签" Command="{Binding PreviousBookmarkCommand}" InputGesture="Shift+F2" />
             </MenuItem>
             <MenuItem Header="视图(_V)">
                 <MenuItem x:Name="ViewExplorerItem" Header="解决方案资源管理器" ToggleType="CheckBox" IsChecked="True" Click="OnToggleExplorer" />
                 <MenuItem x:Name="ViewPropertiesItem" Header="属性窗口" ToggleType="CheckBox" IsChecked="True" Click="OnToggleProperties" />
                 <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
+                <Separator />
+                <MenuItem Header="断点窗口" Click="OnShowBreakpointsPanel" />
+                <MenuItem Header="监视窗口" Click="OnShowWatchPanel" />
+                <MenuItem Header="书签窗口" Click="OnShowBookmarksPanel" />
+                <MenuItem Header="查找结果" Click="OnShowSearchPanel" />
                 <Separator />
                 <MenuItem Header="窗体设计器…" Click="OnOpenFormDesigner" />
                 <MenuItem x:Name="ViewTabOrderItem" Header="Tab 顺序" ToggleType="CheckBox" IsEnabled="False" Click="OnToggleTabOrder" />
@@ -70,6 +87,10 @@
             <MenuItem Header="项目(_P)">
                 <MenuItem Header="添加现有文件…" Click="OnProjectAddExistingFile" IsEnabled="{Binding SolutionTree.HasSolution}" />
                 <MenuItem Header="从项目中移除" Click="OnProjectRemoveFile" IsEnabled="{Binding SolutionTree.HasSolution}" />
+                <Separator />
+                <MenuItem Header="添加项目引用…" Click="OnProjectAddProjectReference" IsEnabled="{Binding SolutionTree.HasSolution}" />
+                <MenuItem Header="启动参数…" Click="OnProjectStartArguments" IsEnabled="{Binding SolutionTree.HasSolution}" />
+                <MenuItem Header="项目属性" Click="OnProjectPropertiesMenu" IsEnabled="{Binding SolutionTree.HasSolution}" />
             </MenuItem>
             <MenuItem Header="生成(_B)">
                 <MenuItem Header="生成"             Command="{Binding BuildCommand}" InputGesture="F6" />
@@ -88,6 +109,12 @@
                 <MenuItem Header="逐过程" Command="{Binding DebugStepOverCommand}" InputGesture="F10" />
                 <MenuItem Header="逐语句" Command="{Binding DebugStepIntoCommand}" InputGesture="F11" />
                 <MenuItem Header="跳出" Command="{Binding DebugStepOutCommand}" InputGesture="Shift+F11" />
+                <Separator />
+                <MenuItem Header="切换断点" Command="{Binding ToggleBreakpointCommand}" InputGesture="F9" />
+                <MenuItem Header="条件断点…" Click="OnDebugConditionalBreakpoint" />
+                <MenuItem Header="删除所有断点" Command="{Binding ClearAllBreakpointsCommand}" />
+                <Separator />
+                <MenuItem Header="启动参数…" Click="OnProjectStartArguments" />
             </MenuItem>
             <MenuItem Header="工具(_T)">
                 <MenuItem Header="选项…" Click="OnOptionsClick" />
@@ -120,6 +147,13 @@
                     <Button Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
                     <Button Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
                     <Button Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
+                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
+                    <TextBlock Text="配置:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                    <ComboBox ItemsSource="{Binding BuildConfigurations}"
+                              SelectedItem="{Binding BuildConfiguration, Mode=TwoWay}"
+                              Width="92" FontSize="12" />
+                    <Button Content="启动参数…" FontSize="11" Padding="8,2" ToolTip.Tip="编辑启动项目命令行参数"
+                            Click="OnProjectStartArguments" />
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -369,6 +403,159 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                    </TabItem>
+                    <TabItem Header="断点">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                    <Button Content="跳转" FontSize="11" Padding="8,2" Click="OnBreakpointGotoClick" />
+                                    <Button Content="编辑条件…" FontSize="11" Padding="8,2" Click="OnBreakpointConditionClick" />
+                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnBreakpointRemoveClick" />
+                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnBreakpointClearClick" />
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="BreakpointsListBox"
+                                     ItemsSource="{Binding BreakpointItems}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0"
+                                     DoubleTapped="OnBreakpointDoubleTapped">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="Auto,200,*">
+                                            <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                                      VerticalAlignment="Center" Margin="0,0,4,0"
+                                                      ToolTip.Tip="启用/禁用断点" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Location}" FontSize="12"
+                                                       Foreground="{DynamicResource IdentifierBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding ConditionDisplay}" FontSize="12"
+                                                       Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="监视">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBox x:Name="WatchExpressionBox" Width="260" FontSize="11"
+                                             Watermark="表达式（如 i &gt; 3 或 name.Length）"
+                                             KeyDown="OnWatchExpressionKeyDown" />
+                                    <Button Content="添加" FontSize="11" Padding="8,2" Click="OnWatchAddClick" />
+                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnWatchRemoveClick" />
+                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnWatchClearClick" />
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="WatchListBox"
+                                     ItemsSource="{Binding WatchItems}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="200,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding Expression}" FontSize="12"
+                                                       Foreground="{DynamicResource IdentifierBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayValue}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="书签">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                    <Button Content="切换当前行" FontSize="11" Padding="8,2" Click="OnBookmarkToggleClick" />
+                                    <Button Content="跳转" FontSize="11" Padding="8,2" Click="OnBookmarkGotoClick" />
+                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnBookmarkRemoveClick" />
+                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnBookmarkClearClick" />
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="BookmarksListBox"
+                                     ItemsSource="{Binding BookmarkItems}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0"
+                                     DoubleTapped="OnBookmarkDoubleTapped">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="200,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding Location}" FontSize="12"
+                                                       Foreground="{DynamicResource IdentifierBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Preview}" FontSize="12"
+                                                       Foreground="{DynamicResource SubtleTextBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="查找结果">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="查找:" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBox x:Name="GlobalSearchBox" Width="190" FontSize="11"
+                                                 Text="{Binding Search.SearchText, Mode=TwoWay}"
+                                                 Watermark="查找内容" />
+                                        <TextBlock Text="替换:" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBox x:Name="GlobalReplaceBox" Width="190" FontSize="11"
+                                                 Text="{Binding Search.ReplaceText, Mode=TwoWay}"
+                                                 Watermark="替换为（可为空）" />
+                                        <TextBlock Text="范围:" FontSize="11" VerticalAlignment="Center" />
+                                        <ComboBox ItemsSource="{Binding Search.Scopes}"
+                                                  SelectedItem="{Binding Search.ScopeLabel, Mode=TwoWay}"
+                                                  Width="95" FontSize="11" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <CheckBox Content="区分大小写" FontSize="11" IsChecked="{Binding Search.MatchCase, Mode=TwoWay}" />
+                                        <CheckBox Content="全词匹配" FontSize="11" IsChecked="{Binding Search.WholeWord, Mode=TwoWay}" />
+                                        <CheckBox Content="正则" FontSize="11" IsChecked="{Binding Search.UseRegex, Mode=TwoWay}" />
+                                        <Button Content="查找全部" FontSize="11" Padding="8,2" Click="OnGlobalSearchClick" />
+                                        <Button Content="替换全部" FontSize="11" Padding="8,2" Click="OnGlobalReplaceAllClick" />
+                                        <Button Content="清除结果" FontSize="11" Padding="8,2" Click="OnGlobalSearchClearClick" />
+                                        <TextBlock Text="{Binding Search.StatusText}" FontSize="11"
+                                                   Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="SearchResultsListBox"
+                                     ItemsSource="{Binding Search.Results}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0"
+                                     DoubleTapped="OnSearchResultDoubleTapped">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="220,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding Location}" FontSize="12"
+                                                       Foreground="{DynamicResource IdentifierBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding LineText}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
                     </TabItem>
                 </TabControl>
             </Border>

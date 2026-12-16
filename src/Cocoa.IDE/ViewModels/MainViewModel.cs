@@ -30,13 +30,41 @@ public partial class MainViewModel : ObservableObject
     public BuildService BuildService { get; } = new();
     public DiagnosticService DiagnosticService { get; } = new();
     public DebuggerService DebuggerService { get; } = new();
+    public GlobalSearchViewModel Search { get; } = new();
+    public BookmarkService Bookmarks { get; } = new();
 
     /// <summary>M7 调试面板数据。</summary>
     public ObservableCollection<LocalVariable> DebugLocals { get; } = new();
     public ObservableCollection<StackFrame> DebugCallStack { get; } = new();
 
+    /// <summary>断点窗口 / 监视窗口 / 书签窗口 / 查找结果数据。</summary>
+    public ObservableCollection<BreakpointItemViewModel> BreakpointItems { get; } = new();
+    public ObservableCollection<WatchItemViewModel> WatchItems { get; } = new();
+    public ObservableCollection<BookmarkItemViewModel> BookmarkItems { get; } = new();
+
+    public IReadOnlyList<string> BuildConfigurations { get; } = new[] { "Debug", "Release" };
+
+    [ObservableProperty]
+    private string _buildConfiguration = "Debug";
+
+    public ProjectConfiguration CurrentConfiguration =>
+        string.Equals(BuildConfiguration, "Release", StringComparison.OrdinalIgnoreCase)
+            ? ProjectConfiguration.Release
+            : ProjectConfiguration.Debug;
+
+    partial void OnBuildConfigurationChanged(string value)
+    {
+        var normalized = string.Equals(value, "Release", StringComparison.OrdinalIgnoreCase) ? "Release" : "Debug";
+        SettingsService.Current.Settings.BuildConfiguration = normalized;
+        SettingsService.Current.Save();
+        StatusBar.StatusText = $"生成配置：{normalized}";
+    }
+
     /// <summary>调试暂停在 (文件, 行)，供视图打开并高亮。</summary>
     public event Action<string, int>? DebugPausedAt;
+
+    /// <summary>项目属性页请求添加引用（由主窗口弹文件选择器）。</summary>
+    public event Action<ProjectPropertiesViewModel>? PropertiesAddReferenceRequested;
 
     /// <summary>右键“设为启动项目”记住的启动项目路径（F5/Ctrl+F5 优先用它）。</summary>
     public string? StartupProjectPath { get; private set; }
@@ -47,6 +75,9 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         Shared = this;
+        _buildConfiguration = string.Equals(SettingsService.Current.Settings.BuildConfiguration, "Release", StringComparison.OrdinalIgnoreCase)
+            ? "Release"
+            : "Debug";
 
         SolutionTree.FileActivated += path => OpenFile(path);
         EditorTabs.PropertyChanged += (_, e) =>
@@ -59,6 +90,20 @@ public partial class MainViewModel : ObservableObject
             SolutionTree.Refresh();
             EditorTabs.ReloadAllProjectProperties();
             StatusBar.StatusText = "项目属性已保存";
+        };
+        EditorTabs.ProjectReferenceAddRequested += props => PropertiesAddReferenceRequested?.Invoke(props);
+        EditorTabs.ProjectReferenceRemoveRequested += (props, reference) =>
+        {
+            if (ProjectFileService.RemoveReference(props.ProjectFilePath, reference, out var error))
+            {
+                SolutionTree.Refresh();
+                props.NotifyReferencesChanged();
+                StatusBar.StatusText = "已移除引用";
+            }
+            else
+            {
+                Output.AppendLine("error: 移除引用失败：" + error);
+            }
         };
         Outline.NavigateRequested += line =>
         {
@@ -77,6 +122,11 @@ public partial class MainViewModel : ObservableObject
         DebuggerService.Paused += OnDebugPaused;
         DebuggerService.Exited += OnDebugExited;
         DebuggerService.OutputLine += line => Output.AppendLine(line);
+        DebuggerService.BreakpointsChanged += _ => RefreshBreakpointItems();
+        Bookmarks.Changed += _ => RefreshBookmarkItems();
+
+        RefreshBreakpointItems();
+        RefreshBookmarkItems();
 
         EditorTabs.Tabs.CollectionChanged += (_, e) =>
         {
@@ -249,7 +299,18 @@ public partial class MainViewModel : ObservableObject
     {
         foreach (var set in EditorTabsRegistry.All)
         {
-            var tab = set.Tabs.FirstOrDefault(t => t.FilePath == filePath);
+            var tab = set.Tabs.FirstOrDefault(t => t.FilePath == filePath && !t.IsVirtual && !t.IsDesigner)
+                      ?? set.Tabs.FirstOrDefault(t => t.FilePath == filePath);
+            if (tab != null) return tab;
+        }
+        return null;
+    }
+
+    private EditorTabViewModel? FindOpenTextTab(string filePath)
+    {
+        foreach (var set in EditorTabsRegistry.All)
+        {
+            var tab = set.Tabs.FirstOrDefault(t => t.FilePath == filePath && !t.IsVirtual && !t.IsDesigner);
             if (tab != null) return tab;
         }
         return null;
@@ -294,8 +355,22 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
 
         SolutionTree.LoadPath(path);
+        RestoreStartupProject(path);
         StatusBar.SolutionName = SolutionTree.SolutionName;
         SettingsService.Current.AddRecent(SettingsService.Current.Settings.RecentProjects, path);
+    }
+
+    private void RestoreStartupProject(string loadedPath)
+    {
+        StartupProjectPath = null;
+        var key = SolutionTree.CurrentSolution?.FilePath ?? SolutionTree.CurrentProject?.FilePath ?? loadedPath;
+        if (string.IsNullOrEmpty(key)) return;
+        var settings = SettingsService.Current.Settings.StartupProjects;
+        var match = settings.FirstOrDefault(kv =>
+            string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrEmpty(match.Value)) return;
+        if (SolutionTree.Projects.Any(p => string.Equals(p.FilePath, match.Value, StringComparison.OrdinalIgnoreCase)))
+            StartupProjectPath = match.Value;
     }
 
     /// <summary>按扩展名路由打开路径（.cosln/.coproj → 解决方案，其余 → 文件）。</summary>
@@ -431,6 +506,22 @@ public partial class MainViewModel : ObservableObject
     private void SelectAll() => EditActionRequested?.Invoke("SelectAll");
     [RelayCommand]
     private void Find() => EditActionRequested?.Invoke("Find");
+    [RelayCommand]
+    private void FindInFiles() => EditActionRequested?.Invoke("FindInFiles");
+    [RelayCommand]
+    private void ReplaceInFiles() => EditActionRequested?.Invoke("ReplaceInFiles");
+    [RelayCommand]
+    private void QuickOpen() => EditActionRequested?.Invoke("QuickOpen");
+    [RelayCommand]
+    private void ToggleBookmark() => EditActionRequested?.Invoke("ToggleBookmark");
+    [RelayCommand]
+    private void NextBookmark() => EditActionRequested?.Invoke("NextBookmark");
+    [RelayCommand]
+    private void PreviousBookmark() => EditActionRequested?.Invoke("PreviousBookmark");
+    [RelayCommand]
+    private void ToggleBreakpoint() => EditActionRequested?.Invoke("ToggleBreakpoint");
+    [RelayCommand]
+    private void ClearAllBreakpoints() => ClearBreakpoints();
 
     /// <summary>M6：切换主题（Dark/Light）并持久化；刷新树以重算图标配色。</summary>
     [RelayCommand]
@@ -468,6 +559,7 @@ public partial class MainViewModel : ObservableObject
         if (result == null) return;
 
         SolutionTree.LoadPath(result.SolutionPath);
+        RestoreStartupProject(result.SolutionPath);
         StatusBar.SolutionName = SolutionTree.SolutionName;
 
         Output.Clear();
@@ -482,9 +574,9 @@ public partial class MainViewModel : ObservableObject
         ErrorList.Clear();
 
         if (SolutionTree.CurrentSolution != null)
-            await BuildService.BuildSolutionAsync(SolutionTree.CurrentSolution);
+            await BuildService.BuildSolutionAsync(SolutionTree.CurrentSolution, configuration: CurrentConfiguration);
         else if (SolutionTree.CurrentProject != null)
-            await BuildService.BuildProjectAsync(SolutionTree.CurrentProject);
+            await BuildService.BuildProjectAsync(SolutionTree.CurrentProject, configuration: CurrentConfiguration);
         else
             Output.AppendLine("error: 请先打开解决方案或项目");
     }
@@ -497,7 +589,10 @@ public partial class MainViewModel : ObservableObject
 
         Output.Clear();
         ErrorList.Clear();
-        await BuildService.RunAsync(exeProject);
+        var args = ProjectFileService.GetStartArguments(exeProject.FilePath);
+        if (args.Length > 0)
+            Output.AppendLine($"启动参数：{args}");
+        await BuildService.RunAsync(exeProject, CurrentConfiguration, args);
     }
 
     [RelayCommand]
@@ -507,9 +602,9 @@ public partial class MainViewModel : ObservableObject
         ErrorList.Clear();
 
         if (SolutionTree.CurrentSolution != null)
-            await BuildService.BuildSolutionAsync(SolutionTree.CurrentSolution, noIncremental: true);
+            await BuildService.BuildSolutionAsync(SolutionTree.CurrentSolution, noIncremental: true, configuration: CurrentConfiguration);
         else if (SolutionTree.CurrentProject != null)
-            await BuildService.BuildProjectAsync(SolutionTree.CurrentProject, noIncremental: true);
+            await BuildService.BuildProjectAsync(SolutionTree.CurrentProject, noIncremental: true, configuration: CurrentConfiguration);
         else
             Output.AppendLine("error: 请先打开解决方案或项目");
     }
@@ -535,7 +630,7 @@ public partial class MainViewModel : ObservableObject
         {
             try
             {
-                var outputDir = project.GetOutputDirectory();
+                var outputDir = ProjectLaunchHelper.GetOutputDirectory(project, CurrentConfiguration);
                 if (Directory.Exists(outputDir))
                 {
                     Directory.Delete(outputDir, true);
@@ -561,7 +656,7 @@ public partial class MainViewModel : ObservableObject
         {
             Output.Clear();
             ErrorList.Clear();
-            await BuildService.BuildProjectAsync(project);
+            await BuildService.BuildProjectAsync(project, configuration: CurrentConfiguration);
         }
         else
         {
@@ -576,7 +671,7 @@ public partial class MainViewModel : ObservableObject
         {
             Output.Clear();
             ErrorList.Clear();
-            await BuildService.BuildProjectAsync(project, noIncremental: true);
+            await BuildService.BuildProjectAsync(project, noIncremental: true, configuration: CurrentConfiguration);
         }
         else
         {
@@ -596,7 +691,7 @@ public partial class MainViewModel : ObservableObject
         Output.Clear();
         try
         {
-            var dir = project.GetOutputDirectory();
+            var dir = ProjectLaunchHelper.GetOutputDirectory(project, CurrentConfiguration);
             if (Directory.Exists(dir))
             {
                 Directory.Delete(dir, true);
@@ -620,7 +715,10 @@ public partial class MainViewModel : ObservableObject
 
         Output.Clear();
         ErrorList.Clear();
-        await BuildService.RunAsync(project);
+        var args = ProjectFileService.GetStartArguments(project.FilePath);
+        if (args.Length > 0)
+            Output.AppendLine($"启动参数：{args}");
+        await BuildService.RunAsync(project, CurrentConfiguration, args);
     }
 
     public void DebugNode(TreeNodeViewModel node)
@@ -638,7 +736,15 @@ public partial class MainViewModel : ObservableObject
     {
         var project = SolutionTree.ResolveProject(node);
         if (project == null) return;
+        if (project.Output != ProjectOutputFormat.Executable)
+        {
+            Output.AppendLine("error: 只有可执行项目可以设为启动项目");
+            return;
+        }
         StartupProjectPath = project.FilePath;
+        var key = SolutionTree.CurrentSolution?.FilePath ?? SolutionTree.CurrentProject?.FilePath ?? project.FilePath;
+        SettingsService.Current.Settings.StartupProjects[key] = project.FilePath;
+        SettingsService.Current.Save();
         Output.AppendLine($"启动项目已设为：{project.Name}");
         StatusBar.StatusText = $"启动项目：{project.Name}";
     }
@@ -688,9 +794,13 @@ public partial class MainViewModel : ObservableObject
         }
 
         Output.Clear();
-        Output.AppendLine($"开始调试 '{project.Name}'…");
+        var argumentsText = ProjectFileService.GetStartArguments(project.FilePath);
+        var arguments = CommandLineArguments.Split(argumentsText);
+        Output.AppendLine($"开始调试 '{project.Name}'（{BuildConfiguration}）…");
+        if (arguments.Length > 0)
+            Output.AppendLine("启动参数：" + argumentsText);
         StatusBar.StatusText = "调试中";
-        DebuggerService.Start(compilation);
+        DebuggerService.Start(compilation, arguments);
     }
 
     [RelayCommand]
@@ -711,6 +821,7 @@ public partial class MainViewModel : ObservableObject
         DebuggerService.Stop();
         DebugLocals.Clear();
         DebugCallStack.Clear();
+        RefreshWatches();
         StatusBar.StatusText = "已停止调试";
     }
 
@@ -725,6 +836,8 @@ public partial class MainViewModel : ObservableObject
         foreach (var frame in frames)
             DebugCallStack.Add(frame);
 
+        RefreshWatches();
+
         var top = frames.FirstOrDefault();
         StatusBar.StatusText = top != null && !string.IsNullOrEmpty(top.Function)
             ? $"调试暂停：{top.Function}（{frames.Count} 帧）"
@@ -738,6 +851,7 @@ public partial class MainViewModel : ObservableObject
     {
         DebugLocals.Clear();
         DebugCallStack.Clear();
+        RefreshWatches();
         if (DebuggerService.Error != null)
         {
             var message = "error: 调试异常：" + DebuggerService.Error.Message;
@@ -753,11 +867,15 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>为调试构建解释器编译（含活动标签未保存内容 + 工程引用）。</summary>
+    /// <summary>为调试构建解释器编译（含活动标签未保存内容；项目引用递归并入被引用项目源码，支持多项目调试）。</summary>
     private Compilation? BuildDebugCompilation(CocoaProjectFile project)
     {
-        var files = Glob.Expand(project.SourcePatterns, project.Directory).Files;
-        if (files.Length == 0)
+        var files = new List<string>();
+        var references = new List<string>();
+        var visitedProjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        CollectDebugProjectSources(project, visitedProjects, files, references);
+
+        if (files.Count == 0)
         {
             Output.AppendLine("error: 项目没有源文件");
             return null;
@@ -765,15 +883,20 @@ public partial class MainViewModel : ObservableObject
 
         // 所有已打开文本标签的未保存内容都参与调试编译（不只是当前活动标签）。
         var openTabs = new Dictionary<string, EditorTabViewModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var tab in EditorTabs.Tabs)
+        foreach (var set in EditorTabsRegistry.All)
         {
-            if (tab.IsVirtual || tab.IsDesigner || string.IsNullOrEmpty(tab.FilePath)) continue;
-            openTabs[tab.FilePath] = tab;
+            foreach (var tab in set.Tabs)
+            {
+                if (tab.IsVirtual || tab.IsDesigner || string.IsNullOrEmpty(tab.FilePath)) continue;
+                openTabs[tab.FilePath] = tab;
+            }
         }
 
         var trees = new List<SyntaxTree>();
+        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
         {
+            if (!added.Add(file)) continue;
             if (openTabs.TryGetValue(file, out var openTab))
             {
                 trees.Add(SyntaxTree.Parse(SourceText.From(openTab.Content, file)));
@@ -785,38 +908,70 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        var references = project.References
-            .Select(r => Path.IsPathRooted(r) ? r : Path.GetFullPath(Path.Combine(project.Directory, r)))
-            .Where(File.Exists)
-            .ToArray();
-
         return project.Entry == null
-            ? Compilation.Create(references, trees.ToArray())
-            : Compilation.Create(project.Entry, references, trees.ToArray());
+            ? Compilation.Create(references.ToArray(), trees.ToArray())
+            : Compilation.Create(project.Entry, references.ToArray(), trees.ToArray());
+    }
+
+    private static void CollectDebugProjectSources(
+        CocoaProjectFile project,
+        HashSet<string> visitedProjects,
+        List<string> files,
+        List<string> references)
+    {
+        var fullProjectPath = Path.GetFullPath(project.FilePath);
+        if (!visitedProjects.Add(fullProjectPath)) return;
+
+        foreach (var file in Glob.Expand(project.SourcePatterns, project.Directory).Files)
+            files.Add(file);
+
+        foreach (var reference in project.References)
+        {
+            var path = Path.IsPathRooted(reference)
+                ? reference
+                : Path.GetFullPath(Path.Combine(project.Directory, reference));
+
+            if (path.EndsWith(".coproj", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!File.Exists(path)) continue;
+                try
+                {
+                    var referencedProject = CocoaProjectFile.Load(path);
+                    CollectDebugProjectSources(referencedProject, visitedProjects, files, references);
+                }
+                catch
+                {
+                    // 损坏的项目引用跳过
+                }
+                continue;
+            }
+
+            if (File.Exists(path) && !references.Contains(path, StringComparer.OrdinalIgnoreCase))
+                references.Add(path);
+        }
     }
 
     private CocoaProjectFile? ResolveExecutableProject()
     {
-        if (StartupProjectPath != null)
-        {
-            var startup = SolutionTree.Projects.FirstOrDefault(p =>
-                string.Equals(p.FilePath, StartupProjectPath, StringComparison.OrdinalIgnoreCase));
-            if (startup is { Output: ProjectOutputFormat.Executable })
-                return startup;
-        }
-
         if (SolutionTree.CurrentSolution != null)
         {
-            var executables = SolutionTree.Projects
-                .Where(p => p.Output == ProjectOutputFormat.Executable)
-                .ToList();
-            if (executables.Count == 1)
-                return executables[0];
-            if (executables.Count == 0)
-                Output.AppendLine("error: 解决方案中没有可执行项目");
-            else
-                Output.AppendLine("error: 解决方案有多个可执行项目；请单独打开一个项目运行");
-            return null;
+            var selected = StartupProjectSelector.Select(
+                SolutionTree.Projects,
+                StartupProjectPath,
+                EditorTabs.ActiveTab?.FilePath,
+                out var info,
+                out var error);
+            if (!string.IsNullOrEmpty(info))
+            {
+                Output.AppendLine(info);
+                StatusBar.StatusText = info;
+            }
+            if (selected == null)
+            {
+                if (!string.IsNullOrEmpty(error)) Output.AppendLine("error: " + error);
+                return null;
+            }
+            return selected;
         }
 
         if (SolutionTree.CurrentProject != null)
@@ -831,5 +986,398 @@ public partial class MainViewModel : ObservableObject
 
         Output.AppendLine("error: 请先打开解决方案或项目");
         return null;
+    }
+
+    /// <summary>供“启动参数…”对话框使用：解析当前启动/活动可执行项目，不输出报错。</summary>
+    public CocoaProjectFile? TryResolveStartupProjectForEdit()
+    {
+        if (SolutionTree.CurrentSolution != null)
+        {
+            var selected = StartupProjectSelector.Select(
+                SolutionTree.Projects,
+                StartupProjectPath,
+                EditorTabs.ActiveTab?.FilePath,
+                out _,
+                out _);
+            if (selected != null) return selected;
+            return SolutionTree.Projects.FirstOrDefault(p => p.Output == ProjectOutputFormat.Executable);
+        }
+        return SolutionTree.CurrentProject ?? SolutionTree.Projects.FirstOrDefault();
+    }
+
+    // ─── 断点 / 监视窗口 ───
+
+    private void RefreshBreakpointItems()
+    {
+        var infos = DebuggerService.AllBreakpointInfos;
+        if (BreakpointItems.Count == infos.Count)
+        {
+            var same = true;
+            for (var i = 0; i < infos.Count; i++)
+            {
+                var item = BreakpointItems[i];
+                var info = infos[i];
+                if (!string.Equals(item.FilePath, info.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                    item.Line != info.Line ||
+                    !string.Equals(item.Condition, info.Condition, StringComparison.Ordinal) ||
+                    item.IsEnabled != info.IsEnabled)
+                {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) return;
+        }
+
+        BreakpointItems.Clear();
+        foreach (var info in infos)
+            BreakpointItems.Add(new BreakpointItemViewModel(info, OnBreakpointItemEnabledChanged));
+    }
+
+    private void OnBreakpointItemEnabledChanged(BreakpointItemViewModel item)
+    {
+        DebuggerService.SetBreakpointEnabled(item.FilePath, item.Line, item.IsEnabled);
+    }
+
+    public void RemoveBreakpoint(BreakpointItemViewModel? item)
+    {
+        if (item != null) DebuggerService.RemoveBreakpoint(item.FilePath, item.Line);
+    }
+
+    public void ClearBreakpoints() => DebuggerService.ClearBreakpoints();
+
+    public bool SetBreakpointCondition(BreakpointItemViewModel? item, string? condition)
+    {
+        if (item == null) return false;
+        return DebuggerService.SetBreakpointCondition(item.FilePath, item.Line, condition);
+    }
+
+    public BreakpointInfo? FindBreakpoint(string filePath, int line)
+        => DebuggerService.GetBreakpointInfos(filePath).FirstOrDefault(b => b.Line == line);
+
+    public void SetConditionalBreakpoint(string filePath, int line, string? condition)
+        => DebuggerService.SetBreakpoint(filePath, line, condition, enabled: true);
+
+    public void AddWatch(string? expression)
+    {
+        var text = expression?.Trim() ?? "";
+        if (text.Length == 0) return;
+        if (WatchItems.Any(w => string.Equals(w.Expression, text, StringComparison.Ordinal)))
+            return;
+        var item = new WatchItemViewModel(text);
+        WatchItems.Add(item);
+        RefreshWatch(item);
+    }
+
+    public void RemoveWatch(WatchItemViewModel? item)
+    {
+        if (item != null) WatchItems.Remove(item);
+    }
+
+    public void ClearWatches() => WatchItems.Clear();
+
+    public void RefreshWatches()
+    {
+        foreach (var item in WatchItems)
+            RefreshWatch(item);
+    }
+
+    private void RefreshWatch(WatchItemViewModel item)
+    {
+        if (DebuggerService.State != DebugExecutionState.Paused)
+        {
+            item.SetPending();
+            return;
+        }
+
+        if (DebuggerService.TryEvaluateWatch(item.Expression, out var value, out var error))
+            item.SetResult(value);
+        else
+            item.SetError(error ?? "求值失败");
+    }
+
+    // ─── 书签 ───
+
+    public void ToggleBookmark(string filePath, int line)
+    {
+        if (string.IsNullOrEmpty(filePath) || line <= 0) return;
+        Bookmarks.Toggle(filePath, line);
+        StatusBar.StatusText = Bookmarks.HasBookmark(filePath, line)
+            ? $"已添加书签：{Path.GetFileName(filePath)}({line})"
+            : "已移除书签";
+    }
+
+    public void RemoveBookmark(BookmarkItemViewModel? item)
+    {
+        if (item != null) Bookmarks.Remove(item.FilePath, item.Line);
+    }
+
+    public void ClearBookmarks() => Bookmarks.ClearAll();
+
+    public BookmarkEntry? FindAdjacentBookmark(string? currentFile, int currentLine, int direction)
+        => Bookmarks.FindAdjacent(currentFile, currentLine, direction);
+
+    private void RefreshBookmarkItems()
+    {
+        BookmarkItems.Clear();
+        foreach (var entry in Bookmarks.All)
+            BookmarkItems.Add(new BookmarkItemViewModel(entry.FilePath, entry.Line, GetLinePreview(entry.FilePath, entry.Line)));
+    }
+
+    private string GetLinePreview(string filePath, int line)
+    {
+        var tab = FindOpenTextTab(filePath);
+        string? content = tab?.Content;
+        if (content == null && File.Exists(filePath))
+        {
+            try { content = File.ReadAllText(filePath); }
+            catch { content = null; }
+        }
+        return GlobalSearchService.GetLineText(content ?? "", line).Trim();
+    }
+
+    // ─── 全局搜索 / 替换 / 快速打开 ───
+
+    public IReadOnlyList<string> GetQuickOpenFiles()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? path)
+        {
+            if (!string.IsNullOrEmpty(path) && (File.Exists(path) || FindOpenTextTab(path) != null))
+                set.Add(path);
+        }
+
+        if (SolutionTree.CurrentSolution != null)
+        {
+            Add(SolutionTree.CurrentSolution.FilePath);
+            foreach (var project in SolutionTree.Projects)
+            {
+                Add(project.FilePath);
+                foreach (var file in Glob.Expand(project.SourcePatterns, project.Directory).Files)
+                    Add(file);
+            }
+        }
+        else if (SolutionTree.CurrentProject != null)
+        {
+            var project = SolutionTree.CurrentProject;
+            Add(project.FilePath);
+            foreach (var file in Glob.Expand(project.SourcePatterns, project.Directory).Files)
+                Add(file);
+        }
+        else
+        {
+            foreach (var root in SolutionTree.RootNodes)
+                CollectSourcePaths(root, set);
+        }
+
+        foreach (var setTabs in EditorTabsRegistry.All)
+            foreach (var tab in setTabs.Tabs)
+                if (!tab.IsVirtual && !tab.IsDesigner) Add(tab.FilePath);
+
+        foreach (var recent in SettingsService.Current.Settings.RecentFiles)
+            Add(recent.Path);
+
+        return set.ToList();
+    }
+
+    private static void CollectSourcePaths(TreeNodeViewModel node, HashSet<string> set)
+    {
+        if (node.Kind == NodeKind.Source && node.FullPath != null)
+        {
+            var ext = Path.GetExtension(node.FullPath).ToLowerInvariant();
+            if (ext is ".co" or ".coproj" or ".cosln" or ".txt")
+                set.Add(node.FullPath);
+        }
+        foreach (var child in node.Children)
+            CollectSourcePaths(child, set);
+    }
+
+    public string? QuickOpenBaseDirectory =>
+        SolutionTree.CurrentSolution?.Directory ?? SolutionTree.CurrentProject?.Directory;
+
+    public IReadOnlyList<(string FilePath, string Content)> CollectSearchFiles()
+    {
+        var scope = Search.Scope;
+        var activeTab = EditorTabs.ActiveTab;
+        var activePath = activeTab is { IsVirtual: false, IsDesigner: false } ? activeTab.FilePath : null;
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddPath(string? path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            if (!File.Exists(path) && FindOpenTextTab(path) == null) return;
+            if (seen.Add(path)) paths.Add(path);
+        }
+
+        void AddProject(CocoaProjectFile project)
+        {
+            AddPath(project.FilePath);
+            foreach (var file in Glob.Expand(project.SourcePatterns, project.Directory).Files)
+                AddPath(file);
+        }
+
+        if (scope == SearchScope.CurrentDocument)
+        {
+            AddPath(activePath);
+        }
+        else if (scope == SearchScope.CurrentProject)
+        {
+            var project = activePath != null ? SolutionTree.ResolveProjectForFile(activePath) : null;
+            project ??= SolutionTree.CurrentProject;
+            if (project != null) AddProject(project);
+            else AddPath(activePath);
+        }
+        else
+        {
+            if (SolutionTree.CurrentSolution != null)
+            {
+                AddPath(SolutionTree.CurrentSolution.FilePath);
+                foreach (var project in SolutionTree.Projects)
+                    AddProject(project);
+            }
+            else if (SolutionTree.CurrentProject != null)
+            {
+                AddProject(SolutionTree.CurrentProject);
+            }
+            else
+            {
+                foreach (var root in SolutionTree.RootNodes)
+                    CollectSourcePathsForSearch(root, AddPath);
+            }
+
+            if (paths.Count == 0)
+                AddPath(activePath);
+        }
+
+        var results = new List<(string, string)>();
+        foreach (var path in paths)
+        {
+            var tab = FindOpenTextTab(path);
+            string? content = tab?.Content;
+            if (content == null)
+            {
+                try { content = File.ReadAllText(path); }
+                catch (Exception ex)
+                {
+                    Output.AppendLine($"error: 无法读取文件 '{path}': {ex.Message}");
+                    continue;
+                }
+            }
+            results.Add((path, content));
+        }
+        return results;
+    }
+
+    private static void CollectSourcePathsForSearch(TreeNodeViewModel node, Action<string> add)
+    {
+        if (node.Kind == NodeKind.Source && node.FullPath != null)
+        {
+            var ext = Path.GetExtension(node.FullPath).ToLowerInvariant();
+            if (ext is ".co" or ".txt" or ".coproj" or ".cosln")
+                add(node.FullPath);
+        }
+        foreach (var child in node.Children)
+            CollectSourcePathsForSearch(child, add);
+    }
+
+    public void RunGlobalSearch()
+    {
+        if (string.IsNullOrEmpty(Search.SearchText))
+        {
+            Search.ClearResults();
+            Search.StatusText = "请输入查找内容";
+            return;
+        }
+
+        var files = CollectSearchFiles();
+        var matches = GlobalSearchService.SearchFiles(files, Search.SearchText, Search.Options, out var error);
+        if (error != null)
+        {
+            Search.ClearResults();
+            Search.StatusText = error;
+            return;
+        }
+
+        var fileCount = matches.Select(m => m.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        Search.SetResults(matches, $"共 {matches.Count} 个匹配，{fileCount} 个文件");
+        StatusBar.StatusText = Search.StatusText;
+    }
+
+    /// <summary>替换当前范围内全部匹配；打开中的文档更新内存内容（保留撤销/未保存标记），未打开文件直接写盘。</summary>
+    public (int Replaced, int Files, string? Error) ReplaceAllGlobalSearch()
+    {
+        if (string.IsNullOrEmpty(Search.SearchText))
+            return (0, 0, "请输入查找内容");
+
+        var files = CollectSearchFiles();
+        var total = 0;
+        var changedFiles = 0;
+        foreach (var (path, content) in files)
+        {
+            var result = GlobalSearchService.ReplaceInText(content, Search.SearchText, Search.ReplaceText, Search.Options);
+            if (result.Error != null)
+                return (total, changedFiles, result.Error);
+            if (result.Count == 0) continue;
+
+            var tabs = EditorTabsRegistry.All
+                .SelectMany(set => set.Tabs)
+                .Where(t => !t.IsVirtual && !t.IsDesigner &&
+                            string.Equals(t.FilePath, path, StringComparison.OrdinalIgnoreCase))
+                .Distinct()
+                .ToList();
+
+            if (tabs.Count > 0)
+            {
+                foreach (var tab in tabs)
+                {
+                    tab.Content = result.Text;
+                    EditorTabsRegistry.RequestReload(tab);
+                    if (EditorTabs.Tabs.Contains(tab))
+                    {
+                        if (ReferenceEquals(tab, EditorTabs.ActiveTab))
+                            Reanalyze(tab);
+                        else
+                            DiagnosticService.TextChanged(tab.FilePath, tab.Content, SolutionTree.GetContext(tab.FilePath));
+                    }
+                    else
+                    {
+                        DiagnosticService.TextChanged(tab.FilePath, tab.Content, SolutionTree.GetContext(tab.FilePath));
+                    }
+                }
+            }
+            else
+            {
+                try
+                {
+                    File.WriteAllText(path, result.Text);
+                }
+                catch (Exception ex)
+                {
+                    return (total, changedFiles, $"写入失败 '{path}': {ex.Message}");
+                }
+            }
+
+            total += result.Count;
+            changedFiles++;
+        }
+
+        RunGlobalSearch();
+        return (total, changedFiles, null);
+    }
+
+    /// <summary>打开文件并定位到 1-based 行列（错误列表、断点、书签、查找结果共用）。</summary>
+    public void NavigateToLocation(string filePath, int line, int column = 1)
+    {
+        if (string.IsNullOrEmpty(filePath)) return;
+        var tab = FindOpenTab(filePath);
+        if (tab == null)
+        {
+            if (!File.Exists(filePath)) return;
+            OpenFile(filePath);
+            tab = FindOpenTab(filePath);
+        }
+        if (tab != null)
+            EditorTabsRegistry.RequestNavigate(tab, Math.Max(1, line), Math.Max(1, column));
     }
 }

@@ -20,6 +20,12 @@ public partial class EditorTabsViewModel : ObservableObject
     /// <summary>项目属性页保存成功（供刷新解决方案树）。</summary>
     public event Action? ProjectPropertiesSaved;
 
+    /// <summary>项目属性页请求添加引用（由视图弹文件/项目选择框）。</summary>
+    public event Action<ProjectPropertiesViewModel>? ProjectReferenceAddRequested;
+
+    /// <summary>项目属性页请求移除引用（由 MainViewModel 写回 .coproj）。</summary>
+    public event Action<ProjectPropertiesViewModel, string>? ProjectReferenceRemoveRequested;
+
     /// <summary>打开/激活「项目属性」文档标签（同工程复用同一标签）。</summary>
     public EditorTabViewModel OpenProjectProperties(CocoaProjectFile project)
     {
@@ -34,6 +40,8 @@ public partial class EditorTabsViewModel : ObservableObject
 
         var properties = new ProjectPropertiesViewModel(project);
         properties.Saved += _ => ProjectPropertiesSaved?.Invoke();
+        properties.AddReferenceRequested += p => ProjectReferenceAddRequested?.Invoke(p);
+        properties.RemoveReferenceRequested += (p, reference) => ProjectReferenceRemoveRequested?.Invoke(p, reference);
 
         var tab = new EditorTabViewModel(properties);
         Tabs.Add(tab);

@@ -413,8 +413,21 @@ public partial class SolutionTreeViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>把 .coproj 作为项目引用：解析其产物（dll/coa）写入引用；必要时把被引用项目加入解决方案以保证构建顺序。</summary>
+    /// <summary>把 .coproj 作为项目引用：直接把项目文件路径写入引用（由构建器按同一配置解析产物），
+    /// 检查循环引用，必要时把被引用项目加入解决方案以保证构建顺序。</summary>
     public bool AddProjectReference(TreeNodeViewModel node, string referencedProjectPath, out string? error)
+    {
+        var ownerProjectPath = ResolveOwningProjectPath(node);
+        if (ownerProjectPath == null)
+        {
+            error = "当前节点不属于项目";
+            return false;
+        }
+        return AddProjectReferenceByPath(ownerProjectPath, referencedProjectPath, out error);
+    }
+
+    /// <summary>按项目文件路径添加项目引用（供解决方案树与项目属性页共用）。</summary>
+    public bool AddProjectReferenceByPath(string ownerProjectPath, string referencedProjectPath, out string? error)
     {
         error = null;
         CocoaProjectFile reference;
@@ -434,10 +447,15 @@ public partial class SolutionTreeViewModel : ObservableObject
             return false;
         }
 
-        var output = Path.Combine(reference.GetOutputDirectory(), reference.GetDefaultOutputFileName());
-        if (!AddReferenceToProject(node, output))
+        if (ProjectReferenceResolver.WouldCreateCycle(ownerProjectPath, reference.FilePath))
         {
-            error = "写入引用失败";
+            error = "不能添加该引用：会形成循环项目引用或自引用";
+            return false;
+        }
+
+        if (!ProjectFileService.AddReference(ownerProjectPath, reference.FilePath, out error))
+        {
+            error = string.IsNullOrEmpty(error) ? "写入引用失败" : error;
             return false;
         }
 
@@ -445,6 +463,10 @@ public partial class SolutionTreeViewModel : ObservableObject
             !Projects.Any(p => string.Equals(p.FilePath, reference.FilePath, StringComparison.OrdinalIgnoreCase)))
         {
             AddProjectToSolution(reference.FilePath, out _);
+        }
+        else
+        {
+            Refresh();
         }
 
         return true;
@@ -559,11 +581,10 @@ public partial class SolutionTreeViewModel : ObservableObject
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var references = project.References
-                .Select(r => Path.IsPathRooted(r) ? r : Path.GetFullPath(Path.Combine(project.Directory, r)))
-                .Where(File.Exists)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var references = ProjectReferenceResolver.ResolveReferences(
+                project,
+                project.Configuration,
+                existingOnly: true);
 
             return new ProjectContext(sources, references);
         }
@@ -580,6 +601,9 @@ public partial class SolutionTreeViewModel : ObservableObject
 
         return new ProjectContext(siblings, Array.Empty<string>());
     }
+
+    /// <summary>公开版：根据文件路径解析所属已加载项目（全局查找/快速打开等使用）。</summary>
+    public CocoaProjectFile? ResolveProjectForFile(string filePath) => ResolveProjectFor(filePath);
 
     private CocoaProjectFile? ResolveProjectFor(string filePath)
     {

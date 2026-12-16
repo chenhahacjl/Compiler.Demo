@@ -34,7 +34,10 @@ public partial class ProjectPropertiesViewModel : ObservableObject
     [ObservableProperty] private string _configuration = "Debug";
     [ObservableProperty] private bool _treatWarningsAsErrors;
     [ObservableProperty] private bool _optimize;
+    [ObservableProperty] private string _startArguments = "";
     [ObservableProperty] private string _statusText = "";
+
+    [ObservableProperty] private string? _selectedReference;
 
     public ObservableCollection<string> References { get; } = new();
     public ObservableCollection<string> SourcePatterns { get; } = new();
@@ -76,6 +79,7 @@ public partial class ProjectPropertiesViewModel : ObservableObject
         Configuration = project.Configuration.ToString();
         TreatWarningsAsErrors = project.TreatWarningsAsErrors;
         Optimize = project.Optimize;
+        StartArguments = ProjectFileService.GetStartArguments(project.FilePath);
 
         References.Clear();
         foreach (var r in project.References) References.Add(r);
@@ -117,16 +121,48 @@ public partial class ProjectPropertiesViewModel : ObservableObject
             ["Optimize"] = Optimize ? "true" : null,
         };
 
-        if (ProjectFileService.UpdateProperties(_projectPath, values, out var error))
-        {
-            StatusText = "已保存";
-            Saved?.Invoke(this);
-        }
-        else
+        if (!ProjectFileService.UpdateProperties(_projectPath, values, out var error))
         {
             StatusText = "保存失败：" + error;
+            return;
+        }
+
+        if (!ProjectFileService.SetStartArguments(_projectPath, StartArguments, out var argsError))
+        {
+            StatusText = "启动参数保存失败：" + argsError;
+            return;
+        }
+
+        StatusText = "已保存";
+        Saved?.Invoke(this);
+    }
+
+    /// <summary>由视图（MainWindow）添加引用后刷新属性页。</summary>
+    public void NotifyReferencesChanged()
+    {
+        try
+        {
+            Load(CocoaProjectFile.Load(_projectPath));
+            StatusText = "引用已更新";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "重新加载失败：" + ex.Message;
         }
     }
+
+    [RelayCommand]
+    private void RequestAddReference() => AddReferenceRequested?.Invoke(this);
+
+    [RelayCommand]
+    private void RequestRemoveReference()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedReference)) return;
+        RemoveReferenceRequested?.Invoke(this, SelectedReference!);
+    }
+
+    public event Action<ProjectPropertiesViewModel>? AddReferenceRequested;
+    public event Action<ProjectPropertiesViewModel, string>? RemoveReferenceRequested;
 
     private static string? Blank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

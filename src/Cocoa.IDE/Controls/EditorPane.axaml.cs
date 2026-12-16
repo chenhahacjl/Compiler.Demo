@@ -34,6 +34,9 @@ public partial class EditorPane : UserControl
     /// <summary>用户点击断点边距切换某行断点。</summary>
     public event Action<int>? BreakpointToggled;
 
+    /// <summary>编辑器中 F2 / Shift+F2 请求跳转到下一个/上一个书签（方向 +1/-1）。</summary>
+    public event Action<int>? BookmarkNavigateRequested;
+
     /// <summary>设计器内按 F7：请求打开对应窗体代码。</summary>
     public event Action<string>? DesignerCodeRequested;
 
@@ -48,6 +51,7 @@ public partial class EditorPane : UserControl
     private CompletionWindow? _completionWindow;
 
     private readonly Action<string, ImmutableArray<Diagnostic>> _diagnosticsHandler;
+    private readonly Action<EditorTabViewModel> _reloadHandler;
     private readonly SemanticModelHost _semanticHost = new();
     private string? _hostFile;
     private string? _hostText;
@@ -70,6 +74,14 @@ public partial class EditorPane : UserControl
         };
         EditorTabsRegistry.DiagnosticsApplied += _diagnosticsHandler;
 
+        // 全局替换等外部修改标签内容后同步编辑器文本
+        _reloadHandler = tab =>
+        {
+            if (EditorTabs?.ActiveTab == tab && EditorTabs.Tabs.Contains(tab))
+                ReloadContent(tab);
+        };
+        EditorTabsRegistry.ReloadRequested += _reloadHandler;
+
         // Ctrl+Space 补全
         EditorHost.Editor.TextArea.KeyDown += OnEditorKeyDown;
 
@@ -88,7 +100,22 @@ public partial class EditorPane : UserControl
     public void Detach()
     {
         EditorTabsRegistry.DiagnosticsApplied -= _diagnosticsHandler;
+        EditorTabsRegistry.ReloadRequested -= _reloadHandler;
         EditorTabs = null;
+    }
+
+    /// <summary>标签 Content 被外部修改后重新载入当前编辑器文本（保留光标近似位置）。</summary>
+    public void ReloadContent(EditorTabViewModel tab)
+    {
+        if (EditorTabs?.ActiveTab != tab) return;
+        var line = EditorHost.GetCaretLine();
+        var col = EditorHost.GetCaretColumn();
+        _syncingEditor = true;
+        EditorHost.LoadText(tab.Content, tab.FilePath, tab.Dialect);
+        _syncingEditor = false;
+        EditorHost.SetDiagnostics(tab.Diagnostics);
+        EditorHost.SetSyntaxTree(tab.SyntaxTree);
+        EditorHost.SetCaret(line, col);
     }
 
     /// <summary>关闭脏标签的三态确认（保存/不保存/取消）。返回 true 表示可继续关闭。</summary>
@@ -133,6 +160,11 @@ public partial class EditorPane : UserControl
         else if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
         {
             EditorHost.ToggleBreakpointAtCaret();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2 && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
+        {
+            BookmarkNavigateRequested?.Invoke(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
             e.Handled = true;
         }
     }
@@ -299,11 +331,21 @@ public partial class EditorPane : UserControl
     /// <summary>打开文件内查找面板（Ctrl+F）。</summary>
     public void ShowFind() => EditorHost.ShowFind();
 
-    /// <summary>设置当前文件断点行。</summary>
-    public void SetBreakpoints(IEnumerable<int> lines) => EditorHost.SetBreakpoints(lines);
+    /// <summary>设置当前文件断点行（可选禁用断点行，空心圆展示）。</summary>
+    public void SetBreakpoints(IEnumerable<int> lines, IEnumerable<int>? disabledLines = null)
+        => EditorHost.SetBreakpoints(lines, disabledLines);
+
+    /// <summary>设置当前文件的书签行（边距蓝色标记）。</summary>
+    public void SetBookmarks(IEnumerable<int> lines) => EditorHost.SetBookmarks(lines);
 
     /// <summary>设置调试暂停行（黄色高亮）。</summary>
     public void SetCurrentDebugLine(int? line) => EditorHost.SetCurrentDebugLine(line);
+
+    /// <summary>当前编辑器光标行号（1-based，供条件断点/书签命令使用）。</summary>
+    public int CaretLine => EditorHost.GetCaretLine();
+
+    /// <summary>F9 / 调试菜单：在光标行切换断点。</summary>
+    public void ToggleBreakpointAtCaret() => EditorHost.ToggleBreakpointAtCaret();
 
     /// <summary>保存：内容已在 TextEdited 中连续同步到 tab.Content，这里直接写盘。</summary>
     public void SaveActiveTab()
