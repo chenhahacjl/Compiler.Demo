@@ -123,6 +123,42 @@ public static class ProjectFileService
         }
     }
 
+    /// <summary>重命名源文件时同步改写 .coproj 中对应的显式 <c>&lt;Source Include&gt;</c>；
+    /// 若文件由通配符包含（无显式条目）则无需改写，返回成功。</summary>
+    public static bool ReplaceSource(string projectPath, string oldSourceFile, string newSourceFile, out string? error)
+    {
+        error = null;
+        try
+        {
+            var projectDir = Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? ".";
+            var oldRelative = Normalize(ToRelative(projectDir, oldSourceFile));
+            var newRelative = Normalize(ToRelative(projectDir, newSourceFile));
+            if (string.Equals(oldRelative, newRelative, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var document = XDocument.Load(projectPath);
+            var root = document.Root
+                ?? throw new InvalidOperationException("empty document; expected <Project> root element");
+
+            var targets = root.Descendants()
+                .Where(e => e.Name.LocalName == "Source" &&
+                            Normalize(e.Attribute("Include")?.Value ?? "") == oldRelative)
+                .ToList();
+            if (targets.Count == 0)
+                return true; // 通配符包含，无需显式同步
+
+            foreach (var target in targets)
+                target.SetAttributeValue("Include", newRelative);
+            Save(document, projectPath);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>移除对某文件的显式 <c>&lt;Source Include&gt;</c>（通配符包含的文件无法按此移除）。</summary>
     public static bool RemoveSource(string projectPath, string sourceFile, out string? error)
     {

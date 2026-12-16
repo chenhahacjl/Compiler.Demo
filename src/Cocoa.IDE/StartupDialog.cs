@@ -26,6 +26,8 @@ public sealed class StartupDialog : Window
 {
     private readonly ObservableCollection<RecentEntry> _entries = new();
     private readonly ListBox _listBox;
+    private readonly TextBlock _summary;
+    private readonly Button _clearMissingButton;
 
     public StartupAction Action { get; private set; } = StartupAction.None;
 
@@ -51,15 +53,45 @@ public sealed class StartupDialog : Window
         _listBox.DoubleTapped += (_, _) => OpenSelected();
         _listBox.ContextMenu = BuildContextMenu();
 
-        // ── 顶部标题 ──
+        // ── 顶部标题 + 摘要 + 清理失效项 ──
         var header = new TextBlock
         {
             Text = "最近使用的项目",
             FontWeight = FontWeight.SemiBold,
             FontSize = 13,
-            Margin = new Thickness(2, 0, 0, 8),
+            Margin = new Thickness(2, 0, 0, 0),
             Foreground = ThemeBrushes.Brush("TextBrush", "#CCCCCC"),
         };
+        _summary = new TextBlock
+        {
+            FontSize = 11,
+            Margin = new Thickness(2, 2, 0, 0),
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush", "#999999"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        _clearMissingButton = new Button
+        {
+            Content = "清理失效项",
+            FontSize = 11,
+            Padding = new Thickness(8, 2),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false,
+        };
+        _clearMissingButton.Click += (_, _) => RemoveMissingRecent();
+
+        var headerGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            Margin = new Thickness(0, 0, 0, 2),
+        };
+        headerGrid.Children.Add(header);
+        Grid.SetColumn(_clearMissingButton, 1);
+        headerGrid.Children.Add(_clearMissingButton);
+
+        var top = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        top.Children.Add(headerGrid);
+        top.Children.Add(_summary);
 
         // ── 底部操作区 ──
         var newBtn = new Button { Content = "新建项目…", MinWidth = 110 };
@@ -109,8 +141,8 @@ public sealed class StartupDialog : Window
         };
 
         var root = new DockPanel { Margin = new Thickness(20) };
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
         root.Children.Add(listBorder);
@@ -131,8 +163,25 @@ public sealed class StartupDialog : Window
         foreach (var entry in ordered)
             _entries.Add(entry);
 
+        var missing = ordered.Count(e => !IsPlaceholder(e) && !File.Exists(e.Path));
+        var pinned = ordered.Count(e => e.Pinned);
+        _summary.Text = ordered.Count == 0
+            ? "尚无最近项目；可直接新建项目或打开解决方案/文件。"
+            : $"{ordered.Count} 个项目（{pinned} 个已固定）" + (missing > 0 ? $"；{missing} 个路径已失效" : "");
+        _clearMissingButton.Content = missing > 0 ? $"清理失效项 ({missing})" : "清理失效项";
+        _clearMissingButton.IsVisible = missing > 0;
+
         if (_entries.Count == 0)
             _entries.Add(new RecentEntry { Path = "（暂无最近项目，使用下方按钮新建或打开）" });
+    }
+
+    private void RemoveMissingRecent()
+    {
+        var list = SettingsService.Current.Settings.RecentProjects;
+        var removed = list.RemoveAll(e => e != null && !string.IsNullOrWhiteSpace(e.Path) &&
+                                          !IsPlaceholder(e) && !File.Exists(e.Path));
+        if (removed > 0) SettingsService.Current.Save();
+        RefreshList();
     }
 
     private static bool IsPlaceholder(RecentEntry? entry)

@@ -487,6 +487,17 @@ namespace DesignerDemo
     背景、Padding、Dock/Anchor、Margin/Min-Max 与 TabControl 当前选中页；循环引用回退占位框、
     不递归卡死）。预览为只读合成绘制，实例选中、拖动、缩放手柄与属性/事件编辑不受影响；
     `.Design.co` 文件变化后（切换回设计器标签或下次重绘）会按时间戳自动重读并刷新预览。
+  - IDE 工程体验（R9.13）：解决方案资源管理器右键「新建窗体…」生成 `Name.co`
+    （`extends Window` + `InitializeComponent()`）与 `Name.Design.co`（800×600）并打开设计器；
+    「新建用户控件…」同样支持自动补后缀与合法 Co 标识符校验。
+    源文件右键/F2 可「重命名…」（窗体节点成对移动 `.co` + `.Design.co`，同步 `partial class`、
+    设计文档 `Title` 与文件头注释、重写 `.coproj` 显式 `<Source Include>`；普通 `.co` 同步
+    `partial class`；若有未保存修改先询问保存），Delete/右键「删除」弹出确认框后从磁盘删除
+    窗体配对文件、从 `.coproj` 同步移除、关闭相关标签并清理诊断；打开的项目属性页在保存/
+    文件变更后自动重读。启动窗口显示最近项目数量/失效路径统计与「清理失效项」按钮；
+    错误列表支持消息/文件文本筛选、按严重级别/位置排序与同位置诊断去重；
+    调试开始时所有已打开文本标签的未保存内容参与编译，暂停自动切到「局部变量」页并在
+    状态栏显示当前函数，异常/返回值同步到输出面板。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -539,6 +550,7 @@ namespace DesignerDemo
 | R9.10 | ✅ 布局属性：设计器 `Margin`/`MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`/根 `Padding` 编辑、画布预览与 `.Design.co` 往返；Canvas 运行时 Min/Max 尺寸生效（2026-12-16） |
 | R9.11 | ✅ UserControl 合成预览：宿主设计器读取项目内 UserControl 的 `.Design.co` 递归渲染子控件（嵌套/背景/Padding/Dock/隐藏页/循环保护），文件变化后自动重读；实例拖动/选中/属性编辑保持可用（2026-12-16） |
 | R9.12 | ✅ 控件扩展：ListView/DataGridView/MenuStrip/ToolStrip/StatusStrip 运行时交互与事件、工具箱图标、属性/事件编辑、画布预览与 `.Design.co` 往返（2026-12-16） |
+| R9.13 | ✅ IDE 工程体验：新建窗体、文件重命名/删除确认与 `.coproj`/配对窗体/标签/项目属性同步、最近项目摘要与清理失效项、错误列表筛选/排序/去重、调试多标签未保存编译与状态提示（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

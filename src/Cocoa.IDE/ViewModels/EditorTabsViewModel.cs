@@ -72,6 +72,40 @@ public partial class EditorTabsViewModel : ObservableObject
         return tab;
     }
 
+    /// <summary>从磁盘重读已打开的「项目属性」文档标签（项目选项在外部被修改后同步）。</summary>
+    public void ReloadProjectProperties(string projectPath)
+    {
+        foreach (var tab in Tabs)
+        {
+            if (tab.ProjectProperties is not { } props) continue;
+            if (!string.Equals(props.ProjectFilePath, projectPath, StringComparison.OrdinalIgnoreCase)) continue;
+            ReloadPropertiesFromDisk(props);
+        }
+    }
+
+    /// <summary>同步所有已打开的「项目属性」标签（文件名改写 / 项目选项保存后调用）。</summary>
+    public void ReloadAllProjectProperties()
+    {
+        foreach (var tab in Tabs)
+        {
+            if (tab.ProjectProperties is { } props)
+                ReloadPropertiesFromDisk(props);
+        }
+    }
+
+    private static void ReloadPropertiesFromDisk(ProjectPropertiesViewModel props)
+    {
+        try
+        {
+            if (File.Exists(props.ProjectFilePath))
+                props.ReloadFrom(CocoaProjectFile.Load(props.ProjectFilePath));
+        }
+        catch
+        {
+            // 项目文件损坏/被删除时保留当前属性页内容
+        }
+    }
+
     public void Activate(EditorTabViewModel tab)
     {
         if (Tabs.Contains(tab))

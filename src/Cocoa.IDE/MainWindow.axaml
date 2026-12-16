@@ -178,7 +178,8 @@
                                   Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                   BorderThickness="0" Padding="4"
                                   SelectionChanged="OnTreeSelectionChanged"
-                                  ContextRequested="OnSolutionTreeContextRequested">
+                                  ContextRequested="OnSolutionTreeContextRequested"
+                                  KeyDown="OnTreeKeyDown">
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -310,9 +311,12 @@
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
                                     Padding="8,2">
-                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
                                     <CheckBox Content="错误" FontSize="11" IsChecked="{Binding ErrorList.ShowErrors}" />
                                     <CheckBox Content="警告" FontSize="11" IsChecked="{Binding ErrorList.ShowWarnings}" />
+                                    <TextBox Width="210" FontSize="11"
+                                             Watermark="筛选消息 / 文件…"
+                                             Text="{Binding ErrorList.FilterText}" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="ErrorListBox"

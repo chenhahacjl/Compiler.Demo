@@ -57,6 +57,7 @@ public partial class MainViewModel : ObservableObject
         EditorTabs.ProjectPropertiesSaved += () =>
         {
             SolutionTree.Refresh();
+            EditorTabs.ReloadAllProjectProperties();
             StatusBar.StatusText = "项目属性已保存";
         };
         Outline.NavigateRequested += line =>
@@ -368,6 +369,18 @@ public partial class MainViewModel : ObservableObject
     {
         foreach (var tab in EditorTabs.Tabs.Where(t => t.IsModified))
             await SaveTabAsync(tab);
+    }
+
+    /// <summary>保存指定路径集合中已修改的标签（重命名/删除前同步磁盘）。</summary>
+    public async Task SaveTabsForPathsAsync(IEnumerable<string> paths)
+    {
+        var set = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in EditorTabs.Tabs
+                     .Where(t => t.IsModified && !t.IsVirtual && set.Contains(t.FilePath))
+                     .ToList())
+        {
+            await SaveTabAsync(tab);
+        }
     }
 
     private async Task SaveTabAsync(EditorTabViewModel tab)
@@ -712,18 +725,32 @@ public partial class MainViewModel : ObservableObject
         foreach (var frame in frames)
             DebugCallStack.Add(frame);
 
-        StatusBar.StatusText = $"调试暂停（{frames.Count} 帧）";
-
         var top = frames.FirstOrDefault();
+        StatusBar.StatusText = top != null && !string.IsNullOrEmpty(top.Function)
+            ? $"调试暂停：{top.Function}（{frames.Count} 帧）"
+            : $"调试暂停（{frames.Count} 帧）";
+
         if (top?.FilePath != null && top.Line > 0)
             DebugPausedAt?.Invoke(top.FilePath, top.Line);
     }
 
     private void OnDebugExited()
     {
-        StatusBar.StatusText = DebuggerService.Error != null
-            ? $"调试异常：{DebuggerService.Error.Message}"
-            : "调试结束";
+        DebugLocals.Clear();
+        DebugCallStack.Clear();
+        if (DebuggerService.Error != null)
+        {
+            var message = "error: 调试异常：" + DebuggerService.Error.Message;
+            Output.AppendLine(message);
+            StatusBar.StatusText = $"调试异常：{DebuggerService.Error.Message}";
+        }
+        else
+        {
+            Output.AppendLine("调试结束");
+            StatusBar.StatusText = DebuggerService.ReturnValue != null
+                ? $"调试结束（返回值：{DebuggerService.ReturnValue}）"
+                : "调试结束";
+        }
     }
 
     /// <summary>为调试构建解释器编译（含活动标签未保存内容 + 工程引用）。</summary>
@@ -736,13 +763,20 @@ public partial class MainViewModel : ObservableObject
             return null;
         }
 
-        var activeTab = EditorTabs.ActiveTab;
+        // 所有已打开文本标签的未保存内容都参与调试编译（不只是当前活动标签）。
+        var openTabs = new Dictionary<string, EditorTabViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tab in EditorTabs.Tabs)
+        {
+            if (tab.IsVirtual || tab.IsDesigner || string.IsNullOrEmpty(tab.FilePath)) continue;
+            openTabs[tab.FilePath] = tab;
+        }
+
         var trees = new List<SyntaxTree>();
         foreach (var file in files)
         {
-            if (activeTab != null && string.Equals(activeTab.FilePath, file, StringComparison.OrdinalIgnoreCase))
+            if (openTabs.TryGetValue(file, out var openTab))
             {
-                trees.Add(SyntaxTree.Parse(SourceText.From(activeTab.Content, file)));
+                trees.Add(SyntaxTree.Parse(SourceText.From(openTab.Content, file)));
             }
             else
             {

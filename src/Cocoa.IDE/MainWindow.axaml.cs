@@ -10,6 +10,7 @@ using Cocoa.IDE.Controls;
 using Cocoa.IDE.Services;
 using Cocoa.IDE.ViewModels;
 using System.ComponentModel;
+using System.Text.RegularExpressions;
 
 namespace Cocoa.IDE;
 
@@ -348,6 +349,8 @@ public partial class MainWindow : Window
             Pane.NavigateTo(tab, line, 1);
             Pane.SetCurrentDebugLine(line);
         }
+        // 调试暂停时切到底部「局部变量」页，便于立刻查看当前帧变量。
+        BottomTabs.SelectedIndex = 2;
     }
 
     /// <summary>右键菜单：优先取菜单项 Tag，其次 DataContext，最后回退当前选中节点。</summary>
@@ -404,8 +407,9 @@ public partial class MainWindow : Window
             var add = new MenuItem { Header = "添加(_A)" };
             if (node.CanCreateFile)
             {
-                add.Items.Add(Item("新建项…", OnCtxNewFile));
+                add.Items.Add(Item("新建窗体…", OnCtxNewForm));
                 add.Items.Add(Item("新建用户控件…", OnCtxNewUserControl));
+                add.Items.Add(Item("新建项…", OnCtxNewFile));
                 add.Items.Add(Item("现有项…", OnCtxAddExistingItem));
             }
             if (node.IsProjectOrDependencies)
@@ -428,6 +432,14 @@ public partial class MainWindow : Window
             fileGroup.Add(Item("打开", OnCtxOpen));
             if (SolutionTreeViewModel.IsDesignerFile(node) || SolutionTreeViewModel.FindDesignerFile(node) != null)
                 fileGroup.Add(Item("查看设计器", OnCtxOpenDesigner));
+            var canEditFile = node.FullPath != null && File.Exists(node.FullPath) &&
+                              node.Name.EndsWith(".co", StringComparison.OrdinalIgnoreCase);
+            var renameItem = Item("重命名…", OnCtxRename);
+            renameItem.IsEnabled = canEditFile;
+            fileGroup.Add(renameItem);
+            var deleteItem = Item("删除", OnCtxDelete);
+            deleteItem.IsEnabled = canEditFile;
+            fileGroup.Add(deleteItem);
             fileGroup.Add(Item("从项目中移除", OnCtxRemove));
         }
         if (node.IsProject) fileGroup.Add(Item("从解决方案中移除", OnCtxRemoveProject));
@@ -500,6 +512,97 @@ public partial class MainWindow : Window
             ViewModel.SolutionTree.RequestNewFile(node);
     }
 
+    private static bool IsValidIdentifier(string name) =>
+        name.Length > 0 &&
+        (char.IsLetter(name[0]) || name[0] == '_') &&
+        name.All(c => char.IsLetterOrDigit(c) || c == '_');
+
+    private static string NormalizeClassName(string? input)
+    {
+        var name = input?.Trim() ?? "";
+        if (name.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase))
+            name = name[..^".Design.co".Length].Trim();
+        else if (name.EndsWith(".co", StringComparison.OrdinalIgnoreCase))
+            name = name[..^".co".Length].Trim();
+        return name;
+    }
+
+    private static string BuildFormCode(string name) =>
+        "using System\n" +
+        "using System.UI\n" +
+        "using System.UI.Controls\n" +
+        "\n" +
+        $"public partial class {name} extends Window\n" +
+        "{\n" +
+        "    public constructor()\n" +
+        "    {\n" +
+        "        InitializeComponent()\n" +
+        "    }\n" +
+        "}\n";
+
+    private static string BuildUserControlCode(string name) =>
+        "using System\n" +
+        "using System.UI\n" +
+        "using System.UI.Controls\n" +
+        "\n" +
+        $"public partial class {name} extends UserControl\n" +
+        "{\n" +
+        "    public constructor()\n" +
+        "    {\n" +
+        "        InitializeComponent()\n" +
+        "    }\n" +
+        "}\n";
+
+    /// <summary>新建窗体：生成 `Name.co`（extends Window）+ `Name.Design.co` 并直接打开设计器。</summary>
+    private async void OnCtxNewForm(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is not { } node) return;
+        var dir = ViewModel.SolutionTree.DirectoryFor(node);
+        if (dir == null) return;
+
+        var input = await ShowTextInputAsync("新建窗体", "类名（例如 MainForm）");
+        var name = NormalizeClassName(input);
+        if (name.Length == 0) return;
+
+        if (!IsValidIdentifier(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            await ShowMessageAsync("新建窗体", "类名必须是合法的 Co 标识符（字母/下划线开头，仅含字母数字下划线）");
+            return;
+        }
+
+        var codePath = Path.Combine(dir, name + ".co");
+        var designPath = Path.Combine(dir, name + ".Design.co");
+        if (File.Exists(codePath) || File.Exists(designPath))
+        {
+            await ShowMessageAsync("新建窗体", "同名文件已存在");
+            return;
+        }
+
+        var doc = new Design.DesignDocument
+        {
+            ClassName = name,
+            Title = name,
+            Width = 800,
+            Height = 600,
+        };
+
+        try
+        {
+            File.WriteAllText(codePath, BuildFormCode(name));
+            File.WriteAllText(designPath, Design.DesignCodec.Write(doc));
+        }
+        catch (Exception ex)
+        {
+            await ShowMessageAsync("新建窗体", "创建失败：" + ex.Message);
+            return;
+        }
+
+        ViewModel.SolutionTree.AddSourceToProject(node, codePath);
+        ViewModel.SolutionTree.AddSourceToProject(node, designPath);
+        OpenDesignerFile(designPath);
+        ViewModel.StatusBar.StatusText = $"已新建窗体：{name}";
+    }
+
     /// <summary>新建 UserControl：生成 `Name.co`（extends UserControl）+ `Name.Design.co` 并打开设计器。</summary>
     private async void OnCtxNewUserControl(object? sender, RoutedEventArgs e)
     {
@@ -508,14 +611,12 @@ public partial class MainWindow : Window
         if (dir == null) return;
 
         var input = await ShowTextInputAsync("新建用户控件", "类名（例如 MyWidget）");
-        var name = input?.Trim() ?? "";
+        var name = NormalizeClassName(input);
         if (name.Length == 0) return;
 
-        var valid = (char.IsLetter(name[0]) || name[0] == '_') &&
-                    name.All(c => char.IsLetterOrDigit(c) || c == '_');
-        if (!valid || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        if (!IsValidIdentifier(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            await ShowTextInputAsync("提示", "类名必须是合法的 Co 标识符（字母/下划线开头，仅含字母数字下划线）");
+            await ShowMessageAsync("新建用户控件", "类名必须是合法的 Co 标识符（字母/下划线开头，仅含字母数字下划线）");
             return;
         }
 
@@ -523,21 +624,10 @@ public partial class MainWindow : Window
         var designPath = Path.Combine(dir, name + ".Design.co");
         if (File.Exists(codePath) || File.Exists(designPath))
         {
-            await ShowTextInputAsync("提示", "同名文件已存在");
+            await ShowMessageAsync("新建用户控件", "同名文件已存在");
             return;
         }
 
-        var code = "using System\n" +
-                   "using System.UI\n" +
-                   "using System.UI.Controls\n" +
-                   "\n" +
-                   $"public partial class {name} extends UserControl\n" +
-                   "{\n" +
-                   "    public constructor()\n" +
-                   "    {\n" +
-                   "        InitializeComponent()\n" +
-                   "    }\n" +
-                   "}\n";
         var doc = new Design.DesignDocument
         {
             ClassName = name,
@@ -549,18 +639,318 @@ public partial class MainWindow : Window
 
         try
         {
-            File.WriteAllText(codePath, code);
+            File.WriteAllText(codePath, BuildUserControlCode(name));
             File.WriteAllText(designPath, Design.DesignCodec.Write(doc));
         }
         catch (Exception ex)
         {
-            await ShowTextInputAsync("提示", "创建失败：" + ex.Message);
+            await ShowMessageAsync("新建用户控件", "创建失败：" + ex.Message);
             return;
         }
 
         ViewModel.SolutionTree.AddSourceToProject(node, codePath);
         ViewModel.SolutionTree.AddSourceToProject(node, designPath);
         OpenDesignerFile(designPath);
+        ViewModel.StatusBar.StatusText = $"已新建用户控件：{name}";
+    }
+
+    private async void OnCtxRename(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is { } node)
+            await RenameNodeAsync(node);
+    }
+
+    private async void OnCtxDelete(object? sender, RoutedEventArgs e)
+    {
+        if (CtxNode(sender) is { } node)
+            await DeleteNodeAsync(node);
+    }
+
+    private async void OnTreeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (SolutionTree.SelectedItem is not TreeNodeViewModel node)
+            return;
+        if (node.Kind != NodeKind.Source) return;
+        if (e.Key == Key.F2)
+        {
+            e.Handled = true;
+            await RenameNodeAsync(node);
+        }
+        else if (e.Key == Key.Delete)
+        {
+            e.Handled = true;
+            await DeleteNodeAsync(node);
+        }
+    }
+
+    /// <summary>把 partial class / 设计文件 Title 中与旧文件名对应的类名同步改成新名字。</summary>
+    private static string ReplacePartialClassName(string text, string oldName, string newName)
+    {
+        if (string.IsNullOrEmpty(text) || string.Equals(oldName, newName, StringComparison.Ordinal))
+            return text;
+        if (!IsValidIdentifier(oldName) || !IsValidIdentifier(newName))
+            return text;
+
+        var classPattern = @"\bpartial\s+class\s+" + Regex.Escape(oldName) + @"\b";
+        var replaced = Regex.Replace(text, classPattern, "partial class " + newName);
+        var titlePattern = @"(?m)^(\s*Title\s*=\s*)" + Regex.Escape("\"" + oldName + "\"");
+        replaced = Regex.Replace(replaced, titlePattern, m => m.Groups[1].Value + "\"" + newName + "\"");
+        // 同步设计器文件头注释中的文件名（X.Design.co / X.co），避免重命名后仍提示旧文件名。
+        var escaped = Regex.Escape(oldName);
+        replaced = Regex.Replace(replaced, @"(?m)^\s*//.*$", line =>
+        {
+            var value = line.Value.Replace(oldName + ".Design.co", newName + ".Design.co", StringComparison.Ordinal);
+            return Regex.Replace(value, @"\b" + escaped + @"\.co\b", newName + ".co");
+        });
+        return replaced;
+    }
+
+    /// <summary>重命名源文件（窗体节点会连同 .Design.co 成对重命名并同步类名与 .coproj 显式包含项）。</summary>
+    private async Task RenameNodeAsync(TreeNodeViewModel node)
+    {
+        if (node.Kind != NodeKind.Source || string.IsNullOrEmpty(node.FullPath) || !File.Exists(node.FullPath))
+            return;
+
+        var oldPath = Path.GetFullPath(node.FullPath);
+        var dir = Path.GetDirectoryName(oldPath);
+        if (dir == null) return;
+        var isDesign = SolutionTreeViewModel.IsDesignerFile(node);
+        if (!isDesign && !node.Name.EndsWith(".co", StringComparison.OrdinalIgnoreCase))
+        {
+            await ShowMessageAsync("重命名", "仅支持重命名 .co 源文件");
+            return;
+        }
+
+        var oldBase = isDesign ? node.Name[..^".Design.co".Length] : node.Name[..^".co".Length];
+        var oldCodePath = Path.Combine(dir, oldBase + ".co");
+        var oldDesignPath = Path.Combine(dir, oldBase + ".Design.co");
+        var hasOwnerForm = isDesign &&
+                           node.Parent is { Kind: NodeKind.Source } parentForm &&
+                           string.Equals(parentForm.Name, oldBase + ".co", StringComparison.OrdinalIgnoreCase) &&
+                           parentForm.FullPath != null && File.Exists(parentForm.FullPath);
+        var isFormPair = isDesign ? hasOwnerForm : File.Exists(oldDesignPath);
+        var title = isFormPair ? "重命名窗体" : "重命名文件";
+        var prompt = isFormPair
+            ? "新窗体名（不含扩展名；将同时重命名 .co 与 .Design.co 并同步类名）"
+            : isDesign
+                ? "新设计器文件名（不含 .Design.co）"
+                : "新源文件名（不含 .co）";
+
+        var input = await ShowTextInputAsync(title, prompt, oldBase);
+        var newBase = NormalizeClassName(input);
+        if (newBase.Length == 0 || string.Equals(newBase, oldBase, StringComparison.Ordinal))
+            return;
+        if (newBase.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            newBase.Contains('/') || newBase.Contains('\\') ||
+            newBase is "." or ".." || newBase.EndsWith('.'))
+        {
+            await ShowMessageAsync(title, "文件名包含非法字符");
+            return;
+        }
+        if (isFormPair && !IsValidIdentifier(newBase))
+        {
+            await ShowMessageAsync(title, "窗体名必须是合法的 Co 标识符（字母/下划线开头，仅含字母数字下划线）");
+            return;
+        }
+
+        var newCodePath = Path.Combine(dir, newBase + ".co");
+        var newDesignPath = Path.Combine(dir, newBase + ".Design.co");
+        var moves = new List<(string OldPath, string NewPath)>();
+        if (isFormPair)
+        {
+            if (File.Exists(oldCodePath)) moves.Add((oldCodePath, newCodePath));
+            if (File.Exists(oldDesignPath)) moves.Add((oldDesignPath, newDesignPath));
+        }
+        else if (isDesign)
+        {
+            moves.Add((oldPath, newDesignPath));
+        }
+        else
+        {
+            moves.Add((oldPath, newCodePath));
+        }
+        if (moves.Count == 0) return;
+        if (moves.Any(m => File.Exists(m.NewPath) &&
+                           !string.Equals(m.NewPath, m.OldPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            await ShowMessageAsync(title, "目标文件已存在");
+            return;
+        }
+
+        var affectedPaths = moves.Select(m => m.OldPath).ToList();
+        var hasUnsaved = ViewModel.EditorTabs.Tabs.Any(t =>
+            !t.IsVirtual && t.IsModified && affectedPaths.Contains(t.FilePath, StringComparer.OrdinalIgnoreCase));
+        if (hasUnsaved)
+        {
+            var save = await ShowConfirmAsync(title,
+                "以下文件有未保存的更改，重命名前是否先保存？\n\n" + string.Join("\n", affectedPaths),
+                "保存并重命名", "取消");
+            if (!save) return;
+            await ViewModel.SaveTabsForPathsAsync(affectedPaths);
+        }
+
+        // 记录打开状态并关闭旧标签（设计器视图也随集合移除而释放）。
+        var oldTextOpen = new HashSet<string>(
+            ViewModel.EditorTabs.Tabs
+                .Where(t => !t.IsVirtual && !t.IsDesigner && affectedPaths.Contains(t.FilePath, StringComparer.OrdinalIgnoreCase))
+                .Select(t => t.FilePath),
+            StringComparer.OrdinalIgnoreCase);
+        var oldDesignOpen = new HashSet<string>(
+            ViewModel.EditorTabs.Tabs
+                .Where(t => t.IsDesigner && affectedPaths.Contains(t.FilePath, StringComparer.OrdinalIgnoreCase))
+                .Select(t => t.FilePath),
+            StringComparer.OrdinalIgnoreCase);
+        var activePath = ViewModel.EditorTabs.ActiveTab?.FilePath;
+        var activeIsDesigner = ViewModel.EditorTabs.ActiveTab?.IsDesigner == true;
+        foreach (var tab in ViewModel.EditorTabs.Tabs
+                     .Where(t => !t.IsVirtual && affectedPaths.Contains(t.FilePath, StringComparer.OrdinalIgnoreCase))
+                     .ToList())
+            ViewModel.EditorTabs.CloseTab(tab);
+
+        var projectPath = ViewModel.SolutionTree.ResolveProject(node)?.FilePath;
+        var moved = new List<(string OldPath, string NewPath)>();
+        try
+        {
+            foreach (var move in moves)
+            {
+                if (!File.Exists(move.OldPath)) continue;
+                File.Move(move.OldPath, move.NewPath);
+                moved.Add(move);
+                var original = File.ReadAllText(move.NewPath);
+                var updated = ReplacePartialClassName(original, oldBase, newBase);
+                if (!string.Equals(updated, original, StringComparison.Ordinal))
+                    File.WriteAllText(move.NewPath, updated);
+            }
+        }
+        catch (Exception ex)
+        {
+            foreach (var move in moved.AsEnumerable().Reverse())
+            {
+                try { if (File.Exists(move.NewPath)) File.Move(move.NewPath, move.OldPath, overwrite: true); }
+                catch { /* 尽力回滚 */ }
+            }
+            await ShowMessageAsync(title, "重命名失败：" + ex.Message);
+            ViewModel.SolutionTree.Refresh();
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(projectPath))
+        {
+            foreach (var move in moves)
+            {
+                if (!File.Exists(move.NewPath)) continue;
+                if (!ProjectFileService.ReplaceSource(projectPath, move.OldPath, move.NewPath, out var error))
+                    ViewModel.Output.AppendLine("error: 同步项目文件失败：" + error);
+            }
+            ViewModel.EditorTabs.ReloadProjectProperties(projectPath);
+        }
+
+        foreach (var move in moves)
+            ViewModel.ErrorList.RemoveFile(move.OldPath);
+        ViewModel.SolutionTree.Refresh();
+
+        string? activeReopen = null;
+        foreach (var move in moved)
+        {
+            if (!File.Exists(move.NewPath)) continue;
+            var isDesignerFile = move.NewPath.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase);
+            if (isDesignerFile)
+            {
+                if (oldDesignOpen.Contains(move.OldPath))
+                {
+                    OpenDesignerFile(move.NewPath);
+                    if (string.Equals(activePath, move.OldPath, StringComparison.OrdinalIgnoreCase) && activeIsDesigner)
+                        activeReopen = move.NewPath;
+                }
+            }
+            else if (oldTextOpen.Contains(move.OldPath))
+            {
+                ViewModel.OpenFile(move.NewPath);
+                if (string.Equals(activePath, move.OldPath, StringComparison.OrdinalIgnoreCase))
+                    activeReopen = move.NewPath;
+            }
+        }
+        if (activeReopen != null)
+        {
+            var activeTab = ViewModel.EditorTabs.Tabs.FirstOrDefault(t =>
+                !t.IsVirtual &&
+                string.Equals(t.FilePath, activeReopen, StringComparison.OrdinalIgnoreCase) &&
+                (activeReopen.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase) == t.IsDesigner));
+            if (activeTab != null)
+                ViewModel.EditorTabs.Activate(activeTab);
+        }
+
+        var firstNew = moved.FirstOrDefault().NewPath;
+        if (!string.IsNullOrEmpty(firstNew))
+            ViewModel.SolutionTree.SyncToFile(firstNew);
+        ViewModel.StatusBar.StatusText = $"已重命名：{node.Name} → {Path.GetFileName(firstNew ?? newBase)}";
+        ViewModel.Output.AppendLine($"已重命名：{string.Join(", ", moves.Select(m => Path.GetFileName(m.OldPath) + " → " + Path.GetFileName(m.NewPath)))}");
+    }
+
+    /// <summary>确认后从磁盘删除源文件（窗体节点连同 .Design.co），并同步项目文件与打开的标签。</summary>
+    private async Task DeleteNodeAsync(TreeNodeViewModel node)
+    {
+        if (node.Kind != NodeKind.Source || string.IsNullOrEmpty(node.FullPath)) return;
+        var path = Path.GetFullPath(node.FullPath);
+        var files = new List<string>();
+        if (File.Exists(path)) files.Add(path);
+        if (!SolutionTreeViewModel.IsDesignerFile(node) &&
+            SolutionTreeViewModel.FindDesignerFile(node) is { } designPath && File.Exists(designPath))
+            files.Add(Path.GetFullPath(designPath));
+        if (files.Count == 0)
+        {
+            await ShowMessageAsync("删除", "文件不存在");
+            ViewModel.SolutionTree.Refresh();
+            return;
+        }
+
+        var message = "确定要从磁盘永久删除以下文件吗？\n\n" +
+                      string.Join("\n", files) + "\n\n此操作不可撤销。";
+        if (!await ShowConfirmAsync("删除文件", message, "删除", "取消"))
+            return;
+
+        var hasUnsaved = ViewModel.EditorTabs.Tabs.Any(t =>
+            !t.IsVirtual && t.IsModified && files.Contains(t.FilePath, StringComparer.OrdinalIgnoreCase));
+        if (hasUnsaved)
+        {
+            var ok = await ShowConfirmAsync("删除文件",
+                "列表中包含未保存的更改，继续删除将丢失这些更改。确定删除吗？", "删除", "取消");
+            if (!ok) return;
+        }
+
+        var projectPath = ViewModel.SolutionTree.ResolveProject(node)?.FilePath;
+        foreach (var file in files)
+        {
+            foreach (var tab in ViewModel.EditorTabs.Tabs
+                         .Where(t => !t.IsVirtual && string.Equals(t.FilePath, file, StringComparison.OrdinalIgnoreCase))
+                         .ToList())
+                ViewModel.EditorTabs.CloseTab(tab);
+        }
+
+        if (!string.IsNullOrEmpty(projectPath))
+        {
+            foreach (var file in files)
+                ProjectFileService.RemoveSource(projectPath, file, out _);
+        }
+
+        foreach (var file in files)
+        {
+            try
+            {
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch (Exception ex)
+            {
+                await ShowMessageAsync("删除", "删除失败：" + ex.Message);
+            }
+            ViewModel.ErrorList.RemoveFile(file);
+        }
+
+        if (!string.IsNullOrEmpty(projectPath))
+            ViewModel.EditorTabs.ReloadProjectProperties(projectPath);
+        ViewModel.SolutionTree.Refresh();
+        ViewModel.StatusBar.StatusText = "已删除文件";
+        ViewModel.Output.AppendLine("已从磁盘删除：" + string.Join(", ", files.Select(Path.GetFileName)));
     }
 
     private void OnCtxRemove(object? sender, RoutedEventArgs e)
@@ -702,7 +1092,7 @@ public partial class MainWindow : Window
 
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            await ShowTextInputAsync("提示", "名称包含非法字符");
+            await ShowMessageAsync("新建文件", "名称包含非法字符");
             return;
         }
 
@@ -710,7 +1100,7 @@ public partial class MainWindow : Window
             ? name : name + ".co");
         if (File.Exists(path))
         {
-            await ShowTextInputAsync("提示", "文件已存在");
+            await ShowMessageAsync("新建文件", "文件已存在");
             return;
         }
 
@@ -728,10 +1118,25 @@ public partial class MainWindow : Window
     }
 
     /// <summary>轻量文本输入对话框。</summary>
-    private Task<string?> ShowTextInputAsync(string title, string prompt)
+    private Task<string?> ShowTextInputAsync(string title, string prompt, string? initialText = null)
     {
-        var dialog = new TextInputDialog(title, prompt);
+        var dialog = new TextInputDialog(title, prompt, initialText);
         return dialog.ShowDialog<string?>(this);
+    }
+
+    /// <summary>确认对话框（用于删除/未保存提示）。</summary>
+    private async Task<bool> ShowConfirmAsync(string title, string message,
+        string confirmText = "确定", string cancelText = "取消")
+    {
+        var dialog = new ConfirmDialog(title, message, confirmText, cancelText);
+        return await dialog.ShowDialog<bool>(this);
+    }
+
+    /// <summary>单按钮提示框。</summary>
+    private async Task ShowMessageAsync(string title, string message)
+    {
+        var dialog = new ConfirmDialog(title, message, "确定", "", showCancel: false);
+        await dialog.ShowDialog<bool>(this);
     }
 
     /// <summary>标签被拖出：从主窗口移除，放入新浮动窗口。</summary>
@@ -905,17 +1310,19 @@ public sealed class TextInputDialog : Window
 {
     private readonly TextBox _input;
 
-    public TextInputDialog(string title, string prompt)
+    public TextInputDialog(string title, string prompt, string? initialText = null)
     {
         Title = title;
         Width = 380;
         MinHeight = 140;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12 };
 
         root.Children.Add(new TextBlock { Text = prompt, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
 
-        _input = new TextBox();
+        _input = new TextBox { Text = initialText ?? "" };
         root.Children.Add(_input);
 
         var buttons = new StackPanel
@@ -924,17 +1331,75 @@ public sealed class TextInputDialog : Window
             Spacing = 8,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
         };
-        var okBtn = new Button { Content = "确定", MinWidth = 80 };
+        var okBtn = new Button { Content = "确定", MinWidth = 80, IsDefault = true };
         okBtn.Click += (_, _) => Close(_input.Text?.Trim());
-        var cancelBtn = new Button { Content = "取消", MinWidth = 80 };
+        var cancelBtn = new Button { Content = "取消", MinWidth = 80, IsCancel = true };
         cancelBtn.Click += (_, _) => Close();
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                Close();
+            }
+        };
         buttons.Children.Add(cancelBtn);
         buttons.Children.Add(okBtn);
 
         root.Children.Add(buttons);
         Content = root;
 
-        _input.Loaded += (_, _) => _input.Focus();
+        _input.Loaded += (_, _) =>
+        {
+            _input.Focus();
+            _input.SelectAll();
+        };
+    }
+}
+
+/// <summary>通用确认/提示对话框。</summary>
+public sealed class ConfirmDialog : Window
+{
+    public ConfirmDialog(string title, string message, string confirmText = "确定",
+        string cancelText = "取消", bool showCancel = true)
+    {
+        Title = title;
+        Width = 440;
+        MinHeight = 160;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 14 };
+
+        root.Children.Add(new TextBlock
+        {
+            Text = message,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MaxWidth = 400,
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+        };
+        if (showCancel)
+        {
+            var cancelBtn = new Button { Content = string.IsNullOrEmpty(cancelText) ? "取消" : cancelText, MinWidth = 80 };
+            cancelBtn.Click += (_, _) => Close(false);
+            buttons.Children.Add(cancelBtn);
+        }
+        var confirmBtn = new Button
+        {
+            Content = string.IsNullOrEmpty(confirmText) ? "确定" : confirmText,
+            MinWidth = 80,
+            IsDefault = true,
+        };
+        confirmBtn.Click += (_, _) => Close(true);
+        buttons.Children.Add(confirmBtn);
+        root.Children.Add(buttons);
+        Content = root;
     }
 }
 
@@ -945,6 +1410,8 @@ public sealed class SavePromptWindow : Window
         Title = "保存更改";
         Width = 420;
         MinHeight = 160;
+        SizeToContent = SizeToContent.Height;
+        CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12 };
 
