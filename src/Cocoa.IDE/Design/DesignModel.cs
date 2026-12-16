@@ -120,6 +120,18 @@ public sealed class DesignItem
     /// <summary>父容器为 TabControl 时，该控件所属页签下标（0 起）。</summary>
     public int TabPageIndex { get; set; }
 
+    /// <summary>四边外边距（生成 Margin = new Thickness(l,t,r,b)）。</summary>
+    public double MarginLeft { get; set; }
+    public double MarginTop { get; set; }
+    public double MarginRight { get; set; }
+    public double MarginBottom { get; set; }
+
+    /// <summary>最小/最大尺寸（0 = 不限制）。</summary>
+    public double MinWidth { get; set; }
+    public double MaxWidth { get; set; }
+    public double MinHeight { get; set; }
+    public double MaxHeight { get; set; }
+
     /// <summary>Tab 键焦点顺序（0 起；数字小的先获得焦点）。</summary>
     public int TabIndex { get; set; }
 
@@ -196,6 +208,14 @@ public sealed class DesignItem
             Value = Value,
             IsInteger = IsInteger,
             TabPageIndex = TabPageIndex,
+            MarginLeft = MarginLeft,
+            MarginTop = MarginTop,
+            MarginRight = MarginRight,
+            MarginBottom = MarginBottom,
+            MinWidth = MinWidth,
+            MaxWidth = MaxWidth,
+            MinHeight = MinHeight,
+            MaxHeight = MaxHeight,
             TabIndex = TabIndex,
             TabIndexSet = TabIndexSet,
         };
@@ -222,6 +242,9 @@ public sealed class DesignDocument
 
     /// <summary>窗体背景色（0 = 主题 WindowBg）。</summary>
     public int Background { get; set; }
+
+    /// <summary>窗体/UserControl 根 Padding（f32，默认 0）。</summary>
+    public double Padding { get; set; }
 
     /// <summary>窗体级事件：事件名 → 处理器函数名（Load / Shown / FormClosing / FormClosed）。</summary>
     public Dictionary<string, string> Events { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -642,6 +665,7 @@ public sealed class DesignDocument
             Width = Width,
             Height = Height,
             Background = Background,
+            Padding = Padding,
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;

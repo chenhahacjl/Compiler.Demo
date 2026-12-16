@@ -115,8 +115,23 @@ namespace System.UI.Controls
                     let anchor = child.Anchor
                     if anchor == (AnchorStyles.Top | AnchorStyles.Left)
                     {
-                        // 默认锚定保持原有 Canvas 绝对定位（含外边距/显式尺寸）。
-                        child.ArrangeIn(x + child.Left, y + child.Top, child.OuterWidth, child.OuterHeight)
+                        // 默认锚定保持原有 Canvas 绝对定位（含外边距/显式尺寸/MinWidth/MinHeight）。
+                        let m = child.Margin
+                        let mx = m.Left + m.Right
+                        let my = m.Top + m.Bottom
+                        var slotW = child.OuterWidth
+                        var slotH = child.OuterHeight
+                        if child.MinWidth > f32(0.0) && slotW < child.MinWidth + mx
+                        {
+                            slotW = child.MinWidth + mx
+                        }
+
+                        if child.MinHeight > f32(0.0) && slotH < child.MinHeight + my
+                        {
+                            slotH = child.MinHeight + my
+                        }
+
+                        child.ArrangeIn(x + child.Left, y + child.Top, slotW, slotH)
                     }
                     else
                     {

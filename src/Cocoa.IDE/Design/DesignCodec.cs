@@ -48,7 +48,7 @@ public static class DesignCodec
         s.Append("        Height = ").Append(doc.Height.ToString(CultureInfo.InvariantCulture)).Append('\n');
         if (doc.Background != 0)
             s.Append("        Background = ").Append(ColorExpr(doc.Background)).Append('\n');
-        s.Append("        Padding = f32(0.0)\n");
+        s.Append("        Padding = f32(").Append(F32Float(doc.Padding)).Append(")\n");
         foreach (var pair in doc.Events)
         {
             if (string.IsNullOrWhiteSpace(pair.Value))
@@ -97,6 +97,22 @@ public static class DesignCodec
                 s.Append("        ").Append(name).Append(".DockStyle = DockStyle.").Append(item.Dock).Append('\n');
             if (item.Anchor != 5)
                 s.Append("        ").Append(name).Append(".Anchor = ").Append(AnchorExpr(item.Anchor)).Append('\n');
+            if (HasMargin(item))
+            {
+                s.Append("        ").Append(name).Append(".Margin = new Thickness(")
+                    .Append(F32Expr(item.MarginLeft)).Append(", ")
+                    .Append(F32Expr(item.MarginTop)).Append(", ")
+                    .Append(F32Expr(item.MarginRight)).Append(", ")
+                    .Append(F32Expr(item.MarginBottom)).Append(")\n");
+            }
+            if (item.MinWidth > 0)
+                s.Append("        ").Append(name).Append(".MinWidth = ").Append(F32Expr(item.MinWidth)).Append('\n');
+            if (item.MaxWidth > 0)
+                s.Append("        ").Append(name).Append(".MaxWidth = ").Append(F32Expr(item.MaxWidth)).Append('\n');
+            if (item.MinHeight > 0)
+                s.Append("        ").Append(name).Append(".MinHeight = ").Append(F32Expr(item.MinHeight)).Append('\n');
+            if (item.MaxHeight > 0)
+                s.Append("        ").Append(name).Append(".MaxHeight = ").Append(F32Expr(item.MaxHeight)).Append('\n');
 
             switch (item.Kind)
             {
@@ -382,6 +398,10 @@ public static class DesignCodec
             {
                 doc.Background = ParseColor(AfterEquals(line));
             }
+            else if (line.StartsWith("Padding = "))
+            {
+                doc.Padding = ParseF32(AfterEquals(line));
+            }
             else if (line.Contains(" = new ") && line.EndsWith("()"))
             {
                 var type = Between(line, " = new ", "()");
@@ -578,6 +598,38 @@ public static class DesignCodec
                 else if (line.Contains(".Anchor = "))
                 {
                     current.Anchor = ParseAnchor(AfterEquals(line));
+                }
+                else if (line.Contains(".Margin = new Thickness("))
+                {
+                    var m = AfterEquals(line);
+                    var open = m.IndexOf("Thickness(", StringComparison.Ordinal);
+                    if (open >= 0) m = m.Substring(open + "Thickness(".Length);
+                    var close = m.LastIndexOf(')');
+                    if (close >= 0) m = m.Substring(0, close);
+                    var parts = m.Split(',');
+                    if (parts.Length >= 4)
+                    {
+                        current.MarginLeft = ParseF32(parts[0]);
+                        current.MarginTop = ParseF32(parts[1]);
+                        current.MarginRight = ParseF32(parts[2]);
+                        current.MarginBottom = ParseF32(parts[3]);
+                    }
+                }
+                else if (line.Contains(".MinWidth = "))
+                {
+                    current.MinWidth = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".MaxWidth = "))
+                {
+                    current.MaxWidth = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".MinHeight = "))
+                {
+                    current.MinHeight = ParseF32(AfterEquals(line));
+                }
+                else if (line.Contains(".MaxHeight = "))
+                {
+                    current.MaxHeight = ParseF32(AfterEquals(line));
                 }
                 else if (line.Contains(".Focusable = "))
                 {
@@ -836,6 +888,11 @@ public static class DesignCodec
 
     private static string F32Float(double value) =>
         value.ToString("0.0###", CultureInfo.InvariantCulture);
+
+    private static string F32Expr(double value) => "f32(" + F32Float(value) + ")";
+
+    private static bool HasMargin(DesignItem item) =>
+        item.MarginLeft != 0 || item.MarginTop != 0 || item.MarginRight != 0 || item.MarginBottom != 0;
 
     /// <summary>ABGR 整数 → `ImGuiStyle.Abgr(r, g, b, a)` 生成表达式。</summary>
     private static string ColorExpr(int abgr)

@@ -49,6 +49,11 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _minBox = new();
     private readonly TextBox _maxBox = new();
     private readonly TextBox _valueBox = new();
+    private readonly TextBox _marginBox = new();
+    private readonly TextBox _minWBox = new();
+    private readonly TextBox _maxWBox = new();
+    private readonly TextBox _minHBox = new();
+    private readonly TextBox _maxHBox = new();
     private readonly TextBox _commandBox = new();
     private readonly TextBox _toolTipBox = new();
     private readonly TextBox _maxLengthBox = new();
@@ -130,6 +135,7 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _formTitleBox = new();
     private readonly TextBox _formWBox = new();
     private readonly TextBox _formHBox = new();
+    private readonly TextBox _formPaddingBox = new();
     private readonly TextBox _formBackgroundBox = new();
     private Control _formBackgroundEditor = null!;
     private bool _alphaSort = true;
@@ -633,7 +639,7 @@ public sealed class DesignerView : UserControl
         _parentBox.SelectionChanged += (_, _) => OnParentEditorChanged();
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _minBox, _maxBox, _valueBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _minBox, _maxBox, _valueBox, _marginBox, _minWBox, _maxWBox, _minHBox, _maxHBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -646,7 +652,7 @@ public sealed class DesignerView : UserControl
         foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox, _isIntegerBox })
             box.Click += (_, _) => ApplyProperties();
 
-        foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formBackgroundBox })
+        foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formPaddingBox, _formBackgroundBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -1235,6 +1241,7 @@ public sealed class DesignerView : UserControl
         _doc.Width = doc.Width;
         _doc.Height = doc.Height;
         _doc.Background = doc.Background;
+        _doc.Padding = doc.Padding;
         _doc.Events.Clear();
         foreach (var pair in doc.Events)
             _doc.Events[pair.Key] = pair.Value;
@@ -1375,8 +1382,9 @@ public sealed class DesignerView : UserControl
     private void ComputeDisplayBounds()
     {
         _displayBounds.Clear();
-        var rootContent = (X: 0, Y: 0, W: _doc.Width, H: _doc.Height);
-        var rootDelta = (DX: 0, DY: 0);
+        var pad = (int)Math.Round(_doc.Padding);
+        var rootContent = (X: pad, Y: pad, W: Math.Max(0, _doc.Width - pad * 2), H: Math.Max(0, _doc.Height - pad * 2));
+        var rootDelta = (DX: pad, DY: pad);
         var contentRects = new Dictionary<DesignItem, (int X, int Y, int W, int H)>();
         var deltas = new Dictionary<DesignItem, (int DX, int DY)>();
 
@@ -1427,6 +1435,17 @@ public sealed class DesignerView : UserControl
                 y = item.Top + delta.DY;
                 w = item.Width;
                 h = item.Height;
+
+                // 默认锚定（Top|Left）由 Canvas 的 ArrangeIn 排布：外边距偏移 + Min/Max 尺寸限制。
+                if (item.Anchor == 5)
+                {
+                    x += (int)Math.Round(item.MarginLeft);
+                    y += (int)Math.Round(item.MarginTop);
+                    if (item.MinWidth > 0 && w < item.MinWidth) w = (int)Math.Round(item.MinWidth);
+                    if (item.MaxWidth > 0 && w > item.MaxWidth) w = (int)Math.Round(item.MaxWidth);
+                    if (item.MinHeight > 0 && h < item.MinHeight) h = (int)Math.Round(item.MinHeight);
+                    if (item.MaxHeight > 0 && h > item.MaxHeight) h = (int)Math.Round(item.MaxHeight);
+                }
             }
 
             _displayBounds[i] = (x, y, w, h);
@@ -2170,6 +2189,30 @@ public sealed class DesignerView : UserControl
         }
 
         var selectedItem = _doc[_primary];
+        if (!TryParseMargin(_marginBox.Text, out var marginL, out var marginT, out var marginR, out var marginB))
+        {
+            _status.Text = "Margin 格式无效：用 L,T,R,B（也支持单值或 水平,垂直），非负数字";
+            return;
+        }
+        if (!TryParseSize(_minWBox.Text, out var minW) ||
+            !TryParseSize(_maxWBox.Text, out var maxW) ||
+            !TryParseSize(_minHBox.Text, out var minH) ||
+            !TryParseSize(_maxHBox.Text, out var maxH))
+        {
+            _status.Text = "Min/MaxWidth/Height 需为非负数字（留空或 0 = 不限制）";
+            return;
+        }
+        if (maxW > 0 && minW > maxW)
+        {
+            _status.Text = "MinWidth 不能大于 MaxWidth";
+            return;
+        }
+        if (maxH > 0 && minH > maxH)
+        {
+            _status.Text = "MinHeight 不能大于 MaxHeight";
+            return;
+        }
+
         double pendingMin = 0;
         double pendingMax = 0;
         double pendingValue = 0;
@@ -2237,6 +2280,14 @@ public sealed class DesignerView : UserControl
             item.Top = origin.Y + ParseInt(_topBox.Text, item.Top - origin.Y);
             item.Width = Math.Max(16, ParseInt(_wBox.Text, item.Width));
             item.Height = Math.Max(12, ParseInt(_hBox.Text, item.Height));
+            item.MarginLeft = marginL;
+            item.MarginTop = marginT;
+            item.MarginRight = marginR;
+            item.MarginBottom = marginB;
+            item.MinWidth = minW;
+            item.MaxWidth = maxW;
+            item.MinHeight = minH;
+            item.MaxHeight = maxH;
             if (_dockBox.SelectedIndex >= 0 && _dockBox.SelectedIndex <= 5)
                 item.Dock = (DesignDockStyle)_dockBox.SelectedIndex;
             if (_anchorBox.SelectedIndex >= 0 && _anchorBox.SelectedIndex < AnchorPresets.Length)
@@ -2374,6 +2425,23 @@ public sealed class DesignerView : UserControl
         _marqueeRect = null;
         ComputeDisplayBounds();
 
+        if (_doc.Padding > 0)
+        {
+            var pad = (int)Math.Round(_doc.Padding);
+            var guide = new Border
+            {
+                Width = Math.Max(0, _doc.Width - pad * 2),
+                Height = Math.Max(0, _doc.Height - pad * 2),
+                BorderBrush = new SolidColorBrush(Color.Parse("#4C9AFF")),
+                BorderThickness = new Thickness(1),
+                Opacity = 0.35,
+                IsHitTestVisible = false,
+            };
+            Canvas.SetLeft(guide, pad);
+            Canvas.SetTop(guide, pad);
+            _canvas.Children.Add(guide);
+        }
+
         for (var i = 0; i < _doc.Count; i++)
         {
             var index = i;
@@ -2433,6 +2501,9 @@ public sealed class DesignerView : UserControl
             _formTitleBox.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
             _formWBox.Text = _doc.Width.ToString(CultureInfo.InvariantCulture);
             _formHBox.Text = _doc.Height.ToString(CultureInfo.InvariantCulture);
+            _formPaddingBox.Text = _doc.Padding > 0
+                ? _doc.Padding.ToString("0.####", CultureInfo.InvariantCulture)
+                : "";
             _formBackgroundBox.Text = DesignCodec.ColorToHex(_doc.Background);
             UpdateColorSwatch(_formBackgroundBox);
             RefreshPropertyGrid();
@@ -2454,6 +2525,11 @@ public sealed class DesignerView : UserControl
         _minBox.Text = FormatNumberValue(item, item.Minimum);
         _maxBox.Text = FormatNumberValue(item, item.Maximum);
         _valueBox.Text = FormatNumberValue(item, item.Value);
+        _marginBox.Text = FormatMargin(item);
+        _minWBox.Text = FormatPositiveSize(item.MinWidth);
+        _maxWBox.Text = FormatPositiveSize(item.MaxWidth);
+        _minHBox.Text = FormatPositiveSize(item.MinHeight);
+        _maxHBox.Text = FormatPositiveSize(item.MaxHeight);
         _isIntegerBox.IsChecked = item.IsInteger;
         _visibleBox.IsChecked = item.Visible;
         _enabledBox.IsChecked = item.Enabled;
@@ -2514,6 +2590,12 @@ public sealed class DesignerView : UserControl
                 item.Parent != null ? "相对父容器内容区上边距（像素）。" : "相对窗体客户区上边距（像素）。"));
             rows.Add(("Width", _wBox, "控件宽度（像素）。"));
             rows.Add(("Height", _hBox, "控件高度（像素）。"));
+            rows.Add(("Margin", _marginBox,
+                "外边距 L,T,R,B（像素）；也支持单值或 水平,垂直；生成 Margin = new Thickness(...)。"));
+            rows.Add(("MinWidth", _minWBox, "最小宽度（像素；留空/0 = 不限制）。"));
+            rows.Add(("MaxWidth", _maxWBox, "最大宽度（像素；留空/0 = 不限制）。"));
+            rows.Add(("MinHeight", _minHBox, "最小高度（像素；留空/0 = 不限制）。"));
+            rows.Add(("MaxHeight", _maxHBox, "最大高度（像素；留空/0 = 不限制）。"));
             rows.Add(("Anchor", _anchorBox,
                 "锚定边（WinForms AnchorStyles；容器尺寸变化时按锚定边移动/拉伸）。"));
             rows.Add(("Dock", _dockBox,
@@ -2614,6 +2696,10 @@ public sealed class DesignerView : UserControl
                 rows.Add(("Title", _formTitleBox, "窗体标题。"));
             rows.Add(("Width", _formWBox, _doc.IsUserControl ? "UserControl 宽度（像素）。" : "窗体客户区宽度（像素）。"));
             rows.Add(("Height", _formHBox, _doc.IsUserControl ? "UserControl 高度（像素）。" : "窗体客户区高度（像素）。"));
+            rows.Add(("Padding", _formPaddingBox,
+                _doc.IsUserControl
+                    ? "UserControl 内容区内边距（像素，四边相同；留空 = 0）。"
+                    : "窗体内容区内边距（像素，四边相同；留空 = 0）。"));
             rows.Add(("Background", _formBackgroundEditor,
                 _doc.IsUserControl
                     ? "UserControl 背景色（#RRGGBB / #AARRGGBB；留空 = 透明）。"
@@ -3129,6 +3215,66 @@ public sealed class DesignerView : UserControl
             ? ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
             : value.ToString("0.####", CultureInfo.InvariantCulture);
 
+    private static string FormatPositiveSize(double value) =>
+        value > 0 ? value.ToString("0.####", CultureInfo.InvariantCulture) : "";
+
+    private static string FormatMargin(DesignItem item) =>
+        string.Join(",", new[]
+        {
+            item.MarginLeft.ToString("0.####", CultureInfo.InvariantCulture),
+            item.MarginTop.ToString("0.####", CultureInfo.InvariantCulture),
+            item.MarginRight.ToString("0.####", CultureInfo.InvariantCulture),
+            item.MarginBottom.ToString("0.####", CultureInfo.InvariantCulture),
+        });
+
+    private static bool TryParseSize(string? text, out double value)
+    {
+        if (!TryParseNumber(text, 0, out value))
+            return false;
+        if (value < 0)
+        {
+            value = 0;
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryParseMargin(string? text, out double left, out double top, out double right, out double bottom)
+    {
+        left = top = right = bottom = 0;
+        var t = (text ?? "").Trim();
+        if (t.Length == 0)
+            return true;
+
+        var parts = t.Split(',');
+        var values = new double[parts.Length];
+        if (parts.Length != 1 && parts.Length != 2 && parts.Length != 4)
+            return false;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!TryParseNumber(parts[i], 0, out values[i]) || values[i] < 0)
+                return false;
+        }
+
+        switch (values.Length)
+        {
+            case 1:
+                left = top = right = bottom = values[0];
+                break;
+            case 2:
+                left = right = values[0];
+                top = bottom = values[1];
+                break;
+            default:
+                left = values[0];
+                top = values[1];
+                right = values[2];
+                bottom = values[3];
+                break;
+        }
+        return true;
+    }
+
     private Control PropertyRow(string name, Control editor, string description)
     {
         // 编辑器（TextBox 等）在多次重建间复用：先脱离旧父级，避免“已有 visual parent”异常。
@@ -3194,6 +3340,11 @@ public sealed class DesignerView : UserControl
             _status.Text = "Background 格式无效：用 #RRGGBB / #AARRGGBB，或留空";
             return;
         }
+        if (!TryParseSize(_formPaddingBox.Text, out var padding))
+        {
+            _status.Text = "Padding 需为非负数字（像素），或留空";
+            return;
+        }
 
         _applyingProperties = true;
         try
@@ -3207,6 +3358,7 @@ public sealed class DesignerView : UserControl
             }
             _doc.Width = Math.Max(160, ParseInt(_formWBox.Text, _doc.Width));
             _doc.Height = Math.Max(120, ParseInt(_formHBox.Text, _doc.Height));
+            _doc.Padding = padding;
             _doc.Background = background;
             _formTitle.Text = _doc.IsUserControl ? _doc.ClassName : _doc.Title;
             Refresh();

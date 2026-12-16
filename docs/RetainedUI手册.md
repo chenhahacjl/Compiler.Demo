@@ -447,6 +447,12 @@ namespace DesignerDemo
     关系与相对坐标，并拒绝移入自身/后代形成环。画布或文档大纲右键提供「选择父容器」与
     「父容器 > 移出到窗体 / 移入 容器名」；拖动控件或容器到另一容器内容区时按中心点
     自动改父级并保持屏幕位置；删除/复制粘贴/撤销重做与子树一起处理。
+  - 布局属性：属性面板支持 `Margin`（`L,T,R,B`、单值或 `水平,垂直`，生成
+    `new Thickness(f32(...), ...)`）、`MinWidth/MaxWidth/MinHeight/MaxHeight`
+    （0/留空 = 不限制）以及窗体/UserControl 根 `Padding`（生成 `Padding = f32(n)`）。
+    设计画布按 Canvas 运行时规则预览外边距偏移、Min/Max 尺寸钳制与根 Padding 内缩参考线；
+    `.Design.co` 往返保存所有非默认布局属性。运行时 `Canvas` 默认绝对定位分支在显式宽高
+    基础上应用 `MinWidth/MinHeight`（带外边距槽位）与 `MaxWidth/MaxHeight`。
   - TabControl 多页签容器：工具箱 `TabControl` 的页签标题用 `;` 分隔（`Pages`，至少 1 页），
     `SelectedIndex` 为当前页；设计画布只显示选中页的控件，文档大纲/右键选中隐藏页的控件时
     自动切到对应页。每页生成独立 `Canvas`（`tabControl.Add("标题", tabControlPageN)`），
@@ -515,6 +521,7 @@ namespace DesignerDemo
 | R9.7 | ✅ 设计器控件补全：NumericUpDown/ProgressBar/Slider/Separator/TreeView 工具箱/属性/预览/事件/`.Design.co` 往返；运行时新增 `ValueChanged`/`SelectedChanged` 事件与自定义外观支持（2026-12-16） |
 | R9.8 | ✅ 父容器：属性面板 `Parent` 下拉切换（保持屏幕位置、自动环检测）、右键「选择父容器 / 移入移出」、跨容器拖动自动改父级、`.Design.co` 父子关系往返（2026-12-16） |
 | R9.9 | ✅ TabControl：设计器多页签容器（页签标题/SelectedIndex/每页独立 Canvas/隐藏页预览切换/嵌套与父容器操作/`.Design.co` 往返）；运行时 `SelectedIndexChanged` 与背景色支持（2026-12-16） |
+| R9.10 | ✅ 布局属性：设计器 `Margin`/`MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`/根 `Padding` 编辑、画布预览与 `.Design.co` 往返；Canvas 运行时 Min/Max 尺寸生效（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 
