@@ -472,6 +472,11 @@ namespace DesignerDemo
     项目内所有 `extends UserControl` 的控件自动出现在其他窗体的工具箱中，放置后生成
     `字段名: ClassName` + `new ClassName()`，`Focusable/TabIndex/Background/Visible/Enabled/ToolTip`
     与通用事件可按窗体控件方式设置；`Name.Design.co` 可重新打开往返，不写 `Title`。
+  - UserControl 合成预览：宿主窗体设计器中的 UserControl 实例不再只是占位框，
+    而是按实例当前尺寸读取并递归渲染对应 `.Design.co` 的子控件（支持嵌套 UserControl、
+    背景、Padding、Dock/Anchor、Margin/Min-Max 与 TabControl 当前选中页；循环引用回退占位框、
+    不递归卡死）。预览为只读合成绘制，实例选中、拖动、缩放手柄与属性/事件编辑不受影响；
+    `.Design.co` 文件变化后（切换回设计器标签或下次重绘）会按时间戳自动重读并刷新预览。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -522,6 +527,7 @@ namespace DesignerDemo
 | R9.8 | ✅ 父容器：属性面板 `Parent` 下拉切换（保持屏幕位置、自动环检测）、右键「选择父容器 / 移入移出」、跨容器拖动自动改父级、`.Design.co` 父子关系往返（2026-12-16） |
 | R9.9 | ✅ TabControl：设计器多页签容器（页签标题/SelectedIndex/每页独立 Canvas/隐藏页预览切换/嵌套与父容器操作/`.Design.co` 往返）；运行时 `SelectedIndexChanged` 与背景色支持（2026-12-16） |
 | R9.10 | ✅ 布局属性：设计器 `Margin`/`MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`/根 `Padding` 编辑、画布预览与 `.Design.co` 往返；Canvas 运行时 Min/Max 尺寸生效（2026-12-16） |
+| R9.11 | ✅ UserControl 合成预览：宿主设计器读取项目内 UserControl 的 `.Design.co` 递归渲染子控件（嵌套/背景/Padding/Dock/隐藏页/循环保护），文件变化后自动重读；实例拖动/选中/属性编辑保持可用（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

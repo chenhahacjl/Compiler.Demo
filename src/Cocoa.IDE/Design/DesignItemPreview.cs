@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -37,6 +39,7 @@ public sealed class DesignItemPreview : Control
     private static readonly Typeface Face = new("Segoe UI");
 
     private readonly DesignItem _item;
+    private readonly UserControlPreviewResolver? _resolver;
     private readonly IBrush? _customBackground;
     private readonly IBrush? _customForeground;
     private readonly IBrush _textBrush;
@@ -67,9 +70,10 @@ public sealed class DesignItemPreview : Control
         }
     }
 
-    public DesignItemPreview(DesignItem item)
+    public DesignItemPreview(DesignItem item, UserControlPreviewResolver? resolver = null)
     {
         _item = item;
+        _resolver = resolver;
         _customBackground = item.Background == 0 ? null : DesignColors.ToBrush(item.Background);
         _customForeground = item.Foreground == 0 ? null : DesignColors.ToBrush(item.Foreground);
         _fontSize = item.FontSize > 0 ? Math.Max(6, item.FontSize) : 13;
@@ -85,10 +89,14 @@ public sealed class DesignItemPreview : Control
         }
     }
 
-    public override void Render(DrawingContext context)
+    public override void Render(DrawingContext context) =>
+        RenderCore(context, Bounds.Width, Bounds.Height, null);
+
+    /// <summary>
+    /// 绘制控件预览。activeUserControls 记录递归渲染链上的 UserControl 类型，防止循环引用导致无限递归。
+    /// </summary>
+    internal void RenderCore(DrawingContext context, double w, double h, HashSet<string>? activeUserControls)
     {
-        var w = Bounds.Width;
-        var h = Bounds.Height;
         if (w <= 0 || h <= 0) return;
 
         var textBrush = _textBrush;
@@ -276,9 +284,7 @@ public sealed class DesignItemPreview : Control
                 break;
 
             case DesignItemKind.UserControl:
-                context.DrawRectangle(_customBackground ?? UserControlFill, null, new Rect(0, 0, w, h));
-                context.DrawRectangle(null, UserControlPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
-                DrawText(context, _item.TypeName, TextAlignment.Center, w, h, 4, textBrush);
+                RenderUserControl(context, w, h, textBrush, activeUserControls);
                 break;
 
             case DesignItemKind.GroupBox:
@@ -305,6 +311,68 @@ public sealed class DesignItemPreview : Control
             // 悬停：淡蓝色底 + 细边框，明确“可以点选/拖动”。
             context.DrawRectangle(HoverTint, HoverPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
         }
+    }
+
+    /// <summary>
+    /// UserControl 实例：若项目内存在对应 `.Design.co`，按实例当前尺寸只读合成渲染其子控件
+    ///（支持递归嵌套 UserControl、Padding、Dock/Anchor、TabControl 当前页）。
+    /// 未找到/解析失败或循环引用时退回占位框。
+    /// </summary>
+    private void RenderUserControl(DrawingContext context, double w, double h, IBrush textBrush,
+        HashSet<string>? activeUserControls)
+    {
+        var typeName = _item.CustomType;
+        DesignDocument? content = null;
+        if (_resolver != null && !string.IsNullOrWhiteSpace(typeName) &&
+            (activeUserControls == null || !activeUserControls.Contains(typeName)))
+        {
+            content = _resolver.Resolve(typeName);
+        }
+
+        if (content == null)
+        {
+            context.DrawRectangle(_customBackground ?? UserControlFill, null, new Rect(0, 0, w, h));
+            context.DrawRectangle(null, UserControlPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+            DrawText(context, _item.TypeName, TextAlignment.Center, w, h, 4, textBrush);
+            return;
+        }
+
+        HashSet<string>? next = null;
+        if (!string.IsNullOrWhiteSpace(typeName))
+        {
+            next = activeUserControls != null
+                ? new HashSet<string>(activeUserControls, StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            next.Add(typeName);
+        }
+
+        var fill = _customBackground ??
+            (content.Background != 0 ? DesignColors.ToBrush(content.Background) : UserControlFill);
+        context.DrawRectangle(fill, null, new Rect(0, 0, w, h));
+
+        var hasContent = false;
+        if (content.Count > 0)
+        {
+            var bounds = DesignLayout.ComputeDisplayBounds(content, (int)Math.Round(w), (int)Math.Round(h));
+            using (context.PushClip(new Rect(0, 0, w, h)))
+            {
+                for (var i = 0; i < content.Count; i++)
+                {
+                    var child = content[i];
+                    if (!DesignLayout.IsItemVisibleInSelectedPage(child)) continue;
+                    var rect = bounds[i];
+                    if (rect.W <= 0 || rect.H <= 0) continue;
+                    hasContent = true;
+                    var childPreview = new DesignItemPreview(child, _resolver);
+                    using (context.PushTransform(Matrix.CreateTranslation(rect.X, rect.Y)))
+                        childPreview.RenderCore(context, rect.W, rect.H, next);
+                }
+            }
+        }
+
+        context.DrawRectangle(null, UserControlPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+        if (!hasContent)
+            DrawText(context, _item.TypeName, TextAlignment.Center, w, h, 4, textBrush);
     }
 
     /// <summary>停靠边缘的蓝色标记条，便于在设计器里一眼看出 Dock 方向。</summary>

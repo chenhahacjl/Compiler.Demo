@@ -197,6 +197,7 @@ public sealed class DesignerView : UserControl
 
     private List<ToolboxEntry> _toolboxFiltered = new();
     private readonly List<ToolboxEntry> _toolboxItems = new();
+    private UserControlPreviewResolver? _userControlResolver;
 
     private sealed record ToolboxEntry(string English, string Chinese, DesignItemKind Kind, string? CustomType = null)
     {
@@ -210,6 +211,7 @@ public sealed class DesignerView : UserControl
     {
         _toolboxItems.Clear();
         _toolboxItems.AddRange(ToolboxItems);
+        _userControlResolver = new UserControlPreviewResolver(_filePath);
         var currentCode = CodeFilePath();
         foreach (var info in UserControlSupport.Discover(_filePath))
         {
@@ -219,11 +221,16 @@ public sealed class DesignerView : UserControl
         }
     }
 
-    /// <summary>供 IDE 在切换回设计器标签时刷新工具箱（项目可能新增了 UserControl）。</summary>
+    /// <summary>
+    /// 供 IDE 在切换回设计器标签时刷新工具箱（项目可能新增了 UserControl），
+    /// 并重绘 UserControl 合成预览（其 `.Design.co` 可能已在其他标签中修改并保存）。
+    /// </summary>
     public void RefreshToolbox()
     {
         ReloadToolboxItems();
         ApplyToolboxFilter();
+        if (_doc.Count > 0)
+            Refresh();
     }
 
     private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind, DesignItem? Item = null);
@@ -1382,81 +1389,9 @@ public sealed class DesignerView : UserControl
     private void ComputeDisplayBounds()
     {
         _displayBounds.Clear();
-        var pad = (int)Math.Round(_doc.Padding);
-        var rootContent = (X: pad, Y: pad, W: Math.Max(0, _doc.Width - pad * 2), H: Math.Max(0, _doc.Height - pad * 2));
-        var rootDelta = (DX: pad, DY: pad);
-        var contentRects = new Dictionary<DesignItem, (int X, int Y, int W, int H)>();
-        var deltas = new Dictionary<DesignItem, (int DX, int DY)>();
-
-        for (var i = 0; i < _doc.Count; i++)
-        {
-            var item = _doc[i];
-            var parent = item.Parent != null && _doc.IndexOf(item.Parent) >= 0 ? item.Parent : null;
-            var content = parent == null
-                ? rootContent
-                : contentRects.TryGetValue(parent, out var cr) ? cr : rootContent;
-            var delta = parent == null
-                ? rootDelta
-                : deltas.TryGetValue(parent, out var d) ? d : rootDelta;
-
-            int x, y, w, h;
-            if (item.Dock != DesignDockStyle.None)
-            {
-                switch (item.Dock)
-                {
-                    case DesignDockStyle.Top:
-                        x = content.X; y = content.Y; w = content.W; h = item.Height;
-                        content = (content.X, content.Y + h, content.W, Math.Max(0, content.H - h));
-                        break;
-                    case DesignDockStyle.Bottom:
-                        h = item.Height;
-                        x = content.X; y = content.Y + Math.Max(0, content.H - h); w = content.W;
-                        content = (content.X, content.Y, content.W, Math.Max(0, content.H - h));
-                        break;
-                    case DesignDockStyle.Left:
-                        x = content.X; y = content.Y; w = item.Width; h = content.H;
-                        content = (content.X + w, content.Y, Math.Max(0, content.W - w), content.H);
-                        break;
-                    case DesignDockStyle.Right:
-                        w = item.Width;
-                        x = content.X + Math.Max(0, content.W - w); y = content.Y; h = content.H;
-                        content = (content.X, content.Y, Math.Max(0, content.W - w), content.H);
-                        break;
-                    default: // Fill
-                        x = content.X; y = content.Y; w = content.W; h = content.H;
-                        break;
-                }
-                if (parent == null) rootContent = content;
-                else contentRects[parent] = content;
-            }
-            else
-            {
-                x = item.Left + delta.DX;
-                y = item.Top + delta.DY;
-                w = item.Width;
-                h = item.Height;
-
-                // 默认锚定（Top|Left）由 Canvas 的 ArrangeIn 排布：外边距偏移 + Min/Max 尺寸限制。
-                if (item.Anchor == 5)
-                {
-                    x += (int)Math.Round(item.MarginLeft);
-                    y += (int)Math.Round(item.MarginTop);
-                    if (item.MinWidth > 0 && w < item.MinWidth) w = (int)Math.Round(item.MinWidth);
-                    if (item.MaxWidth > 0 && w > item.MaxWidth) w = (int)Math.Round(item.MaxWidth);
-                    if (item.MinHeight > 0 && h < item.MinHeight) h = (int)Math.Round(item.MinHeight);
-                    if (item.MaxHeight > 0 && h > item.MaxHeight) h = (int)Math.Round(item.MaxHeight);
-                }
-            }
-
-            _displayBounds[i] = (x, y, w, h);
-            deltas[item] = (x - item.Left, y - item.Top);
-            if (item.Kind == DesignItemKind.GroupBox)
-                contentRects[item] = (x + 8, y + 24, Math.Max(0, w - 16), Math.Max(0, h - 32));
-            else if (item.Kind == DesignItemKind.TabControl)
-                contentRects[item] = (x, y + 28, w, Math.Max(0, h - 28));
-            else if (item.Kind == DesignItemKind.Panel)
-                contentRects[item] = (x, y, w, h);
-        }
+        var bounds = DesignLayout.ComputeDisplayBounds(_doc);
+        for (var i = 0; i < bounds.Count; i++)
+            _displayBounds[i] = bounds[i];
     }
 
     private (int X, int Y, int W, int H) DisplayRect(int index)
@@ -1896,30 +1831,12 @@ public sealed class DesignerView : UserControl
     }
 
     /// <summary>TabControl 的页签下标钳制到有效范围。</summary>
-    private static int TabPageIndexFor(DesignItem tabControl, int pageIndex)
-    {
-        var count = DesignCodec.ParseTabPages(tabControl.Text).Count;
-        return Math.Clamp(pageIndex, 0, Math.Max(0, count - 1));
-    }
+    private static int TabPageIndexFor(DesignItem tabControl, int pageIndex) =>
+        DesignLayout.TabPageIndexFor(tabControl, pageIndex);
 
     /// <summary>控件是否位于其祖先 TabControl 的当前选中页（未选中的页在设计画布中隐藏）。</summary>
-    private bool IsItemVisibleInSelectedPage(DesignItem item)
-    {
-        var child = item;
-        var parent = item.Parent;
-        while (parent != null)
-        {
-            if (parent.Kind == DesignItemKind.TabControl)
-            {
-                var selected = TabPageIndexFor(parent, parent.SelectedIndex);
-                var page = TabPageIndexFor(parent, child.TabPageIndex);
-                if (page != selected) return false;
-            }
-            child = parent;
-            parent = parent.Parent;
-        }
-        return true;
-    }
+    private bool IsItemVisibleInSelectedPage(DesignItem item) =>
+        DesignLayout.IsItemVisibleInSelectedPage(item);
 
     /// <summary>选中被隐藏页中的控件时，把祖先 TabControl 切到对应页签。</summary>
     private static bool EnsureAncestorTabsShowSelection(DesignItem item)
@@ -2447,7 +2364,7 @@ public sealed class DesignerView : UserControl
             var index = i;
             var item = _doc[i];
             var rect = DisplayRect(i);
-            var preview = new DesignItemPreview(item)
+            var preview = new DesignItemPreview(item, _userControlResolver)
             {
                 Width = rect.W,
                 Height = rect.H,
