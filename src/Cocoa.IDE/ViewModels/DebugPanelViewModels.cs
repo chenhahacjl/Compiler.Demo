@@ -43,7 +43,8 @@ public partial class BreakpointItemViewModel : ObservableObject
 
 public partial class WatchItemViewModel : ObservableObject
 {
-    public string Expression { get; }
+    [ObservableProperty]
+    private string _expression = "";
 
     [ObservableProperty]
     private string _value = "";
@@ -57,6 +58,12 @@ public partial class WatchItemViewModel : ObservableObject
         : (string.IsNullOrEmpty(Value) ? "（未求值）" : Value);
 
     public WatchItemViewModel(string expression) => Expression = expression;
+
+    public void UpdateExpression(string expression)
+    {
+        Expression = expression;
+        SetPending();
+    }
 
     partial void OnValueChanged(string value)
     {
@@ -112,6 +119,7 @@ public sealed class SearchResultItemViewModel
     public int Length { get; }
     public string LineText { get; }
     public string MatchedText { get; }
+    public int Offset { get; }
     public string Location => $"{Path.GetFileName(FilePath)}({Line},{Column})";
 
     public SearchResultItemViewModel(SearchMatch match)
@@ -122,6 +130,7 @@ public sealed class SearchResultItemViewModel
         Length = match.Length;
         LineText = match.LineText;
         MatchedText = match.MatchedText;
+        Offset = match.Offset;
     }
 }
 

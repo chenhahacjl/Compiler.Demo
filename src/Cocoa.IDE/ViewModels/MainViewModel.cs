@@ -32,6 +32,7 @@ public partial class MainViewModel : ObservableObject
     public DebuggerService DebuggerService { get; } = new();
     public GlobalSearchViewModel Search { get; } = new();
     public BookmarkService Bookmarks { get; } = new();
+    public NavigationHistory NavigationHistory { get; } = new();
 
     /// <summary>M7 调试面板数据。</summary>
     public ObservableCollection<LocalVariable> DebugLocals { get; } = new();
@@ -57,6 +58,7 @@ public partial class MainViewModel : ObservableObject
         var normalized = string.Equals(value, "Release", StringComparison.OrdinalIgnoreCase) ? "Release" : "Debug";
         SettingsService.Current.Settings.BuildConfiguration = normalized;
         SettingsService.Current.Save();
+        StatusBar.Configuration = normalized;
         StatusBar.StatusText = $"生成配置：{normalized}";
     }
 
@@ -78,6 +80,7 @@ public partial class MainViewModel : ObservableObject
         _buildConfiguration = string.Equals(SettingsService.Current.Settings.BuildConfiguration, "Release", StringComparison.OrdinalIgnoreCase)
             ? "Release"
             : "Debug";
+        StatusBar.Configuration = _buildConfiguration;
 
         SolutionTree.FileActivated += path => OpenFile(path);
         EditorTabs.PropertyChanged += (_, e) =>
@@ -277,22 +280,7 @@ public partial class MainViewModel : ObservableObject
     private void NavigateToError(ErrorItemViewModel item)
     {
         if (string.IsNullOrEmpty(item.FilePath)) return;
-
-        // 若文件已在某窗口打开则激活；否则在主窗口打开
-        var tab = FindOpenTab(item.FilePath);
-        if (tab == null)
-        {
-            OpenFile(item.FilePath);
-            tab = EditorTabs.ActiveTab;
-        }
-        else
-        {
-            EditorTabsRegistry.RequestNavigate(tab, Math.Max(1, item.Line), Math.Max(1, item.Column));
-            return;
-        }
-
-        if (tab != null)
-            EditorTabsRegistry.RequestNavigate(tab, Math.Max(1, item.Line), Math.Max(1, item.Column));
+        NavigateToLocation(item.FilePath, item.Line, item.Column);
     }
 
     private EditorTabViewModel? FindOpenTab(string filePath)
@@ -512,6 +500,12 @@ public partial class MainViewModel : ObservableObject
     private void ReplaceInFiles() => EditActionRequested?.Invoke("ReplaceInFiles");
     [RelayCommand]
     private void QuickOpen() => EditActionRequested?.Invoke("QuickOpen");
+    [RelayCommand]
+    private void GoToLine() => EditActionRequested?.Invoke("GoToLine");
+    [RelayCommand]
+    private void NavigateBack() => GoBack();
+    [RelayCommand]
+    private void NavigateForward() => GoForward();
     [RelayCommand]
     private void ToggleBookmark() => EditActionRequested?.Invoke("ToggleBookmark");
     [RelayCommand]
@@ -1074,6 +1068,18 @@ public partial class MainViewModel : ObservableObject
         if (item != null) WatchItems.Remove(item);
     }
 
+    /// <summary>编辑监视表达式并立即按当前暂停状态刷新；空白表达式返回 false。</summary>
+    public bool UpdateWatchExpression(WatchItemViewModel? item, string? expression)
+    {
+        if (item == null) return false;
+        var text = expression?.Trim() ?? "";
+        if (text.Length == 0) return false;
+        if (!string.Equals(item.Expression, text, StringComparison.Ordinal))
+            item.UpdateExpression(text);
+        RefreshWatch(item);
+        return true;
+    }
+
     public void ClearWatches() => WatchItems.Clear();
 
     public void RefreshWatches()
@@ -1176,8 +1182,32 @@ public partial class MainViewModel : ObservableObject
 
         foreach (var recent in SettingsService.Current.Settings.RecentFiles)
             Add(recent.Path);
+        foreach (var recent in SettingsService.Current.Settings.RecentProjects)
+            Add(recent.Path);
 
         return set.ToList();
+    }
+
+    /// <summary>最近打开的文件/解决方案/项目路径（按最近顺序，供快速打开优先排序）。</summary>
+    public IReadOnlyList<string> GetQuickOpenRecentPaths()
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            if (!File.Exists(path) && FindOpenTextTab(path) == null) return;
+            if (seen.Add(path)) result.Add(path);
+        }
+
+        foreach (var recent in SettingsService.Current.Settings.RecentFiles)
+            Add(recent.Path);
+        foreach (var recent in SettingsService.Current.Settings.RecentProjects)
+            Add(recent.Path);
+        foreach (var set in EditorTabsRegistry.All)
+            foreach (var tab in set.Tabs)
+                if (!tab.IsVirtual && !tab.IsDesigner) Add(tab.FilePath);
+        return result;
     }
 
     private static void CollectSourcePaths(TreeNodeViewModel node, HashSet<string> set)
@@ -1320,43 +1350,9 @@ public partial class MainViewModel : ObservableObject
                 return (total, changedFiles, result.Error);
             if (result.Count == 0) continue;
 
-            var tabs = EditorTabsRegistry.All
-                .SelectMany(set => set.Tabs)
-                .Where(t => !t.IsVirtual && !t.IsDesigner &&
-                            string.Equals(t.FilePath, path, StringComparison.OrdinalIgnoreCase))
-                .Distinct()
-                .ToList();
-
-            if (tabs.Count > 0)
-            {
-                foreach (var tab in tabs)
-                {
-                    tab.Content = result.Text;
-                    EditorTabsRegistry.RequestReload(tab);
-                    if (EditorTabs.Tabs.Contains(tab))
-                    {
-                        if (ReferenceEquals(tab, EditorTabs.ActiveTab))
-                            Reanalyze(tab);
-                        else
-                            DiagnosticService.TextChanged(tab.FilePath, tab.Content, SolutionTree.GetContext(tab.FilePath));
-                    }
-                    else
-                    {
-                        DiagnosticService.TextChanged(tab.FilePath, tab.Content, SolutionTree.GetContext(tab.FilePath));
-                    }
-                }
-            }
-            else
-            {
-                try
-                {
-                    File.WriteAllText(path, result.Text);
-                }
-                catch (Exception ex)
-                {
-                    return (total, changedFiles, $"写入失败 '{path}': {ex.Message}");
-                }
-            }
+            var writeError = ApplyContentToPath(path, result.Text);
+            if (writeError != null)
+                return (total, changedFiles, writeError);
 
             total += result.Count;
             changedFiles++;
@@ -1366,10 +1362,129 @@ public partial class MainViewModel : ObservableObject
         return (total, changedFiles, null);
     }
 
+    /// <summary>只替换查找结果列表中的当前选中匹配（不确认，单项操作）；完成后刷新结果。</summary>
+    public (bool Replaced, string? Error) ReplaceSelectedGlobalSearchResult(SearchResultItemViewModel? item)
+    {
+        if (item == null) return (false, "请先在查找结果中选择一条匹配");
+        if (string.IsNullOrEmpty(Search.SearchText)) return (false, "请输入查找内容");
+
+        var tab = FindOpenTextTab(item.FilePath);
+        string? content = tab?.Content;
+        if (content == null)
+        {
+            try { content = File.ReadAllText(item.FilePath); }
+            catch (Exception ex) { return (false, $"读取文件失败：{ex.Message}"); }
+        }
+
+        var result = GlobalSearchService.ReplaceMatchInText(
+            content, Search.SearchText, Search.ReplaceText, Search.Options, item.Offset);
+        if (result.Error != null) return (false, result.Error);
+        if (result.Count == 0) return (false, "未替换任何内容");
+
+        var writeError = ApplyContentToPath(item.FilePath, result.Text);
+        if (writeError != null) return (false, writeError);
+
+        RunGlobalSearch();
+        return (true, null);
+    }
+
+    private string? ApplyContentToPath(string path, string newText)
+    {
+        var tabs = EditorTabsRegistry.All
+            .SelectMany(set => set.Tabs)
+            .Where(t => !t.IsVirtual && !t.IsDesigner &&
+                        string.Equals(t.FilePath, path, StringComparison.OrdinalIgnoreCase))
+            .Distinct()
+            .ToList();
+
+        if (tabs.Count > 0)
+        {
+            foreach (var tab in tabs)
+            {
+                tab.Content = newText;
+                EditorTabsRegistry.RequestReload(tab);
+                if (EditorTabs.Tabs.Contains(tab) && ReferenceEquals(tab, EditorTabs.ActiveTab))
+                    Reanalyze(tab);
+                else
+                    DiagnosticService.TextChanged(tab.FilePath, tab.Content, SolutionTree.GetContext(tab.FilePath));
+            }
+            return null;
+        }
+
+        try
+        {
+            File.WriteAllText(path, newText);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"写入失败 '{path}': {ex.Message}";
+        }
+    }
+
+    /// <summary>记录当前活动文本位置为导航历史起点（F12/转到定义等外部跳转前调用）。</summary>
+    public void RecordActiveNavigationPoint()
+    {
+        if (GetCurrentNavigationLocation() is { } location)
+            NavigationHistory.Record(location);
+    }
+
+    private NavigationLocation? GetCurrentNavigationLocation()
+    {
+        var tab = EditorTabs.ActiveTab;
+        if (tab is not { IsVirtual: false, IsDesigner: false }) return null;
+        return new NavigationLocation(tab.FilePath, Math.Max(1, tab.CursorLine), Math.Max(1, tab.CursorColumn));
+    }
+
+    /// <summary>导航历史后退（Alt+Left）。</summary>
+    public bool GoBack()
+    {
+        var current = GetCurrentNavigationLocation();
+        if (current == null) return false;
+        var target = NavigationHistory.GoBack(current);
+        if (target == null)
+        {
+            StatusBar.StatusText = "没有可后退的导航记录";
+            return false;
+        }
+        NavigateToLocation(target.FilePath, target.Line, target.Column, recordHistory: false);
+        StatusBar.StatusText = $"后退：{Path.GetFileName(target.FilePath)}({target.Line})";
+        return true;
+    }
+
+    /// <summary>导航历史前进（Alt+Right）。</summary>
+    public bool GoForward()
+    {
+        var current = GetCurrentNavigationLocation();
+        if (current == null) return false;
+        var target = NavigationHistory.GoForward(current);
+        if (target == null)
+        {
+            StatusBar.StatusText = "没有可前进的导航记录";
+            return false;
+        }
+        NavigateToLocation(target.FilePath, target.Line, target.Column, recordHistory: false);
+        StatusBar.StatusText = $"前进：{Path.GetFileName(target.FilePath)}({target.Line})";
+        return true;
+    }
+
     /// <summary>打开文件并定位到 1-based 行列（错误列表、断点、书签、查找结果共用）。</summary>
-    public void NavigateToLocation(string filePath, int line, int column = 1)
+    public void NavigateToLocation(string filePath, int line, int column = 1, bool recordHistory = true)
     {
         if (string.IsNullOrEmpty(filePath)) return;
+        var targetLine = Math.Max(1, line);
+        var targetColumn = Math.Max(1, column);
+
+        if (recordHistory && GetCurrentNavigationLocation() is { } current)
+        {
+            if (!string.Equals(current.FilePath, filePath, StringComparison.OrdinalIgnoreCase) ||
+                current.Line != targetLine ||
+                current.Column != targetColumn)
+            {
+                NavigationHistory.Record(current);
+            }
+        }
+
         var tab = FindOpenTab(filePath);
         if (tab == null)
         {
@@ -1378,6 +1493,6 @@ public partial class MainViewModel : ObservableObject
             tab = FindOpenTab(filePath);
         }
         if (tab != null)
-            EditorTabsRegistry.RequestNavigate(tab, Math.Max(1, line), Math.Max(1, column));
+            EditorTabsRegistry.RequestNavigate(tab, targetLine, targetColumn);
     }
 }

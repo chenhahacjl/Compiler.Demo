@@ -94,6 +94,69 @@ public partial class EditorPane : UserControl
 
         // 断点边距点击转发
         EditorHost.BreakpointToggled += line => BreakpointToggled?.Invoke(line);
+
+        InitializeEditorContextMenu();
+    }
+
+    /// <summary>编辑器右键菜单：编辑命令 + 查找/转到定义/断点/书签（打开时按撤销/剪贴板状态启用）。</summary>
+    private void InitializeEditorContextMenu()
+    {
+        var menu = new ContextMenu();
+        var undo = new MenuItem { Header = "撤销 (Ctrl+Z)" };
+        var redo = new MenuItem { Header = "重做 (Ctrl+Y)" };
+        var cut = new MenuItem { Header = "剪切 (Ctrl+X)" };
+        var copy = new MenuItem { Header = "复制 (Ctrl+C)" };
+        var paste = new MenuItem { Header = "粘贴 (Ctrl+V)" };
+        var selectAll = new MenuItem { Header = "全选 (Ctrl+A)" };
+        var find = new MenuItem { Header = "查找… (Ctrl+F)" };
+        var goToDef = new MenuItem { Header = "转到定义 (F12)" };
+        var toggleBreakpoint = new MenuItem { Header = "切换断点 (F9)" };
+        var toggleBookmark = new MenuItem { Header = "切换书签 (Ctrl+F2)" };
+
+        undo.Click += (_, _) => EditorHost.Undo();
+        redo.Click += (_, _) => EditorHost.Redo();
+        cut.Click += (_, _) => EditorHost.Cut();
+        copy.Click += (_, _) => EditorHost.Copy();
+        paste.Click += (_, _) => EditorHost.Paste();
+        selectAll.Click += (_, _) => EditorHost.SelectAll();
+        find.Click += (_, _) => EditorHost.ShowFind();
+        goToDef.Click += (_, _) => GoToDefinition();
+        toggleBreakpoint.Click += (_, _) => EditorHost.ToggleBreakpointAtCaret();
+        toggleBookmark.Click += (_, _) =>
+        {
+            var tab = EditorTabs?.ActiveTab;
+            if (tab is { IsVirtual: false, IsDesigner: false })
+                MainViewModel.Shared?.ToggleBookmark(tab.FilePath, EditorHost.GetCaretLine());
+        };
+
+        menu.Items.Add(undo);
+        menu.Items.Add(redo);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(cut);
+        menu.Items.Add(copy);
+        menu.Items.Add(paste);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(selectAll);
+        menu.Items.Add(find);
+        menu.Items.Add(goToDef);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(toggleBreakpoint);
+        menu.Items.Add(toggleBookmark);
+
+        menu.Opening += (_, _) =>
+        {
+            undo.IsEnabled = EditorHost.CanUndo;
+            redo.IsEnabled = EditorHost.CanRedo;
+            cut.IsEnabled = EditorHost.CanCut;
+            copy.IsEnabled = EditorHost.CanCopy;
+            paste.IsEnabled = EditorHost.CanPaste;
+            var hasTextTab = EditorTabs?.ActiveTab is { IsVirtual: false, IsDesigner: false };
+            goToDef.IsEnabled = hasTextTab;
+            toggleBreakpoint.IsEnabled = hasTextTab;
+            toggleBookmark.IsEnabled = hasTextTab;
+        };
+
+        EditorHost.Editor.ContextMenu = menu;
     }
 
     /// <summary>窗口关闭时调用：退订静态事件，避免已关闭窗口被静态注册表长期引用。</summary>

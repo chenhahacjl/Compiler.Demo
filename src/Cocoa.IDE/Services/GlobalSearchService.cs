@@ -22,7 +22,8 @@ public sealed record SearchMatch(
     int Column,
     int Length,
     string LineText,
-    string MatchedText);
+    string MatchedText,
+    int Offset);
 
 public sealed record SearchTextResult(IReadOnlyList<SearchMatch> Matches, string? Error);
 
@@ -49,7 +50,7 @@ public static class GlobalSearchService
                 if (!match.Success) continue;
                 var (line, column) = GetLineColumn(text ?? "", match.Index);
                 var lineText = GetLineText(text ?? "", line);
-                matches.Add(new SearchMatch(filePath, line, column, match.Length, lineText, match.Value));
+                matches.Add(new SearchMatch(filePath, line, column, match.Length, lineText, match.Value, match.Index));
             }
         }
         catch (RegexMatchTimeoutException)
@@ -84,6 +85,47 @@ public static class GlobalSearchService
                 return replacement;
             });
             return new ReplaceTextResult(updated, count, null);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return new ReplaceTextResult(text, 0, "正则表达式匹配超时");
+        }
+    }
+
+    /// <summary>替换指定偏移处的单个匹配（搜索结果列表“替换此项”）；位置不匹配时返回错误且不改动原文。</summary>
+    public static ReplaceTextResult ReplaceMatchInText(
+        string text,
+        string pattern,
+        string replacement,
+        SearchOptions options,
+        int offset)
+    {
+        text ??= "";
+        replacement ??= "";
+        if (string.IsNullOrEmpty(pattern))
+            return new ReplaceTextResult(text, 0, null);
+
+        if (!TryCreateRegex(pattern, options, out var regex, out var error))
+            return new ReplaceTextResult(text, 0, error);
+
+        if (offset < 0 || offset > text.Length)
+            return new ReplaceTextResult(text, 0, "匹配位置无效，请重新查找");
+
+        try
+        {
+            var match = regex!.Match(text, offset);
+            if (!match.Success || match.Index != offset)
+                return new ReplaceTextResult(text, 0, "该位置已不存在匹配，请重新查找");
+
+            var inserted = replacement;
+            if (options.UseRegex)
+            {
+                try { inserted = match.Result(replacement); }
+                catch (ArgumentException) { inserted = replacement; }
+            }
+
+            var updated = text[..offset] + inserted + text[(offset + match.Length)..];
+            return new ReplaceTextResult(updated, 1, null);
         }
         catch (RegexMatchTimeoutException)
         {

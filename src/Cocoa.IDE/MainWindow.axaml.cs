@@ -75,6 +75,9 @@ public partial class MainWindow : Window
                 case "QuickOpen":
                     _ = ShowQuickOpenAsync();
                     break;
+                case "GoToLine":
+                    _ = ShowGoToLineAsync();
+                    break;
                 case "ToggleBookmark":
                     ToggleBookmarkAtCaret();
                     break;
@@ -94,6 +97,7 @@ public partial class MainWindow : Window
         Pane.NavigationRequested += target =>
         {
             if (target == null) return;
+            ViewModel.RecordActiveNavigationPoint();
 
             // 若目标文件已在某窗口打开则激活并在该窗口定位，否则在主窗口打开
             var existing = ViewModel.FindOpenTabViewModel(target.FilePath);
@@ -418,6 +422,19 @@ public partial class MainWindow : Window
     private void OnShowBookmarksPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(6);
     private void OnShowSearchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(7);
 
+    /// <summary>底部列表右键：先把右键命中的条目设为选中项，让 ContextMenu 操作作用于该项。</summary>
+    private void OnPanelListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not ListBox list) return;
+        if (!e.GetCurrentPoint(list).Properties.IsRightButtonPressed) return;
+
+        var current = e.Source as Visual;
+        while (current != null && current is not ListBoxItem)
+            current = current.GetVisualParent();
+        if (current is ListBoxItem { DataContext: { } dataContext })
+            list.SelectedItem = dataContext;
+    }
+
     private BreakpointItemViewModel? SelectedBreakpoint => BreakpointsListBox.SelectedItem as BreakpointItemViewModel;
 
     private void OnBreakpointGotoClick(object? sender, RoutedEventArgs e) => NavigateSelectedBreakpoint();
@@ -508,6 +525,25 @@ public partial class MainWindow : Window
         => ViewModel.RemoveWatch(WatchListBox.SelectedItem as WatchItemViewModel);
 
     private void OnWatchClearClick(object? sender, RoutedEventArgs e) => ViewModel.ClearWatches();
+
+    private async void OnWatchDoubleTapped(object? sender, RoutedEventArgs e)
+        => await EditSelectedWatchAsync();
+
+    private async void OnWatchEditClick(object? sender, RoutedEventArgs e)
+        => await EditSelectedWatchAsync();
+
+    private async Task EditSelectedWatchAsync()
+    {
+        if (WatchListBox.SelectedItem is not WatchItemViewModel item) return;
+        var input = await ShowTextInputAsync("编辑监视表达式",
+            "表达式（局部变量、字面量、比较/逻辑运算、.Length/.Count）：",
+            item.Expression);
+        if (input == null) return;
+        if (!ViewModel.UpdateWatchExpression(item, input))
+            await ShowMessageAsync("编辑监视表达式", "表达式不能为空");
+        else
+            ViewModel.StatusBar.StatusText = $"已更新监视表达式：{item.Expression}";
+    }
 
     // ─── 书签窗口 ───
 
@@ -603,9 +639,59 @@ public partial class MainWindow : Window
     }
 
     private void OnSearchResultDoubleTapped(object? sender, RoutedEventArgs e)
+        => NavigateSelectedSearchResult();
+
+    private void OnSearchResultGotoClick(object? sender, RoutedEventArgs e)
+        => NavigateSelectedSearchResult();
+
+    private void NavigateSelectedSearchResult()
     {
         if (SearchResultsListBox.SelectedItem is SearchResultItemViewModel item)
             ViewModel.NavigateToLocation(item.FilePath, item.Line, item.Column);
+    }
+
+    private async void OnSearchResultReplaceClick(object? sender, RoutedEventArgs e)
+        => await ReplaceSelectedSearchResultAsync();
+
+    private async Task ReplaceSelectedSearchResultAsync()
+    {
+        if (SearchResultsListBox.SelectedItem is not SearchResultItemViewModel item)
+        {
+            await ShowMessageAsync("替换选中", "请先在查找结果列表中选择一条匹配");
+            return;
+        }
+
+        var (replaced, error) = ViewModel.ReplaceSelectedGlobalSearchResult(item);
+        if (error != null)
+        {
+            await ShowMessageAsync("替换选中", "替换失败：" + error);
+            return;
+        }
+        if (replaced)
+        {
+            var message = $"已替换：{item.Location}";
+            ViewModel.StatusBar.StatusText = message;
+            ViewModel.Output.AppendLine(message);
+        }
+    }
+
+    private async Task ShowGoToLineAsync()
+    {
+        if (!TryGetActiveTextLocation(out var file, out var currentLine))
+        {
+            await ShowMessageAsync("转到行", "请先打开源文件");
+            return;
+        }
+
+        var input = await ShowTextInputAsync("转到行", "行号（从 1 开始；超出范围会定位到文件末尾）：", currentLine.ToString());
+        if (input == null) return;
+        if (!int.TryParse(input.Trim(), out var line) || line < 1)
+        {
+            await ShowMessageAsync("转到行", "请输入有效的行号（≥1）");
+            return;
+        }
+
+        ViewModel.NavigateToLocation(file, line, 1);
     }
 
     private async Task ShowQuickOpenAsync()
@@ -617,9 +703,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new QuickOpenDialog(files, ViewModel.QuickOpenBaseDirectory);
+        var dialog = new QuickOpenDialog(files, ViewModel.QuickOpenBaseDirectory,
+            ViewModel.GetQuickOpenRecentPaths());
         var path = await dialog.ShowDialog<string?>(this);
-        if (!string.IsNullOrEmpty(path))
+        if (string.IsNullOrEmpty(path)) return;
+
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is ".cosln" or ".coproj")
+            ViewModel.OpenRecentPath(path);
+        else
             ViewModel.OpenFile(path);
     }
 

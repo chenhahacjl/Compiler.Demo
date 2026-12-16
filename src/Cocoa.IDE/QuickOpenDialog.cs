@@ -14,14 +14,19 @@ public sealed class QuickOpenDialog : Window
     private readonly ListBox _list;
     private readonly List<string> _files;
     private readonly string? _baseDirectory;
+    private readonly IReadOnlyList<string>? _recentPaths;
     private IReadOnlyList<QuickOpenMatch> _matches = Array.Empty<QuickOpenMatch>();
 
-    public QuickOpenDialog(IReadOnlyList<string> files, string? baseDirectory)
+    public QuickOpenDialog(
+        IReadOnlyList<string> files,
+        string? baseDirectory,
+        IReadOnlyList<string>? recentPaths = null)
     {
         _files = files.ToList();
         _baseDirectory = baseDirectory;
+        _recentPaths = recentPaths;
 
-        Title = "快速打开";
+        Title = "快速打开 / 最近切换";
         Width = 620;
         Height = 440;
         MinWidth = 460;
@@ -33,7 +38,7 @@ public sealed class QuickOpenDialog : Window
 
         _query = new TextBox
         {
-            Watermark = "输入文件名或路径片段（支持子序列匹配，Enter 打开，Esc 取消）",
+            Watermark = "输入文件名/路径片段（空查询显示最近打开；支持子序列匹配，Enter 打开，Esc 取消）",
             Margin = new Thickness(0, 0, 0, 8),
         };
         DockPanel.SetDock(_query, Dock.Top);
@@ -57,7 +62,7 @@ public sealed class QuickOpenDialog : Window
 
     private void Refresh()
     {
-        _matches = QuickOpenService.Filter(_files, _query.Text, _baseDirectory, 100);
+        _matches = QuickOpenService.Filter(_files, _query.Text, _baseDirectory, 100, _recentPaths);
         _list.ItemsSource = _matches.Select(m => m.DisplayPath).ToList();
         if (_matches.Count > 0)
             _list.SelectedIndex = 0;

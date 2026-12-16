@@ -20,6 +20,10 @@
         <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding FindInFilesCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+H" Command="{Binding ReplaceInFilesCommand}" />
         <KeyBinding Gesture="Ctrl+P" Command="{Binding QuickOpenCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+P" Command="{Binding QuickOpenCommand}" />
+        <KeyBinding Gesture="Ctrl+G" Command="{Binding GoToLineCommand}" />
+        <KeyBinding Gesture="Alt+Left" Command="{Binding NavigateBackCommand}" />
+        <KeyBinding Gesture="Alt+Right" Command="{Binding NavigateForwardCommand}" />
         <KeyBinding Gesture="Ctrl+F2" Command="{Binding ToggleBookmarkCommand}" />
         <KeyBinding Gesture="F6"      Command="{Binding BuildCommand}" />
         <KeyBinding Gesture="F5"      Command="{Binding DebugStartCommand}" />
@@ -40,7 +44,7 @@
                 <MenuItem Header="打开文件…"        Command="{Binding OpenFileCommand}" InputGesture="Ctrl+O" />
                 <MenuItem Header="打开解决方案…"    Command="{Binding OpenSolutionPickerCommand}" InputGesture="Ctrl+Shift+O" />
                 <MenuItem Header="打开最近项目…"    Command="{Binding OpenRecentProjectsCommand}" />
-                <MenuItem Header="快速打开…"        Command="{Binding QuickOpenCommand}" InputGesture="Ctrl+P" />
+                <MenuItem Header="快速打开 / 最近切换…" Command="{Binding QuickOpenCommand}" InputGesture="Ctrl+P" />
                 <Separator />
                 <MenuItem Header="保存"             Command="{Binding SaveCommand}" InputGesture="Ctrl+S" />
                 <MenuItem Header="全部保存"         Command="{Binding SaveAllCommand}" InputGesture="Ctrl+Shift+S" />
@@ -57,6 +61,8 @@
                 <Separator />
                 <MenuItem Header="全选" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                 <Separator />
+                <MenuItem Header="转到行…" Command="{Binding GoToLineCommand}" InputGesture="Ctrl+G" />
+                <Separator />
                 <MenuItem Header="查找…" Command="{Binding FindCommand}" InputGesture="Ctrl+F" />
                 <MenuItem Header="在文件中查找…" Command="{Binding FindInFilesCommand}" InputGesture="Ctrl+Shift+F" />
                 <MenuItem Header="在文件中替换…" Command="{Binding ReplaceInFilesCommand}" InputGesture="Ctrl+Shift+H" />
@@ -70,6 +76,9 @@
                 <MenuItem x:Name="ViewPropertiesItem" Header="属性窗口" ToggleType="CheckBox" IsChecked="True" Click="OnToggleProperties" />
                 <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
+                <Separator />
+                <MenuItem Header="向后导航" Command="{Binding NavigateBackCommand}" InputGesture="Alt+Left" />
+                <MenuItem Header="向前导航" Command="{Binding NavigateForwardCommand}" InputGesture="Alt+Right" />
                 <Separator />
                 <MenuItem Header="断点窗口" Click="OnShowBreakpointsPanel" />
                 <MenuItem Header="监视窗口" Click="OnShowWatchPanel" />
@@ -166,6 +175,11 @@
                 <TextBlock Grid.Column="0" Text="{Binding StatusBar.StatusText}"
                            Foreground="{DynamicResource StatusBarTextBrush}" FontSize="12" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="配置:" Foreground="{DynamicResource StatusBarTextBrush}" FontSize="12" />
+                        <TextBlock Text="{Binding StatusBar.Configuration}"
+                                   Foreground="{DynamicResource StatusBarTextBrush}" FontSize="12" />
+                    </StackPanel>
                     <TextBlock Text="{Binding SolutionTree.SolutionName}"
                                Foreground="{DynamicResource StatusBarTextBrush}" FontSize="12" />
                     <TextBlock Text="{Binding StatusBar.CursorPosition}"
@@ -422,7 +436,16 @@
                                      ItemsSource="{Binding BreakpointItems}"
                                      Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0"
+                                     PointerPressed="OnPanelListPointerPressed"
                                      DoubleTapped="OnBreakpointDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="跳转到源" Click="OnBreakpointGotoClick" />
+                                        <MenuItem Header="编辑条件…" Click="OnBreakpointConditionClick" />
+                                        <Separator />
+                                        <MenuItem Header="删除" Click="OnBreakpointRemoveClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="Auto,200,*">
@@ -458,7 +481,16 @@
                             <ListBox x:Name="WatchListBox"
                                      ItemsSource="{Binding WatchItems}"
                                      Background="Transparent" Foreground="{DynamicResource TextBrush}"
-                                     BorderThickness="0">
+                                     BorderThickness="0"
+                                     PointerPressed="OnPanelListPointerPressed"
+                                     DoubleTapped="OnWatchDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="编辑表达式…" Click="OnWatchEditClick" />
+                                        <Separator />
+                                        <MenuItem Header="删除" Click="OnWatchRemoveClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="200,*">
@@ -490,7 +522,15 @@
                                      ItemsSource="{Binding BookmarkItems}"
                                      Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0"
+                                     PointerPressed="OnPanelListPointerPressed"
                                      DoubleTapped="OnBookmarkDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="跳转" Click="OnBookmarkGotoClick" />
+                                        <Separator />
+                                        <MenuItem Header="删除" Click="OnBookmarkRemoveClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="200,*">
@@ -532,6 +572,7 @@
                                         <CheckBox Content="全词匹配" FontSize="11" IsChecked="{Binding Search.WholeWord, Mode=TwoWay}" />
                                         <CheckBox Content="正则" FontSize="11" IsChecked="{Binding Search.UseRegex, Mode=TwoWay}" />
                                         <Button Content="查找全部" FontSize="11" Padding="8,2" Click="OnGlobalSearchClick" />
+                                        <Button Content="替换选中" FontSize="11" Padding="8,2" Click="OnSearchResultReplaceClick" />
                                         <Button Content="替换全部" FontSize="11" Padding="8,2" Click="OnGlobalReplaceAllClick" />
                                         <Button Content="清除结果" FontSize="11" Padding="8,2" Click="OnGlobalSearchClearClick" />
                                         <TextBlock Text="{Binding Search.StatusText}" FontSize="11"
@@ -543,7 +584,14 @@
                                      ItemsSource="{Binding Search.Results}"
                                      Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0"
+                                     PointerPressed="OnPanelListPointerPressed"
                                      DoubleTapped="OnSearchResultDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="转到匹配" Click="OnSearchResultGotoClick" />
+                                        <MenuItem Header="替换此项" Click="OnSearchResultReplaceClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid ColumnDefinitions="220,*">

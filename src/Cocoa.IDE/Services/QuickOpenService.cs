@@ -9,16 +9,36 @@ public static class QuickOpenService
         IEnumerable<string> files,
         string? query,
         string? baseDirectory = null,
-        int max = 100)
+        int max = 100,
+        IReadOnlyCollection<string>? recentPaths = null)
     {
         var trimmed = (query ?? "").Trim().Replace('\\', '/');
         var results = new List<QuickOpenMatch>();
+
+        Dictionary<string, int>? recentRank = null;
+        if (recentPaths != null)
+        {
+            recentRank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var rank = 0;
+            foreach (var path in recentPaths)
+            {
+                if (!string.IsNullOrEmpty(path) && !recentRank.ContainsKey(path))
+                    recentRank[path] = rank++;
+            }
+        }
 
         foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var display = MakeDisplay(file, baseDirectory);
             var score = Score(display, file, trimmed);
             if (score < 0) continue;
+
+            if (recentRank != null && recentRank.TryGetValue(file, out var recentIndex))
+            {
+                // 最近打开项优先（空查询时形成最近列表，有查询时作为小幅加成）。
+                score += (trimmed.Length == 0 ? 500 : 40) + Math.Max(0, 100 - recentIndex);
+            }
+
             results.Add(new QuickOpenMatch(file, display, score));
         }
 

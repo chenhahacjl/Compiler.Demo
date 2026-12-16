@@ -19,6 +19,9 @@ public partial class StatusBarViewModel : ObservableObject
     [ObservableProperty]
     private string _solutionName = "";
 
+    [ObservableProperty]
+    private string _configuration = "Debug";
+
     public void SetBuildResult(bool success, int errors, int warnings)
     {
         StatusText = success
