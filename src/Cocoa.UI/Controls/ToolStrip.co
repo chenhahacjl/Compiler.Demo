@@ -1,0 +1,246 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// ToolStrip —— 工具栏（WinForms ToolStrip 简化面）：
+//   Items（';' 分隔）、SelectedIndex/SelectedItem、按钮式条目、点击/←→ 选择、Enter/Space 触发 ItemClicked。
+
+namespace System.UI.Controls
+{
+    public class ToolStrip extends Control
+    {
+        private field _items: string[]
+        private field _selected: i32
+
+        public constructor()
+        {
+            _items = new string[0]
+            _selected = -1
+        }
+
+        /// <summary>点击条目事件（选中变化后触发；sender/e）。</summary>
+        public event ItemClicked: (Object, EventArgs) -> void
+
+        /// <summary>选中条目变化事件（sender/e）。</summary>
+        public event SelectedIndexChanged: (Object, EventArgs) -> void
+
+        public property Items: string[]
+        {
+            get
+            {
+                return _items
+            }
+            set
+            {
+                if value == null
+                {
+                    _items = new string[0]
+                }
+                else
+                {
+                    _items = value
+                }
+
+                _selected = -1
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _items.Length
+            }
+        }
+
+        public property SelectedIndex: i32
+        {
+            get
+            {
+                return _selected
+            }
+            set
+            {
+                var next = value
+                if next < 0
+                {
+                    next = -1
+                }
+
+                if next >= _items.Length
+                {
+                    next = _items.Length - 1
+                }
+
+                if next == _selected
+                {
+                    return
+                }
+
+                _selected = next
+                InvalidateVisual()
+                SelectedIndexChanged(this, new EventArgs())
+            }
+        }
+
+        public property SelectedItem: string
+        {
+            get
+            {
+                if _selected < 0 || _selected >= _items.Length
+                {
+                    return ""
+                }
+
+                return _items[_selected]
+            }
+        }
+
+        public function Item(index: i32): string
+        {
+            if index < 0 || index >= _items.Length
+            {
+                return ""
+            }
+
+            return _items[index]
+        }
+
+        private function ItemWidth(index: i32): f32
+        {
+            return MeasureText(_items[index]) + f32(24.0)
+        }
+
+        private function ItemAt(x: f32): i32
+        {
+            var tx = _bounds.X + f32(4.0)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                let w = ItemWidth(i)
+                if x >= tx && x < tx + w
+                {
+                    return i
+                }
+
+                tx = tx + w
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            var w = f32(8.0)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                w = w + ItemWidth(i)
+                i = i + 1
+            }
+
+            SetDesired(w, FontHeight() + f32(14.0))
+        }
+
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            var fill = ctx.Color(10)
+            if _background != 0
+            {
+                fill = _background
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, fill)
+
+            var tx = _bounds.X + f32(4.0)
+            let ty = _bounds.Y + (_bounds.Height - FontHeight()) * f32(0.5)
+            var i: i32 = 0
+            while i < _items.Length
+            {
+                let w = ItemWidth(i)
+                let bx = tx + f32(2.0)
+                let by = _bounds.Y + f32(3.0)
+                let bw = w - f32(4.0)
+                let bh = _bounds.Height - f32(6.0)
+                var btnFill = ctx.Color(3)
+                if i == _selected
+                {
+                    btnFill = ctx.Color(5)
+                }
+
+                ctx.FillRect(bx, by, bw, bh, btnFill)
+                ctx.StrokeRect(bx, by, bw, bh, ctx.Color(2))
+                DrawText(ctx, tx + f32(12.0), ty, _items[i])
+                tx = tx + w
+                i = i + 1
+            }
+
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            if IsFocused
+            {
+                ctx.StrokeRect(_bounds.X - f32(1.0), _bounds.Y - f32(1.0), _bounds.Width + f32(2.0), _bounds.Height + f32(2.0), ctx.Color(12))
+            }
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if x < _bounds.X || x > _bounds.X + _bounds.Width || y < _bounds.Y || y > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            let index = ItemAt(x)
+            if index >= 0
+            {
+                SelectedIndex = index
+                ItemClicked(this, new EventArgs())
+            }
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if !IsEnabled || _items.Length <= 0
+            {
+                return
+            }
+
+            if vk == 37 || vk == 39
+            {
+                var next = _selected
+                if next < 0
+                {
+                    next = 0
+                }
+                else if vk == 37
+                {
+                    next = next - 1
+                }
+                else
+                {
+                    next = next + 1
+                }
+
+                SelectedIndex = next
+            }
+            else if vk == 13 || vk == 32
+            {
+                if _selected < 0
+                {
+                    SelectedIndex = 0
+                }
+
+                ItemClicked(this, new EventArgs())
+            }
+        }
+    }
+}

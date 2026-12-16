@@ -278,6 +278,170 @@ public sealed class DesignItemPreview : Control
                 break;
             }
 
+            case DesignItemKind.ListView:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var cols = DesignCodec.ParseList(_item.Columns);
+                var rows = DesignCodec.ParseList(_item.Text);
+                var colCount = Math.Max(1, cols.Count);
+                var parsedRows = new List<string?[]>();
+                foreach (var row in rows)
+                {
+                    var cells = DesignCodec.ParseCells(row).ToArray();
+                    colCount = Math.Max(colCount, cells.Length);
+                    parsedRows.Add(cells);
+                }
+                var colW = Math.Max(1.0, (w - 2) / colCount);
+                var headerH = cols.Count > 0 ? Math.Min(22.0, Math.Max(0.0, h - 2)) : 0.0;
+                var rowH = Math.Max(22.0, _fontSize * 1.2 + 6);
+                using (context.PushClip(new Rect(0, 0, w, h)))
+                {
+                    if (headerH > 0)
+                    {
+                        context.FillRectangle(GroupHeaderFill, new Rect(1, 1, Math.Max(0, w - 2), headerH));
+                        for (var c = 0; c < cols.Count; c++)
+                        {
+                            var cx = 1 + c * colW;
+                            if (c > 0)
+                                context.FillRectangle(SeparatorLine, new Rect(cx, 1, 1, headerH));
+                            using (context.PushClip(new Rect(cx + 1, 1, Math.Max(0, colW - 1), headerH)))
+                                DrawTextAt(context, cols[c], cx + 4, (headerH - _fontSize * 1.2) / 2, textBrush);
+                        }
+                    }
+                    for (var i = 0; i < parsedRows.Count; i++)
+                    {
+                        var y = 1 + headerH + i * rowH;
+                        if (i == _item.SelectedIndex)
+                            context.FillRectangle(ListSelectionFill, new Rect(1, y, Math.Max(0, w - 2), rowH));
+                        var cells = parsedRows[i];
+                        for (var c = 0; c < colCount; c++)
+                        {
+                            var cx = 1 + c * colW;
+                            if (c > 0)
+                                context.FillRectangle(SeparatorLine, new Rect(cx, y, 1, rowH));
+                            if (c < cells.Length && !string.IsNullOrEmpty(cells[c]))
+                            {
+                                using (context.PushClip(new Rect(cx + 1, y, Math.Max(0, colW - 1), rowH)))
+                                    DrawTextAt(context, cells[c]!, cx + 4, y + (rowH - _fontSize * 1.2) / 2, textBrush);
+                            }
+                        }
+                        context.FillRectangle(SeparatorLine, new Rect(1, y + rowH, Math.Max(0, w - 2), 1));
+                    }
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.DataGridView:
+            {
+                context.DrawRectangle(_customBackground ?? FrameFill, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                var cols = DesignCodec.ParseList(_item.Columns);
+                var rows = DesignCodec.ParseList(_item.Text);
+                var colCount = Math.Max(1, cols.Count);
+                var parsedRows = new List<string?[]>();
+                foreach (var row in rows)
+                {
+                    var cells = DesignCodec.ParseCells(row).ToArray();
+                    colCount = Math.Max(colCount, cells.Length);
+                    parsedRows.Add(cells);
+                }
+                var colW = Math.Max(1.0, (w - 2) / colCount);
+                var headerH = Math.Min(24.0, Math.Max(0.0, h - 2));
+                var rowH = Math.Max(24.0, _fontSize * 1.2 + 8);
+                using (context.PushClip(new Rect(0, 0, w, h)))
+                {
+                    context.FillRectangle(GroupHeaderFill, new Rect(1, 1, Math.Max(0, w - 2), headerH));
+                    for (var c = 0; c < colCount; c++)
+                    {
+                        var cx = 1 + c * colW;
+                        if (c > 0)
+                            context.FillRectangle(SeparatorLine, new Rect(cx, 1, 1, headerH));
+                        if (c < cols.Count)
+                        {
+                            using (context.PushClip(new Rect(cx + 1, 1, Math.Max(0, colW - 1), headerH)))
+                                DrawTextAt(context, cols[c], cx + 4, (headerH - _fontSize * 1.2) / 2, textBrush);
+                        }
+                    }
+                    for (var i = 0; i < parsedRows.Count; i++)
+                    {
+                        var y = 1 + headerH + i * rowH;
+                        var cells = parsedRows[i];
+                        for (var c = 0; c < colCount; c++)
+                        {
+                            var cx = 1 + c * colW;
+                            if (i == _item.SelectedIndex && c == 0)
+                                context.FillRectangle(ListSelectionFill, new Rect(cx, y, colW, rowH));
+                            if (c > 0)
+                                context.FillRectangle(SeparatorLine, new Rect(cx, y, 1, rowH));
+                            if (c < cells.Length && !string.IsNullOrEmpty(cells[c]))
+                            {
+                                using (context.PushClip(new Rect(cx + 1, y, Math.Max(0, colW - 1), rowH)))
+                                    DrawTextAt(context, cells[c]!, cx + 4, y + (rowH - _fontSize * 1.2) / 2, textBrush);
+                            }
+                        }
+                        context.FillRectangle(SeparatorLine, new Rect(1, y + rowH, Math.Max(0, w - 2), 1));
+                    }
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.MenuStrip:
+            {
+                context.FillRectangle(_customBackground ?? GroupHeaderFill, new Rect(0, 0, w, h));
+                var items = DesignCodec.ParseList(_item.Text);
+                var x = 4.0;
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var iw = Math.Max(40.0, MeasureTextWidth(items[i], _fontSize) + 24);
+                    if (i == _item.SelectedIndex)
+                        context.FillRectangle(ListSelectionFill, new Rect(x, 0, iw, Math.Max(0, h - 1)));
+                    DrawCentered(context, items[i], x, 0, iw, Math.Max(0, h - 1), textBrush);
+                    x += iw;
+                }
+                context.FillRectangle(SeparatorLine, new Rect(0, Math.Max(0, h - 1), w, 1));
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.ToolStrip:
+            {
+                context.FillRectangle(_customBackground ?? GroupHeaderFill, new Rect(0, 0, w, h));
+                var items = DesignCodec.ParseList(_item.Text);
+                var x = 4.0;
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var iw = Math.Max(40.0, MeasureTextWidth(items[i], _fontSize) + 24);
+                    var rect = new Rect(x + 2, 3, Math.Max(0, iw - 4), Math.Max(0, h - 6));
+                    context.FillRectangle(i == _item.SelectedIndex ? ListSelectionFill : ButtonFill, rect);
+                    context.DrawRectangle(null, BorderPen, rect);
+                    DrawCentered(context, items[i], x + 2, 3, Math.Max(0, iw - 4), Math.Max(0, h - 6), textBrush);
+                    x += iw;
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
+            case DesignItemKind.StatusStrip:
+            {
+                context.FillRectangle(_customBackground ?? GroupHeaderFill, new Rect(0, 0, w, h));
+                context.FillRectangle(SeparatorLine, new Rect(0, 0, w, 1));
+                var items = DesignCodec.ParseList(_item.Text);
+                var x = 4.0;
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var iw = Math.Max(40.0, MeasureTextWidth(items[i], _fontSize) + 24);
+                    if (i == _item.SelectedIndex)
+                        context.FillRectangle(ListSelectionFill, new Rect(x, 1, iw, Math.Max(0, h - 1)));
+                    if (i > 0)
+                        context.FillRectangle(SeparatorLine, new Rect(x, 4, 1, Math.Max(0, h - 8)));
+                    DrawCentered(context, items[i], x, 1, iw, Math.Max(0, h - 1), textBrush);
+                    x += iw;
+                }
+                context.DrawRectangle(null, BorderPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));
+                break;
+            }
+
             case DesignItemKind.Panel:
                 context.DrawRectangle(_customBackground ?? PanelFill, null, new Rect(0, 0, w, h));
                 context.DrawRectangle(null, ContainerPen, new Rect(0.5, 0.5, Math.Max(0, w - 1), Math.Max(0, h - 1)));

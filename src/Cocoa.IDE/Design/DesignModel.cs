@@ -24,6 +24,11 @@ public enum DesignItemKind
     Separator = 14,
     TreeView = 15,
     TabControl = 16,
+    ListView = 17,
+    DataGridView = 18,
+    MenuStrip = 19,
+    ToolStrip = 20,
+    StatusStrip = 21,
 }
 
 /// <summary>WinForms DockStyle 数值与运行时 System.UI.DockStyle 对齐。</summary>
@@ -55,8 +60,11 @@ public sealed class DesignItem
     public int Width { get; set; } = 100;
     public int Height { get; set; } = 28;
 
-    /// <summary>普通控件显示文本；ComboBox 为 ';' 分隔候选项；ScrollViewer 为内容文本。</summary>
+    /// <summary>普通控件显示文本；ComboBox/ListBox/Strip 为 ';' 分隔条目；ListView/DataGridView 为 ';' 分隔行（'|' 分隔单元格）；ScrollViewer 为内容文本。</summary>
     public string Text { get; set; } = "";
+
+    /// <summary>ListView/DataGridView 的列标题（';' 分隔）。</summary>
+    public string Columns { get; set; } = "";
 
     public int SelectedIndex { get; set; }
 
@@ -142,10 +150,11 @@ public sealed class DesignItem
     public bool IsContainer =>
         Kind is DesignItemKind.Panel or DesignItemKind.GroupBox or DesignItemKind.TabControl;
 
-    /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器、TextBlock 与纯展示控件不参与）。</summary>
+    /// <summary>参与 Tab 顺序/焦点属性生成的控件类型（容器、TextBlock、菜单栏/状态栏与纯展示控件不参与）。</summary>
     public bool IsFocusControl =>
         Kind is not (DesignItemKind.TextBlock or DesignItemKind.Panel or DesignItemKind.GroupBox
-            or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator);
+            or DesignItemKind.TabControl or DesignItemKind.ProgressBar or DesignItemKind.Separator
+            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip);
 
     /// <summary>容器内容区的左上角（设计期绝对坐标）：GroupBox 有标题栏与内边距，TabControl 顶部有 28px 页签条。</summary>
     public (int X, int Y) ContentOrigin => Kind switch
@@ -172,6 +181,11 @@ public sealed class DesignItem
         DesignItemKind.Separator => "Separator",
         DesignItemKind.TreeView => "TreeView",
         DesignItemKind.TabControl => "TabControl",
+        DesignItemKind.ListView => "ListView",
+        DesignItemKind.DataGridView => "DataGridView",
+        DesignItemKind.MenuStrip => "MenuStrip",
+        DesignItemKind.ToolStrip => "ToolStrip",
+        DesignItemKind.StatusStrip => "StatusStrip",
         DesignItemKind.UserControl => string.IsNullOrWhiteSpace(CustomType) ? "UserControl" : CustomType,
         _ => "Button",
     };
@@ -189,6 +203,7 @@ public sealed class DesignItem
             Width = Width,
             Height = Height,
             Text = Text,
+            Columns = Columns,
             SelectedIndex = SelectedIndex,
             Command = Command,
             Focusable = Focusable,
@@ -505,6 +520,11 @@ public sealed class DesignDocument
             DesignItemKind.Separator => "separator",
             DesignItemKind.TreeView => "treeView",
             DesignItemKind.TabControl => "tabControl",
+            DesignItemKind.ListView => "listView",
+            DesignItemKind.DataGridView => "dataGridView",
+            DesignItemKind.MenuStrip => "menuStrip",
+            DesignItemKind.ToolStrip => "toolStrip",
+            DesignItemKind.StatusStrip => "statusStrip",
             DesignItemKind.UserControl => UserControlPrefix(customType),
             _ => "button",
         };
@@ -646,6 +666,40 @@ public sealed class DesignDocument
                 item.Text = "Tab 1;Tab 2";
                 item.Width = 360;
                 item.Height = 240;
+                item.Focusable = false;
+                break;
+            case DesignItemKind.ListView:
+                item.Columns = "Name;Value";
+                item.Text = "Alpha|1;Beta|2;Gamma|3";
+                item.Width = 280;
+                item.Height = 160;
+                item.SelectedIndex = 0;
+                break;
+            case DesignItemKind.DataGridView:
+                item.Columns = "ID;Name;Status";
+                item.Text = "1|Alpha|Ready;2|Beta|Busy;3|Gamma|Ready";
+                item.Width = 300;
+                item.Height = 180;
+                item.SelectedIndex = 0;
+                break;
+            case DesignItemKind.MenuStrip:
+                item.Text = "File;Edit;View;Help";
+                item.Width = 320;
+                item.Height = 26;
+                item.SelectedIndex = -1;
+                item.Focusable = false;
+                break;
+            case DesignItemKind.ToolStrip:
+                item.Text = "New;Open;Save";
+                item.Width = 240;
+                item.Height = 30;
+                item.SelectedIndex = -1;
+                break;
+            case DesignItemKind.StatusStrip:
+                item.Text = "Ready;Ln 1, Col 1";
+                item.Width = 320;
+                item.Height = 24;
+                item.SelectedIndex = -1;
                 item.Focusable = false;
                 break;
         }

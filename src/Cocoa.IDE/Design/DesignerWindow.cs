@@ -45,6 +45,7 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _wBox = new();
     private readonly TextBox _hBox = new();
     private readonly TextBox _textBox = new();
+    private readonly TextBox _columnsBox = new();
     private readonly TextBox _selBox = new();
     private readonly TextBox _minBox = new();
     private readonly TextBox _maxBox = new();
@@ -184,11 +185,16 @@ public sealed class DesignerView : UserControl
         new("RadioButton", "单选按钮", DesignItemKind.RadioButton),
         new("ComboBox", "下拉框", DesignItemKind.ComboBox),
         new("ListBox", "列表框", DesignItemKind.ListBox),
+        new("ListView", "列表视图", DesignItemKind.ListView),
+        new("DataGridView", "数据表格", DesignItemKind.DataGridView),
         new("NumericUpDown", "数值框", DesignItemKind.NumericUpDown),
         new("ProgressBar", "进度条", DesignItemKind.ProgressBar),
         new("Slider", "滑块", DesignItemKind.Slider),
         new("TreeView", "树形视图", DesignItemKind.TreeView),
         new("TabControl", "多页签", DesignItemKind.TabControl),
+        new("MenuStrip", "菜单栏", DesignItemKind.MenuStrip),
+        new("ToolStrip", "工具栏", DesignItemKind.ToolStrip),
+        new("StatusStrip", "状态栏", DesignItemKind.StatusStrip),
         new("Separator", "分隔线", DesignItemKind.Separator),
         new("Panel", "面板", DesignItemKind.Panel),
         new("GroupBox", "分组框", DesignItemKind.GroupBox),
@@ -646,7 +652,7 @@ public sealed class DesignerView : UserControl
         _parentBox.SelectionChanged += (_, _) => OnParentEditorChanged();
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _minBox, _maxBox, _valueBox, _marginBox, _minWBox, _maxWBox, _minHBox, _maxHBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _columnsBox, _selBox, _minBox, _maxBox, _valueBox, _marginBox, _minWBox, _maxWBox, _minHBox, _maxHBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -2210,6 +2216,8 @@ public sealed class DesignerView : UserControl
             if (_anchorBox.SelectedIndex >= 0 && _anchorBox.SelectedIndex < AnchorPresets.Length)
                 item.Anchor = AnchorPresets[_anchorBox.SelectedIndex].Value;
             item.Text = _textBox.Text ?? "";
+            if (item.Kind is DesignItemKind.ListView or DesignItemKind.DataGridView)
+                item.Columns = _columnsBox.Text ?? "";
             if (item.Kind == DesignItemKind.TabControl)
             {
                 var pages = DesignCodec.ParseTabPages(item.Text);
@@ -2435,6 +2443,7 @@ public sealed class DesignerView : UserControl
         _wBox.Text = item.Width.ToString(CultureInfo.InvariantCulture);
         _hBox.Text = item.Height.ToString(CultureInfo.InvariantCulture);
         _textBox.Text = item.Text;
+        _columnsBox.Text = item.Columns;
         _selBox.Text = item.SelectedIndex.ToString(CultureInfo.InvariantCulture);
         _commandBox.Text = item.Command;
         _focusBox.IsChecked = item.Focusable;
@@ -2553,6 +2562,21 @@ public sealed class DesignerView : UserControl
             {
                 rows.Add(("Pages", _textBox, "页签标题，用 ';' 分隔（至少 1 页）。"));
                 rows.Add(("SelectedIndex", _selBox, "当前选中的页签下标（0 起；设计预览与运行时共用）。"));
+            }
+            else if (item.Kind is DesignItemKind.ListView or DesignItemKind.DataGridView)
+            {
+                rows.Add(("Columns", _columnsBox,
+                    item.Kind == DesignItemKind.ListView
+                        ? "列标题，用 ';' 分隔（留空则按单列显示）。"
+                        : "列标题，用 ';' 分隔（留空则按数据列推断）。"));
+                rows.Add((item.Kind == DesignItemKind.ListView ? "Items" : "Rows", _textBox,
+                    "行数据：';' 分隔多行，单元格用 '|' 分隔（如 A|1;B|2）。"));
+                rows.Add(("SelectedIndex", _selBox, "默认选中行下标（0 起；-1 = 无选中）。"));
+            }
+            else if (item.Kind is DesignItemKind.MenuStrip or DesignItemKind.ToolStrip or DesignItemKind.StatusStrip)
+            {
+                rows.Add(("Items", _textBox, "条目文本，用 ';' 分隔（如 File;Edit;View）。"));
+                rows.Add(("SelectedIndex", _selBox, "默认选中条目下标（0 起；-1 = 无选中）。"));
             }
 
             if (item.Kind == DesignItemKind.NumericUpDown)
@@ -2780,6 +2804,18 @@ public sealed class DesignerView : UserControl
             case DesignItemKind.TabControl:
                 events.Add(("SelectedIndexChanged", "选中页签变化事件（sender: Object, e: EventArgs）。"));
                 break;
+            case DesignItemKind.ListView:
+                events.Add(("SelectedIndexChanged", "选中行变化事件（sender: Object, e: EventArgs）。"));
+                break;
+            case DesignItemKind.DataGridView:
+                events.Add(("SelectionChanged", "选中单元格/行变化事件（sender: Object, e: EventArgs）。"));
+                break;
+            case DesignItemKind.MenuStrip:
+            case DesignItemKind.ToolStrip:
+            case DesignItemKind.StatusStrip:
+                events.Add(("ItemClicked", "点击条目事件（选中变化后触发；sender: Object, e: EventArgs）。"));
+                events.Add(("SelectedIndexChanged", "选中条目变化事件（sender: Object, e: EventArgs）。"));
+                break;
         }
 
         // 所有 Control（除纯展示的 TextBlock/Panel/GroupBox/TabControl/ProgressBar/Separator）都有的通用事件。
@@ -2847,6 +2883,9 @@ public sealed class DesignerView : UserControl
         DesignItemKind.NumericUpDown or DesignItemKind.Slider => "ValueChanged",
         DesignItemKind.TreeView => "SelectedChanged",
         DesignItemKind.TabControl => "SelectedIndexChanged",
+        DesignItemKind.ListView => "SelectedIndexChanged",
+        DesignItemKind.DataGridView => "SelectionChanged",
+        DesignItemKind.MenuStrip or DesignItemKind.ToolStrip or DesignItemKind.StatusStrip => "ItemClicked",
         _ => null,
     };
 

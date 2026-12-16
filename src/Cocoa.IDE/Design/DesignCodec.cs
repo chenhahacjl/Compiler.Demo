@@ -193,6 +193,30 @@ public static class DesignCodec
                     }
                     break;
                 }
+                case DesignItemKind.ListView:
+                    if (!string.IsNullOrWhiteSpace(item.Columns))
+                        s.Append("        ").Append(name).Append(".Columns = SplitItems(").Append(Quote(item.Columns)).Append(")\n");
+                    s.Append("        ").Append(name).Append(".Items = SplitItems(").Append(Quote(item.Text)).Append(")\n");
+                    s.Append("        ").Append(name).Append(".SelectedIndex = ")
+                        .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    needSplit = true;
+                    break;
+                case DesignItemKind.DataGridView:
+                    if (!string.IsNullOrWhiteSpace(item.Columns))
+                        s.Append("        ").Append(name).Append(".Columns = SplitItems(").Append(Quote(item.Columns)).Append(")\n");
+                    s.Append("        ").Append(name).Append(".Rows = SplitItems(").Append(Quote(item.Text)).Append(")\n");
+                    s.Append("        ").Append(name).Append(".SelectedIndex = ")
+                        .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    needSplit = true;
+                    break;
+                case DesignItemKind.MenuStrip:
+                case DesignItemKind.ToolStrip:
+                case DesignItemKind.StatusStrip:
+                    s.Append("        ").Append(name).Append(".Items = SplitItems(").Append(Quote(item.Text)).Append(")\n");
+                    s.Append("        ").Append(name).Append(".SelectedIndex = ")
+                        .Append(item.SelectedIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    needSplit = true;
+                    break;
                 case DesignItemKind.Separator:
                     break;
                 default:
@@ -439,7 +463,8 @@ public static class DesignCodec
                         Maximum = kind == DesignItemKind.NumericUpDown ? 100 : 1,
                         Focusable = kind is not (DesignItemKind.Panel or DesignItemKind.GroupBox
                             or DesignItemKind.TabControl or DesignItemKind.UserControl
-                            or DesignItemKind.ProgressBar or DesignItemKind.Separator),
+                            or DesignItemKind.ProgressBar or DesignItemKind.Separator
+                            or DesignItemKind.MenuStrip or DesignItemKind.StatusStrip),
                     };
                     doc.Add(item);
                     varMap[name] = item;
@@ -519,6 +544,14 @@ public static class DesignCodec
                 if (line.Contains(".Name = "))
                 {
                     current.Name = Unquote(AfterEquals(line));
+                }
+                else if (line.Contains(".Columns = SplitItems("))
+                {
+                    current.Columns = StringArg(line);
+                }
+                else if (line.Contains(".Rows = SplitItems("))
+                {
+                    current.Text = StringArg(line);
                 }
                 else if (line.Contains(".Items = SplitItems("))
                 {
@@ -737,8 +770,37 @@ public static class DesignCodec
         "Separator" => DesignItemKind.Separator,
         "TreeView" => DesignItemKind.TreeView,
         "TabControl" => DesignItemKind.TabControl,
+        "ListView" => DesignItemKind.ListView,
+        "DataGridView" => DesignItemKind.DataGridView,
+        "MenuStrip" => DesignItemKind.MenuStrip,
+        "ToolStrip" => DesignItemKind.ToolStrip,
+        "StatusStrip" => DesignItemKind.StatusStrip,
         _ => DesignItemKind.Button,
     };
+
+    /// <summary>解析 ';' 分隔的列表（忽略空项并 Trim；用于 ListView/DataGridView 列与 Strip 条目预览）。</summary>
+    internal static List<string> ParseList(string? text)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (var raw in text.Split(';'))
+        {
+            var item = raw.Trim();
+            if (item.Length > 0)
+                list.Add(item);
+        }
+        return list;
+    }
+
+    /// <summary>解析 '|' 分隔的表格单元格（保留空单元格）。</summary>
+    internal static List<string> ParseCells(string? row)
+    {
+        var list = new List<string>();
+        if (row == null) return list;
+        foreach (var raw in row.Split('|'))
+            list.Add(raw.Trim());
+        return list;
+    }
 
     /// <summary>解析 TabControl 页签标题：';' 分隔；结果至少包含 1 页。</summary>
     internal static List<string> ParseTabPages(string? text)

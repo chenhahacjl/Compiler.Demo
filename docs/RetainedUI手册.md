@@ -460,6 +460,16 @@ namespace DesignerDemo
     复制粘贴/删除子树与属性面板父容器切换；`.Design.co` 往返保留页标题、选中页和各页
     子控件（相对坐标按顶部 28px 页签条换算）。运行时新增 `SelectedIndexChanged` 事件与
     背景色支持。
+  - R9.12 数据与条带控件：工具箱新增 `ListView`（`Columns` 列标题 `;` 分隔；
+    `Items` 行 `;` 分隔、行内单元格 `|` 分隔；`SelectedIndex/SelectedItem`、
+    `SelectedIndexChanged`）、`DataGridView`（`Columns`、`Rows` 同行格式；
+    `SelectedIndex` 选中行 / `SelectedColumn` 选中列 / `SelectedItem`、`SelectionChanged`）、
+    `MenuStrip` / `ToolStrip` / `StatusStrip`（`Items` `;` 分隔条目；
+    `SelectedIndex/SelectedItem`、`ItemClicked` 与 `SelectedIndexChanged`；
+    菜单栏/状态栏默认不参与 Tab 顺序）。运行时支持鼠标点击、方向键导航、
+    滚轮/滚动条（列表与表格）；设计器支持工具箱图标、`Columns/Items/Rows/SelectedIndex`
+    属性与事件生成、暗色画布预览及 `.Design.co` 往返（生成 `SplitItems(...)`
+    与事件绑定）；单元格读取用 `ListView.Item(row, col)` / `DataGridView.CellText(row, col)`。
   - 控件补全：工具箱新增 `NumericUpDown`（Minimum/Maximum/Value，`ValueChanged`）、
     `ProgressBar`（Value 0..1）、`Slider`（Minimum/Maximum/Value/IsInteger/Label，`ValueChanged`）、
     `TreeView`（Nodes 文本用 `;` 分隔、前导 `>` 表示层级，`SelectedChanged`）与 `Separator`；
@@ -528,6 +538,7 @@ namespace DesignerDemo
 | R9.9 | ✅ TabControl：设计器多页签容器（页签标题/SelectedIndex/每页独立 Canvas/隐藏页预览切换/嵌套与父容器操作/`.Design.co` 往返）；运行时 `SelectedIndexChanged` 与背景色支持（2026-12-16） |
 | R9.10 | ✅ 布局属性：设计器 `Margin`/`MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight`/根 `Padding` 编辑、画布预览与 `.Design.co` 往返；Canvas 运行时 Min/Max 尺寸生效（2026-12-16） |
 | R9.11 | ✅ UserControl 合成预览：宿主设计器读取项目内 UserControl 的 `.Design.co` 递归渲染子控件（嵌套/背景/Padding/Dock/隐藏页/循环保护），文件变化后自动重读；实例拖动/选中/属性编辑保持可用（2026-12-16） |
+| R9.12 | ✅ 控件扩展：ListView/DataGridView/MenuStrip/ToolStrip/StatusStrip 运行时交互与事件、工具箱图标、属性/事件编辑、画布预览与 `.Design.co` 往返（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

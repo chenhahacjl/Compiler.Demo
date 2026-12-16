@@ -1,0 +1,721 @@
+// Cocoa UI 库 · System.UI.Controls · Retained 模式
+// DataGridView —— 数据表格（WinForms DataGridView 简化面）：
+//   Columns（列标题，';' 分隔）、Rows（行，';' 分隔；单元格用 '|' 分隔）；
+//   SelectedIndex（选中行）/SelectedColumn（选中列）/SelectedItem、点击/方向键选择、
+//   滚轮滚动与滚动条；选择变化触发 SelectionChanged。
+
+namespace System.UI.Controls
+{
+    public class DataGridView extends Control
+    {
+        private field _columns: string[]
+        private field _rows: string[]
+        private field _selectedRow: i32
+        private field _selectedCol: i32
+        private field _offset: f32
+        private field _dragging: bool
+
+        public constructor()
+        {
+            _columns = new string[0]
+            _rows = new string[0]
+            _selectedRow = -1
+            _selectedCol = 0
+            _offset = f32(0.0)
+            _dragging = false
+            MinHeight = f32(60.0)
+        }
+
+        /// <summary>选中单元格/行变化事件（sender/e）。</summary>
+        public event SelectionChanged: (Object, EventArgs) -> void
+
+        public property Columns: string[]
+        {
+            get
+            {
+                return _columns
+            }
+            set
+            {
+                if value == null
+                {
+                    _columns = new string[0]
+                }
+                else
+                {
+                    _columns = value
+                }
+
+                ClampColumn()
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public property Rows: string[]
+        {
+            get
+            {
+                return _rows
+            }
+            set
+            {
+                if value == null
+                {
+                    _rows = new string[0]
+                }
+                else
+                {
+                    _rows = value
+                }
+
+                if _rows.Length <= 0
+                {
+                    _selectedRow = -1
+                    _selectedCol = 0
+                }
+                else
+                {
+                    if _selectedRow >= _rows.Length
+                    {
+                        _selectedRow = _rows.Length - 1
+                    }
+
+                    ClampColumn()
+                }
+
+                _offset = f32(0.0)
+                InvalidateMeasure()
+                InvalidateVisual()
+            }
+        }
+
+        public property Count: i32
+        {
+            get
+            {
+                return _rows.Length
+            }
+        }
+
+        /// <summary>选中行下标（0 起；-1 表示无选中）。</summary>
+        public property SelectedIndex: i32
+        {
+            get
+            {
+                return _selectedRow
+            }
+            set
+            {
+                var next = value
+                if next < -1
+                {
+                    next = -1
+                }
+
+                if next >= _rows.Length
+                {
+                    next = _rows.Length - 1
+                }
+
+                if next == _selectedRow
+                {
+                    EnsureVisible()
+                    return
+                }
+
+                _selectedRow = next
+                if _selectedRow >= 0
+                {
+                    ClampColumn()
+                    EnsureVisible()
+                }
+
+                InvalidateVisual()
+                SelectionChanged(this, new EventArgs())
+            }
+        }
+
+        /// <summary>选中列下标（0 起）。</summary>
+        public property SelectedColumn: i32
+        {
+            get
+            {
+                return _selectedCol
+            }
+            set
+            {
+                var next = value
+                if next < 0
+                {
+                    next = 0
+                }
+
+                let maxCol = ColumnCount() - 1
+                if next > maxCol
+                {
+                    next = maxCol
+                }
+
+                if next < 0
+                {
+                    next = 0
+                }
+
+                if next == _selectedCol
+                {
+                    return
+                }
+
+                _selectedCol = next
+                InvalidateVisual()
+                if _selectedRow >= 0
+                {
+                    SelectionChanged(this, new EventArgs())
+                }
+            }
+        }
+
+        public property SelectedItem: string
+        {
+            get
+            {
+                return CellText(_selectedRow, _selectedCol)
+            }
+        }
+
+        /// <summary>第 row 行、第 col 列的单元格文本（越界返回空串）。</summary>
+        public function CellText(row: i32, col: i32): string
+        {
+            if row < 0 || row >= _rows.Length || col < 0
+            {
+                return ""
+            }
+
+            let cells = _rows[row].Split('|')
+            if col >= cells.Length
+            {
+                return ""
+            }
+
+            return cells[col]
+        }
+
+        private function ColumnCount(): i32
+        {
+            var count = _columns.Length
+            if count < 1
+            {
+                count = 1
+            }
+
+            var i: i32 = 0
+            while i < _rows.Length
+            {
+                let cells = _rows[i].Split('|')
+                if cells.Length > count
+                {
+                    count = cells.Length
+                }
+
+                i = i + 1
+            }
+
+            return count
+        }
+
+        private function ClampColumn(): void
+        {
+            let maxCol = ColumnCount() - 1
+            if _selectedCol > maxCol
+            {
+                _selectedCol = maxCol
+            }
+
+            if _selectedCol < 0
+            {
+                _selectedCol = 0
+            }
+        }
+
+        private function HeaderHeight(): f32
+        {
+            return f32(26.0)
+        }
+
+        private function RowHeight(): f32
+        {
+            var h = FontHeight() + f32(8.0)
+            if h < f32(24.0)
+            {
+                h = f32(24.0)
+            }
+
+            return h
+        }
+
+        private function ColumnWidth(): f32
+        {
+            let count = ColumnCount()
+            var cw = GridAreaWidth() / f32(count)
+            if cw < f32(1.0)
+            {
+                cw = f32(1.0)
+            }
+
+            return cw
+        }
+
+        private function GridAreaTop(): f32
+        {
+            return _bounds.Y + f32(1.0) + HeaderHeight()
+        }
+
+        private function ViewHeight(): f32
+        {
+            var vh = _bounds.Height - f32(2.0) - HeaderHeight()
+            if vh < f32(0.0)
+            {
+                vh = f32(0.0)
+            }
+
+            return vh
+        }
+
+        private function ContentHeight(): f32
+        {
+            return RowHeight() * f32(_rows.Length)
+        }
+
+        private function MaxOffset(): f32
+        {
+            var maxOffset = ContentHeight() - ViewHeight()
+            if maxOffset < f32(0.0)
+            {
+                maxOffset = f32(0.0)
+            }
+
+            return maxOffset
+        }
+
+        private function HasScrollbar(): bool
+        {
+            return MaxOffset() > f32(0.0)
+        }
+
+        private function ScrollbarX(): f32
+        {
+            return _bounds.X + _bounds.Width - f32(11.0)
+        }
+
+        private function GridAreaWidth(): f32
+        {
+            var w = _bounds.Width - f32(2.0)
+            if HasScrollbar()
+            {
+                w = w - f32(10.0)
+            }
+
+            if w < f32(1.0)
+            {
+                w = f32(1.0)
+            }
+
+            return w
+        }
+
+        private function ClampOffset(): void
+        {
+            let maxOffset = MaxOffset()
+            if _offset > maxOffset
+            {
+                _offset = maxOffset
+            }
+
+            if _offset < f32(0.0)
+            {
+                _offset = f32(0.0)
+            }
+        }
+
+        private function EnsureVisible(): void
+        {
+            if _selectedRow < 0 || ViewHeight() <= f32(0.0)
+            {
+                return
+            }
+
+            let rowTop = RowHeight() * f32(_selectedRow)
+            let rowBottom = rowTop + RowHeight()
+            let vh = ViewHeight()
+            if rowTop < _offset
+            {
+                _offset = rowTop
+            }
+            else if rowBottom > _offset + vh
+            {
+                _offset = rowBottom - vh
+            }
+
+            ClampOffset()
+        }
+
+        private function SelectCell(row: i32, col: i32): void
+        {
+            if row < 0 || row >= _rows.Length
+            {
+                return
+            }
+
+            var c = col
+            let maxCol = ColumnCount() - 1
+            if c < 0
+            {
+                c = 0
+            }
+
+            if c > maxCol
+            {
+                c = maxCol
+            }
+
+            if row == _selectedRow && c == _selectedCol
+            {
+                return
+            }
+
+            _selectedRow = row
+            _selectedCol = c
+            EnsureVisible()
+            InvalidateVisual()
+            SelectionChanged(this, new EventArgs())
+        }
+
+        private function RenderScrollbar(ctx: RenderContext): void
+        {
+            let maxOffset = MaxOffset()
+            if maxOffset <= f32(0.0)
+            {
+                return
+            }
+
+            let sbx = ScrollbarX()
+            let viewH = ViewHeight()
+            let areaTop = GridAreaTop()
+            var thumbH = viewH * viewH / ContentHeight()
+            if thumbH < f32(18.0)
+            {
+                thumbH = f32(18.0)
+            }
+
+            if thumbH > viewH
+            {
+                thumbH = viewH
+            }
+
+            let span = viewH - thumbH
+            let t = _offset / maxOffset
+            let thumbY = areaTop + span * t
+            ctx.FillRect(sbx, areaTop, f32(10.0), viewH, ctx.Color(7))
+            ctx.FillRect(sbx + f32(2.0), thumbY + f32(2.0), f32(6.0), thumbH - f32(4.0), ctx.Color(8))
+            ctx.StrokeRect(sbx, areaTop, f32(10.0), viewH, ctx.Color(2))
+        }
+
+        public override function Measure(availableW: f32, availableH: f32): void
+        {
+            SetDesired(f32(280.0), f32(160.0))
+        }
+
+        public override function Arrange(x: f32, y: f32, w: f32, h: f32): void
+        {
+            SetBounds(x, y, w, h)
+            ClampOffset()
+            EnsureVisible()
+        }
+
+        public override function RenderCore(ctx: RenderContext): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            var fill = ctx.Color(7)
+            if _background != 0
+            {
+                fill = _background
+            }
+
+            ctx.FillRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, fill)
+            ctx.StrokeRect(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height, ctx.Color(2))
+            if IsFocused
+            {
+                ctx.StrokeRect(_bounds.X - f32(2.0), _bounds.Y - f32(2.0), _bounds.Width + f32(4.0), _bounds.Height + f32(4.0), ctx.Color(12))
+            }
+
+            ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
+            let gx = _bounds.X + f32(1.0)
+            let cw = ColumnWidth()
+            let areaTop = GridAreaTop()
+            let rowH = RowHeight()
+            let colCount = ColumnCount()
+            let hh = HeaderHeight()
+            let headerY = _bounds.Y + f32(1.0)
+            ctx.FillRect(gx, headerY, GridAreaWidth(), hh, ctx.Color(10))
+
+            var hc: i32 = 0
+            while hc < colCount
+            {
+                let hx = gx + f32(hc) * cw
+                if hc < _columns.Length
+                {
+                    let hty = headerY + (hh - FontHeight()) * f32(0.5)
+                    DrawText(ctx, hx + f32(4.0), hty, _columns[hc])
+                }
+
+                if hc > 0
+                {
+                    ctx.FillRect(hx, headerY, f32(1.0), hh, ctx.Color(11))
+                }
+
+                hc = hc + 1
+            }
+
+            let viewH = ViewHeight()
+            var r: i32 = 0
+            while r < _rows.Length
+            {
+                let ry = areaTop + f32(r) * rowH - _offset
+                let rBottom = ry + rowH
+                if rBottom >= areaTop && ry <= areaTop + viewH
+                {
+                    let cells = _rows[r].Split('|')
+                    let rty = ry + (rowH - FontHeight()) * f32(0.5)
+                    var c: i32 = 0
+                    while c < colCount
+                    {
+                        let cx = gx + f32(c) * cw
+                        if r == _selectedRow && c == _selectedCol
+                        {
+                            ctx.FillRect(cx, ry, cw, rowH, ctx.Color(5))
+                        }
+
+                        if c < cells.Length
+                        {
+                            DrawText(ctx, cx + f32(4.0), rty, cells[c])
+                        }
+
+                        if c > 0
+                        {
+                            ctx.FillRect(cx, ry, f32(1.0), rowH, ctx.Color(11))
+                        }
+
+                        c = c + 1
+                    }
+
+                    ctx.FillRect(gx, ry + rowH - f32(1.0), GridAreaWidth(), f32(1.0), ctx.Color(11))
+                }
+
+                r = r + 1
+            }
+
+            ctx.PopClip()
+            RenderScrollbar(ctx)
+        }
+
+        public override function OnPointerDown(x: f32, y: f32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if HasScrollbar() && x >= ScrollbarX() && y >= GridAreaTop()
+            {
+                _dragging = true
+                UpdateScrollFromY(y)
+                return
+            }
+
+            if y < GridAreaTop() || y > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            let localY = y - GridAreaTop() + _offset
+            if localY < f32(0.0)
+            {
+                return
+            }
+
+            let row = i32(localY / RowHeight())
+            if row < 0 || row >= _rows.Length
+            {
+                return
+            }
+
+            let localX = x - _bounds.X - f32(1.0)
+            if localX < f32(0.0)
+            {
+                return
+            }
+
+            var col = i32(localX / ColumnWidth())
+            if col < 0
+            {
+                col = 0
+            }
+
+            SelectCell(row, col)
+        }
+
+        public override function OnPointerMove(x: f32, y: f32): void
+        {
+            if _dragging
+            {
+                UpdateScrollFromY(y)
+            }
+        }
+
+        public override function OnPointerUp(x: f32, y: f32): void
+        {
+            _dragging = false
+        }
+
+        public override function OnMouseWheel(px: f32, py: f32, delta: f32): void
+        {
+            if !_visible
+            {
+                return
+            }
+
+            if px < _bounds.X || px > _bounds.X + _bounds.Width || py < _bounds.Y || py > _bounds.Y + _bounds.Height
+            {
+                return
+            }
+
+            _offset = _offset - delta * f32(30.0)
+            ClampOffset()
+            InvalidateVisual()
+        }
+
+        public override function OnKeyPressed(vk: i32): void
+        {
+            if !IsEnabled || _rows.Length <= 0
+            {
+                return
+            }
+
+            let maxCol = ColumnCount() - 1
+            var row = _selectedRow
+            var col = _selectedCol
+            if row < 0
+            {
+                row = 0
+                col = 0
+            }
+
+            if vk == 38
+            {
+                row = row - 1
+                if row < 0
+                {
+                    row = 0
+                }
+            }
+            else if vk == 40
+            {
+                row = row + 1
+                if row >= _rows.Length
+                {
+                    row = _rows.Length - 1
+                }
+            }
+            else if vk == 37
+            {
+                if col > 0
+                {
+                    col = col - 1
+                }
+                else if row > 0
+                {
+                    row = row - 1
+                    col = maxCol
+                }
+            }
+            else if vk == 39
+            {
+                if col < maxCol
+                {
+                    col = col + 1
+                }
+                else if row + 1 < _rows.Length
+                {
+                    row = row + 1
+                    col = 0
+                }
+            }
+            else if vk == 36
+            {
+                col = 0
+            }
+            else if vk == 35
+            {
+                col = maxCol
+            }
+            else if vk == 33
+            {
+                row = row - PageRows()
+                if row < 0
+                {
+                    row = 0
+                }
+            }
+            else if vk == 34
+            {
+                row = row + PageRows()
+                if row >= _rows.Length
+                {
+                    row = _rows.Length - 1
+                }
+            }
+
+            SelectCell(row, col)
+        }
+
+        private function PageRows(): i32
+        {
+            var rows = i32(ViewHeight() / RowHeight())
+            if rows < 1
+            {
+                rows = 1
+            }
+
+            return rows
+        }
+
+        private function UpdateScrollFromY(y: f32): void
+        {
+            let maxOffset = MaxOffset()
+            let viewH = ViewHeight()
+            if maxOffset <= f32(0.0) || viewH <= f32(0.0)
+            {
+                return
+            }
+
+            var t = (y - GridAreaTop()) / viewH
+            if t < f32(0.0)
+            {
+                t = f32(0.0)
+            }
+
+            if t > f32(1.0)
+            {
+                t = f32(1.0)
+            }
+
+            _offset = t * maxOffset
+            InvalidateVisual()
+        }
+    }
+}
