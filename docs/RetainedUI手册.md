@@ -442,6 +442,11 @@ namespace DesignerDemo
     设计画布按 Dock 预览停靠后的位置与尺寸（边条显示停靠方向），选中非默认 Anchor
     时显示锚定图示；Dock 控件由布局定位（拖动提示先设为 None）。运行时根 `Canvas`
     与 `Panel` 采用相同的 Dock/Anchor 布局规则，窗体缩放时锚定控件跟随/拉伸。
+  - 父容器：属性面板 `Parent` 下拉列出 `(窗体)` 与可用的 `Panel`/`GroupBox`；更改父容器
+    保持控件屏幕位置（模型绝对坐标不变），`.Design.co` 自动改写对应的 `Children.Add`
+    关系与相对坐标，并拒绝移入自身/后代形成环。画布或文档大纲右键提供「选择父容器」与
+    「父容器 > 移出到窗体 / 移入 容器名」；拖动控件或容器到另一容器内容区时按中心点
+    自动改父级并保持屏幕位置；删除/复制粘贴/撤销重做与子树一起处理。
   - 控件补全：工具箱新增 `NumericUpDown`（Minimum/Maximum/Value，`ValueChanged`）、
     `ProgressBar`（Value 0..1）、`Slider`（Minimum/Maximum/Value/IsInteger/Label，`ValueChanged`）、
     `TreeView`（Nodes 文本用 `;` 分隔、前导 `>` 表示层级，`SelectedChanged`）与 `Separator`；
@@ -501,6 +506,7 @@ namespace DesignerDemo
 | R9.5 | ✅ UserControl：运行时 `UserControl`（Content/Padding/Background/命中/焦点）、新建用户控件模板、基类识别与根属性/事件、项目内用户控件自动进入工具箱、窗体引用与 `.Design.co` 往返（2026-12-16） |
 | R9.6 | ✅ Dock/Anchor：设计器属性编辑、`.Design.co` 往返、画布停靠预览与锚定图示、根 `Canvas` 停靠/锚定运行时布局（2026-12-16） |
 | R9.7 | ✅ 设计器控件补全：NumericUpDown/ProgressBar/Slider/Separator/TreeView 工具箱/属性/预览/事件/`.Design.co` 往返；运行时新增 `ValueChanged`/`SelectedChanged` 事件与自定义外观支持（2026-12-16） |
+| R9.8 | ✅ 父容器：属性面板 `Parent` 下拉切换（保持屏幕位置、自动环检测）、右键「选择父容器 / 移入移出」、跨容器拖动自动改父级、`.Design.co` 父子关系往返（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

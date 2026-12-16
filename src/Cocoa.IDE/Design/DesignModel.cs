@@ -319,6 +319,41 @@ public sealed class DesignDocument
         _items.Insert(idx, item);
     }
 
+    /// <summary>
+    /// 更改控件（连同其子树）的父容器，保持先序结构与绝对坐标不变（屏幕位置不变）。
+    /// newParent 为 null 表示移到窗体根层级。禁止移动到自身或自己的后代。
+    /// </summary>
+    public bool Reparent(DesignItem item, DesignItem? newParent)
+    {
+        var index = IndexOf(item);
+        if (index < 0) return false;
+        if (newParent != null)
+        {
+            if (!newParent.IsContainer || IndexOf(newParent) < 0) return false;
+            if (ReferenceEquals(newParent, item) || IsDescendantOf(newParent, item)) return false;
+        }
+
+        if (ReferenceEquals(item.Parent, newParent)) return false;
+
+        var end = SubtreeEnd(index);
+        var subtree = _items.GetRange(index, end - index);
+        _items.RemoveRange(index, end - index);
+        item.Parent = newParent;
+
+        if (newParent == null)
+        {
+            _items.AddRange(subtree);
+        }
+        else
+        {
+            var pi = IndexOf(newParent);
+            var idx = pi + 1;
+            while (idx < _items.Count && IsDescendantOf(_items[idx], newParent)) idx++;
+            _items.InsertRange(idx, subtree);
+        }
+        return true;
+    }
+
     public void RemoveAt(int index)
     {
         if (index < 0 || index >= _items.Count) return;

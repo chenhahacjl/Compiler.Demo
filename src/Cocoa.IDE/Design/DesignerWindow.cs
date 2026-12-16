@@ -16,6 +16,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 
 namespace Cocoa.IDE.Design;
 
@@ -58,6 +59,8 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _tabIndexBox = new();
     private readonly ComboBox _dockBox = new() { FontSize = 12 };
     private readonly ComboBox _anchorBox = new() { FontSize = 12 };
+    private readonly ComboBox _parentBox = new() { FontSize = 12 };
+    private readonly List<(string Label, DesignItem? Parent)> _parentOptions = new();
     private bool _syncingLayoutEditors;
     private readonly Dictionary<int, (int X, int Y, int W, int H)> _displayBounds = new();
 
@@ -97,6 +100,7 @@ public sealed class DesignerView : UserControl
     private bool _snap = true;
     private int _grid = 5;
     private bool _dragActive;
+    private bool _dragMoved;
     private Point _dragStart;
     private int _dragPrimaryOrigX;
     private int _dragPrimaryOrigY;
@@ -215,7 +219,7 @@ public sealed class DesignerView : UserControl
         ApplyToolboxFilter();
     }
 
-    private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind);
+    private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind, DesignItem? Item = null);
 
     private static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#4C9AFF"));
     private static readonly IBrush GuideBrush = new SolidColorBrush(Color.Parse("#FFD166"));
@@ -625,6 +629,7 @@ public sealed class DesignerView : UserControl
         _anchorBox.ItemsSource = AnchorPresets.Select(p => p.Label).ToArray();
         _dockBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
         _anchorBox.SelectionChanged += (_, _) => OnLayoutEditorChanged();
+        _parentBox.SelectionChanged += (_, _) => OnParentEditorChanged();
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
         foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _minBox, _maxBox, _valueBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
@@ -655,6 +660,7 @@ public sealed class DesignerView : UserControl
         _hierarchy.ItemContainerTheme = ListItemTheme;
         _toolbox.ItemTemplate = new FuncDataTemplate<ToolboxEntry>((entry, _) => BuildToolboxRow(entry));
         _hierarchy.ItemTemplate = new FuncDataTemplate<OutlineRow>((row, _) => BuildOutlineRow(row));
+        _hierarchy.PointerPressed += OnHierarchyPointerPressed;
 
         if (!string.IsNullOrWhiteSpace(designFilePath))
             _filePath = designFilePath;
@@ -1616,7 +1622,7 @@ public sealed class DesignerView : UserControl
         _status.Text = $"cut {_clipboard.Count}";
     }
 
-    /// <summary>右键菜单：置顶/置底（Z 顺序）+ 剪切/复制/粘贴/删除。</summary>
+    /// <summary>右键菜单：置顶/置底、选择/更改父容器、剪切/复制/粘贴/删除。</summary>
     private void ShowItemContextMenu(Control target)
     {
         var menu = new ContextMenu();
@@ -1628,6 +1634,34 @@ public sealed class DesignerView : UserControl
         var back = new MenuItem { Header = "置于底层" };
         back.Click += (_, _) => MoveSelectionOrder(false);
         menu.Items.Add(back);
+
+        menu.Items.Add(new Separator());
+
+        var selectParent = new MenuItem
+        {
+            Header = "选择父容器",
+            IsEnabled = _primary >= 0 && _primary < _doc.Count && _doc[_primary].Parent != null,
+        };
+        selectParent.Click += (_, _) => SelectParentOfSelection();
+        menu.Items.Add(selectParent);
+
+        var roots = SelectedRootItems();
+        var parentMenu = new MenuItem { Header = "父容器" };
+        var toForm = new MenuItem
+        {
+            Header = "移出到窗体",
+            IsEnabled = roots.Any(it => it.Parent != null),
+        };
+        toForm.Click += (_, _) => ReparentSelectionTo(null);
+        parentMenu.Items.Add(toForm);
+        foreach (var container in EligibleParentContainers(roots))
+        {
+            var containerTarget = container;
+            var item = new MenuItem { Header = "移入 " + containerTarget.Name };
+            item.Click += (_, _) => ReparentSelectionTo(containerTarget);
+            parentMenu.Items.Add(item);
+        }
+        menu.Items.Add(parentMenu);
 
         menu.Items.Add(new Separator());
 
@@ -1828,6 +1862,213 @@ public sealed class DesignerView : UserControl
         if (_syncingLayoutEditors || _applyingProperties) return;
         if (_primary < 0 || _primary >= _doc.Count) return;
         ApplyProperties();
+    }
+
+    /// <summary>判断 parent 能否作为 item 的新父容器（必须是文档内的 Panel/GroupBox，且不能形成环）。</summary>
+    private bool IsValidParent(DesignItem item, DesignItem? parent)
+    {
+        if (parent == null) return true;
+        if (!parent.IsContainer || _doc.IndexOf(parent) < 0) return false;
+        if (ReferenceEquals(parent, item)) return false;
+        if (DesignDocument.IsDescendantOf(parent, item)) return false;
+        return true;
+    }
+
+    /// <summary>刷新属性面板的 Parent 下拉列表（窗体 + 所有合法容器）。</summary>
+    private void UpdateParentEditor()
+    {
+        _parentOptions.Clear();
+        if (_primary < 0 || _primary >= _doc.Count)
+        {
+            _syncingLayoutEditors = true;
+            try
+            {
+                _parentBox.ItemsSource = Array.Empty<string>();
+                _parentBox.SelectedIndex = -1;
+            }
+            finally
+            {
+                _syncingLayoutEditors = false;
+            }
+            return;
+        }
+
+        var item = _doc[_primary];
+        _parentOptions.Add(("(窗体)", null));
+        foreach (var container in _doc.Items)
+        {
+            if (container.IsContainer && IsValidParent(item, container))
+                _parentOptions.Add((container.Name, container));
+        }
+
+        var selected = 0;
+        for (var i = 0; i < _parentOptions.Count; i++)
+        {
+            if (ReferenceEquals(_parentOptions[i].Parent, item.Parent))
+            {
+                selected = i;
+                break;
+            }
+        }
+
+        _syncingLayoutEditors = true;
+        try
+        {
+            _parentBox.ItemsSource = _parentOptions.Select(o => o.Label).ToArray();
+            _parentBox.SelectedIndex = selected;
+        }
+        finally
+        {
+            _syncingLayoutEditors = false;
+        }
+    }
+
+    private void OnParentEditorChanged()
+    {
+        if (_syncingLayoutEditors || _applyingProperties) return;
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        var choice = _parentBox.SelectedIndex;
+        if (choice < 0 || choice >= _parentOptions.Count) return;
+
+        var item = _doc[_primary];
+        var target = _parentOptions[choice].Parent;
+        if (ReferenceEquals(item.Parent, target)) return;
+        if (!IsValidParent(item, target))
+        {
+            _status.Text = "不能移动到自身或子控件";
+            UpdateParentEditor();
+            return;
+        }
+
+        _history.Record(_doc);
+        _doc.Reparent(item, target);
+        _primary = _doc.IndexOf(item);
+        _selection.Clear();
+        if (_primary >= 0) _selection.Add(_primary);
+        _status.Text = target == null ? "父容器：窗体" : "父容器：" + target.Name;
+        Refresh();
+    }
+
+    /// <summary>当前选中的顶层项（同时选中父子时只保留最上层，按文档顺序）。</summary>
+    private List<DesignItem> SelectedRootItems()
+    {
+        var selectedItems = _selection
+            .Where(i => i >= 0 && i < _doc.Count)
+            .Select(i => _doc[i])
+            .ToList();
+        var selectedSet = new HashSet<DesignItem>(selectedItems);
+        var roots = new List<DesignItem>();
+        foreach (var item in selectedItems)
+        {
+            var ancestor = item.Parent;
+            var hasSelectedAncestor = false;
+            while (ancestor != null)
+            {
+                if (selectedSet.Contains(ancestor))
+                {
+                    hasSelectedAncestor = true;
+                    break;
+                }
+                ancestor = ancestor.Parent;
+            }
+            if (!hasSelectedAncestor)
+                roots.Add(item);
+        }
+        return roots.OrderBy(it => _doc.IndexOf(it)).ToList();
+    }
+
+    /// <summary>可作为选中项新父容器的合法容器（排除选中项及其子树）。</summary>
+    private List<DesignItem> EligibleParentContainers(List<DesignItem> movingRoots)
+    {
+        var result = new List<DesignItem>();
+        foreach (var container in _doc.Items)
+        {
+            if (!container.IsContainer) continue;
+            var invalid = false;
+            foreach (var root in movingRoots)
+            {
+                if (ReferenceEquals(container, root) || DesignDocument.IsDescendantOf(container, root))
+                {
+                    invalid = true;
+                    break;
+                }
+            }
+            if (!invalid)
+                result.Add(container);
+        }
+        return result;
+    }
+
+    /// <summary>把选中的顶层项及其子树移到指定父容器；保持绝对坐标（屏幕位置不变）。</summary>
+    private void ReparentSelectionTo(DesignItem? newParent)
+    {
+        var roots = SelectedRootItems();
+        if (roots.Count == 0) return;
+        var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
+        var valid = roots
+            .Where(it => IsValidParent(it, newParent) && !ReferenceEquals(it.Parent, newParent))
+            .ToList();
+        if (valid.Count == 0)
+        {
+            _status.Text = newParent == null ? "已经在窗体根层级" : "已经在 " + newParent.Name + " 中";
+            return;
+        }
+
+        _history.Record(_doc);
+        foreach (var root in valid)
+            _doc.Reparent(root, newParent);
+
+        _selection.Clear();
+        foreach (var root in roots)
+        {
+            var index = _doc.IndexOf(root);
+            if (index >= 0) _selection.Add(index);
+        }
+        _primary = primaryItem != null ? _doc.IndexOf(primaryItem) : -1;
+        if (_primary < 0 && _selection.Count > 0)
+            _primary = _selection.Max();
+        _status.Text = newParent == null ? "移出到窗体" : "移入 " + newParent.Name;
+        Refresh();
+    }
+
+    /// <summary>选中当前主选控件的父容器。</summary>
+    private void SelectParentOfSelection()
+    {
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        var parent = _doc[_primary].Parent;
+        if (parent == null)
+        {
+            _status.Text = "控件位于窗体根层级（无父容器）";
+            return;
+        }
+        var index = _doc.IndexOf(parent);
+        if (index < 0) return;
+        _selection.Clear();
+        _selection.Add(index);
+        _primary = index;
+        ApplySelectionVisuals();
+        UpdatePropertyFields();
+        _status.Text = "已选择父容器 " + parent.Name;
+    }
+
+    private void OnHierarchyPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(_hierarchy).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed)
+            return;
+        var visual = e.Source as Visual;
+        while (visual != null && visual is not ListBoxItem)
+            visual = visual.GetVisualParent();
+        if (visual is not ListBoxItem { DataContext: OutlineRow row } || row.Item == null)
+            return;
+        var index = _doc.IndexOf(row.Item);
+        if (index < 0) return;
+        _selection.Clear();
+        _selection.Add(index);
+        _primary = index;
+        ApplySelectionVisuals();
+        UpdatePropertyFields();
+        ShowItemContextMenu(_hierarchy);
+        e.Handled = true;
     }
 
     private static int AnchorPresetIndex(int anchor)
@@ -2072,12 +2313,8 @@ public sealed class DesignerView : UserControl
             preview.PointerExited += (_, _) => preview.IsHovered = false;
             preview.PointerReleased += (_, e) =>
             {
-                _dragActive = false;
-                _dragOrig.Clear();
-                ClearGuides();
                 e.Pointer.Capture(null);
-                UpdateHandles();
-                UpdatePropertyFields();
+                FinishItemDrag();
             };
             _canvas.Children.Add(preview);
             _borders.Add(preview);
@@ -2093,7 +2330,7 @@ public sealed class DesignerView : UserControl
         for (var i = 0; i < _doc.Count; i++)
         {
             var it = _doc[i];
-            rows.Add(new OutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind));
+            rows.Add(new OutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind, it));
         }
 
         _syncing = true;
@@ -2161,6 +2398,7 @@ public sealed class DesignerView : UserControl
         {
             _syncingLayoutEditors = false;
         }
+        UpdateParentEditor();
         RefreshPropertyGrid();
     }
 
@@ -2186,6 +2424,8 @@ public sealed class DesignerView : UserControl
                 : $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
             rows.Add(("(Name)", _nameBox, "控件字段名（生成到 .Design.co 的 private field）。"));
+            rows.Add(("Parent", _parentBox,
+                "父容器（窗体 / Panel / GroupBox）；更改保持屏幕位置并改写 .Design.co 的 Children.Add。"));
             rows.Add(("Left", _leftBox,
                 item.Parent != null ? "相对父容器内容区左边距（像素）。" : "相对窗体客户区左边距（像素）。"));
             rows.Add(("Top", _topBox,
@@ -3069,6 +3309,7 @@ public sealed class DesignerView : UserControl
 
         _history.Record(_doc);
         _dragActive = true;
+        _dragMoved = false;
         _dragStart = e.GetPosition(_canvas);
         _dragOrig.Clear();
         foreach (var i in _selection)
@@ -3116,6 +3357,8 @@ public sealed class DesignerView : UserControl
             if (_doc[i].Dock != DesignDockStyle.None) continue;
             var left = Math.Max(0, pair.Value.X + ddx);
             var top = Math.Max(0, pair.Value.Y + ddy);
+            if (left != pair.Value.X || top != pair.Value.Y)
+                _dragMoved = true;
             _doc[i].Left = left;
             _doc[i].Top = top;
         }
@@ -3126,6 +3369,99 @@ public sealed class DesignerView : UserControl
             var rect = DisplayRect(i);
             Canvas.SetLeft(_borders[i], rect.X);
             Canvas.SetTop(_borders[i], rect.Y);
+        }
+
+        UpdateHandles();
+        UpdatePropertyFields();
+    }
+
+    /// <summary>拖动结束：按主选控件中心点所在的容器自动改父级（移到窗体 / 移入容器），保持屏幕位置。</summary>
+    private void FinishItemDrag()
+    {
+        var wasActive = _dragActive;
+        var moved = _dragMoved;
+        _dragActive = false;
+        _dragMoved = false;
+        _dragOrig.Clear();
+        ClearGuides();
+
+        var reparented = false;
+        if (wasActive && moved && _doc.Count > 0)
+        {
+            ComputeDisplayBounds();
+            var roots = SelectedRootItems();
+            var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
+            var candidates = EligibleParentContainers(roots);
+            var moves = new List<(DesignItem Item, DesignItem? Target)>();
+
+            foreach (var root in roots)
+            {
+                if (root.Dock != DesignDockStyle.None) continue;
+                var index = _doc.IndexOf(root);
+                if (index < 0) continue;
+                var rect = DisplayRect(index);
+                var cx = rect.X + rect.W / 2.0;
+                var cy = rect.Y + rect.H / 2.0;
+
+                DesignItem? best = null;
+                var bestDepth = -1;
+                foreach (var container in candidates)
+                {
+                    var ci = _doc.IndexOf(container);
+                    if (ci < 0) continue;
+                    var cr = DisplayRect(ci);
+                    int x, y, w, h;
+                    if (container.Kind == DesignItemKind.GroupBox)
+                    {
+                        x = cr.X + 8;
+                        y = cr.Y + 24;
+                        w = Math.Max(0, cr.W - 16);
+                        h = Math.Max(0, cr.H - 32);
+                    }
+                    else
+                    {
+                        x = cr.X;
+                        y = cr.Y;
+                        w = cr.W;
+                        h = cr.H;
+                    }
+
+                    if (cx < x || cx > x + w || cy < y || cy > y + h)
+                        continue;
+                    var depth = _doc.GetDepth(ci);
+                    if (depth >= bestDepth)
+                    {
+                        bestDepth = depth;
+                        best = container;
+                    }
+                }
+
+                if (!ReferenceEquals(root.Parent, best))
+                    moves.Add((root, best));
+            }
+
+            if (moves.Count > 0)
+            {
+                foreach (var (item, target) in moves)
+                    _doc.Reparent(item, target);
+                _selection.Clear();
+                foreach (var root in roots)
+                {
+                    var idx = _doc.IndexOf(root);
+                    if (idx >= 0) _selection.Add(idx);
+                }
+                _primary = primaryItem != null ? _doc.IndexOf(primaryItem) : -1;
+                if (_primary < 0 && _selection.Count > 0)
+                    _primary = _selection.Max();
+                _status.Text = "父容器已更新";
+                reparented = true;
+            }
+        }
+
+        if (reparented)
+        {
+            Refresh();
+            return;
         }
 
         UpdateHandles();
