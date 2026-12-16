@@ -16,7 +16,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
-using Avalonia.VisualTree;
 
 namespace Cocoa.IDE.Design;
 
@@ -36,7 +35,7 @@ public sealed class DesignerView : UserControl
     private readonly DesignDocument _doc = new();
     private readonly DesignHistory _history = new();
     private readonly Canvas _canvas = new();
-    private readonly ListBox _hierarchy = new();
+    private readonly DesignerInspectorView _inspector = new();
     private readonly List<DesignItemPreview> _borders = new();
     private readonly HashSet<int> _selection = new();
     private readonly TextBox _nameBox = new();
@@ -123,36 +122,18 @@ public sealed class DesignerView : UserControl
     private int _dragPrimaryOrigX;
     private int _dragPrimaryOrigY;
     private readonly Dictionary<int, (int X, int Y)> _dragOrig = new();
-    private bool _syncing;
     // Refresh() 会重建属性网格；编辑器因重建失焦时会再次触发提交，必须防重入。
     private bool _applyingProperties;
     private bool _foreignFormat;
 
     private readonly TextBox _toolboxSearch = new();
-    private readonly TextBox _propSearch = new();
     private readonly ListBox _toolbox = new();
-    private readonly TextBlock _propHeader = new()
-    {
-        FontSize = 13,
-        FontWeight = FontWeight.SemiBold,
-        Margin = new Thickness(8, 6, 8, 6),
-    };
-    private readonly StackPanel _propRows = new();
-    private readonly TextBlock _propDescription = new()
-    {
-        Text = "选择控件或窗体查看属性说明。",
-        FontSize = 11,
-        TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(8, 4, 8, 6),
-        Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
-    };
     private readonly TextBox _formTitleBox = new();
     private readonly TextBox _formWBox = new();
     private readonly TextBox _formHBox = new();
     private readonly TextBox _formPaddingBox = new();
     private readonly TextBox _formBackgroundBox = new();
     private Control _formBackgroundEditor = null!;
-    private DesignPropertySortMode _propertySortMode = DesignPropertySortMode.Category;
     private double _zoom = 1.0;
     private LayoutTransformControl? _formScale;
     private readonly List<DesignItem> _clipboard = new();
@@ -167,11 +148,6 @@ public sealed class DesignerView : UserControl
 
     private ToggleButton? _snapButton;
     private ComboBox? _zoomBox;
-    private Border? _propTabProperties;
-    private Border? _propTabEvents;
-    private readonly TextBlock _propTabPropertiesLabel = new();
-    private readonly TextBlock _propTabEventsLabel = new();
-    private TextBlock? _sortLabel;
     private bool _showEvents;
     private readonly Dictionary<string, TextBox> _eventBoxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TextBlock> _eventIndicators = new(StringComparer.OrdinalIgnoreCase);
@@ -225,8 +201,6 @@ public sealed class DesignerView : UserControl
         if (_doc.Count > 0)
             Refresh();
     }
-
-    private sealed record OutlineRow(int Indent, string Name, string TypeName, DesignItemKind? Kind, DesignItem? Item = null);
 
     private static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#4C9AFF"));
     private static readonly IBrush GuideBrush = new SolidColorBrush(Color.Parse("#FFD166"));
@@ -303,6 +277,9 @@ public sealed class DesignerView : UserControl
     /// <summary>宿主（IDE）有真实代码编辑器：代码模式切到代码标签，而不是内嵌文本框。</summary>
     public bool ExternalCodeEditor { get; set; }
 
+    /// <summary>右侧检查器视图：嵌入 IDE 时由主窗口右栏托管，独立窗口时由 DesignerWindow 放置。</summary>
+    public DesignerInspectorView Inspector => _inspector;
+
     public DesignerView(string? designFilePath = null)
     {
         // 工具箱 / 文档大纲的悬停与选中样式（VS 风格高亮）。
@@ -364,160 +341,6 @@ public sealed class DesignerView : UserControl
         left.Children.Add(_toolbox);
         DockPanel.SetDock(left, Dock.Left);
         root.Children.Add(left);
-
-        // 右：属性（上）+ 文档大纲（下）——VS 同款右侧布局。
-        var right = new Grid
-        {
-            Margin = new Thickness(4, 0, 8, 8),
-            Width = 288,
-            RowDefinitions = new RowDefinitions("1.25*,5,1*"),
-        };
-
-        var propPanel = new DockPanel();
-
-        // 对象头 + 操作（A-Z 排序 / 刷新）合并成一行，省掉原来单独的一排按钮。
-        var headerRow = new DockPanel
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-        };
-
-        var propTools = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2,
-            Margin = new Thickness(0, 0, 4, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        _sortLabel = new TextBlock
-        {
-            Text = DesignPropertyCatalog.ModeLabel(_propertySortMode),
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#4C9AFF")),
-        };
-        var sortButton = MakeHeaderButton(_sortLabel, "排序切换：分类 / A-Z / 原序", () =>
-        {
-            _propertySortMode = DesignPropertyCatalog.NextMode(_propertySortMode);
-            _sortLabel.Text = DesignPropertyCatalog.ModeLabel(_propertySortMode);
-            RefreshPropertyGrid();
-        });
-        propTools.Children.Add(sortButton);
-        propTools.Children.Add(MakeHeaderButton(
-            new TextBlock
-            {
-                Text = "⟳",
-                FontSize = 13,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-            "刷新属性",
-            UpdatePropertyFields));
-        DockPanel.SetDock(propTools, Dock.Right);
-        headerRow.Children.Add(propTools);
-        headerRow.Children.Add(_propHeader);
-        DockPanel.SetDock(headerRow, Dock.Top);
-        propPanel.Children.Add(headerRow);
-
-        // 属性 / 事件：VS 风格下划线页签（不再用整块橙色填充按钮）+ 事件绑定向导入口。
-        _propTabProperties = MakePropTab("属性", _propTabPropertiesLabel, () => SetPropertyTab(false));
-        _propTabEvents = MakePropTab("事件", _propTabEventsLabel, () => SetPropertyTab(true));
-        var propTabStack = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 2,
-        };
-        propTabStack.Children.Add(_propTabProperties);
-        propTabStack.Children.Add(_propTabEvents);
-        var wizardOverride = new Button
-        {
-            Content = "绑定向导…",
-            FontSize = 10,
-            Padding = new Thickness(6, 2),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(wizardOverride, "事件绑定向导：选择事件，新建处理器或绑定到已有函数");
-        wizardOverride.Click += async (_, _) => await OpenEventBindingWizardAsync();
-        var propTabs = new DockPanel
-        {
-            Margin = new Thickness(6, 4, 6, 0),
-        };
-        DockPanel.SetDock(wizardOverride, Dock.Right);
-        propTabs.Children.Add(wizardOverride);
-        propTabs.Children.Add(propTabStack);
-        DockPanel.SetDock(propTabs, Dock.Top);
-        propPanel.Children.Add(propTabs);
-
-        // 属性/事件搜索框：按名称、说明或分类过滤当前网格。
-        _propSearch.Watermark = "搜索属性 / 事件";
-        _propSearch.FontSize = 11;
-        _propSearch.Margin = new Thickness(6, 4, 6, 2);
-        _propSearch.TextChanged += (_, _) => RefreshPropertyGrid();
-        DockPanel.SetDock(_propSearch, Dock.Top);
-        propPanel.Children.Add(_propSearch);
-
-        var tabSeparator = new Border
-        {
-            Height = 1,
-            Background = new SolidColorBrush(Color.Parse("#3F3F46")),
-            Margin = new Thickness(6, 0, 6, 4),
-        };
-        DockPanel.SetDock(tabSeparator, Dock.Top);
-        propPanel.Children.Add(tabSeparator);
-        UpdatePropertyTabVisuals(_showEvents);
-
-        var propDesc = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = _propDescription,
-        };
-        DockPanel.SetDock(propDesc, Dock.Bottom);
-        propPanel.Children.Add(propDesc);
-
-        propPanel.Children.Add(new ScrollViewer
-        {
-            Content = _propRows,
-            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-        });
-        Grid.SetRow(propPanel, 0);
-        right.Children.Add(propPanel);
-
-        var rowsSplitter = new GridSplitter
-        {
-            ResizeDirection = GridResizeDirection.Rows,
-            Background = new SolidColorBrush(Color.Parse("#3F3F46")),
-            Height = 5,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        Grid.SetRow(rowsSplitter, 1);
-        right.Children.Add(rowsSplitter);
-
-        var outlinePanel = new DockPanel();
-        var outlineHeader = new Border
-        {
-            Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-            Child = new TextBlock
-            {
-                Text = "文档大纲",
-                FontSize = 12,
-                FontWeight = FontWeight.SemiBold,
-                Margin = new Thickness(8, 4, 8, 4),
-            },
-        };
-        DockPanel.SetDock(outlineHeader, Dock.Top);
-        outlinePanel.Children.Add(outlineHeader);
-        _hierarchy.SelectionChanged += (_, _) => OnHierarchySelectionChanged();
-        outlinePanel.Children.Add(_hierarchy);
-        Grid.SetRow(outlinePanel, 2);
-        right.Children.Add(outlinePanel);
-
-        DockPanel.SetDock(right, Dock.Right);
-        root.Children.Add(right);
 
         // 窗体外观：标题栏 + 边框 + 客户区画布（VS 设计器里 Form 的样子）。
         var titleBar = new Grid { Height = 28, Background = new SolidColorBrush(Color.Parse("#3A3A3A")) };
@@ -702,10 +525,14 @@ public sealed class DesignerView : UserControl
         }
 
         _toolbox.ItemContainerTheme = ListItemTheme;
-        _hierarchy.ItemContainerTheme = ListItemTheme;
         _toolbox.ItemTemplate = new FuncDataTemplate<DesignToolboxEntry>((entry, _) => BuildToolboxRow(entry));
-        _hierarchy.ItemTemplate = new FuncDataTemplate<OutlineRow>((row, _) => BuildOutlineRow(row));
-        _hierarchy.PointerPressed += OnHierarchyPointerPressed;
+
+        // 检查器（属性/事件 + 文档大纲）只负责外观与搜索排序；数据/命令经事件回到设计器。
+        _inspector.RefreshRequested += UpdatePropertyFields;
+        _inspector.PropertyTabRequested += SetPropertyTab;
+        _inspector.EventWizardRequested += OnInspectorEventWizardRequested;
+        _inspector.HierarchySelectionChanged += OnInspectorHierarchySelectionChanged;
+        _inspector.HierarchyContextRequested += OnInspectorHierarchyContextRequested;
 
         if (!string.IsNullOrWhiteSpace(designFilePath))
             _filePath = designFilePath;
@@ -970,75 +797,6 @@ public sealed class DesignerView : UserControl
         return grid;
     }
 
-    /// <summary>文档大纲行：层级缩进引导线 + 图标 + 名称 + 类型。</summary>
-    private static Control BuildOutlineRow(OutlineRow row)
-    {
-        var indent = 10 + row.Indent * 14;
-
-        var grid = new Grid
-        {
-            Height = 24,
-            ColumnDefinitions = new ColumnDefinitions($"{indent},22,*,Auto"),
-        };
-
-        // 层级引导线：竖线贯穿整行（相邻行首尾相接），再画一小段横向连接线。
-        if (row.Indent > 0)
-        {
-            var guide = new SolidColorBrush(Color.Parse("#3F3F46"));
-            var indentArea = new Panel { ClipToBounds = true };
-            indentArea.Children.Add(new Border
-            {
-                Width = 1,
-                Background = guide,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
-                Margin = new Thickness(indent - 14, 0, 0, 0),
-            });
-            indentArea.Children.Add(new Border
-            {
-                Width = 7,
-                Height = 1,
-                Background = guide,
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Margin = new Thickness(indent - 14, 0, 0, 0),
-            });
-            Grid.SetColumn(indentArea, 0);
-            grid.Children.Add(indentArea);
-        }
-
-        var icon = row.Kind is { } kind ? DesignIcons.Create(kind) : DesignIcons.Window();
-        icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        Grid.SetColumn(icon, 1);
-        grid.Children.Add(icon);
-
-        var isLocked = row.Item?.IsLocked == true;
-        var name = new TextBlock
-        {
-            Text = isLocked ? row.Name + "  🔒" : row.Name,
-            FontSize = 12,
-            Foreground = isLocked ? new SolidColorBrush(Color.Parse("#FFD166")) : null,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-        if (isLocked)
-            ToolTip.SetTip(name, "控件已锁定（右键解锁）");
-        Grid.SetColumn(name, 2);
-        grid.Children.Add(name);
-
-        var type = new TextBlock
-        {
-            Text = row.TypeName,
-            FontSize = 11,
-            Margin = new Thickness(8, 0, 8, 0),
-            Foreground = new SolidColorBrush(Color.Parse("#8A8A8A")),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-        Grid.SetColumn(type, 3);
-        grid.Children.Add(type);
-
-        return grid;
-    }
-
     private void AddSelectedTool()
     {
         var index = _toolbox.SelectedIndex;
@@ -1048,53 +806,6 @@ public sealed class DesignerView : UserControl
             if (entry.IsHeader) return;
             Add(entry.Kind, entry.CustomType);
         }
-    }
-
-    /// <summary>属性头右侧的小工具按钮（A-Z / 刷新）。</summary>
-    private static Button MakeHeaderButton(Control content, string tip, Action action)
-    {
-        var button = new Button
-        {
-            Content = content,
-            Width = 24,
-            Height = 22,
-            Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(3),
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTip.SetTip(button, tip);
-        button.Click += (_, _) => action();
-        return button;
-    }
-
-    /// <summary>属性/事件下划线页签。</summary>
-    private static Border MakePropTab(string label, TextBlock text, Action onClick)
-    {
-        text.Text = label;
-        text.FontSize = 12;
-        text.VerticalAlignment = VerticalAlignment.Center;
-        text.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
-
-        var tab = new Border
-        {
-            Padding = new Thickness(8, 4, 8, 3),
-            BorderThickness = new Thickness(0, 0, 0, 2),
-            BorderBrush = Brushes.Transparent,
-            Background = Brushes.Transparent,
-            Child = text,
-            Cursor = new Cursor(StandardCursorType.Hand),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        tab.PointerPressed += (_, e) =>
-        {
-            onClick();
-            e.Handled = true;
-        };
-        return tab;
     }
 
     private static Control MakeSeparator() => new Border
@@ -2178,15 +1889,9 @@ public sealed class DesignerView : UserControl
         _status.Text = "已选择父容器 " + parent.Name;
     }
 
-    private void OnHierarchyPointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnInspectorHierarchyContextRequested(DesignerOutlineRow row)
     {
-        if (e.GetCurrentPoint(_hierarchy).Properties.PointerUpdateKind != PointerUpdateKind.RightButtonPressed)
-            return;
-        var visual = e.Source as Visual;
-        while (visual != null && visual is not ListBoxItem)
-            visual = visual.GetVisualParent();
-        if (visual is not ListBoxItem { DataContext: OutlineRow row } || row.Item == null)
-            return;
+        if (row.Item == null) return;
         var index = _doc.IndexOf(row.Item);
         if (index < 0) return;
         _selection.Clear();
@@ -2194,8 +1899,7 @@ public sealed class DesignerView : UserControl
         _primary = index;
         ApplySelectionVisuals();
         UpdatePropertyFields();
-        ShowItemContextMenu(_hierarchy);
-        e.Handled = true;
+        ShowItemContextMenu(_inspector.HierarchyList);
     }
 
     private static int AnchorPresetIndex(int anchor)
@@ -2700,7 +2404,7 @@ public sealed class DesignerView : UserControl
 
         UpdateHandles();
 
-        var rows = new List<OutlineRow>
+        var rows = new List<DesignerOutlineRow>
         {
             new(0, _doc.ClassName, _doc.IsUserControl ? "UserControl" : "Window",
                 _doc.IsUserControl ? DesignItemKind.UserControl : null),
@@ -2708,13 +2412,10 @@ public sealed class DesignerView : UserControl
         for (var i = 0; i < _doc.Count; i++)
         {
             var it = _doc[i];
-            rows.Add(new OutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind, it));
+            rows.Add(new DesignerOutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind, it));
         }
 
-        _syncing = true;
-        _hierarchy.ItemsSource = rows;
-        _hierarchy.SelectedIndex = _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0;
-        _syncing = false;
+        _inspector.SetHierarchy(rows, _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0);
 
         UpdatePropertyFields();
 
@@ -2835,9 +2536,6 @@ public sealed class DesignerView : UserControl
     /// <summary>按 VS 属性窗口的方式重建属性行：对象头 + A-Z/分类排序 + 底部说明。</summary>
     private void RefreshPropertyGrid()
     {
-        if (_propRows == null) return;
-        _propRows.Children.Clear();
-
         if (_showEvents)
         {
             RefreshEventGrid();
@@ -2845,11 +2543,12 @@ public sealed class DesignerView : UserControl
         }
 
         var rows = new List<(string Name, Control Editor, string Description)>();
+        var header = "";
 
         if (_primary >= 0 && _primary < _doc.Count)
         {
             var item = _doc[_primary];
-            _propHeader.Text = item.Kind == DesignItemKind.UserControl
+            header = item.Kind == DesignItemKind.UserControl
                 ? $"{item.Name}  {item.TypeName} (UserControl)"
                 : $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
@@ -3013,7 +2712,7 @@ public sealed class DesignerView : UserControl
         else
         {
             var baseType = _doc.IsUserControl ? "System.UI.Controls.UserControl" : "System.UI.Window";
-            _propHeader.Text = $"{_doc.ClassName}  {baseType}";
+            header = $"{_doc.ClassName}  {baseType}";
             if (!_doc.IsUserControl)
                 rows.Add(("Title", _formTitleBox, "窗体标题。"));
             rows.Add(("Width", _formWBox, _doc.IsUserControl ? "UserControl 宽度（像素）。" : "窗体客户区宽度（像素）。"));
@@ -3028,76 +2727,27 @@ public sealed class DesignerView : UserControl
                     : "窗体背景色（#RRGGBB / #AARRGGBB；留空 = 主题 WindowBg）。"));
         }
 
-        var query = _propSearch.Text;
-        rows = rows.Where(r => DesignPropertyCatalog.Matches(r.Name, r.Description, query)).ToList();
-
-        if (rows.Count == 0)
-        {
-            _propRows.Children.Add(Hint(string.IsNullOrWhiteSpace(query) ? "没有可显示的属性" : "没有匹配的属性"));
-            _propDescription.Text = "未找到匹配的属性；清空搜索框可恢复显示全部属性。";
-            return;
-        }
-
-        if (_propertySortMode == DesignPropertySortMode.Category)
-        {
-            foreach (var category in DesignPropertyCatalog.CategoryOrder)
-            {
-                var group = rows
-                    .Where(r => string.Equals(DesignPropertyCatalog.GetCategory(r.Name), category, StringComparison.Ordinal))
-                    .ToList();
-                if (group.Count == 0) continue;
-                _propRows.Children.Add(PropertyCategoryHeader($"{category} ({group.Count})"));
-                foreach (var row in group)
-                    _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
-            }
-        }
-        else
-        {
-            if (_propertySortMode == DesignPropertySortMode.Alphabetical)
-                rows.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            foreach (var row in rows)
-                _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
-        }
-
-        _propDescription.Text = _primary >= 0 && _primary < _doc.Count
+        var description = _primary >= 0 && _primary < _doc.Count
             ? "编辑后按 Enter 或点击别处提交；拖动控件可移动，拖白色/蓝色手柄可改尺寸。"
             : _doc.IsUserControl
                 ? "UserControl 根节点：可直接改尺寸和背景，拖四周白色手柄也可缩放；运行时由使用它的窗体实例化。"
                 : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
+        _inspector.ShowContent(
+            header,
+            rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
+            description,
+            "未找到匹配的属性；清空搜索框可恢复显示全部属性。",
+            events: false);
     }
-
-    private static Control PropertyCategoryHeader(string text) => new Border
-    {
-        Background = new SolidColorBrush(Color.Parse("#2D2D30")),
-        Margin = new Thickness(0, 3, 0, 1),
-        Padding = new Thickness(6, 2),
-        Child = new TextBlock
-        {
-            Text = text,
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
-        },
-    };
 
     private void SetPropertyTab(bool events)
     {
         _showEvents = events;
-        UpdatePropertyTabVisuals(events);
+        _inspector.SetActiveTab(events);
         RefreshPropertyGrid();
     }
 
-    /// <summary>属性/事件页签的选中态（白色文字 + 蓝色下划线）。</summary>
-    private void UpdatePropertyTabVisuals(bool events)
-    {
-        var accent = new SolidColorBrush(Color.Parse("#4C9AFF"));
-        if (_propTabProperties != null)
-            _propTabProperties.BorderBrush = events ? Brushes.Transparent : accent;
-        if (_propTabEvents != null)
-            _propTabEvents.BorderBrush = events ? accent : Brushes.Transparent;
-        _propTabPropertiesLabel.Foreground = new SolidColorBrush(Color.Parse(events ? "#9C9C9C" : "#FFFFFF"));
-        _propTabEventsLabel.Foreground = new SolidColorBrush(Color.Parse(events ? "#FFFFFF" : "#9C9C9C"));
-    }
+    private async void OnInspectorEventWizardRequested() => await OpenEventBindingWizardAsync();
 
     /// <summary>事件页：填函数名，生成 `控件.事件 += 函数名`（签名 sender/e）。</summary>
     private void RefreshEventGrid()
@@ -3106,12 +2756,13 @@ public sealed class DesignerView : UserControl
         _eventIndicators.Clear();
         var codeText = ReadCodeFileText();
         var rows = new List<(string Name, Control Editor, string Description)>();
+        var header = "";
         string description;
 
         if (_primary >= 0 && _primary < _doc.Count)
         {
             var item = _doc[_primary];
-            _propHeader.Text = item.Kind == DesignItemKind.UserControl
+            header = item.Kind == DesignItemKind.UserControl
                 ? $"{item.Name}  {item.TypeName} (UserControl)"
                 : $"{item.Name}  System.UI.Controls.{item.TypeName}";
 
@@ -3154,14 +2805,11 @@ public sealed class DesignerView : UserControl
                 rows.Add((eventName, WrapEventEditor(box, indicator), eventDescription));
             }
 
-            if (rows.Count == 0)
-                rows.Add(("事件", Hint("该控件暂无事件"), "当前设计模型没有该控件的公开事件。"));
-
             description = "事件页：只填函数名，生成 `控件.事件 += 函数名`，签名 (sender: Object, e: EventArgs)。✓ 表示代码文件中已存在该处理器。";
         }
         else
         {
-            _propHeader.Text = _doc.IsUserControl
+            header = _doc.IsUserControl
                 ? $"{_doc.ClassName}  System.UI.Controls.UserControl"
                 : $"{_doc.ClassName}  System.UI.Window";
             var formEvents = _doc.IsUserControl ? UserControlEvents : FormEvents;
@@ -3208,20 +2856,12 @@ public sealed class DesignerView : UserControl
                 : "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
         }
 
-        var query = _propSearch.Text;
-        var filtered = rows
-            .Where(r => DesignPropertyCatalog.Matches(r.Name, r.Description, query))
-            .ToList();
-        if (filtered.Count == 0)
-        {
-            _propRows.Children.Add(Hint(string.IsNullOrWhiteSpace(query) ? "没有可显示的事件" : "没有匹配的事件"));
-        }
-        else
-        {
-            foreach (var row in filtered)
-                _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
-        }
-        _propDescription.Text = description;
+        _inspector.ShowContent(
+            header,
+            rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
+            description,
+            description,
+            events: true);
     }
 
     private string? ReadCodeFileText()
@@ -3664,14 +3304,6 @@ public sealed class DesignerView : UserControl
         }
     }
 
-    private static TextBlock Hint(string text) => new()
-    {
-        Text = text,
-        FontSize = 11,
-        Foreground = new SolidColorBrush(Color.Parse("#8A8A8A")),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
-
     /// <summary>颜色编辑行：左侧文本框 + 右侧色块（留空/无效 = 透明）。</summary>
     private Control BuildColorEditor(TextBox box)
     {
@@ -3799,61 +3431,6 @@ public sealed class DesignerView : UserControl
                 break;
         }
         return true;
-    }
-
-    private Control PropertyRow(string name, Control editor, string description)
-    {
-        // 编辑器（TextBox 等）在多次重建间复用：先脱离旧父级，避免“已有 visual parent”异常。
-        DetachFromParent(editor);
-
-        var border = new Border { Padding = new Thickness(6, 1), CornerRadius = new CornerRadius(2) };
-        var grid = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions
-            {
-                new ColumnDefinition(96, GridUnitType.Pixel),
-                new ColumnDefinition(1, GridUnitType.Star),
-            },
-        };
-
-        var label = new TextBlock
-        {
-            Text = name,
-            FontSize = 12,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.Parse("#C8C8C8")),
-        };
-        editor.SetValue(Grid.ColumnProperty, 1);
-        editor.MinHeight = 22;
-        grid.Children.Add(label);
-        grid.Children.Add(editor);
-        border.Child = grid;
-
-        var hover = new SolidColorBrush(Color.Parse("#2A2D2E"));
-        border.PointerEntered += (_, _) =>
-        {
-            border.Background = hover;
-            _propDescription.Text = description;
-        };
-        border.PointerExited += (_, _) => border.Background = Brushes.Transparent;
-        border.PointerPressed += (_, _) => _propDescription.Text = description;
-        return border;
-    }
-
-    private static void DetachFromParent(Control control)
-    {
-        switch (control.Parent)
-        {
-            case Panel panel:
-                panel.Children.Remove(control);
-                break;
-            case Decorator decorator:
-                decorator.Child = null;
-                break;
-            case ContentControl content:
-                content.Content = null;
-                break;
-        }
     }
 
     private void ApplyFormProperties()
@@ -4640,10 +4217,8 @@ public sealed class DesignerView : UserControl
         return (value + half) / _grid * _grid;
     }
 
-    private void OnHierarchySelectionChanged()
+    private void OnInspectorHierarchySelectionChanged(int index)
     {
-        if (_syncing) return;
-        var index = _hierarchy.SelectedIndex;
         // 0 = 窗体根节点（清空控件选择）；其余为控件 (index - 1)。
         if (index <= 0 || index - 1 >= _doc.Count) { ClearSelection(); return; }
         _selection.Clear();
@@ -4665,9 +4240,7 @@ public sealed class DesignerView : UserControl
         _selection.Clear();
         _primary = -1;
         ApplySelectionVisuals();
-        _syncing = true;
-        _hierarchy.SelectedIndex = -1;
-        _syncing = false;
+        _inspector.SelectHierarchy(-1);
         UpdatePropertyFields();
     }
 
@@ -4681,11 +4254,8 @@ public sealed class DesignerView : UserControl
         }
 
         // 同步文档大纲高亮（窗体根 = 0，控件 = index + 1）。
-        _syncing = true;
         var target = _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0;
-        if (_hierarchy.SelectedIndex != target)
-            _hierarchy.SelectedIndex = target;
-        _syncing = false;
+        _inspector.SelectHierarchy(target);
 
         UpdateHandles();
     }
@@ -4839,7 +4409,12 @@ public sealed class DesignerWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         var view = new DesignerView(designFilePath);
-        // 工具栏在画布列顶部、缩放在画布列底部，窗口本身只承载设计器。
-        Content = view;
+        // 独立窗口复用与 IDE 主窗体相同的检查器：左设计器，右 300px 检查器。
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300") };
+        Grid.SetColumn(view, 0);
+        grid.Children.Add(view);
+        Grid.SetColumn(view.Inspector, 1);
+        grid.Children.Add(view.Inspector);
+        Content = grid;
     }
 }

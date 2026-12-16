@@ -1,0 +1,221 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Cocoa.IDE.Design.DesignerInspectorView">
+
+    <UserControl.Styles>
+        <!-- 属性/事件行：深色/浅色主题均通过 DynamicResource 跟随 IDE 主题 -->
+        <Style Selector="Border.propRow">
+            <Setter Property="Padding" Value="6,1" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.propRow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+        <Style Selector="TextBlock.propLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Border.propCategory">
+            <Setter Property="Background" Value="{DynamicResource PanelHeaderBrush}" />
+            <Setter Property="Margin" Value="0,3,0,1" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="TextBlock.propCategoryText">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.propHint">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 属性/事件下划线页签 -->
+        <Style Selector="Border.inspectorTab">
+            <Setter Property="Padding" Value="8,4,8,3" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.inspectorTab TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        </Style>
+        <Style Selector="Border.inspectorTab.active">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.inspectorTab.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <!-- 顶部工具按钮 -->
+        <Style Selector="Button.headerTool">
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.headerTool:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+
+        <!-- 文档大纲行 -->
+        <Style Selector="TextBlock.outlineName">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.outlineNameLocked">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource InspectorLockedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.outlineType">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="8,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        </Style>
+        <Style Selector="Border.outlineGuide">
+            <Setter Property="Background" Value="{DynamicResource SeparatorBrush}" />
+        </Style>
+
+        <!-- 文档大纲 ListBoxItem：覆盖 Fluent 默认选中色 -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource SeparatorBrush}"
+            BorderThickness="1,0,0,0">
+        <Grid RowDefinitions="1.25*,5,*">
+            <DockPanel Grid.Row="0">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right"
+                                    Orientation="Horizontal"
+                                    Spacing="2"
+                                    Margin="0,0,4,0"
+                                    VerticalAlignment="Center">
+                            <Button x:Name="SortButton"
+                                    Classes="headerTool"
+                                    Width="34"
+                                    ToolTip.Tip="排序切换：分类 / A-Z / 原序">
+                                <TextBlock x:Name="SortLabel"
+                                           Text="分类"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource IdentifierBrush}"
+                                           VerticalAlignment="Center" />
+                            </Button>
+                            <Button x:Name="RefreshButton"
+                                    Classes="headerTool"
+                                    Width="24"
+                                    Content="⟳"
+                                    FontSize="13"
+                                    ToolTip.Tip="刷新属性" />
+                        </StackPanel>
+                        <TextBlock x:Name="PropHeader"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Margin="8,6,8,6"
+                                   Foreground="{DynamicResource TextBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+
+                <DockPanel DockPanel.Dock="Top" Margin="6,4,6,0">
+                    <Button x:Name="WizardButton"
+                            DockPanel.Dock="Right"
+                            Content="绑定向导…"
+                            FontSize="10"
+                            Padding="6,2"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{DynamicResource IdentifierBrush}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="事件绑定向导：选择事件，新建处理器或绑定到已有函数" />
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Border x:Name="PropertiesTab" Classes="inspectorTab">
+                            <TextBlock x:Name="PropertiesTabLabel" Text="属性" />
+                        </Border>
+                        <Border x:Name="EventsTab" Classes="inspectorTab">
+                            <TextBlock x:Name="EventsTabLabel" Text="事件" />
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+
+                <TextBox x:Name="PropSearch"
+                         DockPanel.Dock="Top"
+                         Watermark="搜索属性 / 事件"
+                         FontSize="11"
+                         Margin="6,4,6,2" />
+
+                <Border DockPanel.Dock="Top"
+                        Height="1"
+                        Background="{DynamicResource SeparatorBrush}"
+                        Margin="6,0,6,4" />
+
+                <Border DockPanel.Dock="Bottom"
+                        Background="{DynamicResource PanelBrush}"
+                        BorderBrush="{DynamicResource SeparatorBrush}"
+                        BorderThickness="0,1,0,0">
+                    <TextBlock x:Name="PropDescription"
+                               Text="选择控件或窗体查看属性说明。"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="8,4,8,6"
+                               Foreground="{DynamicResource SubtleTextBrush}" />
+                </Border>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="PropRows" />
+                </ScrollViewer>
+            </DockPanel>
+
+            <GridSplitter Grid.Row="1"
+                          ResizeDirection="Rows"
+                          Background="{DynamicResource SeparatorBrush}"
+                          Height="5"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Center" />
+
+            <DockPanel Grid.Row="2">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}">
+                    <TextBlock Text="文档大纲"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Margin="8,4,8,4"
+                               Foreground="{DynamicResource TextBrush}" />
+                </Border>
+                <ListBox x:Name="Hierarchy"
+                         Background="Transparent"
+                         Foreground="{DynamicResource TextBrush}"
+                         BorderThickness="0"
+                         Padding="0" />
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>

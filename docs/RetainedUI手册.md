@@ -627,7 +627,10 @@ namespace DesignerDemo
     `IWindowHost`：虚拟时钟、按需渲染计数、`Scale` 模拟 DPI、`LastSnapshot`/`LastDrawList`、
     `CloseAfterFrames` 自动结束），可直接 `Application.Run(window, host)` 跑完整消息循环。
     IDE 移除未使用的 `Avalonia.Fonts.Inter` 包与 `.WithInterFont()`（发布目录更小，使用系统
-    字体回退）。可移植包同步重建的 `System.UI.coa`/`System.UI.Skia.coa`。
+    字体回退）。IDE 主窗口右侧改为共享检查器宿主：普通标签显示 IDE 只读属性/文档大纲，设计器
+    标签在同一列切换为可编辑属性/事件 + 控件大纲（保留用户拖动的列宽和“视图 > 属性窗口”
+    显隐状态）；独立设计器窗口复用同一 `DesignerInspectorView`，属性行/大纲/下划线页签统一
+    使用主题资源（深/浅色）。可移植包同步重建的 `System.UI.coa`/`System.UI.Skia.coa`。
     回归：`RetainedR923RuntimeTests`（滚动容器/窗口命中裁剪、布局与禁用失效/焦点清除、
     `HeadlessWindowHost` 消息循环与 DPI/`DpiChanged`、宿主逻辑↔物理↔输入换算与 DPI 切换、
     DrawList 自动扩容、`DpiScale`/`ViewScale` 换算、`Viewbox` 各 Stretch/Direction 模式

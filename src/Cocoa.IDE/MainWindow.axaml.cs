@@ -23,9 +23,13 @@ public partial class MainWindow : Window
     public static string[] StartupPaths { get; set; } = Array.Empty<string>();
 
     private bool _closingConfirmed;
+    private GridLength _propertiesColumnWidth = new(300);
 
     /// <summary>当前活动标签对应的设计器（非设计器标签为 null）。</summary>
     private Design.DesignerView? _activeDesigner;
+
+    /// <summary>上次挂载 Tab 顺序事件的设计器（切换标签时解绑旧设计器）。</summary>
+    private Design.DesignerView? _tabOrderDesigner;
 
     public MainWindow()
     {
@@ -39,6 +43,7 @@ public partial class MainWindow : Window
 
         // 主窗口绑定共享 ViewModel 的标签集合
         Pane.AttachTabs(ViewModel.EditorTabs);
+        IdeInspector.OutlineNavigateRequested += node => ViewModel.Outline.NavigateTo(node);
 
         // 编辑器内容变化 → 实时诊断
         Pane.TextEdited += tab => ViewModel.EditorTextChanged(tab);
@@ -184,16 +189,17 @@ public partial class MainWindow : Window
         // 设计器双击控件/事件 → 打开代码并定位到处理器
         Pane.DesignerCodeNavigateRequested += OnDesignerCodeNavigate;
 
-        // 活动标签是设计器时，隐藏 IDE 右侧属性面板（设计器右侧自带属性/大纲）。
+        // 右侧栏改为共享宿主：普通标签显示 IDE 属性/大纲，设计器标签切换为设计器检查器，
+        // 外层列宽、分隔条和主题外壳只有一份（不再隐藏列宽归零）。
         Pane.ActiveDesignerChanged += designer =>
         {
             _activeDesigner = designer;
-            var showIdeProperties = designer == null && ViewPropertiesItem.IsChecked == true;
-            PropertiesPanel.IsVisible = showIdeProperties;
-            MainContentGrid.ColumnDefinitions[3].Width = new GridLength(showIdeProperties ? 4 : 0);
-            MainContentGrid.ColumnDefinitions[4].Width = new GridLength(showIdeProperties ? 300 : 0);
+            ShowInspectorContent(designer);
             ViewTabOrderItem.IsEnabled = designer != null;
             ViewTabOrderItem.IsChecked = designer?.IsTabOrderMode == true;
+            if (_tabOrderDesigner != null && !ReferenceEquals(_tabOrderDesigner, designer))
+                _tabOrderDesigner.TabOrderModeChanged -= OnDesignerTabOrderModeChanged;
+            _tabOrderDesigner = designer;
             if (designer != null)
             {
                 designer.RefreshToolbox();
@@ -310,12 +316,34 @@ public partial class MainWindow : Window
         MainContentGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 4 : 0);
     }
 
+    /// <summary>按活动标签切换共享右栏内容，保留外层面板列宽与显隐开关。</summary>
+    private void ShowInspectorContent(Design.DesignerView? designer)
+    {
+        if (designer != null)
+        {
+            if (!ReferenceEquals(DesignerInspectorHost.Content, designer.Inspector))
+                DesignerInspectorHost.Content = designer.Inspector;
+            DesignerInspectorHost.IsVisible = true;
+            IdeInspector.IsVisible = false;
+        }
+        else
+        {
+            DesignerInspectorHost.IsVisible = false;
+            DesignerInspectorHost.Content = null;
+            IdeInspector.IsVisible = true;
+        }
+    }
+
     private void OnToggleProperties(object? sender, RoutedEventArgs e)
     {
         var visible = ViewPropertiesItem.IsChecked == true;
+        if (!visible && MainContentGrid.ColumnDefinitions[4].Width.Value > 0)
+            _propertiesColumnWidth = MainContentGrid.ColumnDefinitions[4].Width;
         PropertiesPanel.IsVisible = visible;
         PropertiesSplitter.IsVisible = visible;
-        MainContentGrid.ColumnDefinitions[4].Width = new GridLength(visible ? 300 : 0);
+        MainContentGrid.ColumnDefinitions[4].Width = visible
+            ? (_propertiesColumnWidth.Value > 0 ? _propertiesColumnWidth : new GridLength(300))
+            : new GridLength(0);
         MainContentGrid.ColumnDefinitions[3].Width = new GridLength(visible ? 4 : 0);
     }
 
@@ -1815,14 +1843,6 @@ public partial class MainWindow : Window
     private void OnTreeRefresh(object? sender, RoutedEventArgs e) => ViewModel.SolutionTree.Refresh();
 
     private void OnTreeCollapseAll(object? sender, RoutedEventArgs e) => ViewModel.SolutionTree.CollapseAll();
-
-    // ─── 文档大纲 ───
-
-    private void OnOutlineSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (e.AddedItems.Count > 0 && e.AddedItems[0] is DocumentOutlineNode node)
-            ViewModel.Outline.NavigateTo(node);
-    }
 
     private void OnTreeProperties(object? sender, RoutedEventArgs e)
     {

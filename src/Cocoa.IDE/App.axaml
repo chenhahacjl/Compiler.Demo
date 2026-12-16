@@ -39,6 +39,9 @@
                     <SolidColorBrush x:Key="IconDependencyBrush" Color="#AAAAAA" />
                     <SolidColorBrush x:Key="IconCocoaBrush" Color="#E37933" />
                     <SolidColorBrush x:Key="IconReferenceBrush" Color="#4EC9B0" />
+                    <SolidColorBrush x:Key="InspectorRowHoverBrush" Color="#2A2D2E" />
+                    <SolidColorBrush x:Key="InspectorSelectedBrush" Color="#35507A" />
+                    <SolidColorBrush x:Key="InspectorLockedBrush" Color="#FFD166" />
                 </ResourceDictionary>
 
                 <!-- ═══ 浅色（VS Light 风）═══ -->
@@ -75,6 +78,9 @@
                     <SolidColorBrush x:Key="IconDependencyBrush" Color="#777777" />
                     <SolidColorBrush x:Key="IconCocoaBrush" Color="#B85C00" />
                     <SolidColorBrush x:Key="IconReferenceBrush" Color="#267F99" />
+                    <SolidColorBrush x:Key="InspectorRowHoverBrush" Color="#E8E8E8" />
+                    <SolidColorBrush x:Key="InspectorSelectedBrush" Color="#CCE4F7" />
+                    <SolidColorBrush x:Key="InspectorLockedBrush" Color="#9A6700" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
