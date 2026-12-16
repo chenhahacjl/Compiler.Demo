@@ -52,10 +52,23 @@ public partial class MainViewModel : ObservableObject
         StatusBar.StatusText = value ? "首次异常时中断：已开启" : "首次异常时中断：已关闭";
     }
 
-    /// <summary>断点窗口 / 监视窗口 / 书签窗口 / 查找结果数据。</summary>
+    /// <summary>断点窗口 / 监视窗口 / 书签窗口 / 查找结果 / 任务列表数据。</summary>
     public ObservableCollection<BreakpointItemViewModel> BreakpointItems { get; } = new();
     public ObservableCollection<WatchItemViewModel> WatchItems { get; } = new();
     public ObservableCollection<BookmarkItemViewModel> BookmarkItems { get; } = new();
+    public ObservableCollection<TodoItemViewModel> TodoItems { get; } = new();
+
+    /// <summary>重新扫描解决方案源码注释中的 TODO/FIXME/HACK/XXX 任务标记。</summary>
+    public int RefreshTodoTasks()
+    {
+        var files = CollectSearchFiles(SearchScope.Solution);
+        var items = TodoScanner.ScanFiles(files);
+        TodoItems.Clear();
+        foreach (var item in items)
+            TodoItems.Add(new TodoItemViewModel(item));
+        StatusBar.StatusText = $"任务列表：{TodoItems.Count} 项";
+        return TodoItems.Count;
+    }
 
     public IReadOnlyList<string> BuildConfigurations { get; } = new[] { "Debug", "Release" };
 

@@ -83,6 +83,35 @@
             </ListBox>
         </Border>
 
+        <!-- 导航栏：类型 / 成员下拉 -->
+        <Border DockPanel.Dock="Top"
+                x:Name="NavigationBar"
+                Background="{DynamicResource ChromeBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="0,1,0,1"
+                Padding="6,3">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="导航" FontSize="11" VerticalAlignment="Center"
+                           Foreground="{DynamicResource SubtleTextBrush}" />
+                <ComboBox x:Name="NavTypeBox" Width="220" FontSize="11"
+                          SelectionChanged="OnNavTypeSelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox x:Name="NavMemberBox" Width="260" FontSize="11"
+                          SelectionChanged="OnNavMemberSelectionChanged">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+        </Border>
+
         <!-- 编辑器区 -->
         <Grid>
             <controls:EditorView x:Name="EditorHost" />

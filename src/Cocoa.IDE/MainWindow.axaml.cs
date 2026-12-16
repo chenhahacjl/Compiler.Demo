@@ -453,6 +453,26 @@ public partial class MainWindow : Window
     private void OnShowSearchPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(7);
     private void OnShowImmediatePanel(object? sender, RoutedEventArgs e) => ShowBottomTab(8);
 
+    private void OnShowTodoPanel(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.RefreshTodoTasks();
+        ShowBottomTab(9);
+        if (ViewModel.TodoItems.Count > 0)
+            TodoListBox.SelectedIndex = 0;
+    }
+
+    private void OnTodoRefreshClick(object? sender, RoutedEventArgs e) => ViewModel.RefreshTodoTasks();
+
+    private void OnTodoDoubleTapped(object? sender, RoutedEventArgs e) => NavigateSelectedTodo();
+
+    private void OnTodoGotoClick(object? sender, RoutedEventArgs e) => NavigateSelectedTodo();
+
+    private void NavigateSelectedTodo()
+    {
+        if (TodoListBox.SelectedItem is TodoItemViewModel item)
+            ViewModel.NavigateToLocation(item.FilePath, item.Line, item.Column);
+    }
+
     /// <summary>底部列表右键：先把右键命中的条目设为选中项，让 ContextMenu 操作作用于该项。</summary>
     private void OnPanelListPointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -509,6 +529,8 @@ public partial class MainWindow : Window
     private void OnCommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.CommentSelection();
 
     private void OnUncommentSelectionClick(object? sender, RoutedEventArgs e) => Pane.UncommentSelection();
+
+    private void OnFormatDocumentClick(object? sender, RoutedEventArgs e) => Pane.FormatDocument();
 
     private void OnToggleBreakOnFirstChance(object? sender, RoutedEventArgs e)
         => ViewModel.BreakOnFirstChanceExceptions = !ViewModel.BreakOnFirstChanceExceptions;

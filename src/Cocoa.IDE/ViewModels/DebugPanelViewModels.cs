@@ -111,6 +111,26 @@ public sealed class BookmarkItemViewModel
     }
 }
 
+public sealed class TodoItemViewModel
+{
+    public string FilePath { get; }
+    public int Line { get; }
+    public int Column { get; }
+    public string Marker { get; }
+    public string Text { get; }
+    public string Location => $"{Path.GetFileName(FilePath)}({Line})";
+    public string Display => $"{Marker}: {Text}";
+
+    public TodoItemViewModel(TodoItem item)
+    {
+        FilePath = item.FilePath;
+        Line = item.Line;
+        Column = item.Column;
+        Marker = item.Marker;
+        Text = item.Text;
+    }
+}
+
 public sealed class SearchResultItemViewModel
 {
     public string FilePath { get; }

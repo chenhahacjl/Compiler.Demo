@@ -67,6 +67,7 @@
                 <Separator />
                 <MenuItem Header="注释选中行 (Ctrl+K, C)" Click="OnCommentSelectionClick" />
                 <MenuItem Header="取消注释选中行 (Ctrl+K, U)" Click="OnUncommentSelectionClick" />
+                <MenuItem Header="格式化文档 (Ctrl+K, D)" Click="OnFormatDocumentClick" />
                 <Separator />
                 <MenuItem Header="转到行…" Command="{Binding GoToLineCommand}" InputGesture="Ctrl+G" />
                 <Separator />
@@ -91,6 +92,7 @@
                 <MenuItem Header="监视窗口" Click="OnShowWatchPanel" />
                 <MenuItem Header="书签窗口" Click="OnShowBookmarksPanel" />
                 <MenuItem Header="查找结果" Click="OnShowSearchPanel" />
+                <MenuItem Header="任务列表" Click="OnShowTodoPanel" />
                 <Separator />
                 <MenuItem Header="窗体设计器…" Click="OnOpenFormDesigner" />
                 <MenuItem x:Name="ViewTabOrderItem" Header="Tab 顺序" ToggleType="CheckBox" IsEnabled="False" Click="OnToggleTabOrder" />
@@ -645,6 +647,43 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding}" FontSize="12" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="任务列表">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ChromeBrush}"
+                                    BorderBrush="{DynamicResource SeparatorBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="4,2">
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                    <Button Content="刷新" FontSize="11" Padding="8,2" Click="OnTodoRefreshClick" />
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="TodoListBox"
+                                     ItemsSource="{Binding TodoItems}"
+                                     Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                                     BorderThickness="0"
+                                     PointerPressed="OnPanelListPointerPressed"
+                                     DoubleTapped="OnTodoDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="跳转到任务" Click="OnTodoGotoClick" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="80,180,*">
+                                            <TextBlock Grid.Column="0" Text="{Binding Marker}" FontSize="12"
+                                                       Foreground="{DynamicResource IdentifierBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Location}" FontSize="12"
+                                                       Foreground="{DynamicResource SubtleTextBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="12"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

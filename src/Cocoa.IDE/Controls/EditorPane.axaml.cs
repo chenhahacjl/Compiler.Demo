@@ -53,7 +53,9 @@ public partial class EditorPane : UserControl
     public event Action? SearchResultsUpdated;
 
     private Popup? _peekPopup;
-    private bool _commentChordPending;
+    private bool _chordPending;
+    private IReadOnlyList<NavigationTypeItem> _navTypes = Array.Empty<NavigationTypeItem>();
+    private bool _syncingNav;
 
     private readonly Dictionary<string, Design.DesignerView> _designerViews = new(StringComparer.OrdinalIgnoreCase);
 
@@ -93,6 +95,8 @@ public partial class EditorPane : UserControl
 
         // Ctrl+Space 补全
         EditorHost.Editor.TextArea.KeyDown += OnEditorKeyDown;
+        // Tab 代码片段展开：隧道阶段先于补全窗口处理 Tab
+        EditorHost.Editor.TextArea.AddHandler(InputElement.KeyDownEvent, OnEditorPreviewKeyDown, RoutingStrategies.Tunnel);
 
         // 输入 '.' 自动触发成员补全
         EditorHost.Editor.TextArea.TextEntered += OnEditorTextEntered;
@@ -124,6 +128,7 @@ public partial class EditorPane : UserControl
         var renameSymbol = new MenuItem { Header = "重命名符号… (Ctrl+R)" };
         var commentSelection = new MenuItem { Header = "注释选中行 (Ctrl+K, C)" };
         var uncommentSelection = new MenuItem { Header = "取消注释选中行 (Ctrl+K, U)" };
+        var formatDocument = new MenuItem { Header = "格式化文档 (Ctrl+K, D)" };
         var toggleBreakpoint = new MenuItem { Header = "切换断点 (F9)" };
         var toggleBookmark = new MenuItem { Header = "切换书签 (Ctrl+F2)" };
 
@@ -140,6 +145,7 @@ public partial class EditorPane : UserControl
         renameSymbol.Click += async (_, _) => await RenameSymbolAtCaretAsync();
         commentSelection.Click += (_, _) => EditorHost.CommentSelection();
         uncommentSelection.Click += (_, _) => EditorHost.UncommentSelection();
+        formatDocument.Click += (_, _) => FormatDocument();
         toggleBreakpoint.Click += (_, _) => EditorHost.ToggleBreakpointAtCaret();
         toggleBookmark.Click += (_, _) =>
         {
@@ -164,6 +170,7 @@ public partial class EditorPane : UserControl
         menu.Items.Add(new Separator());
         menu.Items.Add(commentSelection);
         menu.Items.Add(uncommentSelection);
+        menu.Items.Add(formatDocument);
         menu.Items.Add(new Separator());
         menu.Items.Add(toggleBreakpoint);
         menu.Items.Add(toggleBookmark);
@@ -182,6 +189,7 @@ public partial class EditorPane : UserControl
             renameSymbol.IsEnabled = hasTextTab;
             commentSelection.IsEnabled = hasTextTab;
             uncommentSelection.IsEnabled = hasTextTab;
+            formatDocument.IsEnabled = hasTextTab;
             toggleBreakpoint.IsEnabled = hasTextTab;
             toggleBookmark.IsEnabled = hasTextTab;
         };
@@ -209,6 +217,7 @@ public partial class EditorPane : UserControl
         EditorHost.SetDiagnostics(tab.Diagnostics);
         EditorHost.SetSyntaxTree(tab.SyntaxTree);
         EditorHost.SetCaret(line, col);
+        RefreshNavigationBar();
     }
 
     /// <summary>关闭脏标签的三态确认（保存/不保存/取消）。返回 true 表示可继续关闭。</summary>
@@ -247,10 +256,10 @@ public partial class EditorPane : UserControl
             return;
         }
 
-        // Ctrl+K,C / Ctrl+K,U 注释/取消注释（VS 和弦键）
-        if (_commentChordPending)
+        // Ctrl+K,C / Ctrl+K,U / Ctrl+K,D（VS 和弦键：注释/取消注释/格式化）
+        if (_chordPending)
         {
-            _commentChordPending = false;
+            _chordPending = false;
             if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
             {
                 EditorHost.CommentSelection();
@@ -263,11 +272,17 @@ public partial class EditorPane : UserControl
                 e.Handled = true;
                 return;
             }
+            if (e.Key == Key.D && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                FormatDocument();
+                e.Handled = true;
+                return;
+            }
         }
 
         if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
         {
-            _commentChordPending = true;
+            _chordPending = true;
             e.Handled = true;
         }
         else if (e.Key == Key.Space && (e.KeyModifiers & KeyModifiers.Control) != 0)
@@ -307,6 +322,152 @@ public partial class EditorPane : UserControl
         }
     }
 
+    private void OnEditorPreviewKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && TryExpandSnippetAtCaret())
+            e.Handled = true;
+    }
+
+    /// <summary>Tab 代码片段展开：光标前为片段缩写时用模板替换并定位 $0。</summary>
+    private bool TryExpandSnippetAtCaret()
+    {
+        var tab = EditorTabs?.ActiveTab;
+        if (tab is not { IsVirtual: false, IsDesigner: false }) return false;
+
+        var text = EditorHost.GetText();
+        var caret = EditorHost.Editor.TextArea.Caret.Offset;
+        if (!SnippetService.TryExpand(text, caret, out var expansion) || expansion == null)
+            return false;
+
+        _completionWindow?.Close();
+        EditorHost.ReplaceRange(expansion.StartOffset, expansion.Length, expansion.Replacement, expansion.CaretOffset);
+        MainViewModel.Shared?.StatusBar.StatusText = $"已展开代码片段：{expansion.Title}";
+        return true;
+    }
+
+    /// <summary>格式化当前文档（Ctrl+K, D / 菜单）。</summary>
+    public void FormatDocument()
+    {
+        var tab = EditorTabs?.ActiveTab;
+        if (tab is not { IsVirtual: false, IsDesigner: false }) return;
+
+        var original = EditorHost.GetText();
+        var formatted = CodeFormatter.Format(original);
+        if (string.Equals(original, formatted, StringComparison.Ordinal))
+        {
+            MainViewModel.Shared?.StatusBar.StatusText = "格式化：文档已符合格式";
+            return;
+        }
+
+        EditorHost.ReplaceDocumentText(formatted);
+        MainViewModel.Shared?.StatusBar.StatusText = "已格式化文档";
+    }
+
+    // ─── 导航栏（类型 / 成员下拉）───
+
+    private void RefreshNavigationBar()
+    {
+        if (NavigationBar == null || NavTypeBox == null || NavMemberBox == null) return;
+        var tab = EditorTabs?.ActiveTab;
+        var isText = tab is { IsVirtual: false, IsDesigner: false };
+        NavigationBar.IsVisible = isText;
+        if (!isText)
+        {
+            _navTypes = Array.Empty<NavigationTypeItem>();
+            _syncingNav = true;
+            try
+            {
+                NavTypeBox.ItemsSource = _navTypes;
+                NavTypeBox.SelectedIndex = -1;
+                NavMemberBox.ItemsSource = Array.Empty<NavigationMemberItem>();
+                NavMemberBox.SelectedIndex = -1;
+            }
+            finally
+            {
+                _syncingNav = false;
+            }
+            return;
+        }
+
+        _navTypes = NavigationBarService.Build(tab!.Content, tab.FilePath);
+        _syncingNav = true;
+        try
+        {
+            NavTypeBox.ItemsSource = _navTypes;
+            if (_navTypes.Count == 0)
+            {
+                NavTypeBox.SelectedIndex = -1;
+                NavMemberBox.ItemsSource = Array.Empty<NavigationMemberItem>();
+                NavMemberBox.SelectedIndex = -1;
+                return;
+            }
+
+            var line = EditorHost.GetCaretLine();
+            var activeType = NavigationBarService.FindActiveType(_navTypes, line);
+            NavTypeBox.SelectedItem = activeType;
+            NavMemberBox.ItemsSource = activeType?.Members ?? Array.Empty<NavigationMemberItem>();
+            NavMemberBox.SelectedItem = NavigationBarService.FindActiveMember(activeType, line);
+        }
+        finally
+        {
+            _syncingNav = false;
+        }
+    }
+
+    private void UpdateNavigationSelection()
+    {
+        if (_syncingNav || _navTypes.Count == 0 || NavTypeBox == null || NavMemberBox == null) return;
+        _syncingNav = true;
+        try
+        {
+            var line = EditorHost.GetCaretLine();
+            var activeType = NavigationBarService.FindActiveType(_navTypes, line);
+            if (!ReferenceEquals(NavTypeBox.SelectedItem, activeType))
+            {
+                NavTypeBox.SelectedItem = activeType;
+                NavMemberBox.ItemsSource = activeType?.Members ?? Array.Empty<NavigationMemberItem>();
+            }
+            NavMemberBox.SelectedItem = NavigationBarService.FindActiveMember(activeType, line);
+        }
+        finally
+        {
+            _syncingNav = false;
+        }
+    }
+
+    private void OnNavTypeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingNav) return;
+        if (NavTypeBox?.SelectedItem is not NavigationTypeItem type) return;
+
+        _syncingNav = true;
+        try
+        {
+            NavMemberBox.ItemsSource = type.Members;
+            NavMemberBox.SelectedItem = NavigationBarService.FindActiveMember(type, EditorHost.GetCaretLine());
+        }
+        finally
+        {
+            _syncingNav = false;
+        }
+        NavigateNavigationTarget(type.Line, type.Column);
+    }
+
+    private void OnNavMemberSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingNav) return;
+        if (NavMemberBox?.SelectedItem is NavigationMemberItem member)
+            NavigateNavigationTarget(member.Line, member.Column);
+    }
+
+    private void NavigateNavigationTarget(int line, int column)
+    {
+        if (EditorTabs?.ActiveTab is not { IsVirtual: false, IsDesigner: false }) return;
+        if (line <= 0) return;
+        EditorHost.SetCaret(line, column);
+        EditorHost.Focus();
+    }
+
     private void OnEditorTextEntered(object? sender, TextInputEventArgs e)
     {
         if (string.IsNullOrEmpty(e.Text)) return;
@@ -320,6 +481,13 @@ public partial class EditorPane : UserControl
         // M5c：输入标识符字符自动弹补全；已开窗则重算候选（保证局部变量等新候选能出现）
         if (IsIdentifierStart(e.Text[0]))
         {
+            // 输入恰好是代码片段缩写时关闭补全弹窗，保证随后 Tab 展开片段而不是接受补全项。
+            var prefix = ExtractPrefix(EditorHost.GetText(), EditorHost.Editor.TextArea.Caret.Offset);
+            if (SnippetService.IsShortcut(prefix))
+            {
+                _completionWindow?.Close();
+                return;
+            }
             if (_completionWindow == null)
                 ShowCompletion();
             else
@@ -788,6 +956,7 @@ public partial class EditorPane : UserControl
             EmptyStatePanel.IsVisible = false;
             DesignerPanel.Content = GetOrCreateDesignerView(tab.FilePath);
             DesignerPanel.IsVisible = true;
+            RefreshNavigationBar();
             return;
         }
 
@@ -801,6 +970,7 @@ public partial class EditorPane : UserControl
             PropertiesDocPanel.IsVisible = true;
             EmptyStatePanel.IsVisible = false;
             _syncingEditor = false;
+            RefreshNavigationBar();
             return;
         }
 
@@ -811,6 +981,7 @@ public partial class EditorPane : UserControl
             _syncingEditor = false;
             EditorHost.LoadText("", null, null);
             EditorHost.SetSyntaxTree(null);
+            RefreshNavigationBar();
             UpdateEmptyState();
             return;
         }
@@ -822,6 +993,7 @@ public partial class EditorPane : UserControl
         // 恢复该文件的诊断波浪线 + 语义着色
         EditorHost.SetDiagnostics(tab.Diagnostics);
         EditorHost.SetSyntaxTree(tab.SyntaxTree);
+        RefreshNavigationBar();
         UpdateEmptyState();
     }
 
@@ -832,6 +1004,7 @@ public partial class EditorPane : UserControl
         if (tab == null) return;
 
         tab.Content = EditorHost.GetText();
+        RefreshNavigationBar();
         TextEdited?.Invoke(tab);
     }
 
@@ -842,6 +1015,7 @@ public partial class EditorPane : UserControl
 
         tab.CursorLine = EditorHost.GetCaretLine();
         tab.CursorColumn = EditorHost.GetCaretColumn();
+        UpdateNavigationSelection();
         CaretMoved?.Invoke(tab);
     }
 

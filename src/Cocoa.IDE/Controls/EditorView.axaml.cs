@@ -205,6 +205,47 @@ public partial class EditorView : UserControl
 
     public string GetText() => TextEditor.Text ?? "";
 
+    /// <summary>替换整个文档文本（保留当前光标行列近似位置；记入撤销栈）。</summary>
+    public void ReplaceDocumentText(string text)
+    {
+        var document = TextEditor.Document;
+        if (document == null) return;
+        var line = GetCaretLine();
+        var col = GetCaretColumn();
+        document.BeginUpdate();
+        try
+        {
+            document.Replace(0, document.TextLength, text ?? "");
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+        SetCaret(line, col);
+        TextEditor.Focus();
+    }
+
+    /// <summary>替换指定范围文本并定位光标（代码片段展开/快速修复用）。</summary>
+    public void ReplaceRange(int offset, int length, string replacement, int caretOffset)
+    {
+        var document = TextEditor.Document;
+        if (document == null) return;
+        var start = Math.Clamp(offset, 0, document.TextLength);
+        var count = Math.Clamp(length, 0, document.TextLength - start);
+        document.BeginUpdate();
+        try
+        {
+            document.Replace(start, count, replacement ?? "");
+        }
+        finally
+        {
+            document.EndUpdate();
+        }
+        TextEditor.TextArea.Caret.Offset = Math.Clamp(caretOffset, 0, document.TextLength);
+        TextEditor.TextArea.Caret.BringCaretToView();
+        TextEditor.Focus();
+    }
+
     private SearchPanel? _searchPanel;
 
     /// <summary>打开文件内查找面板（Ctrl+F）。</summary>
