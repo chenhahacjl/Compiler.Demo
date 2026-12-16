@@ -22,6 +22,9 @@ public partial class MainWindow : Window
 
     private bool _closingConfirmed;
 
+    /// <summary>当前活动标签对应的设计器（非设计器标签为 null）。</summary>
+    private Design.DesignerView? _activeDesigner;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -138,10 +141,19 @@ public partial class MainWindow : Window
         // 活动标签是设计器时，隐藏 IDE 右侧属性面板（设计器右侧自带属性/大纲）。
         Pane.ActiveDesignerChanged += designer =>
         {
+            _activeDesigner = designer;
             var showIdeProperties = designer == null && ViewPropertiesItem.IsChecked == true;
             PropertiesPanel.IsVisible = showIdeProperties;
             MainContentGrid.ColumnDefinitions[3].Width = new GridLength(showIdeProperties ? 4 : 0);
             MainContentGrid.ColumnDefinitions[4].Width = new GridLength(showIdeProperties ? 300 : 0);
+            ViewTabOrderItem.IsEnabled = designer != null;
+            ViewTabOrderItem.IsChecked = designer?.IsTabOrderMode == true;
+            if (designer != null)
+            {
+                // 点完自动退出时同步菜单勾选状态。
+                designer.TabOrderModeChanged -= OnDesignerTabOrderModeChanged;
+                designer.TabOrderModeChanged += OnDesignerTabOrderModeChanged;
+            }
         };
 
         // 输出自动滚动到底部
@@ -193,6 +205,24 @@ public partial class MainWindow : Window
     private void OpenDesignerFile(string? path)
     {
         ViewModel.EditorTabs.OpenDesigner(path ?? "Form1.Design.co");
+    }
+
+    /// <summary>视图 &gt; Tab 顺序：等价于设计器工具栏上的开关（VS WinForms 行为）。</summary>
+    private void OnToggleTabOrder(object? sender, RoutedEventArgs e)
+    {
+        if (_activeDesigner == null)
+        {
+            ViewTabOrderItem.IsChecked = false;
+            return;
+        }
+
+        _activeDesigner.ToggleTabOrderMode();
+        ViewTabOrderItem.IsChecked = _activeDesigner.IsTabOrderMode;
+    }
+
+    private void OnDesignerTabOrderModeChanged()
+    {
+        ViewTabOrderItem.IsChecked = _activeDesigner?.IsTabOrderMode == true;
     }
 
     /// <summary>设计器双击：打开 `X.co` 并定位到指定处理器函数。</summary>

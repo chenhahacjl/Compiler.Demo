@@ -60,6 +60,7 @@
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
                 <Separator />
                 <MenuItem Header="窗体设计器…" Click="OnOpenFormDesigner" />
+                <MenuItem x:Name="ViewTabOrderItem" Header="Tab 顺序" ToggleType="CheckBox" IsEnabled="False" Click="OnToggleTabOrder" />
                 <Separator />
                 <MenuItem Header="主题">
                     <MenuItem Header="深色" Command="{Binding SetThemeCommand}" CommandParameter="Dark" />

@@ -1017,6 +1017,12 @@ namespace System.UI
         /// <summary>按视觉树顺序收集可聚焦控件（Control 覆写并追加自身）。</summary>
         public virtual function CollectFocus(list: Control[], count: i32): i32
         {
+            // 不可见容器及其子树都不参与焦点遍历（与 Render/HitTest 一致）。
+            if !_visible
+            {
+                return count
+            }
+
             var c = count
             var i: i32 = 0
             while i < _children.Count

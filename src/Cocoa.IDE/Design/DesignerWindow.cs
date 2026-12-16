@@ -222,6 +222,9 @@ public sealed class DesignerView : UserControl
     /// <summary>双击控件/事件：请求打开代码文件并定位到处理器函数。</summary>
     public event Action<string, string>? CodeNavigateRequested;
 
+    /// <summary>Tab 顺序模式进入/退出（含点完自动退出），供 IDE 菜单同步勾选状态。</summary>
+    public event Action? TabOrderModeChanged;
+
     /// <summary>宿主（IDE）有真实代码编辑器：代码模式切到代码标签，而不是内嵌文本框。</summary>
     public bool ExternalCodeEditor { get; set; }
 
@@ -1135,10 +1138,20 @@ public sealed class DesignerView : UserControl
     /// <summary>当前 Tab 键焦点顺序：按 TabIndex 稳定排序，相同值保持视觉树顺序。</summary>
     private List<int> TabOrderSequence() =>
         Enumerable.Range(0, _doc.Count)
-            .Where(i => _doc[i].Kind != DesignItemKind.TextBlock && _doc[i].Focusable && _doc[i].Visible)
+            .Where(i => _doc[i].Kind != DesignItemKind.TextBlock && _doc[i].Focusable)
             .OrderBy(i => _doc[i].TabIndex)
             .ThenBy(i => i)
             .ToList();
+
+    /// <summary>当前是否处于 Tab 顺序点击模式。</summary>
+    public bool IsTabOrderMode => _tabOrderMode;
+
+    /// <summary>菜单/快捷键切换 Tab 顺序模式。</summary>
+    public void ToggleTabOrderMode()
+    {
+        if (_tabOrderMode) ExitTabOrderMode();
+        else EnterTabOrderMode();
+    }
 
     private void ToggleTabOrder()
     {
@@ -1163,9 +1176,12 @@ public sealed class DesignerView : UserControl
         _tabOrderVisited.Clear();
         _tabOrderNext = 0;
         _tabOrderUndoPushed = false;
+        if (_tabOrderButton != null && _tabOrderButton.IsChecked != true)
+            _tabOrderButton.IsChecked = true;
         UpdateHandles();
         RebuildTabBadges();
         _status.Text = $"Tab 顺序：按 Tab 键顺序依次点击控件（0/{order.Count}，Esc 退出）";
+        TabOrderModeChanged?.Invoke();
     }
 
     private void ExitTabOrderMode()
@@ -1183,6 +1199,7 @@ public sealed class DesignerView : UserControl
         UpdateHandles();
         UpdatePropertyFields();
         _status.Text = "Tab 顺序已更新（Ctrl+S 保存）";
+        TabOrderModeChanged?.Invoke();
     }
 
     /// <summary>
@@ -1192,9 +1209,9 @@ public sealed class DesignerView : UserControl
     private void AssignTabOrder(int index)
     {
         if (!_tabOrderMode || index < 0 || index >= _doc.Count) return;
-        if (_doc[index].Kind == DesignItemKind.TextBlock || !_doc[index].Focusable || !_doc[index].Visible)
+        if (_doc[index].Kind == DesignItemKind.TextBlock || !_doc[index].Focusable)
         {
-            _status.Text = "TextBlock / 不可见 / Focusable = false 的控件不参与 Tab 顺序";
+            _status.Text = "TextBlock / Focusable = false 的控件不参与 Tab 顺序";
             return;
         }
         if (_tabOrderVisited.Contains(index))

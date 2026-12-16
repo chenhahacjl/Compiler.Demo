@@ -14,6 +14,10 @@ public static class Icons
     public const string Reference = "M4 4H20V20H4Z";
     public const string File = "M6 2H15L20 7V22H6Z";
 
+    // 窗体：带标题栏和两行内容的窗口（F0 = EvenOdd，内框挖空）。
+    public const string Form =
+        "F0 M3 3H21V21H3Z M5 8H19V19H5Z M7 10H11V12H7Z M7 15H17V17H7Z";
+
     private static readonly Dictionary<string, Geometry> Cache = new();
 
     public static Geometry Get(string data)
@@ -39,6 +43,10 @@ public static class Icons
         _ => (Get(File), B("#CCCCCC", "#555555")),
     };
 
+    /// <summary>窗体节点（`X.co` 且同目录存在 `X.Design.co`）→ 窗口图标。</summary>
+    public static (Geometry Geometry, IBrush Brush) ForForm() =>
+        (Get(Form), B("#E37933", "#B85C00"));
+
     /// <summary>树节点种类 →（图标, 强调色）；源文件按扩展名区色。</summary>
     public static (Geometry Geometry, IBrush Brush) ForNode(ViewModels.NodeKind kind, string name)
     {
@@ -50,6 +58,9 @@ public static class Icons
             ViewModels.NodeKind.Folder => (Get(Folder), B("#DCDCAA", "#8A6D1B")),
             ViewModels.NodeKind.Dependencies => (Get(Folder), B("#AAAAAA", "#777777")),
             ViewModels.NodeKind.Reference => (Get(Reference), B("#4EC9B0", "#267F99")),
+            // 设计器生成文件与普通源码区分（VS 的 Designer.cs 同款思路）。
+            _ when name.EndsWith(".Design.co", StringComparison.OrdinalIgnoreCase) =>
+                (Get(File), B("#C586C0", "#AF00DB")),
             _ => ext switch
             {
                 ".co" => (Get(File), B("#E37933", "#B85C00")),

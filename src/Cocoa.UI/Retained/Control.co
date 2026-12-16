@@ -309,8 +309,14 @@ namespace System.UI
 
         public override function CollectFocus(list: Control[], count: i32): i32
         {
+            // 隐藏/禁用控件的整棵子树都不进入 Tab 焦点序列。
+            if !_visible || !_enabled
+            {
+                return count
+            }
+
             var c = count
-            if _focusable && _visible
+            if _focusable
             {
                 if c < 128
                 {

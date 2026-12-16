@@ -65,7 +65,7 @@ class ListProbe extends ListBox
     }
 }
 
-function OnProbeChanged(sender: ListBox): void
+function OnProbeChanged(sender: Object, e: EventArgs): void
 {
     let probe = sender as ListProbe
     probe.Changes = probe.Changes + 1

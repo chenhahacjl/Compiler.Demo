@@ -194,9 +194,9 @@ label.FontSize = f32(22.0)
 - 文本裁剪：所有控件文字按自身 `Bounds` 裁剪（窗口变窄/TextBox 变小时不再画到控件外），
   由 Skia canvas clip 实现；见 `RetainedTextClipTests`。
 - ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
-- `Tab` / `Shift+Tab`：循环焦点（`Window.FocusNext`）。先收集 `Focusable && Visible` 的控件，
-  再按 `TabIndex` 稳定升序排列（相同值保持视觉树顺序，与 WinForms 一致）；
-  未显式设置时默认 0，等同于原来的视觉树顺序。
+- `Tab` / `Shift+Tab`：循环焦点（`Window.FocusNext`）。先收集可见、启用且 `Focusable` 的控件
+  （隐藏/禁用控件及其子树跳过），再按 `TabIndex` 稳定升序排列
+  （相同值保持视觉树顺序，与 WinForms 一致）；未显式设置时默认 0，等同于原来的视觉树顺序。
 - 应用级快捷键：设置 `Window.KeyHandler`（`IKeyHandler.OnKey(vk)`，在 Tab 处理之后、
   焦点控件之前调用；计算器用它接管数字/运算符键）。
 - 焦点视觉：Button 绘制 `ImGuiCol.Focus` 外框；TextBox/ComboBox 使用焦点边框。
@@ -323,7 +323,8 @@ Tab 顺序（设计期）：
 
 - 工具栏「Tab 顺序」进入点击模式：画布为每个可参与控件显示 `0..N-1` 编号；
   按期望的 Tab 键顺序依次点击控件，点击顺序即最终 `TabIndex`。全部点完自动退出，`Esc` 可提前退出。
-- 只对非 `TextBlock`、`Focusable = true`、`Visible = true` 的控件编号；不参与控件保持原有值。
+- 只对非 `TextBlock`、`Focusable = true` 的控件编号；不参与控件保持原有值。
+  `Visible = false` / `Enabled = false` 的控件仍可在设计器里设置顺序，运行时按当前可见/启用状态跳过。
 - 一次模式会话的首次点击记录一次撤销（`Ctrl+Z` 整体回退）；撤销/重做会先退出该模式，模式内禁用 `Delete`。
 - 属性面板的 `TabIndex` 行可直接编辑（非负整数）；`.Design.co` 只在显式设置时生成
   `.TabIndex = n`，默认 0 不写入；新增/粘贴控件在已有显式顺序时自动续号。
@@ -417,6 +418,7 @@ namespace DesignerDemo
   - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附/Tab 顺序），缩放与状态在画布列底部。
   - 右侧为属性/事件（下划线页签）+ 文档大纲；A-Z 排序/刷新在属性头右侧。
   - 双击 `X.co`（窗体节点）进设计器；双击 `X.Design.co` 打开其生成代码文本；设计器内 F7 打开 `X.co`。
+  - 解决方案资源管理器图标区分：窗体节点为窗口图标，`.Design.co` 为紫色文件，普通源码为橙色文件。
   - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
   - 右键控件：置于顶层/底层（Z 顺序）、剪切/复制/粘贴/删除、属性；右键画布空白可粘贴。
   - 属性除 Name/Left/Top/Width/Height/Text/Items/SelectedIndex/Focusable 外，还有
@@ -425,8 +427,9 @@ namespace DesignerDemo
     Button 的 DialogResult；只写非默认值。
   - 颜色输入 `#RRGGBB` / `#AARRGGBB`（留空 = 默认），字号单位像素（留空 = 默认 15）；
     画布按实际颜色/字号预览，Ctrl+S 先提交当前字段再保存。
-  - 工具栏「Tab 顺序」：点击式设置 `TabIndex`（0 起编号徽标，点完自动退出，Esc 退出；
-    首次点击可 Ctrl+Z 整体撤销），Ctrl+S 写回 `.TabIndex`。
+  - 工具栏「Tab 顺序」/ 菜单「视图 > Tab 顺序」：点击式设置 `TabIndex`（0 起编号徽标，
+    点完自动退出，Esc 退出；首次点击可 Ctrl+Z 整体撤销），Ctrl+S 写回 `.TabIndex`；
+    设计器未打开时菜单项禁用，自动退出时菜单勾选同步清除。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -469,6 +472,7 @@ namespace DesignerDemo
 | R9 | ✅ 对话框：`ShowDialog`/`Owner`/`DialogResult`/`AcceptButton`/`CancelButton`、`Button.Click`/`DialogResult`、嵌套模态循环与宿主工厂；`ShowDialogOutcome`（WPF `bool?` 等价三态）（2026-12-10） |
 | R9.1 | ✅ 设计器补全：右键 Z 顺序（置顶/置底）、剪贴板菜单、ListBox 预览/属性、Visible/Enabled/ToolTip/Checked/MaxLength/DialogResult 属性（2026-12-11） |
 | R9.2 | ✅ 外观属性：`UIElement.Foreground/Background/FontSize`、Skia 单段字号文本、设计器颜色/字号编辑与画布预览、`.Design.co` 往返（2026-12-15） |
+| R9.3 | ✅ Tab 顺序：`Control.TabIndex` 稳定排序、设计器点击式编号（工具栏/视图菜单）、`.Design.co` 往返、隐藏/禁用控件运行时跳过（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

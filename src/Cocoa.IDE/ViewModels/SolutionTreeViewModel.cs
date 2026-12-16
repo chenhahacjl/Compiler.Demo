@@ -215,6 +215,7 @@ public partial class SolutionTreeViewModel : ObservableObject
             design.Parent = form;
             form.Children.Add(design);
             form.MarkExpandable();
+            form.MarkAsForm();
         }
     }
 
@@ -595,8 +596,8 @@ public partial class TreeNodeViewModel : ObservableObject
     public bool IsPhantom { get; }
 
     public TreeNodeViewModel? Parent { get; set; }
-    public Geometry? Icon { get; }
-    public IBrush? IconBrush { get; }
+    public Geometry? Icon { get; private set; }
+    public IBrush? IconBrush { get; private set; }
 
     [ObservableProperty]
     private bool _isExpanded;
@@ -629,6 +630,9 @@ public partial class TreeNodeViewModel : ObservableObject
 
     /// <summary>把叶子节点标记为可展开（`X.Design.co` 挂到 `X.co` 之后）。</summary>
     internal void MarkExpandable() => IsExpandable = true;
+
+    /// <summary>标记为窗体节点：换成窗口图标（与普通代码文件区分）。</summary>
+    internal void MarkAsForm() => (Icon, IconBrush) = Icons.ForForm();
 
     /// <summary>可添加引用（项目或“引用”容器节点）。</summary>
     public bool IsProjectOrDependencies => Kind is NodeKind.Project or NodeKind.Dependencies;

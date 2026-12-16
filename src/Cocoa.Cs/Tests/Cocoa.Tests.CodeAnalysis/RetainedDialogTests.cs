@@ -65,7 +65,7 @@ class ClickProbe extends Button
     }
 }
 
-function OnClicked(sender: Button): void
+function OnClicked(sender: Object, e: EventArgs): void
 {
     let probe = sender as ClickProbe
     probe.Hits = probe.Hits + 1
