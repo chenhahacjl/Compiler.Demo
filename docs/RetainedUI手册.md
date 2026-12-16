@@ -119,7 +119,7 @@ function Main(): i32
 |------|------|
 | `Window` | 根窗口：`Title/Width/Height`、`Content`、`Padding`、`Background`（继承自 `UIElement`）、`Style`、`ActiveControl/Focused/Hovered`、`CreateParams/FormBorderStyle/FormWindowState`、`KeyHandler`、`HandleInput`/`RenderTo`；渲染调度 `RenderMode`/`Invalidate`/`Update`/`Refresh`/`NeedsRender`/`MarkRendered`；对话框：`ShowDialog()`/`ShowDialog(owner)`、`DialogResult`、`Owner`、`AcceptButton`/`CancelButton`、`Close()`/`IsClosed()`；`SetFocused/ClearFocus` 为 `ActiveControl` 兼容别名 |
 | `UIElement` | 视觉树基类：`Parent/Children/Bounds/DesiredSize/Name/Visible`、`Left/Top/Width/Height`（Canvas 布局用）、`Foreground/Background`（ABGR `i32`，`0` = 主题默认/透明）、`FontSize`（像素，`0` = 默认）、`TextColor/FontHeight/DrawText`（外观绘制辅助）、`Margin/HorizontalAlignment/VerticalAlignment`、`GridRow/GridColumn/GridRowSpan/GridColumnSpan`、`Measure/Arrange/MeasureIn/ArrangeIn/Render/HitTest/CollectFocus` |
-| `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
+| `Control` | 可交互：`Focusable/IsFocused/IsHovered/IsEnabled/Focus()`、`TabIndex`（Tab 键焦点顺序，0 起）、`FindForm()`/`FindContainerControl()`（沿 Parent 链）、指针/键盘钩子 |
 | `ScrollableControl` | `Control` 派生：`AutoScroll`/`AutoScrollMinSize`/`AutoScrollPosition`（状态与失效语义，滚动执行由后续布局引擎/`ScrollViewer` 承担） |
 | `ContainerControl` | `ScrollableControl` 派生：`ActiveControl`（唯一焦点源）、`SetActiveControl`/`ClearActiveControl`、`OnActiveControlChanged` 扩展点 |
 | `Panel` | 默认容器：`DockStyle`/`Anchor` 布局（可实例化） |
@@ -194,7 +194,9 @@ label.FontSize = f32(22.0)
 - 文本裁剪：所有控件文字按自身 `Bounds` 裁剪（窗口变窄/TextBox 变小时不再画到控件外），
   由 Skia canvas clip 实现；见 `RetainedTextClipTests`。
 - ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
-- `Tab` / `Shift+Tab`：按视觉树顺序循环焦点（`Window.FocusNext`）。
+- `Tab` / `Shift+Tab`：循环焦点（`Window.FocusNext`）。先收集 `Focusable && Visible` 的控件，
+  再按 `TabIndex` 稳定升序排列（相同值保持视觉树顺序，与 WinForms 一致）；
+  未显式设置时默认 0，等同于原来的视觉树顺序。
 - 应用级快捷键：设置 `Window.KeyHandler`（`IKeyHandler.OnKey(vk)`，在 Tab 处理之后、
   焦点控件之前调用；计算器用它接管数字/运算符键）。
 - 焦点视觉：Button 绘制 `ImGuiCol.Focus` 外框；TextBox/ComboBox 使用焦点边框。
@@ -288,8 +290,8 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 
 | 类型 | 说明 |
 |------|------|
-| `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height/Background` + 控件列表、`AddItem(kind)`/`RemoveAt` |
-| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text/SelectedIndex/Foreground/Background/FontSize`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox） |
+| `DesignDocument` | 设计期文档：`Namespace/ClassName/Title/Width/Height/Background` + 控件列表、`AddItem(kind)`/`RemoveAt`、`HasExplicitTabOrder`/`NextTabIndex()` |
+| `DesignItem` | 控件快照：`Name/Kind/Left/Top/Width/Height/Text/SelectedIndex/Foreground/Background/FontSize`、`TabIndex/TabIndexSet`（`Kind`：Button/TextBlock/TextBox/CheckBox/RadioButton/ComboBox/ScrollViewer/ListBox） |
 | `DesignCodeWriter` | 生成 `Form.Design.co`（`partial class` + 控件字段 + `InitializeComponent()`；不含基类/构造函数/事件） |
 | `DesignCodeWriter.ToUserCode` | 生成用户 partial 骨架（基类 + 构造函数调用 `InitializeComponent()`），仅在文件不存在时写入 |
 | `DesignCodeReader` | 行级受限解析回读（兼容新分层格式与旧 `extends Window`/`var` 格式） |
@@ -316,6 +318,22 @@ scroll1.Content.FontSize = f32(16.0)
 ```
 
 - 设计器内 `Ctrl+S`（标签页或 `--designer` 独立窗口）会先提交当前属性文本框里的输入，再保存。
+
+Tab 顺序（设计期）：
+
+- 工具栏「Tab 顺序」进入点击模式：画布为每个可参与控件显示 `0..N-1` 编号；
+  按期望的 Tab 键顺序依次点击控件，点击顺序即最终 `TabIndex`。全部点完自动退出，`Esc` 可提前退出。
+- 只对非 `TextBlock`、`Focusable = true`、`Visible = true` 的控件编号；不参与控件保持原有值。
+- 一次模式会话的首次点击记录一次撤销（`Ctrl+Z` 整体回退）；撤销/重做会先退出该模式，模式内禁用 `Delete`。
+- 属性面板的 `TabIndex` 行可直接编辑（非负整数）；`.Design.co` 只在显式设置时生成
+  `.TabIndex = n`，默认 0 不写入；新增/粘贴控件在已有显式顺序时自动续号。
+- 运行时 `Tab/Shift+Tab` 使用同一规则，例如：
+
+```cocoa
+txtName.TabIndex = 0
+txtEmail.TabIndex = 1
+btnOK.TabIndex = 2
+```
 
 生成代码形态（P5 分层：设计器文件与用户文件分离）：
 
@@ -396,17 +414,19 @@ namespace DesignerDemo
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
 - Avalonia IDE（`src/Cocoa.IDE`）内置设计器（VS WinForms 风格）：
   - 菜单「视图 > 窗体设计器…」或 `--designer` 启动；设计器以 IDE 标签页打开。
-  - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附），缩放与状态在画布列底部。
+  - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附/Tab 顺序），缩放与状态在画布列底部。
   - 右侧为属性/事件（下划线页签）+ 文档大纲；A-Z 排序/刷新在属性头右侧。
   - 双击 `X.co`（窗体节点）进设计器；双击 `X.Design.co` 打开其生成代码文本；设计器内 F7 打开 `X.co`。
   - 双击控件生成/跳转默认事件处理器（`BtnBack_Click`），事件页双击同样有效。
   - 右键控件：置于顶层/底层（Z 顺序）、剪切/复制/粘贴/删除、属性；右键画布空白可粘贴。
   - 属性除 Name/Left/Top/Width/Height/Text/Items/SelectedIndex/Focusable 外，还有
     Background/FontSize/Foreground（窗体另有 Background）、
-    Visible/Enabled/ToolTip、CheckBox/RadioButton 的 Checked、TextBox 的 MaxLength、
+    Visible/Enabled/ToolTip、TabIndex、CheckBox/RadioButton 的 Checked、TextBox 的 MaxLength、
     Button 的 DialogResult；只写非默认值。
   - 颜色输入 `#RRGGBB` / `#AARRGGBB`（留空 = 默认），字号单位像素（留空 = 默认 15）；
     画布按实际颜色/字号预览，Ctrl+S 先提交当前字段再保存。
+  - 工具栏「Tab 顺序」：点击式设置 `TabIndex`（0 起编号徽标，点完自动退出，Esc 退出；
+    首次点击可 Ctrl+Z 整体撤销），Ctrl+S 写回 `.TabIndex`。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。

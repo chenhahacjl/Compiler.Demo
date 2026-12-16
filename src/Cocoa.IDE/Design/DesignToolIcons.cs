@@ -120,6 +120,44 @@ internal static class DesignToolIcons
         Bar(13, 2, 1, 12, Muted),
         Bar(6, 6, 4, 4, Guide));
 
+    // ─── Tab 顺序 ───
+
+    /// <summary>Tab 顺序（两个带编号的焦点框）。</summary>
+    public static Control TabOrder()
+    {
+        var one = new TextBlock
+        {
+            Text = "1",
+            FontSize = 7,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Guide,
+            Width = 6,
+            Height = 8,
+            TextAlignment = TextAlignment.Center,
+        };
+        Canvas.SetLeft(one, 2);
+        Canvas.SetTop(one, 0.5);
+
+        var two = new TextBlock
+        {
+            Text = "2",
+            FontSize = 7,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Shape,
+            Width = 6,
+            Height = 8,
+            TextAlignment = TextAlignment.Center,
+        };
+        Canvas.SetLeft(two, 9);
+        Canvas.SetTop(two, 7.5);
+
+        return Make(
+            Outline(1.5, 1.5, 6, 6, Guide, 1, 1),
+            Outline(8.5, 8.5, 6, 6, Shape, 1, 1),
+            one,
+            two);
+    }
+
     // ─── 基础绘制 ───
 
     private static Canvas Make(params Control[] children)

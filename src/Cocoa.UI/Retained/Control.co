@@ -11,10 +11,12 @@ namespace System.UI
         protected field _hovered: bool
         protected field _enabled: bool
         private field _styles: i32
+        private field _tabIndex: i32
 
         public constructor()
         {
             _focusable = true
+            _tabIndex = 0
             _focused = false
             _hovered = false
             _enabled = true
@@ -92,6 +94,19 @@ namespace System.UI
             set
             {
                 _focusable = value
+            }
+        }
+
+        /// <summary>Tab 键焦点顺序（WinForms Control.TabIndex；数字小的先获得焦点，相同值按视觉树顺序）。</summary>
+        public property TabIndex: i32
+        {
+            get
+            {
+                return _tabIndex
+            }
+            set
+            {
+                _tabIndex = value
             }
         }
 

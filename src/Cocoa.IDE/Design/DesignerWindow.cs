@@ -52,6 +52,7 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _foregroundBox = new();
     private readonly TextBox _backgroundBox = new();
     private readonly TextBox _fontSizeBox = new();
+    private readonly TextBox _tabIndexBox = new();
     private Control _foregroundEditor = null!;
     private Control _backgroundEditor = null!;
     private readonly Dictionary<TextBox, Border> _colorSwatches = new();
@@ -117,6 +118,13 @@ public sealed class DesignerView : UserControl
     private TextBlock? _sortLabel;
     private bool _showEvents;
     private readonly Dictionary<string, TextBox> _eventBoxes = new(StringComparer.OrdinalIgnoreCase);
+
+    private ToggleButton? _tabOrderButton;
+    private bool _tabOrderMode;
+    private readonly Dictionary<int, Border> _tabBadges = new();
+    private readonly HashSet<int> _tabOrderVisited = new();
+    private int _tabOrderNext;
+    private bool _tabOrderUndoPushed;
     private readonly TextBlock _formTitle = new()
     {
         VerticalAlignment = VerticalAlignment.Center,
@@ -543,13 +551,14 @@ public sealed class DesignerView : UserControl
         _foregroundBox.Watermark = "#RRGGBB 或 #AARRGGBB（留空 = 默认）";
         _backgroundBox.Watermark = "#RRGGBB 或 #AARRGGBB（留空 = 默认）";
         _fontSizeBox.Watermark = "如 15（留空 = 默认）";
+        _tabIndexBox.Watermark = "0";
         _formBackgroundBox.Watermark = "#RRGGBB（留空 = 主题 WindowBg）";
         _foregroundEditor = BuildColorEditor(_foregroundBox);
         _backgroundEditor = BuildColorEditor(_backgroundBox);
         _formBackgroundEditor = BuildColorEditor(_formBackgroundBox);
 
         // 属性编辑：回车 / 失焦即提交（VS 行为），不再需要 Apply 按钮。
-        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox })
+        foreach (var box in new[] { _nameBox, _leftBox, _topBox, _wBox, _hBox, _textBox, _selBox, _commandBox, _toolTipBox, _maxLengthBox, _dialogResultBox, _foregroundBox, _backgroundBox, _fontSizeBox, _tabIndexBox })
         {
             box.KeyDown += (_, e) =>
             {
@@ -611,6 +620,8 @@ public sealed class DesignerView : UserControl
     private void CommitPendingProperties()
     {
         if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox) return;
+        // Tab 顺序模式下属性面板可能仍停留在旧值，不能用它覆盖刚设置的顺序。
+        if (_tabOrderMode) return;
         if (_primary >= 0 && _primary < _doc.Count) ApplyProperties();
         else ApplyFormProperties();
     }
@@ -618,6 +629,33 @@ public sealed class DesignerView : UserControl
     /// <summary>F7：从设计器跳到对应窗体代码（`X.Design.co` → `X.co`）。</summary>
     private void OnDesignerKeyDown(object? sender, KeyEventArgs e)
     {
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+
+        // Tab 顺序模式：Esc 退出；撤销/重做先退出模式；禁止误删控件。
+        if (_tabOrderMode)
+        {
+            if (e.Key == Key.Escape)
+            {
+                ExitTabOrderMode();
+                e.Handled = true;
+            }
+            else if (ctrl && e.Key == Key.Z)
+            {
+                Undo();
+                e.Handled = true;
+            }
+            else if (ctrl && e.Key == Key.Y)
+            {
+                Redo();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Delete)
+            {
+                e.Handled = true;
+            }
+            return;
+        }
+
         // 设计器常用快捷键：Delete / Ctrl+Z / Ctrl+Y / 方向键微调（Shift ×10）。
         if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None)
         {
@@ -626,7 +664,6 @@ public sealed class DesignerView : UserControl
             return;
         }
 
-        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (ctrl && e.Key == Key.Z)
         {
             Undo();
@@ -905,6 +942,9 @@ public sealed class DesignerView : UserControl
         row.Children.Add(MakeSeparator());
         _snapButton = MakeToolToggle(DesignToolIcons.Snap(), "网格吸附", _snap, ToggleSnap);
         row.Children.Add(_snapButton);
+        row.Children.Add(MakeSeparator());
+        _tabOrderButton = MakeToolToggle(DesignToolIcons.TabOrder(), "Tab 顺序", false, ToggleTabOrder);
+        row.Children.Add(_tabOrderButton);
         return row;
     }
 
@@ -1020,7 +1060,13 @@ public sealed class DesignerView : UserControl
     private void Add(DesignItemKind kind)
     {
         _history.Record(_doc);
+        var hasTabOrder = _doc.HasExplicitTabOrder;
         var item = _doc.AddItem(kind);
+        if (hasTabOrder && kind != DesignItemKind.TextBlock)
+        {
+            item.TabIndex = _doc.NextTabIndex();
+            item.TabIndexSet = true;
+        }
         _primary = _doc.Count - 1;
         _selection.Clear();
         _selection.Add(_primary);
@@ -1042,6 +1088,7 @@ public sealed class DesignerView : UserControl
     /// <summary>撤销设计器操作（工具栏/菜单/Ctrl+Z 共用）。</summary>
     public void Undo()
     {
+        if (_tabOrderMode) ExitTabOrderMode();
         var prev = _history.Undo(_doc);
         if (prev == null) { _status.Text = "nothing to undo"; return; }
         Replace(prev);
@@ -1051,6 +1098,7 @@ public sealed class DesignerView : UserControl
     /// <summary>重做设计器操作（工具栏/菜单/Ctrl+Y 共用）。</summary>
     public void Redo()
     {
+        if (_tabOrderMode) ExitTabOrderMode();
         var next = _history.Redo(_doc);
         if (next == null) { _status.Text = "nothing to redo"; return; }
         Replace(next);
@@ -1080,6 +1128,151 @@ public sealed class DesignerView : UserControl
         if (_snapButton != null)
             ToolTip.SetTip(_snapButton, _snap ? "网格吸附：开" : "网格吸附：关");
         _status.Text = _snap ? "snap on" : "snap off";
+    }
+
+    // ─── Tab 顺序（VS WinForms 设计器的 View > Tab Order） ───
+
+    /// <summary>当前 Tab 键焦点顺序：按 TabIndex 稳定排序，相同值保持视觉树顺序。</summary>
+    private List<int> TabOrderSequence() =>
+        Enumerable.Range(0, _doc.Count)
+            .Where(i => _doc[i].Kind != DesignItemKind.TextBlock && _doc[i].Focusable && _doc[i].Visible)
+            .OrderBy(i => _doc[i].TabIndex)
+            .ThenBy(i => i)
+            .ToList();
+
+    private void ToggleTabOrder()
+    {
+        var wanted = _tabOrderButton?.IsChecked == true;
+        if (wanted == _tabOrderMode) return;
+        if (wanted) EnterTabOrderMode();
+        else ExitTabOrderMode();
+    }
+
+    private void EnterTabOrderMode()
+    {
+        var order = TabOrderSequence();
+        if (order.Count == 0)
+        {
+            _status.Text = "没有可设置 Tab 顺序的控件（Focusable = false 的控件不参与）";
+            if (_tabOrderButton != null)
+                _tabOrderButton.IsChecked = false;
+            return;
+        }
+
+        _tabOrderMode = true;
+        _tabOrderVisited.Clear();
+        _tabOrderNext = 0;
+        _tabOrderUndoPushed = false;
+        UpdateHandles();
+        RebuildTabBadges();
+        _status.Text = $"Tab 顺序：按 Tab 键顺序依次点击控件（0/{order.Count}，Esc 退出）";
+    }
+
+    private void ExitTabOrderMode()
+    {
+        if (!_tabOrderMode)
+        {
+            ClearTabBadges();
+            return;
+        }
+
+        _tabOrderMode = false;
+        ClearTabBadges();
+        if (_tabOrderButton != null && _tabOrderButton.IsChecked == true)
+            _tabOrderButton.IsChecked = false;
+        UpdateHandles();
+        UpdatePropertyFields();
+        _status.Text = "Tab 顺序已更新（Ctrl+S 保存）";
+    }
+
+    /// <summary>
+    /// 点击控件时把它排到下一个 Tab 位置；其余控件保持相对顺序。
+    /// 与 VS 一样，点击顺序即 Tab 顺序，全部点完自动退出。
+    /// </summary>
+    private void AssignTabOrder(int index)
+    {
+        if (!_tabOrderMode || index < 0 || index >= _doc.Count) return;
+        if (_doc[index].Kind == DesignItemKind.TextBlock || !_doc[index].Focusable || !_doc[index].Visible)
+        {
+            _status.Text = "TextBlock / 不可见 / Focusable = false 的控件不参与 Tab 顺序";
+            return;
+        }
+        if (_tabOrderVisited.Contains(index))
+        {
+            _status.Text = "该控件已设置；请点击下一个控件（Esc 退出）";
+            return;
+        }
+
+        if (!_tabOrderUndoPushed)
+        {
+            _history.Record(_doc);
+            _tabOrderUndoPushed = true;
+        }
+
+        var order = TabOrderSequence();
+        order.Remove(index);
+        order.Insert(Math.Min(_tabOrderNext, order.Count), index);
+        for (var i = 0; i < order.Count; i++)
+        {
+            var item = _doc[order[i]];
+            item.TabIndex = i;
+            item.TabIndexSet = true;
+        }
+
+        _tabOrderVisited.Add(index);
+        _tabOrderNext++;
+        RebuildTabBadges();
+
+        if (_tabOrderVisited.Count >= order.Count)
+        {
+            ExitTabOrderMode();
+            _status.Text = "Tab 顺序设置完成（Ctrl+S 保存）";
+            return;
+        }
+
+        _status.Text = $"Tab 顺序：已设置 {_tabOrderVisited.Count}/{order.Count}（Esc 退出）";
+    }
+
+    /// <summary>在画布上为每个可聚焦控件画一个编号徽标（不拦截鼠标）。</summary>
+    private void RebuildTabBadges()
+    {
+        ClearTabBadges();
+        var order = TabOrderSequence();
+        for (var pos = 0; pos < order.Count; pos++)
+        {
+            var index = order[pos];
+            var item = _doc[index];
+            var badge = new Border
+            {
+                Width = 20,
+                Height = 16,
+                Background = new SolidColorBrush(Color.Parse(pos == _tabOrderNext ? "#FFD166" : "#4C9AFF")),
+                BorderBrush = new SolidColorBrush(Color.Parse("#1E1E1E")),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                IsHitTestVisible = false,
+                Child = new TextBlock
+                {
+                    Text = pos.ToString(CultureInfo.InvariantCulture),
+                    FontSize = 10,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = Brushes.White,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            Canvas.SetLeft(badge, item.Left + 1);
+            Canvas.SetTop(badge, item.Top + 1);
+            _canvas.Children.Add(badge);
+            _tabBadges[index] = badge;
+        }
+    }
+
+    private void ClearTabBadges()
+    {
+        foreach (var badge in _tabBadges.Values)
+            _canvas.Children.Remove(badge);
+        _tabBadges.Clear();
     }
 
     private void MakeSameWidth()
@@ -1278,12 +1471,20 @@ public sealed class DesignerView : UserControl
 
         _history.Record(_doc);
         _selection.Clear();
+        var hasTabOrder = _doc.HasExplicitTabOrder || _clipboard.Any(c => c.TabIndexSet);
+        var nextTab = _doc.HasExplicitTabOrder ? _doc.NextTabIndex() : 0;
         for (var i = 0; i < _clipboard.Count; i++)
         {
             var copy = _clipboard[i].Clone();
             copy.Left += 10;
             copy.Top += 10;
             copy.Name = MakeUniqueName(copy.Name);
+            if (hasTabOrder && copy.Kind != DesignItemKind.TextBlock)
+            {
+                copy.TabIndex = nextTab;
+                copy.TabIndexSet = true;
+                nextTab++;
+            }
             _doc.Add(copy);
             _selection.Add(_doc.Count - 1);
             // 连续粘贴继续偏移，避免完全重叠。
@@ -1372,6 +1573,13 @@ public sealed class DesignerView : UserControl
             item.SelectedIndex = ParseInt(_selBox.Text, item.SelectedIndex);
             item.Command = _commandBox.Text?.Trim() ?? "";
             item.Focusable = _focusBox.IsChecked == true;
+            if (item.Kind != DesignItemKind.TextBlock)
+            {
+                var tabIndex = Math.Max(0, ParseInt(_tabIndexBox.Text, item.TabIndex));
+                if (tabIndex != item.TabIndex || item.TabIndexSet)
+                    item.TabIndexSet = true;
+                item.TabIndex = tabIndex;
+            }
             item.Visible = _visibleBox.IsChecked == true;
             item.Enabled = _enabledBox.IsChecked == true;
             item.Checked = _checkedBox.IsChecked == true;
@@ -1435,6 +1643,7 @@ public sealed class DesignerView : UserControl
         _canvas.Children.Clear();
         _borders.Clear();
         _handleSets.Clear();
+        _tabBadges.Clear();
         _guideLines.Clear();
         _marqueeActive = false;
         _marqueeRect = null;
@@ -1482,6 +1691,9 @@ public sealed class DesignerView : UserControl
         _syncing = false;
 
         UpdatePropertyFields();
+
+        if (_tabOrderMode)
+            RebuildTabBadges();
     }
 
     private void UpdatePropertyFields()
@@ -1507,6 +1719,7 @@ public sealed class DesignerView : UserControl
         _selBox.Text = item.SelectedIndex.ToString(CultureInfo.InvariantCulture);
         _commandBox.Text = item.Command;
         _focusBox.IsChecked = item.Focusable;
+        _tabIndexBox.Text = item.TabIndex.ToString(CultureInfo.InvariantCulture);
         _visibleBox.IsChecked = item.Visible;
         _enabledBox.IsChecked = item.Enabled;
         _checkedBox.IsChecked = item.Checked;
@@ -1581,6 +1794,8 @@ public sealed class DesignerView : UserControl
                     "None/OK/Cancel/Abort/Retry/Ignore/Yes/No；None 时不生成。"));
 
             rows.Add(("ToolTip", _toolTipBox, "鼠标悬停提示（生成 ToolTip）。"));
+            if (item.Kind != DesignItemKind.TextBlock)
+                rows.Add(("TabIndex", _tabIndexBox, "Tab 键焦点顺序（0 起；数字小的先获得焦点）。"));
             rows.Add(("Visible", _visibleBox, "运行时是否显示；设计画布仍会显示以便继续编辑。"));
 
             if (item.Kind != DesignItemKind.TextBlock)
@@ -2138,6 +2353,13 @@ public sealed class DesignerView : UserControl
     {
         if (!ReferenceEquals(e.Source, _canvas)) return;
 
+        // Tab 顺序模式：空白处不框选、不弹菜单，只接受点击控件设置顺序。
+        if (_tabOrderMode)
+        {
+            e.Handled = true;
+            return;
+        }
+
         var kind = e.GetCurrentPoint(_canvas).Properties.PointerUpdateKind;
         if (kind == PointerUpdateKind.RightButtonPressed)
         {
@@ -2261,6 +2483,14 @@ public sealed class DesignerView : UserControl
 
     private void OnItemPressed(int index, Control border, PointerPressedEventArgs e)
     {
+        if (_tabOrderMode)
+        {
+            if (e.GetCurrentPoint(border).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+                AssignTabOrder(index);
+            e.Handled = true;
+            return;
+        }
+
         if (e.GetCurrentPoint(border).Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
         {
             if (!_selection.Contains(index))
@@ -2448,6 +2678,20 @@ public sealed class DesignerView : UserControl
 
     private void UpdateHandles()
     {
+        // Tab 顺序模式下不显示尺寸手柄，避免与编号徽标/点击设置冲突。
+        if (_tabOrderMode)
+        {
+            foreach (var set in _handleSets.Values)
+                foreach (var handle in set)
+                    _canvas.Children.Remove(handle);
+            _handleSets.Clear();
+            if (_formSelectionRect != null)
+                _formSelectionRect.IsVisible = false;
+            foreach (var handle in _formHandles)
+                handle.IsVisible = false;
+            return;
+        }
+
         // 移除不再选中的控件手柄（保留正在拖拽的那一套，避免拖动中断）。
         var stale = _handleSets.Keys
             .Where(index => !_selection.Contains(index) && index != _resizeIndex)

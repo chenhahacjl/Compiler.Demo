@@ -667,6 +667,22 @@ namespace System.UI
                 return
             }
 
+            // TabIndex 小的先聚焦；相同值保持视觉树顺序（稳定排序，与 WinForms 一致）。
+            var sortIndex: i32 = 1
+            while sortIndex < _focusCount
+            {
+                let value = _focusList[sortIndex]
+                var insertAt = sortIndex - 1
+                while insertAt >= 0 && _focusList[insertAt].TabIndex > value.TabIndex
+                {
+                    _focusList[insertAt + 1] = _focusList[insertAt]
+                    insertAt = insertAt - 1
+                }
+
+                _focusList[insertAt + 1] = value
+                sortIndex = sortIndex + 1
+            }
+
             var index: i32 = -1
             var i: i32 = 0
             while i < _focusCount

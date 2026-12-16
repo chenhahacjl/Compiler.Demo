@@ -92,8 +92,11 @@ public static class DesignCodec
                     break;
             }
 
-            if (!item.Focusable)
+            if (!item.Focusable && item.Kind != DesignItemKind.TextBlock)
                 s.Append("        ").Append(name).Append(".Focusable = false\n");
+            if (item.TabIndexSet && item.Kind != DesignItemKind.TextBlock)
+                s.Append("        ").Append(name).Append(".TabIndex = ")
+                    .Append(item.TabIndex.ToString(CultureInfo.InvariantCulture)).Append('\n');
 
             // 设计期属性：只写非默认值，保持生成文件干净（与 WinForms 设计器一致）。
             if (!item.Visible)
@@ -286,6 +289,11 @@ public static class DesignCodec
                 else if (line.Contains(".Focusable = "))
                 {
                     current.Focusable = !string.Equals(AfterEquals(line), "false", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (line.Contains(".TabIndex = "))
+                {
+                    current.TabIndex = ParseInt(AfterEquals(line));
+                    current.TabIndexSet = true;
                 }
                 else if (line.Contains(".Visible = "))
                 {

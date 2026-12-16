@@ -67,6 +67,12 @@ public sealed class DesignItem
     /// <summary>字号（像素；0 = 主题默认 15）。</summary>
     public double FontSize { get; set; }
 
+    /// <summary>Tab 键焦点顺序（0 起；数字小的先获得焦点）。</summary>
+    public int TabIndex { get; set; }
+
+    /// <summary>是否已显式设置 TabIndex（用于 .Design.co 往返；未设置时不生成）。</summary>
+    public bool TabIndexSet { get; set; }
+
     public string TypeName => Kind switch
     {
         DesignItemKind.TextBlock => "TextBlock",
@@ -102,6 +108,8 @@ public sealed class DesignItem
             Foreground = Foreground,
             Background = Background,
             FontSize = FontSize,
+            TabIndex = TabIndex,
+            TabIndexSet = TabIndexSet,
         };
         foreach (var pair in Events)
             copy.Events[pair.Key] = pair.Value;
@@ -129,6 +137,32 @@ public sealed class DesignDocument
     public IReadOnlyList<DesignItem> Items => _items;
     public int Count => _items.Count;
     public DesignItem this[int index] => _items[index];
+
+    /// <summary>文档里是否已有显式 Tab 顺序（决定新增控件是否接着编号）。</summary>
+    public bool HasExplicitTabOrder
+    {
+        get
+        {
+            foreach (var item in _items)
+            {
+                if (item.TabIndexSet)
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>下一个可用的 TabIndex（没有显式顺序时为 0）。</summary>
+    public int NextTabIndex()
+    {
+        var max = -1;
+        foreach (var item in _items)
+        {
+            if (item.TabIndexSet && item.TabIndex > max)
+                max = item.TabIndex;
+        }
+        return max + 1;
+    }
 
     public void Clear() => _items.Clear();
 
