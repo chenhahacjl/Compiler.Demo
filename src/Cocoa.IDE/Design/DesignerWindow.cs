@@ -248,6 +248,8 @@ public sealed class DesignerView : UserControl
     private Point _formResizeStart;
 
     private const int TitleBarHeight = 28;
+    /// <summary>指针移动超过该像素距离才算拖动，避免点击选中时轻微抖动把控件挪动/吸附。</summary>
+    private const double DragThreshold = 3.0;
 
     /// <summary>自绘 ListBoxItem 容器主题：背景直连 Background 属性，选中/悬停颜色完全由设计器控制，
     /// 不受系统强调色（Fluent 默认选中色）影响。</summary>
@@ -3900,6 +3902,15 @@ public sealed class DesignerView : UserControl
 
         if (e.ClickCount == 2)
         {
+            // 双击也应确保命中的控件被选中（例如在另一个控件附近快速点击时 ClickCount 可能为 2）。
+            if (!_selection.Contains(index) || _primary != index)
+            {
+                _selection.Clear();
+                _selection.Add(index);
+                _primary = index;
+                ApplySelectionVisuals();
+                UpdatePropertyFields();
+            }
             AutoGenerateEvent(index, _doc[index].Kind);
             e.Handled = true;
             return;
@@ -3940,19 +3951,22 @@ public sealed class DesignerView : UserControl
         e.Pointer.Capture(border);
         e.Handled = true;
         ApplySelectionVisuals();
+        UpdatePropertyFields();
     }
 
     private void UpdateDrag(PointerEventArgs e)
     {
         if (_selection.Count == 0 || !_dragOrig.ContainsKey(_primary)) return;
+        var p = e.GetPosition(_canvas);
+        var dx = p.X - _dragStart.X;
+        var dy = p.Y - _dragStart.Y;
+        // 拖动阈值：点击时的轻微抖动不移动控件、不触发吸附/对齐参考线，也不污染撤销栈。
+        if (!_dragMoved && Math.Abs(dx) < DragThreshold && Math.Abs(dy) < DragThreshold) return;
         if (_primary >= 0 && _primary < _doc.Count && _doc[_primary].Dock != DesignDockStyle.None)
         {
             _status.Text = "Dock 控件由布局定位（将 Dock 设为 None 后可拖动）";
             return;
         }
-        var p = e.GetPosition(_canvas);
-        var dx = p.X - _dragStart.X;
-        var dy = p.Y - _dragStart.Y;
         var ddx = (int)Math.Round(dx);
         var ddy = (int)Math.Round(dy);
         if (_snap)

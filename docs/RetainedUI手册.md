@@ -553,6 +553,13 @@ namespace DesignerDemo
     （错误、断点、书签、查找结果、转到定义、转到行均记录来源，Alt+Left / Alt+Right 后退/前进）；
     新增「转到行…」（Ctrl+G）；状态栏显示当前 Debug/Release 配置。
     回归：`RetainedR917IdeTests`（导航历史、搜索单项替换与过期校验、快速打开最近加权、监视表达式编辑）。
+  - R9.18 设计器命中修复（IDE 侧）：Avalonia 默认按实际绘制像素命中自定义绘制控件，
+    设计器预览中 TextBlock 空白区、CheckBox/RadioButton 文字右侧、GroupBox 内容区、
+    Slider 下半部等未绘制区域会漏掉点击（表现为控件难选/点了不选中或误点到下层）。
+    `DesignItemPreview` 实现 `ICustomHitTest`，整个预览矩形都参与命中；单击选中立即
+    刷新属性面板；双击未选中控件也会先选中再打开事件；拖动加入 3px 阈值，避免点击
+    抖动移动控件、触发吸附参考线或污染撤销栈。
+    回归：`RetainedR918DesignerHitTests`（预览整块矩形命中边界与 ICustomHitTest 行为）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -610,6 +617,7 @@ namespace DesignerDemo
 | R9.15 | ✅ 设计器体验升级：工具箱分组/折叠/搜索、新控件与属性接入模型/编解码/预览/图标/代码生成、ContextMenuStrip 绑定、智能对齐与等间距参考线、TabControl 页签管理、撤销重做去重与事件/代码同步（2026-12-16） |
 | R9.16 | ✅ IDE 日常开发体验：断点列表/启用禁用/条件断点、监视窗口、Debug/Release 配置、启动参数持久化与传递、项目引用与多项目启动/调试、全局查找替换、书签、快速打开（2026-12-16） |
 | R9.17 | ✅ IDE 日常体验打磨：编辑器右键菜单、监视/断点/书签/查找结果右键菜单、查找结果单项替换、快速打开最近切换、导航历史后退/前进、转到行、状态栏配置显示（2026-12-16） |
+| R9.18 | ✅ 设计器命中修复：预览整矩形命中（`ICustomHitTest`）、单击即时刷新属性、双击先选中、拖动 3px 阈值防抖动（2026-12-16） |
 
 ## 9. 渲染调度（P2）
 

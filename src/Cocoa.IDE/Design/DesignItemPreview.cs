@@ -4,6 +4,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Rendering;
 
 namespace Cocoa.IDE.Design;
 
@@ -11,7 +12,7 @@ namespace Cocoa.IDE.Design;
 /// 设计器画布上的控件预览：按 System.UI 默认暗色主题（ImGuiStyle）近似绘制，
 /// 让设计器里的外观尽量接近 exe 运行时的样子（颜色取自 ImGuiStyle 默认值）。
 /// </summary>
-public sealed class DesignItemPreview : Control
+public sealed class DesignItemPreview : Control, ICustomHitTest
 {
     private static readonly Color TextColor = Color.FromRgb(220, 220, 220);
     private static readonly Color DisabledTextColor = Color.FromRgb(130, 130, 130);
@@ -91,6 +92,18 @@ public sealed class DesignItemPreview : Control
 
     public override void Render(DrawingContext context) =>
         RenderCore(context, Bounds.Width, Bounds.Height, null);
+
+    /// <summary>
+    /// Avalonia 默认按实际绘制像素命中自定义绘制控件：TextBlock 空白区、CheckBox/RadioButton
+    /// 文字右侧、GroupBox 内容区、Slider 下半部等没有绘制内容的位置会漏掉点击（选不中或点到下层）。
+    /// 设计器预览整个矩形都应可点击选中，这里显式覆盖为完整边界命中。
+    /// </summary>
+    bool ICustomHitTest.HitTest(Point point) => HitTestBounds(new Rect(0, 0, Bounds.Width, Bounds.Height), point);
+
+    /// <summary>预览命中判定（独立函数便于回归测试）。</summary>
+    public static bool HitTestBounds(Rect bounds, Point point) =>
+        point.X >= bounds.X && point.Y >= bounds.Y &&
+        point.X <= bounds.X + bounds.Width && point.Y <= bounds.Y + bounds.Height;
 
     /// <summary>
     /// 绘制控件预览。activeUserControls 记录递归渲染链上的 UserControl 类型，防止循环引用导致无限递归。
