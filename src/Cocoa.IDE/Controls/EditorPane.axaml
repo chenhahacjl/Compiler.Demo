@@ -28,11 +28,26 @@
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <!-- 用标签自身底色区分选中态 -->
+        <Style Selector="ListBoxItem:pointerover Border#TabChrome">
+            <Setter Property="Background" Value="{DynamicResource TabHoverBrush}" />
+        </Style>
         <Style Selector="ListBoxItem:selected Border#TabChrome">
             <Setter Property="Background" Value="{DynamicResource TabActiveBrush}" />
         </Style>
         <Style Selector="ListBoxItem:selected TextBlock#TabTitle">
             <Setter Property="Foreground" Value="{DynamicResource TabActiveTextBrush}" />
+        </Style>
+        <Style Selector="Button.tabClose">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
         </Style>
     </UserControl.Styles>
 
@@ -57,23 +72,21 @@
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Border x:Name="TabChrome"
-                                Padding="10,5"
+                                MinHeight="28"
+                                Padding="10,4"
                                 Background="{DynamicResource TabInactiveBrush}"
                                 CornerRadius="3,3,0,0"
-                                Margin="1,0"
+                                Margin="0,0,1,0"
                                 PointerPressed="OnTabPointerPressed"
                                 PointerMoved="OnTabPointerMoved"
                                 PointerReleased="OnTabPointerReleased">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <TextBlock x:Name="TabTitle" Text="{Binding FileName}" FontSize="12"
-                                           Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                           Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
                                 <TextBlock Text="●" FontSize="8" Foreground="{DynamicResource TypeBrush}"
                                            IsVisible="{Binding IsModified}"
                                            VerticalAlignment="Center" />
-                                <Button Content="✕" FontSize="9" Padding="3,0"
-                                        Background="Transparent" BorderThickness="0"
-                                        FocusAdorner="{x:Null}"
-                                        Foreground="{DynamicResource SubtleTextBrush}"
+                                <Button Classes="tabClose" Content="✕"
                                         Command="{Binding $parent[UserControl].DataContext.CloseCommand}"
                                         CommandParameter="{Binding}" />
                             </StackPanel>
@@ -88,24 +101,26 @@
                 x:Name="NavigationBar"
                 Background="{DynamicResource ChromeBrush}"
                 BorderBrush="{DynamicResource SeparatorBrush}"
-                BorderThickness="0,1,0,1"
-                Padding="6,3">
-            <StackPanel Orientation="Horizontal" Spacing="4">
+                BorderThickness="0,0,0,1"
+                Padding="8,3">
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <TextBlock Text="导航" FontSize="11" VerticalAlignment="Center"
                            Foreground="{DynamicResource SubtleTextBrush}" />
-                <ComboBox x:Name="NavTypeBox" Width="220" FontSize="11"
+                <ComboBox x:Name="NavTypeBox" Width="220" FontSize="12"
+                          Height="24" MinHeight="0" Padding="6,1"
                           SelectionChanged="OnNavTypeSelectionChanged">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <ComboBox x:Name="NavMemberBox" Width="260" FontSize="11"
+                <ComboBox x:Name="NavMemberBox" Width="260" FontSize="12"
+                          Height="24" MinHeight="0" Padding="6,1"
                           SelectionChanged="OnNavMemberSelectionChanged">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                            <TextBlock Text="{Binding DisplayName}" FontSize="12" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
@@ -120,101 +135,101 @@
                 <TextBlock Text="打开文件或解决方案开始编辑"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center"
-                           Foreground="{DynamicResource EmptyStateTextBrush}" FontSize="16" />
+                           Foreground="{DynamicResource EmptyStateTextBrush}" FontSize="15" />
             </Border>
             <!-- 项目属性页（VS 风格）：作为标签页内容覆盖编辑器 -->
             <Border x:Name="PropertiesDocPanel" Background="{DynamicResource EditorBackgroundBrush}" IsVisible="False">
                 <ScrollViewer>
-                    <StackPanel Margin="28" Spacing="10" MaxWidth="640" HorizontalAlignment="Left">
-                        <TextBlock Text="{Binding DisplayName}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                    <StackPanel Margin="24" Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
+                        <TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                         <TextBlock Text="{Binding ProjectFilePath}" FontSize="11" Foreground="{DynamicResource SubtleTextBrush}" TextWrapping="Wrap" />
-                        <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,6" />
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,4" />
 
-                        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto" >
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto">
                             <StackPanel Grid.ColumnSpan="2" Spacing="8">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="程序集名称" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="程序集名称" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding AssemblyName}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="语言" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="语言" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="输出类型" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="输出类型" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding OutputTypes}" SelectedItem="{Binding OutputType}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="后端" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="后端" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding Backends}" SelectedItem="{Binding Backend}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="目标平台" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="目标平台" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding Platforms}" SelectedItem="{Binding Platform}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="目标框架" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="目标框架" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding TargetFramework}" Width="360" Watermark="net48 / net9.0（可空）" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="目标系统" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="目标系统" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding TargetOses}" SelectedItem="{Binding TargetOs}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="配置" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="配置" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <ComboBox ItemsSource="{Binding Configurations}" SelectedItem="{Binding Configuration}" Width="360" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="输出目录" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="输出目录" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding OutputPath}" Width="360" Watermark="out" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="启动对象" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="启动对象" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding StartupObject}" Width="360" Watermark="Main（可空）" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="子系统" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="子系统" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding Subsystem}" Width="360" Watermark="console / windows（可空）" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="启动参数" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="启动参数" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <TextBox Text="{Binding StartArguments}" Width="360" Watermark="命令行参数（保存在 .coproj.user）" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="警告视为错误" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="警告视为错误" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <CheckBox IsChecked="{Binding TreatWarningsAsErrors}" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="优化" Width="150" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="优化" Width="140" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
                                     <CheckBox IsChecked="{Binding Optimize}" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
 
-                        <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,6" />
-                        <TextBlock Text="源文件模式" Foreground="{DynamicResource TextBrush}" />
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}" Margin="0,4" />
+                        <TextBlock Text="源文件模式" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
                         <ItemsControl ItemsSource="{Binding SourcePatterns}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate><TextBlock Text="{Binding}" Foreground="{DynamicResource IdentifierBrush}" FontSize="12" /></DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="引用（程序集 / 项目引用）" Foreground="{DynamicResource TextBrush}" Margin="0,6,0,0" />
+                        <TextBlock Text="引用（程序集 / 项目引用）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" Margin="0,4,0,0" />
                         <ListBox ItemsSource="{Binding References}"
                                  SelectedItem="{Binding SelectedReference, Mode=TwoWay}"
                                  MaxHeight="120"
-                                 Background="Transparent" BorderThickness="0">
+                                 Background="Transparent" BorderThickness="0" Padding="2">
                             <ListBox.ItemTemplate>
                                 <DataTemplate><TextBlock Text="{Binding}" Foreground="{DynamicResource IdentifierBrush}" FontSize="12" /></DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="添加引用…" Command="{Binding RequestAddReferenceCommand}" FontSize="12" Padding="8,2" />
-                            <Button Content="移除所选引用" Command="{Binding RequestRemoveReferenceCommand}" FontSize="12" Padding="8,2" />
+                            <Button Content="添加引用…" Command="{Binding RequestAddReferenceCommand}" FontSize="12" Padding="10,3" />
+                            <Button Content="移除所选引用" Command="{Binding RequestRemoveReferenceCommand}" FontSize="12" Padding="10,3" />
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
-                            <Button Content="保存" Command="{Binding SaveCommand}" MinWidth="90" />
-                            <Button Content="重新加载" Command="{Binding ReloadCommand}" MinWidth="90" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                            <Button Content="保存" Command="{Binding SaveCommand}" MinWidth="88" />
+                            <Button Content="重新加载" Command="{Binding ReloadCommand}" MinWidth="88" />
                             <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TypeBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>

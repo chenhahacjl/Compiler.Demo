@@ -687,17 +687,18 @@ public partial class EditorPane : UserControl
         {
             Text = snippet.Text,
             FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
-            FontSize = 12,
-            Foreground = new SolidColorBrush(Color.Parse("#DCDCDC")),
+            FontSize = IdeMetrics.BodyFontSize,
             TextWrapping = TextWrapping.NoWrap,
         };
-        var panel = new StackPanel { Spacing = 6 };
-        panel.Children.Add(new TextBlock
+        ThemeBrushes.Bind(codeBlock, TextBlock.ForegroundProperty, "TextBrush");
+        var title = new TextBlock
         {
             Text = $"查看定义  {snippet.Title}    F12 转到定义 · Esc 关闭",
-            FontSize = 11,
-            Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
-        });
+            FontSize = IdeMetrics.CaptionFontSize,
+        };
+        ThemeBrushes.Bind(title, TextBlock.ForegroundProperty, "IdentifierBrush");
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(title);
         panel.Children.Add(new ScrollViewer
         {
             MaxHeight = 240,
@@ -707,14 +708,14 @@ public partial class EditorPane : UserControl
         });
         var border = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#4C9AFF")),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(3),
             Padding = new Thickness(10, 8),
             MaxWidth = 720,
             Child = panel,
         };
+        ThemeBrushes.Bind(border, Border.BackgroundProperty, "PanelBrush");
+        ThemeBrushes.Bind(border, Border.BorderBrushProperty, "AccentBrush");
         var popup = new Popup
         {
             PlacementTarget = EditorHost.Editor.TextArea,

@@ -288,7 +288,7 @@ public sealed class DesignerView : UserControl
             Setters =
             {
                 new Setter(ListBoxItem.PaddingProperty, new Thickness(0)),
-                new Setter(ListBoxItem.MinHeightProperty, 22.0),
+                new Setter(ListBoxItem.MinHeightProperty, 24.0),
                 new Setter(ListBoxItem.HorizontalContentAlignmentProperty, Avalonia.Layout.HorizontalAlignment.Stretch),
                 new Setter(ListBoxItem.BorderThicknessProperty, new Thickness(0)),
             },
@@ -297,39 +297,55 @@ public sealed class DesignerView : UserControl
         {
             Setters =
             {
-                new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.Parse("#2E3440"))),
-                new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.Parse("#FFFFFF"))),
+                new Setter(ListBoxItem.BackgroundProperty, ThemeBrushes.Brush("InspectorRowHoverBrush")),
+                new Setter(ListBoxItem.ForegroundProperty, ThemeBrushes.Brush("TextBrush")),
             },
         });
         Styles.Add(new Style(x => x.OfType<ListBoxItem>().Class(":selected"))
         {
             Setters =
             {
-                new Setter(ListBoxItem.BackgroundProperty, new SolidColorBrush(Color.Parse("#35507A"))),
-                new Setter(ListBoxItem.ForegroundProperty, new SolidColorBrush(Color.Parse("#FFFFFF"))),
+                new Setter(ListBoxItem.BackgroundProperty, ThemeBrushes.Brush("InspectorSelectedBrush")),
+                new Setter(ListBoxItem.ForegroundProperty, ThemeBrushes.Brush("TabActiveTextBrush")),
             },
         });
 
         var root = new DockPanel();
 
-        _status.FontSize = 11;
+        _status.FontSize = IdeMetrics.CaptionFontSize;
         _status.VerticalAlignment = VerticalAlignment.Center;
-        _status.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
+        ThemeBrushes.Bind(_status, TextBlock.ForegroundProperty, "SubtleTextBrush");
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.MaxWidth = 120;
 
         // 左：工具箱（垂直铺满）。
-        var left = new DockPanel { Margin = new Thickness(8, 0, 4, 8), Width = 210 };
+        var left = new DockPanel
+        {
+            Margin = new Thickness(8, 6, 8, 8),
+        };
+        var leftHost = new Border
+        {
+            Width = 210,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = left,
+        };
+        ThemeBrushes.Bind(leftHost, Border.BackgroundProperty, "PanelBrush");
+        ThemeBrushes.Bind(leftHost, Border.BorderBrushProperty, "SeparatorBrush");
         var toolboxHeader = new TextBlock
         {
             Text = "工具箱",
-            FontSize = 12,
+            FontSize = IdeMetrics.BodyFontSize,
             FontWeight = FontWeight.SemiBold,
-            Margin = new Thickness(2, 0, 0, 4),
+            Margin = new Thickness(2, 0, 0, 6),
         };
+        ThemeBrushes.Bind(toolboxHeader, TextBlock.ForegroundProperty, "TextBrush");
         DockPanel.SetDock(toolboxHeader, Dock.Top);
         left.Children.Add(toolboxHeader);
         _toolboxSearch.Watermark = "搜索工具箱";
+        _toolboxSearch.FontSize = IdeMetrics.BodyFontSize;
+        _toolboxSearch.Height = IdeMetrics.CompactHeight;
+        _toolboxSearch.MinHeight = 0;
+        _toolboxSearch.Margin = new Thickness(0, 0, 0, 4);
         _toolboxSearch.TextChanged += (_, _) => ApplyToolboxFilter();
         DockPanel.SetDock(_toolboxSearch, Dock.Top);
         left.Children.Add(_toolboxSearch);
@@ -339,8 +355,8 @@ public sealed class DesignerView : UserControl
             if (e.Key == Key.Enter) { AddSelectedTool(); e.Handled = true; }
         };
         left.Children.Add(_toolbox);
-        DockPanel.SetDock(left, Dock.Left);
-        root.Children.Add(left);
+        DockPanel.SetDock(leftHost, Dock.Left);
+        root.Children.Add(leftHost);
 
         // 窗体外观：标题栏 + 边框 + 客户区画布（VS 设计器里 Form 的样子）。
         var titleBar = new Grid { Height = 28, Background = new SolidColorBrush(Color.Parse("#3A3A3A")) };
@@ -447,25 +463,25 @@ public sealed class DesignerView : UserControl
 
         var toolbarHost = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(4, 2, 4, 2),
+            Padding = new Thickness(6, 3, 6, 3),
             Margin = new Thickness(4, 0, 4, 0),
             Child = BuildToolbar(),
         };
+        ThemeBrushes.Bind(toolbarHost, Border.BackgroundProperty, "ChromeBrush");
+        ThemeBrushes.Bind(toolbarHost, Border.BorderBrushProperty, "SeparatorBrush");
         DockPanel.SetDock(toolbarHost, Dock.Top);
         center.Children.Add(toolbarHost);
 
         var zoomBar = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
             BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(2, 1, 2, 1),
+            Padding = new Thickness(4, 2, 4, 2),
             Margin = new Thickness(4, 0, 4, 0),
             Child = BuildZoomBar(),
         };
+        ThemeBrushes.Bind(zoomBar, Border.BackgroundProperty, "ChromeBrush");
+        ThemeBrushes.Bind(zoomBar, Border.BorderBrushProperty, "SeparatorBrush");
         DockPanel.SetDock(zoomBar, Dock.Bottom);
         center.Children.Add(zoomBar);
 
@@ -713,9 +729,9 @@ public sealed class DesignerView : UserControl
     private static TextBlock Category(string text) => new()
     {
         Text = text,
-        FontSize = 11,
+        FontSize = IdeMetrics.CaptionFontSize,
         FontWeight = FontWeight.SemiBold,
-        Foreground = new SolidColorBrush(Color.Parse("#4C9AFF")),
+        Foreground = ThemeBrushes.Brush("IdentifierBrush"),
         Margin = new Thickness(0, 8, 0, 2),
     };
 
@@ -740,20 +756,21 @@ public sealed class DesignerView : UserControl
         if (entry.IsHeader)
         {
             var collapsed = _collapsedToolboxCategories.Contains(entry.Category);
+            var headText = new TextBlock
+            {
+                Text = (collapsed ? "▸ " : "▾ ") + entry.English + " (" + entry.Chinese + ")",
+                FontSize = IdeMetrics.CaptionFontSize,
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            ThemeBrushes.Bind(headText, TextBlock.ForegroundProperty, "IdentifierBrush");
             var head = new Border
             {
                 Height = 24,
-                Background = new SolidColorBrush(Color.Parse("#252526")),
-                Padding = new Thickness(4, 0, 6, 0),
-                Child = new TextBlock
-                {
-                    Text = (collapsed ? "▸ " : "▾ ") + entry.English + " (" + entry.Chinese + ")",
-                    FontSize = 11,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
+                Padding = new Thickness(6, 0, 6, 0),
+                Child = headText,
             };
+            ThemeBrushes.Bind(head, Border.BackgroundProperty, "PanelHeaderBrush");
             head.PointerPressed += (_, e) =>
             {
                 ToggleToolboxCategory(entry.Category);
@@ -777,20 +794,21 @@ public sealed class DesignerView : UserControl
         var english = new TextBlock
         {
             Text = entry.English,
-            FontSize = 12,
+            FontSize = IdeMetrics.BodyFontSize,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
+        ThemeBrushes.Bind(english, TextBlock.ForegroundProperty, "TextBrush");
         Grid.SetColumn(english, 1);
         grid.Children.Add(english);
 
         var chinese = new TextBlock
         {
             Text = entry.Chinese,
-            FontSize = 12,
+            FontSize = IdeMetrics.CaptionFontSize,
             Margin = new Thickness(8, 0, 0, 0),
-            Foreground = new SolidColorBrush(Color.Parse("#9C9C9C")),
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
+        ThemeBrushes.Bind(chinese, TextBlock.ForegroundProperty, "SubtleTextBrush");
         Grid.SetColumn(chinese, 2);
         grid.Children.Add(chinese);
 
@@ -808,14 +826,18 @@ public sealed class DesignerView : UserControl
         }
     }
 
-    private static Control MakeSeparator() => new Border
+    private static Control MakeSeparator()
     {
-        Width = 1,
-        Height = 16,
-        Margin = new Thickness(2, 0, 2, 0),
-        Background = new SolidColorBrush(Color.Parse("#3F3F46")),
-        VerticalAlignment = VerticalAlignment.Center,
-    };
+        var separator = new Border
+        {
+            Width = 1,
+            Height = 16,
+            Margin = new Thickness(3, 0, 3, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ThemeBrushes.Bind(separator, Border.BackgroundProperty, "SeparatorBrush");
+        return separator;
+    }
 
     /// <summary>设计器工具栏：挂在画布列顶部（不横跨工具箱/属性栏）。</summary>
     private Control BuildToolbar()
@@ -862,11 +884,11 @@ public sealed class DesignerView : UserControl
                 1.25 => 3,
                 _ => 4,
             },
-            Width = 82,
+            Width = 84,
             Height = 22,
-            MinHeight = 22,
-            FontSize = 12,
-            Padding = new Thickness(7, 0, 4, 0),
+            MinHeight = 0,
+            FontSize = IdeMetrics.CaptionFontSize,
+            Padding = new Thickness(6, 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
         };
         ToolTip.SetTip(zoomBox, "设计画布缩放");
@@ -889,8 +911,9 @@ public sealed class DesignerView : UserControl
         var button = new Button
         {
             Content = icon,
-            Width = 24,
-            Height = 24,
+            Width = IdeMetrics.ToolbarButtonSize,
+            Height = IdeMetrics.ToolbarButtonSize,
+            MinHeight = 0,
             Margin = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
@@ -912,10 +935,10 @@ public sealed class DesignerView : UserControl
         {
             Text = glyph,
             FontSize = fontSize,
-            Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        ThemeBrushes.Bind(text, TextBlock.ForegroundProperty, "TextBrush");
         return MakeToolButton(text, tip, action);
     }
 
@@ -925,8 +948,9 @@ public sealed class DesignerView : UserControl
         {
             Content = icon,
             IsChecked = isChecked,
-            Width = 24,
-            Height = 24,
+            Width = IdeMetrics.ToolbarButtonSize,
+            Height = IdeMetrics.ToolbarButtonSize,
+            MinHeight = 0,
             Margin = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
@@ -945,8 +969,14 @@ public sealed class DesignerView : UserControl
 
     private Control Field(string label, TextBox box)
     {
-        var panel = new StackPanel { Spacing = 2 };
-        panel.Children.Add(new TextBlock { Text = label, FontSize = 11 });
+        var panel = new StackPanel { Spacing = 4 };
+        var labelText = new TextBlock
+        {
+            Text = label,
+            FontSize = IdeMetrics.CaptionFontSize,
+        };
+        ThemeBrushes.Bind(labelText, TextBlock.ForegroundProperty, "SubtleTextBrush");
+        panel.Children.Add(labelText);
         panel.Children.Add(box);
         box.KeyDown += (_, e) =>
         {
@@ -1926,10 +1956,10 @@ public sealed class DesignerView : UserControl
         var button = new Button
         {
             Content = content,
-            Height = 22,
-            MinHeight = 22,
+            Height = 24,
+            MinHeight = 0,
             Padding = new Thickness(6, 0, 6, 0),
-            FontSize = 11,
+            FontSize = IdeMetrics.CaptionFontSize,
             IsEnabled = enabled,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -2885,7 +2915,7 @@ public sealed class DesignerView : UserControl
     {
         var indicator = new TextBlock
         {
-            FontSize = 10,
+            FontSize = IdeMetrics.CaptionFontSize,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(4, 0, 0, 0),
         };
@@ -2909,7 +2939,7 @@ public sealed class DesignerView : UserControl
         if (codeText == null)
         {
             indicator.Text = "○";
-            indicator.Foreground = new SolidColorBrush(Color.Parse("#9C9C9C"));
+            ThemeBrushes.Bind(indicator, TextBlock.ForegroundProperty, "SubtleTextBrush");
             ToolTip.SetTip(indicator, "代码文件尚未创建：" + handler);
             return;
         }
@@ -2917,13 +2947,13 @@ public sealed class DesignerView : UserControl
         if (CodeHasHandler(codeText, handler))
         {
             indicator.Text = "✓";
-            indicator.Foreground = new SolidColorBrush(Color.Parse("#4EC9B0"));
+            ThemeBrushes.Bind(indicator, TextBlock.ForegroundProperty, "TypeBrush");
             ToolTip.SetTip(indicator, "代码中已存在处理器 " + handler);
         }
         else
         {
             indicator.Text = "缺失";
-            indicator.Foreground = new SolidColorBrush(Color.Parse("#FFD166"));
+            ThemeBrushes.Bind(indicator, TextBlock.ForegroundProperty, "InspectorLockedBrush");
             ToolTip.SetTip(indicator, "代码文件中还没有 " + handler + "，提交时会自动生成空处理器");
         }
     }
@@ -3309,15 +3339,15 @@ public sealed class DesignerView : UserControl
     {
         var swatch = new Border
         {
-            Width = 18,
-            Height = 18,
+            Width = 20,
+            Height = 20,
             Margin = new Thickness(4, 0, 0, 0),
             BorderThickness = new Thickness(1),
-            BorderBrush = new SolidColorBrush(Color.Parse("#5A5A5A")),
             CornerRadius = new CornerRadius(2),
             Background = Brushes.Transparent,
             VerticalAlignment = VerticalAlignment.Center,
         };
+        ThemeBrushes.Bind(swatch, Border.BorderBrushProperty, "SeparatorBrush");
         _colorSwatches[box] = swatch;
 
         var panel = new DockPanel { LastChildFill = true };
@@ -4404,9 +4434,12 @@ public sealed class DesignerWindow : Window
     public DesignerWindow(string? designFilePath = null)
     {
         Title = "窗体设计器 (.Design.co)";
-        Width = 1040;
-        Height = 720;
+        Width = 1120;
+        Height = 760;
+        MinWidth = 960;
+        MinHeight = 640;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = ThemeBrushes.Brush("PanelBrush");
 
         var view = new DesignerView(designFilePath);
         // 独立窗口复用与 IDE 主窗体相同的检查器：左设计器，右 300px 检查器。

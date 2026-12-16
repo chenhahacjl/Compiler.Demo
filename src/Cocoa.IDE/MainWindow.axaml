@@ -4,10 +4,65 @@
         xmlns:controls="using:Cocoa.IDE.Controls"
         x:Class="Cocoa.IDE.MainWindow"
         Title="Cocoa IDE"
-        Width="1280" Height="800"
-        MinWidth="800" MinHeight="500"
+        Width="1360" Height="860"
+        MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource EditorBackgroundBrush}">
+
+    <Window.Styles>
+        <Style Selector="Button.toolButton">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.panelToolButton">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ToggleButton.panelToolButton">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.toolbarSeparator">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Background" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.panelToolbar">
+            <Setter Property="Background" Value="{DynamicResource ChromeBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+        <Style Selector="Border.panelHeader">
+            <Setter Property="Background" Value="{DynamicResource PanelHeaderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+        <Style Selector="TextBlock.panelTitle">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Window.Styles>
 
     <Window.KeyBindings>
         <KeyBinding Gesture="Ctrl+Shift+N" Command="{Binding NewProjectCommand}" />
@@ -149,39 +204,37 @@
                 Background="{DynamicResource ChromeBrush}"
                 BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,0,0,1"
-                Padding="4,2">
-            <StackPanel Orientation="Vertical" Spacing="4">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Content="➕" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}" />
-                    <Button Content="📂" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}" />
-                    <Button Content="📁" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}" />
-                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                    <Button Content="↩" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}" />
-                    <Button Content="↪" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}" />
-                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                    <Button Content="✂" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}" />
-                    <Button Content="📋" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}" />
-                    <Button Content="📥" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}" />
-                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                    <Button Content="🔨" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}" />
-                    <Button Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
-                    <Button Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
-                    <Button Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
-                    <Border Width="1" Background="{DynamicResource SeparatorBrush}" Margin="4,2" />
-                    <TextBlock Text="配置:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
-                    <ComboBox ItemsSource="{Binding BuildConfigurations}"
-                              SelectedItem="{Binding BuildConfiguration, Mode=TwoWay}"
-                              Width="92" FontSize="12" />
-                    <Button Content="启动参数…" FontSize="11" Padding="8,2" ToolTip.Tip="编辑启动项目命令行参数"
-                            Click="OnProjectStartArguments" />
-                </StackPanel>
+                Padding="6,4">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="toolButton" Content="➕" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}" />
+                <Button Classes="toolButton" Content="📂" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}" />
+                <Button Classes="toolButton" Content="📁" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}" />
+                <Border Classes="toolbarSeparator" />
+                <Button Classes="toolButton" Content="↩" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}" />
+                <Button Classes="toolButton" Content="↪" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}" />
+                <Border Classes="toolbarSeparator" />
+                <Button Classes="toolButton" Content="✂" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}" />
+                <Button Classes="toolButton" Content="📋" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}" />
+                <Button Classes="toolButton" Content="📥" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}" />
+                <Border Classes="toolbarSeparator" />
+                <Button Classes="toolButton" Content="🔨" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}" />
+                <Button Classes="toolButton" Content="▶"  ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}" />
+                <Button Classes="toolButton" Content="🐞" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}" />
+                <Button Classes="toolButton" Content="⏹"  ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}" />
+                <Border Classes="toolbarSeparator" />
+                <TextBlock Text="配置:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="2,0" />
+                <ComboBox ItemsSource="{Binding BuildConfigurations}"
+                          SelectedItem="{Binding BuildConfiguration, Mode=TwoWay}"
+                          Width="96" Height="26" FontSize="12" />
+                <Button Content="启动参数…" FontSize="12" Padding="10,3" ToolTip.Tip="编辑启动项目命令行参数"
+                        Click="OnProjectStartArguments" />
             </StackPanel>
         </Border>
 
         <!-- ═══ ⑤ 状态栏 ═══ -->
         <Border DockPanel.Dock="Bottom"
                 Background="{DynamicResource StatusBarBrush}"
-                Padding="8,2">
+                Padding="10,3">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" Text="{Binding StatusBar.StatusText}"
                            Foreground="{DynamicResource StatusBarTextBrush}" FontSize="12" VerticalAlignment="Center" />
@@ -212,36 +265,32 @@
                         BorderBrush="{DynamicResource SeparatorBrush}"
                         BorderThickness="0,0,1,0">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top"
-                                   Text="解决方案资源管理器"
-                                   FontSize="12" FontWeight="SemiBold"
-                                   Padding="8,6" Foreground="{DynamicResource TextBrush}"
-                                   Background="{DynamicResource PanelHeaderBrush}" />
+                        <Border DockPanel.Dock="Top" Classes="panelHeader">
+                            <TextBlock Classes="panelTitle" Text="解决方案资源管理器" />
+                        </Border>
                         <!-- 工具栏 -->
-                        <Border DockPanel.Dock="Top"
-                                Background="{DynamicResource ChromeBrush}"
-                                BorderBrush="{DynamicResource SeparatorBrush}"
-                                BorderThickness="0,0,0,1"
-                                Padding="4,2">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <Button Content="⟳" FontSize="11" Padding="6,1" ToolTip.Tip="刷新" Click="OnTreeRefresh" />
-                                <Button Content="⌄" FontSize="11" Padding="6,1" ToolTip.Tip="折叠全部" Click="OnTreeCollapseAll" />
-                                <ToggleButton Content="⇄" FontSize="11" Padding="6,1" ToolTip.Tip="与活动文档同步" IsChecked="{Binding SolutionTree.AutoSync}" />
-                                <ToggleButton Content="👁" FontSize="11" Padding="6,1" ToolTip.Tip="显示所有文件" IsChecked="{Binding SolutionTree.ShowAllFiles}" />
-                                <Button Content="ⓘ" FontSize="11" Padding="6,1" ToolTip.Tip="属性" Click="OnTreeProperties" />
+                        <Border DockPanel.Dock="Top" Classes="panelToolbar">
+                            <StackPanel Orientation="Horizontal" Spacing="3">
+                                <Button Classes="panelToolButton" Content="⟳" ToolTip.Tip="刷新" Click="OnTreeRefresh" />
+                                <Button Classes="panelToolButton" Content="⌄" ToolTip.Tip="折叠全部" Click="OnTreeCollapseAll" />
+                                <ToggleButton Classes="panelToolButton" Content="⇄" ToolTip.Tip="与活动文档同步" IsChecked="{Binding SolutionTree.AutoSync}" />
+                                <ToggleButton Classes="panelToolButton" Content="👁" ToolTip.Tip="显示所有文件" IsChecked="{Binding SolutionTree.ShowAllFiles}" />
+                                <Button Classes="panelToolButton" Content="ⓘ" ToolTip.Tip="属性" Click="OnTreeProperties" />
                             </StackPanel>
                         </Border>
                         <TreeView x:Name="SolutionTree"
                                   ItemsSource="{Binding SolutionTree.RootNodes}"
                                   SelectedItem="{Binding SolutionTree.SelectedNode, Mode=TwoWay}"
                                   Background="Transparent" Foreground="{DynamicResource TextBrush}"
-                                  BorderThickness="0" Padding="4"
+                                  BorderThickness="0" Padding="6,4"
                                   SelectionChanged="OnTreeSelectionChanged"
                                   ContextRequested="OnSolutionTreeContextRequested"
                                   KeyDown="OnTreeKeyDown">
                             <TreeView.Styles>
                                 <Style Selector="TreeViewItem">
                                     <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                    <Setter Property="MinHeight" Value="24" />
+                                    <Setter Property="Padding" Value="4,2" />
                                 </Style>
                             </TreeView.Styles>
                             <!-- 菜单挂在树上：右键整行任意位置都可弹出（Opening 时按命中节点构建） -->
@@ -250,12 +299,12 @@
                             </TreeView.ContextMenu>
                             <TreeView.ItemTemplate>
                                 <TreeDataTemplate ItemsSource="{Binding Children}">
-                                    <StackPanel Orientation="Horizontal" Spacing="4"
+                                    <StackPanel Orientation="Horizontal" Spacing="5"
                                                 HorizontalAlignment="Stretch"
                                                 Background="Transparent">
                                         <PathIcon Data="{Binding Icon}" Foreground="{Binding IconBrush}"
                                                   Width="14" Height="14" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Caption}" FontSize="13" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Caption}" FontSize="12" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </TreeDataTemplate>
                             </TreeView.ItemTemplate>
@@ -292,11 +341,11 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <Button Content="复制" FontSize="11" Padding="8,2"
+                                    <Button Content="复制" FontSize="12" Padding="10,3"
                                             Command="{Binding Output.CopyCommand}" />
-                                    <Button Content="清空" FontSize="11" Padding="8,2"
+                                    <Button Content="清空" FontSize="12" Padding="10,3"
                                             Command="{Binding Output.ClearOutputCommand}" />
                                 </StackPanel>
                             </Border>
@@ -319,11 +368,11 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="8,2">
-                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                    <CheckBox Content="错误" FontSize="11" IsChecked="{Binding ErrorList.ShowErrors}" />
-                                    <CheckBox Content="警告" FontSize="11" IsChecked="{Binding ErrorList.ShowWarnings}" />
-                                    <TextBox Width="210" FontSize="11"
+                                    Padding="6,3">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <CheckBox Content="错误" FontSize="12" IsChecked="{Binding ErrorList.ShowErrors}" />
+                                    <CheckBox Content="警告" FontSize="12" IsChecked="{Binding ErrorList.ShowWarnings}" />
+                                    <TextBox Width="210" FontSize="12"
                                              Watermark="筛选消息 / 文件…"
                                              Text="{Binding ErrorList.FilterText}" />
                                 </StackPanel>
@@ -387,15 +436,15 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <CheckBox Content="异常时中断" FontSize="11"
+                                    <CheckBox Content="异常时中断" FontSize="12"
                                               IsChecked="{Binding BreakOnFirstChanceExceptions, Mode=TwoWay}"
                                               ToolTip.Tip="首次异常时在抛出点暂停（即使异常会被 catch 捕获）" />
-                                    <Button Content="跳转" FontSize="11" Padding="8,2" Click="OnBreakpointGotoClick" />
-                                    <Button Content="编辑条件…" FontSize="11" Padding="8,2" Click="OnBreakpointConditionClick" />
-                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnBreakpointRemoveClick" />
-                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnBreakpointClearClick" />
+                                    <Button Content="跳转" FontSize="12" Padding="10,3" Click="OnBreakpointGotoClick" />
+                                    <Button Content="编辑条件…" FontSize="12" Padding="10,3" Click="OnBreakpointConditionClick" />
+                                    <Button Content="删除" FontSize="12" Padding="10,3" Click="OnBreakpointRemoveClick" />
+                                    <Button Content="清空" FontSize="12" Padding="10,3" Click="OnBreakpointClearClick" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="BreakpointsListBox"
@@ -434,14 +483,14 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBox x:Name="WatchExpressionBox" Width="260" FontSize="11"
+                                    <TextBox x:Name="WatchExpressionBox" Width="260" FontSize="12"
                                              Watermark="表达式（如 i &gt; 3 或 name.Length）"
                                              KeyDown="OnWatchExpressionKeyDown" />
-                                    <Button Content="添加" FontSize="11" Padding="8,2" Click="OnWatchAddClick" />
-                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnWatchRemoveClick" />
-                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnWatchClearClick" />
+                                    <Button Content="添加" FontSize="12" Padding="10,3" Click="OnWatchAddClick" />
+                                    <Button Content="删除" FontSize="12" Padding="10,3" Click="OnWatchRemoveClick" />
+                                    <Button Content="清空" FontSize="12" Padding="10,3" Click="OnWatchClearClick" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="WatchListBox"
@@ -476,12 +525,12 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <Button Content="切换当前行" FontSize="11" Padding="8,2" Click="OnBookmarkToggleClick" />
-                                    <Button Content="跳转" FontSize="11" Padding="8,2" Click="OnBookmarkGotoClick" />
-                                    <Button Content="删除" FontSize="11" Padding="8,2" Click="OnBookmarkRemoveClick" />
-                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnBookmarkClearClick" />
+                                    <Button Content="切换当前行" FontSize="12" Padding="10,3" Click="OnBookmarkToggleClick" />
+                                    <Button Content="跳转" FontSize="12" Padding="10,3" Click="OnBookmarkGotoClick" />
+                                    <Button Content="删除" FontSize="12" Padding="10,3" Click="OnBookmarkRemoveClick" />
+                                    <Button Content="清空" FontSize="12" Padding="10,3" Click="OnBookmarkClearClick" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="BookmarksListBox"
@@ -517,31 +566,31 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
-                                <StackPanel Spacing="4">
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <TextBlock Text="查找:" FontSize="11" VerticalAlignment="Center" />
-                                        <TextBox x:Name="GlobalSearchBox" Width="190" FontSize="11"
+                                    Padding="6,3">
+                                <StackPanel Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="查找:" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBox x:Name="GlobalSearchBox" Width="190" FontSize="12"
                                                  Text="{Binding Search.SearchText, Mode=TwoWay}"
                                                  Watermark="查找内容" />
-                                        <TextBlock Text="替换:" FontSize="11" VerticalAlignment="Center" />
-                                        <TextBox x:Name="GlobalReplaceBox" Width="190" FontSize="11"
+                                        <TextBlock Text="替换:" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBox x:Name="GlobalReplaceBox" Width="190" FontSize="12"
                                                  Text="{Binding Search.ReplaceText, Mode=TwoWay}"
                                                  Watermark="替换为（可为空）" />
-                                        <TextBlock Text="范围:" FontSize="11" VerticalAlignment="Center" />
+                                        <TextBlock Text="范围:" FontSize="12" VerticalAlignment="Center" />
                                         <ComboBox ItemsSource="{Binding Search.Scopes}"
                                                   SelectedItem="{Binding Search.ScopeLabel, Mode=TwoWay}"
-                                                  Width="95" FontSize="11" />
+                                                  Width="95" FontSize="12" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <CheckBox Content="区分大小写" FontSize="11" IsChecked="{Binding Search.MatchCase, Mode=TwoWay}" />
-                                        <CheckBox Content="全词匹配" FontSize="11" IsChecked="{Binding Search.WholeWord, Mode=TwoWay}" />
-                                        <CheckBox Content="正则" FontSize="11" IsChecked="{Binding Search.UseRegex, Mode=TwoWay}" />
-                                        <Button Content="查找全部" FontSize="11" Padding="8,2" Click="OnGlobalSearchClick" />
-                                        <Button Content="替换选中" FontSize="11" Padding="8,2" Click="OnSearchResultReplaceClick" />
-                                        <Button Content="替换全部" FontSize="11" Padding="8,2" Click="OnGlobalReplaceAllClick" />
-                                        <Button Content="清除结果" FontSize="11" Padding="8,2" Click="OnGlobalSearchClearClick" />
-                                        <TextBlock Text="{Binding Search.StatusText}" FontSize="11"
+                                        <CheckBox Content="区分大小写" FontSize="12" IsChecked="{Binding Search.MatchCase, Mode=TwoWay}" />
+                                        <CheckBox Content="全词匹配" FontSize="12" IsChecked="{Binding Search.WholeWord, Mode=TwoWay}" />
+                                        <CheckBox Content="正则" FontSize="12" IsChecked="{Binding Search.UseRegex, Mode=TwoWay}" />
+                                        <Button Content="查找全部" FontSize="12" Padding="10,3" Click="OnGlobalSearchClick" />
+                                        <Button Content="替换选中" FontSize="12" Padding="10,3" Click="OnSearchResultReplaceClick" />
+                                        <Button Content="替换全部" FontSize="12" Padding="10,3" Click="OnGlobalReplaceAllClick" />
+                                        <Button Content="清除结果" FontSize="12" Padding="10,3" Click="OnGlobalSearchClearClick" />
+                                        <TextBlock Text="{Binding Search.StatusText}" FontSize="12"
                                                    Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </StackPanel>
@@ -577,15 +626,15 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBox x:Name="ImmediateInputBox" Width="360" FontSize="11"
+                                    <TextBox x:Name="ImmediateInputBox" Width="360" FontSize="12"
                                              Text="{Binding ImmediateInput, Mode=TwoWay}"
                                              Watermark="表达式（如 x + 1 或 name.Length），回车求值"
                                              KeyDown="OnImmediateKeyDown" />
-                                    <Button Content="求值" FontSize="11" Padding="8,2" Click="OnImmediateEvaluateClick" />
-                                    <Button Content="清空" FontSize="11" Padding="8,2" Click="OnImmediateClearClick" />
-                                    <TextBlock Text="在所选调用栈帧上下文求值" FontSize="11"
+                                    <Button Content="求值" FontSize="12" Padding="10,3" Click="OnImmediateEvaluateClick" />
+                                    <Button Content="清空" FontSize="12" Padding="10,3" Click="OnImmediateClearClick" />
+                                    <TextBlock Text="在所选调用栈帧上下文求值" FontSize="12"
                                                Foreground="{DynamicResource SubtleTextBrush}"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
@@ -608,9 +657,9 @@
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
-                                    Padding="4,2">
+                                    Padding="6,3">
                                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <Button Content="刷新" FontSize="11" Padding="8,2" Click="OnTodoRefreshClick" />
+                                    <Button Content="刷新" FontSize="12" Padding="10,3" Click="OnTodoRefreshClick" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="TodoListBox"

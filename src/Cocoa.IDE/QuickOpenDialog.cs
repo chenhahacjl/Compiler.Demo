@@ -32,9 +32,9 @@ public sealed class QuickOpenDialog : Window
         MinWidth = 460;
         MinHeight = 300;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = ThemeBrushes.Brush("EditorBackgroundBrush", "#1E1E1E");
+        Background = ThemeBrushes.Brush("PanelBrush");
 
-        var root = new DockPanel { Margin = new Thickness(12) };
+        var root = new DockPanel { Margin = new Thickness(IdeMetrics.DialogPadding) };
 
         _query = new TextBox
         {
@@ -48,8 +48,16 @@ public sealed class QuickOpenDialog : Window
         {
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
+            Padding = new Thickness(2),
         };
-        root.Children.Add(_list);
+        root.Children.Add(new Border
+        {
+            Background = ThemeBrushes.Brush("PanelBrush"),
+            BorderBrush = ThemeBrushes.Brush("SeparatorBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Child = _list,
+        });
         Content = root;
 
         _query.TextChanged += (_, _) => Refresh();
@@ -113,12 +121,14 @@ public sealed class ProjectPickerDialog : Window
         Width = 460;
         Height = 340;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = ThemeBrushes.Brush("EditorBackgroundBrush", "#1E1E1E");
-        var root = new DockPanel { Margin = new Thickness(14) };
+        Background = ThemeBrushes.Brush("PanelBrush");
+        var root = new DockPanel { Margin = new Thickness(IdeMetrics.DialogPadding) };
 
         var header = new TextBlock
         {
             Text = "选择要引用的类库/程序集项目：",
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
             Margin = new Thickness(0, 0, 0, 8),
         };
         DockPanel.SetDock(header, Dock.Top);
@@ -138,9 +148,18 @@ public sealed class ProjectPickerDialog : Window
         {
             ItemsSource = projects.Select(p => p.Label).ToList(),
             Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(2),
         };
         if (projects.Count > 0) _list.SelectedIndex = 0;
-        root.Children.Add(_list);
+        root.Children.Add(new Border
+        {
+            Background = ThemeBrushes.Brush("PanelBrush"),
+            BorderBrush = ThemeBrushes.Brush("SeparatorBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Child = _list,
+        });
 
         void Accept()
         {
@@ -149,9 +168,9 @@ public sealed class ProjectPickerDialog : Window
                 Close(projects[index].Path);
         }
 
-        var ok = new Button { Content = "确定", MinWidth = 86, IsDefault = true };
+        var ok = new Button { Content = "确定", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         ok.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "取消", MinWidth = 86, IsCancel = true };
+        var cancel = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancel.Click += (_, _) => Close(null);
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);

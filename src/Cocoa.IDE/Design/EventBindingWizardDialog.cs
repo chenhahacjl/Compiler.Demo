@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Cocoa.IDE;
 
 namespace Cocoa.IDE.Design;
 
@@ -21,12 +22,27 @@ public sealed class EventBindingWizardDialog : Window
     private readonly IReadOnlyList<string> _existingHandlers;
     private readonly Func<string, string> _defaultHandlerFor;
     private readonly Func<string, string, string> _bindingFor;
-    private readonly ComboBox _eventBox = new() { FontSize = 12 };
-    private readonly ComboBox _handlerChoiceBox = new() { FontSize = 12 };
-    private readonly TextBox _newHandlerBox = new() { FontSize = 12 };
-    private readonly TextBlock _eventDescription = new() { FontSize = 11, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")) };
-    private readonly TextBlock _preview = new() { FontSize = 12, FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"), TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _error = new() { FontSize = 11, Foreground = new SolidColorBrush(Color.Parse("#FF6B6B")) };
+    private readonly ComboBox _eventBox = new() { FontSize = IdeMetrics.BodyFontSize };
+    private readonly ComboBox _handlerChoiceBox = new() { FontSize = IdeMetrics.BodyFontSize };
+    private readonly TextBox _newHandlerBox = new() { FontSize = IdeMetrics.BodyFontSize };
+    private readonly TextBlock _eventDescription = new()
+    {
+        FontSize = IdeMetrics.CaptionFontSize,
+        TextWrapping = TextWrapping.Wrap,
+        Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
+    };
+    private readonly TextBlock _preview = new()
+    {
+        FontSize = IdeMetrics.BodyFontSize,
+        FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
+        Foreground = ThemeBrushes.Brush("TextBrush"),
+        TextWrapping = TextWrapping.Wrap,
+    };
+    private readonly TextBlock _error = new()
+    {
+        FontSize = IdeMetrics.CaptionFontSize,
+        Foreground = ThemeBrushes.Brush("ErrorBrush"),
+    };
     private string _lastDefaultHandler = "";
 
     public EventBindingWizardDialog(
@@ -42,42 +58,55 @@ public sealed class EventBindingWizardDialog : Window
         _bindingFor = bindingFor;
 
         Title = "事件绑定向导";
-        Width = 480;
+        Width = 500;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = ThemeBrushes.Brush("PanelBrush");
 
-        var root = new StackPanel { Margin = new Thickness(16), Spacing = 10 };
+        var root = new StackPanel
+        {
+            Margin = new Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
+        };
         root.Children.Add(new TextBlock
         {
             Text = "目标：" + targetLabel,
-            FontSize = 13,
+            FontSize = IdeMetrics.SectionFontSize,
             FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
         });
 
-        root.Children.Add(new TextBlock { Text = "事件", FontSize = 11 });
+        TextBlock FieldLabel(string text) => new()
+        {
+            Text = text,
+            FontSize = IdeMetrics.CaptionFontSize,
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
+        };
+
+        root.Children.Add(FieldLabel("事件"));
         _eventBox.ItemsSource = events.Select(e => e.Name).ToList();
         _eventBox.SelectedIndex = events.Count > 0 ? 0 : -1;
         root.Children.Add(_eventBox);
         root.Children.Add(_eventDescription);
 
-        root.Children.Add(new TextBlock { Text = "处理方式", FontSize = 11 });
+        root.Children.Add(FieldLabel("处理方式"));
         var choices = new List<string> { NewHandlerChoice };
         choices.AddRange(existingHandlers);
         _handlerChoiceBox.ItemsSource = choices;
         _handlerChoiceBox.SelectedIndex = 0;
         root.Children.Add(_handlerChoiceBox);
 
-        root.Children.Add(new TextBlock { Text = "处理器函数名", FontSize = 11 });
+        root.Children.Add(FieldLabel("处理器函数名"));
         root.Children.Add(_newHandlerBox);
 
         root.Children.Add(new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#252526")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3F3F46")),
+            Background = ThemeBrushes.Brush("EditorBackgroundBrush"),
+            BorderBrush = ThemeBrushes.Brush("SeparatorBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(8, 6),
+            Padding = new Thickness(10, 8),
             Child = _preview,
         });
         root.Children.Add(_error);
@@ -87,10 +116,11 @@ public sealed class EventBindingWizardDialog : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 4, 0, 0),
         };
-        var cancelBtn = new Button { Content = "取消", MinWidth = 80, IsCancel = true };
+        var cancelBtn = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancelBtn.Click += (_, _) => Close(null);
-        var okBtn = new Button { Content = "确定", MinWidth = 80, IsDefault = true };
+        var okBtn = new Button { Content = "确定", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         okBtn.Click += (_, _) => TryAccept();
         buttons.Children.Add(cancelBtn);
         buttons.Children.Add(okBtn);

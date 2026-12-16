@@ -57,7 +57,7 @@ public sealed class NewProjectDialog : Window
         MinWidth = 640;
         MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = ThemeBrushes.Brush("EditorBackgroundBrush", "#1E1E1E");
+        Background = ThemeBrushes.Brush("PanelBrush");
 
         _allOptions = NewProjectService.TemplateOptions;
         _categories = OrderCategories(_allOptions.Select(o => o.Category).Distinct());
@@ -67,11 +67,18 @@ public sealed class NewProjectDialog : Window
         _categoryList.SelectionChanged += (_, _) => OnCategorySelected();
 
         _detailIcon = new PathIcon { Width = 40, Height = 40, Margin = new Thickness(0, 0, 0, 10) };
-        _detailName = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        _detailName = new TextBlock
+        {
+            FontSize = 16,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+        };
         _detailDesc = new TextBlock
         {
             Margin = new Thickness(0, 6, 0, 0),
-            Foreground = ThemeBrushes.Brush("SubtleTextBrush", "#AAAAAA"),
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
             TextWrapping = TextWrapping.Wrap,
         };
 
@@ -135,18 +142,19 @@ public sealed class NewProjectDialog : Window
         // ── 页脚 ──
         _errorText = new TextBlock
         {
-            Foreground = ThemeBrushes.Brush("ErrorBrush", "#F48771"),
+            Foreground = ThemeBrushes.Brush("ErrorBrush"),
+            FontSize = IdeMetrics.CaptionFontSize,
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center,
             MaxWidth = 420,
         };
-        _backBtn = new Button { Content = "上一步", MinWidth = 90, IsVisible = false };
+        _backBtn = new Button { Content = "上一步", MinWidth = IdeMetrics.DialogButtonMinWidth, IsVisible = false };
         _backBtn.Click += (_, _) => SetStep(0);
-        _nextBtn = new Button { Content = "下一步", MinWidth = 90 };
+        _nextBtn = new Button { Content = "下一步", MinWidth = IdeMetrics.DialogButtonMinWidth };
         _nextBtn.Click += (_, _) => SetStep(1);
-        _createBtn = new Button { Content = "创建", MinWidth = 90, IsDefault = true, IsVisible = false };
+        _createBtn = new Button { Content = "创建", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true, IsVisible = false };
         _createBtn.Click += (_, _) => Create();
-        var cancelBtn = new Button { Content = "取消", MinWidth = 90 };
+        var cancelBtn = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancelBtn.Click += (_, _) => Close();
 
         var footerButtons = new StackPanel
@@ -156,17 +164,24 @@ public sealed class NewProjectDialog : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Children = { _backBtn, _nextBtn, _createBtn, cancelBtn },
         };
-        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 16, 0, 0) };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 12, 0, 0) };
         Grid.SetColumn(_errorText, 0);
         Grid.SetColumn(footerButtons, 1);
         footer.Children.Add(_errorText);
         footer.Children.Add(footerButtons);
 
-        _headerText = new TextBlock { Text = "创建新项目", FontSize = 18, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 12) };
+        _headerText = new TextBlock
+        {
+            Text = "创建新项目",
+            FontSize = 16,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
+            Margin = new Thickness(0, 0, 0, 10),
+        };
 
         var root = new Grid
         {
-            Margin = new Thickness(20),
+            Margin = new Thickness(IdeMetrics.DialogPadding),
             RowDefinitions = new RowDefinitions("Auto,*,Auto"),
         };
         Grid.SetRow(_headerText, 0);
@@ -208,6 +223,8 @@ public sealed class NewProjectDialog : Window
             var text = new TextBlock
             {
                 Text = label,
+                FontSize = IdeMetrics.BodyFontSize,
+                Foreground = ThemeBrushes.Brush("TextBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0),
             };
@@ -278,8 +295,8 @@ public sealed class NewProjectDialog : Window
             texts.Children.Add(new TextBlock
             {
                 Text = option?.Description ?? "",
-                FontSize = 11,
-                Foreground = ThemeBrushes.Brush("SubtleTextBrush", "#999999"),
+                FontSize = IdeMetrics.CaptionFontSize,
+                Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
                 TextWrapping = TextWrapping.Wrap,
             });
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, texts } };

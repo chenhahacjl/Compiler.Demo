@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Cocoa.IDE.Services;
 
 namespace Cocoa.IDE;
@@ -16,18 +18,36 @@ public sealed class AddProjectDialog : Window
     public AddProjectDialog()
     {
         Title = "新建项目";
-        Width = 440;
-        MinHeight = 300;
+        Width = 460;
+        MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = ThemeBrushes.Brush("PanelBrush");
 
         var specs = NewProjectService.LoadSpecs()
             .Where(s => s.Special != "Solution")
             .ToList();
 
-        var root = new StackPanel { Margin = new Avalonia.Thickness(18), Spacing = 10 };
-        root.Children.Add(new TextBlock { Text = "将新建项目添加到当前解决方案：" });
+        var root = new StackPanel
+        {
+            Margin = new Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
+        };
+        root.Children.Add(new TextBlock
+        {
+            Text = "将新建项目添加到当前解决方案：",
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
+        });
 
-        root.Children.Add(new TextBlock { Text = "模板", Margin = new Avalonia.Thickness(0, 6, 0, 0) });
+        TextBlock FieldLabel(string text) => new()
+        {
+            Text = text,
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
+            Margin = new Thickness(0, 4, 0, 0),
+        };
+
+        root.Children.Add(FieldLabel("模板"));
         _templates = new ComboBox
         {
             ItemsSource = specs.Select(s => s.Label).ToList(),
@@ -36,7 +56,7 @@ public sealed class AddProjectDialog : Window
         };
         root.Children.Add(_templates);
 
-        root.Children.Add(new TextBlock { Text = "后端", Margin = new Avalonia.Thickness(0, 6, 0, 0) });
+        root.Children.Add(FieldLabel("后端"));
         _backend = new ComboBox
         {
             ItemsSource = BackendLabels.ToList(),
@@ -45,7 +65,7 @@ public sealed class AddProjectDialog : Window
         };
         root.Children.Add(_backend);
 
-        root.Children.Add(new TextBlock { Text = "项目名称", Margin = new Avalonia.Thickness(0, 6, 0, 0) });
+        root.Children.Add(FieldLabel("项目名称"));
         _name = new TextBox { Watermark = "MyLibrary" };
         root.Children.Add(_name);
 
@@ -54,9 +74,9 @@ public sealed class AddProjectDialog : Window
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Avalonia.Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 12, 0, 0),
         };
-        var ok = new Button { Content = "确定", MinWidth = 86 };
+        var ok = new Button { Content = "确定", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         ok.Click += (_, _) =>
         {
             var label = _templates.SelectedItem as string;
@@ -66,7 +86,7 @@ public sealed class AddProjectDialog : Window
             var backend = _backend.SelectedIndex == 1 ? "Native" : "Managed";
             Close(new NewProjectIntoResult(spec.Key, name, backend));
         };
-        var cancel = new Button { Content = "取消", MinWidth = 86 };
+        var cancel = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancel.Click += (_, _) => Close(null);
         buttons.Children.Add(cancel);
         buttons.Children.Add(ok);

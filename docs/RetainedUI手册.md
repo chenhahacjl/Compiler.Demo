@@ -630,7 +630,13 @@ namespace DesignerDemo
     字体回退）。IDE 主窗口右侧改为共享检查器宿主：普通标签显示 IDE 只读属性/文档大纲，设计器
     标签在同一列切换为可编辑属性/事件 + 控件大纲（保留用户拖动的列宽和“视图 > 属性窗口”
     显隐状态）；独立设计器窗口复用同一 `DesignerInspectorView`，属性行/大纲/下划线页签统一
-    使用主题资源（深/浅色）。可移植包同步重建的 `System.UI.coa`/`System.UI.Skia.coa`。
+    使用主题资源（深/浅色）。IDE 全局统一视觉令牌：`IdeMetrics`/`ThemeBrushes` 统一正文 12、
+    说明 11、分区标题 14 字号与 24–26 控件/行高、面板间距与对话框按钮宽度；所有面板页签
+    （右侧属性/大纲、底部输出/调试、设计器属性/事件）统一为无底框、弱化非激活文字 +
+    强调色下划线的样式；工具栏、输入框、下拉框、复选框、树/列表、编辑器文档标签、导航栏、
+    项目属性页、全部对话框与设计器工具箱/工具栏/检查器统一使用深/浅色调色板与圆角规格，
+    代码构建界面通过动态资源绑定随主题即时切换。可移植包同步重建的
+    `System.UI.coa`/`System.UI.Skia.coa`。
     回归：`RetainedR923RuntimeTests`（滚动容器/窗口命中裁剪、布局与禁用失效/焦点清除、
     `HeadlessWindowHost` 消息循环与 DPI/`DpiChanged`、宿主逻辑↔物理↔输入换算与 DPI 切换、
     DrawList 自动扩容、`DpiScale`/`ViewScale` 换算、`Viewbox` 各 Stretch/Direction 模式

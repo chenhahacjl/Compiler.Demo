@@ -11,14 +11,15 @@
                     <SolidColorBrush x:Key="PanelBrush" Color="#252526" />
                     <SolidColorBrush x:Key="PanelHeaderBrush" Color="#333337" />
                     <SolidColorBrush x:Key="SeparatorBrush" Color="#3F3F46" />
-                    <SolidColorBrush x:Key="TextBrush" Color="#CCCCCC" />
-                    <SolidColorBrush x:Key="SubtleTextBrush" Color="#999999" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#D4D4D4" />
+                    <SolidColorBrush x:Key="SubtleTextBrush" Color="#9A9A9A" />
                     <SolidColorBrush x:Key="EditorBackgroundBrush" Color="#1E1E1E" />
                     <SolidColorBrush x:Key="EditorForegroundBrush" Color="#D4D4D4" />
                     <SolidColorBrush x:Key="EditorLineNumberBrush" Color="#858585" />
                     <SolidColorBrush x:Key="EmptyStateTextBrush" Color="#666666" />
                     <SolidColorBrush x:Key="TabActiveBrush" Color="#1E1E1E" />
-                    <SolidColorBrush x:Key="TabInactiveBrush" Color="#252526" />
+                    <SolidColorBrush x:Key="TabInactiveBrush" Color="#2D2D30" />
+                    <SolidColorBrush x:Key="TabHoverBrush" Color="#3E3E42" />
                     <SolidColorBrush x:Key="TabActiveTextBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="StatusBarBrush" Color="#007ACC" />
                     <SolidColorBrush x:Key="StatusBarTextBrush" Color="#FFFFFF" />
@@ -33,7 +34,9 @@
                     <SolidColorBrush x:Key="SyntaxOperatorBrush" Color="#D4D4D4" />
                     <SolidColorBrush x:Key="SyntaxTextBrush" Color="#DCDCDC" />
                     <SolidColorBrush x:Key="AccentBrush" Color="#007ACC" />
-                    <SolidColorBrush x:Key="ErrorBrush" Color="#E51400" />
+                    <SolidColorBrush x:Key="AccentHoverBrush" Color="#1C97EA" />
+                    <SolidColorBrush x:Key="AccentPressedBrush" Color="#006CAC" />
+                    <SolidColorBrush x:Key="ErrorBrush" Color="#F48771" />
                     <SolidColorBrush x:Key="IconDefaultBrush" Color="#CCCCCC" />
                     <SolidColorBrush x:Key="IconFolderBrush" Color="#DCDCAA" />
                     <SolidColorBrush x:Key="IconDependencyBrush" Color="#AAAAAA" />
@@ -57,7 +60,8 @@
                     <SolidColorBrush x:Key="EditorLineNumberBrush" Color="#237893" />
                     <SolidColorBrush x:Key="EmptyStateTextBrush" Color="#999999" />
                     <SolidColorBrush x:Key="TabActiveBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="TabInactiveBrush" Color="#ECECEC" />
+                    <SolidColorBrush x:Key="TabInactiveBrush" Color="#E8E8E8" />
+                    <SolidColorBrush x:Key="TabHoverBrush" Color="#DCDCDC" />
                     <SolidColorBrush x:Key="TabActiveTextBrush" Color="#000000" />
                     <SolidColorBrush x:Key="StatusBarBrush" Color="#007ACC" />
                     <SolidColorBrush x:Key="StatusBarTextBrush" Color="#FFFFFF" />
@@ -72,7 +76,9 @@
                     <SolidColorBrush x:Key="SyntaxOperatorBrush" Color="#1E1E1E" />
                     <SolidColorBrush x:Key="SyntaxTextBrush" Color="#1E1E1E" />
                     <SolidColorBrush x:Key="AccentBrush" Color="#007ACC" />
-                    <SolidColorBrush x:Key="ErrorBrush" Color="#E51400" />
+                    <SolidColorBrush x:Key="AccentHoverBrush" Color="#006CAC" />
+                    <SolidColorBrush x:Key="AccentPressedBrush" Color="#005A9E" />
+                    <SolidColorBrush x:Key="ErrorBrush" Color="#C72E2E" />
                     <SolidColorBrush x:Key="IconDefaultBrush" Color="#555555" />
                     <SolidColorBrush x:Key="IconFolderBrush" Color="#8A6D1B" />
                     <SolidColorBrush x:Key="IconDependencyBrush" Color="#777777" />
@@ -89,6 +95,107 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+
+        <!-- ═══ 全局基础样式：统一字体、字号、控件高度、圆角与颜色 ═══ -->
+        <Style Selector="Window">
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI, sans-serif" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ToggleButton">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="10,3" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="CornerRadius" Value="3" />
+        </Style>
+        <Style Selector="CheckBox">
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="RadioButton">
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Menu">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="MenuItem">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- IDE 面板页签统一样式（右侧属性/大纲、底部输出/调试面板，与设计器检查器一致）：
+             无底框/无填充，激活项浅色文字 + 主题强调色下划线，非激活项弱化文字。 -->
+        <Style Selector="TabControl">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TabItem">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="8,4,8,3" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0,0,0,2" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PART_Root"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}"
+                            CornerRadius="2">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Header}"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          FontSize="{TemplateBinding FontSize}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="TabItem:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+        <Style Selector="TabItem:selected">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="TabItem:selected:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
     </Application.Styles>
 
 </Application>

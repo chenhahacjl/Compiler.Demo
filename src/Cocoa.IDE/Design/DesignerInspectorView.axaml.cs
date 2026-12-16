@@ -210,7 +210,7 @@ public partial class DesignerInspectorView : UserControl
         {
             ColumnDefinitions = new ColumnDefinitions
             {
-                new ColumnDefinition(96, GridUnitType.Pixel),
+                new ColumnDefinition(100, GridUnitType.Pixel),
                 new ColumnDefinition(1, GridUnitType.Star),
             },
         };
@@ -218,7 +218,7 @@ public partial class DesignerInspectorView : UserControl
         var label = new TextBlock { Text = row.Name };
         label.Classes.Add("propLabel");
         row.Editor.SetValue(Grid.ColumnProperty, 1);
-        row.Editor.MinHeight = 22;
+        row.Editor.MinHeight = 24;
         grid.Children.Add(label);
         grid.Children.Add(row.Editor);
         border.Child = grid;

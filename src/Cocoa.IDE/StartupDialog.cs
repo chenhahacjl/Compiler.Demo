@@ -41,13 +41,14 @@ public sealed class StartupDialog : Window
         MinWidth = 520;
         MinHeight = 380;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = ThemeBrushes.Brush("EditorBackgroundBrush", "#1E1E1E");
+        Background = ThemeBrushes.Brush("PanelBrush");
 
         _listBox = new ListBox
         {
             ItemsSource = _entries,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
+            Padding = new Thickness(2),
         };
         _listBox.ItemTemplate = new FuncDataTemplate<RecentEntry>((entry, _) => BuildRow(entry));
         _listBox.DoubleTapped += (_, _) => OpenSelected();
@@ -58,21 +59,21 @@ public sealed class StartupDialog : Window
         {
             Text = "最近使用的项目",
             FontWeight = FontWeight.SemiBold,
-            FontSize = 13,
+            FontSize = IdeMetrics.SectionFontSize,
             Margin = new Thickness(2, 0, 0, 0),
-            Foreground = ThemeBrushes.Brush("TextBrush", "#CCCCCC"),
+            Foreground = ThemeBrushes.Brush("TextBrush"),
         };
         _summary = new TextBlock
         {
-            FontSize = 11,
+            FontSize = IdeMetrics.CaptionFontSize,
             Margin = new Thickness(2, 2, 0, 0),
-            Foreground = ThemeBrushes.Brush("SubtleTextBrush", "#999999"),
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
         _clearMissingButton = new Button
         {
             Content = "清理失效项",
-            FontSize = 11,
+            FontSize = IdeMetrics.CaptionFontSize,
             Padding = new Thickness(8, 2),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
@@ -94,16 +95,16 @@ public sealed class StartupDialog : Window
         top.Children.Add(_summary);
 
         // ── 底部操作区 ──
-        var newBtn = new Button { Content = "新建项目…", MinWidth = 110 };
+        var newBtn = new Button { Content = "新建项目…", MinWidth = 104 };
         newBtn.Click += (_, _) => CloseWith(StartupAction.NewProject);
 
-        var openSlnBtn = new Button { Content = "打开解决方案…", MinWidth = 120 };
+        var openSlnBtn = new Button { Content = "打开解决方案…", MinWidth = 112 };
         openSlnBtn.Click += (_, _) => CloseWith(StartupAction.OpenSolution);
 
-        var openFileBtn = new Button { Content = "打开文件…", MinWidth = 100 };
+        var openFileBtn = new Button { Content = "打开文件…", MinWidth = 96 };
         openFileBtn.Click += (_, _) => CloseWith(StartupAction.OpenFile);
 
-        var closeBtn = new Button { Content = "关闭", MinWidth = 80 };
+        var closeBtn = new Button { Content = "关闭", MinWidth = IdeMetrics.DialogButtonMinWidth };
         closeBtn.Click += (_, _) => Close();
 
         var buttonRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -133,14 +134,14 @@ public sealed class StartupDialog : Window
 
         var listBorder = new Border
         {
-            Background = ThemeBrushes.Brush("PanelBrush", "#252526"),
-            BorderBrush = ThemeBrushes.Brush("SeparatorBrush", "#3F3F46"),
+            Background = ThemeBrushes.Brush("PanelBrush"),
+            BorderBrush = ThemeBrushes.Brush("SeparatorBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(4),
             Child = _listBox,
         };
 
-        var root = new DockPanel { Margin = new Thickness(20) };
+        var root = new DockPanel { Margin = new Thickness(IdeMetrics.DialogPadding) };
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top);
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -205,9 +206,9 @@ public sealed class StartupDialog : Window
         var name = new TextBlock
         {
             Text = isPlaceholder ? rawPath : Path.GetFileName(rawPath),
-            FontSize = 13,
+            FontSize = IdeMetrics.BodyFontSize,
             FontWeight = FontWeight.SemiBold,
-            Foreground = ThemeBrushes.Brush("TextBrush", "#CCCCCC"),
+            Foreground = ThemeBrushes.Brush("TextBrush"),
         };
 
         var path = new TextBlock
@@ -215,10 +216,10 @@ public sealed class StartupDialog : Window
             Text = exists
                 ? rawPath
                 : (isPlaceholder ? "" : rawPath + "  （找不到）"),
-            FontSize = 11,
+            FontSize = IdeMetrics.CaptionFontSize,
             Foreground = exists
-                ? ThemeBrushes.Brush("SubtleTextBrush", "#999999")
-                : ThemeBrushes.Brush("ErrorBrush", "#E51400"),
+                ? ThemeBrushes.Brush("SubtleTextBrush")
+                : ThemeBrushes.Brush("ErrorBrush"),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
 
@@ -231,7 +232,7 @@ public sealed class StartupDialog : Window
             Text = entry.Pinned ? "📌" : "",
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = ThemeBrushes.Brush("SubtleTextBrush", "#999999"),
+            Foreground = ThemeBrushes.Brush("SubtleTextBrush"),
         };
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };

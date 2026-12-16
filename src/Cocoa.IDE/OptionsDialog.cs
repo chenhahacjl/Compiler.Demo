@@ -24,7 +24,7 @@ public sealed class OptionsDialog : Window
         MinWidth = 460;
         MinHeight = 320;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = ThemeBrushes.Brush("EditorBackgroundBrush", "#1E1E1E");
+        Background = ThemeBrushes.Brush("PanelBrush");
 
         var settings = SettingsService.Current.Settings;
 
@@ -60,16 +60,16 @@ public sealed class OptionsDialog : Window
             SettingsService.Current.Save();
         };
 
-        var okBtn = new Button { Content = "确定", MinWidth = 88, IsDefault = true };
+        var okBtn = new Button { Content = "确定", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         okBtn.Click += (_, _) => ApplyAndClose();
 
-        var cancelBtn = new Button { Content = "取消", MinWidth = 88, IsCancel = true };
+        var cancelBtn = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancelBtn.Click += (_, _) => Close(false);
 
         Content = new StackPanel
         {
-            Margin = new Thickness(24),
-            Spacing = 12,
+            Margin = new Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
             Children =
             {
                 Header("外观"),
@@ -82,9 +82,9 @@ public sealed class OptionsDialog : Window
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 10,
+                    Spacing = 8,
                     HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(0, 16, 0, 0),
+                    Margin = new Thickness(0, 12, 0, 0),
                     Children = { okBtn, cancelBtn },
                 },
             },
@@ -113,17 +113,25 @@ public sealed class OptionsDialog : Window
     {
         Text = text,
         FontWeight = FontWeight.SemiBold,
-        FontSize = 14,
-        Margin = new Thickness(0, 6, 0, 0),
+        FontSize = IdeMetrics.SectionFontSize,
+        Foreground = ThemeBrushes.Brush("TextBrush"),
+        Margin = new Thickness(0, 4, 0, 0),
     };
 
     private static Control Row(string label, Control control) => new StackPanel
     {
         Orientation = Orientation.Horizontal,
-        Spacing = 12,
+        Spacing = 10,
         Children =
         {
-            new TextBlock { Text = label, Width = 110, VerticalAlignment = VerticalAlignment.Center },
+            new TextBlock
+            {
+                Text = label,
+                Width = 110,
+                FontSize = IdeMetrics.BodyFontSize,
+                Foreground = ThemeBrushes.Brush("TextBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            },
             control,
         },
     };

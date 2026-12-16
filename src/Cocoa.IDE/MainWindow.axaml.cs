@@ -386,10 +386,12 @@ public partial class MainWindow : Window
             Width = 440,
             Height = 200,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = ThemeBrushes.Brush("PanelBrush"),
             Content = new TextBlock
             {
-                Margin = new Avalonia.Thickness(20),
-                FontSize = 13,
+                Margin = new Avalonia.Thickness(IdeMetrics.DialogPadding),
+                FontSize = IdeMetrics.BodyFontSize,
+                Foreground = ThemeBrushes.Brush("TextBrush"),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 Text = "Cocoa IDE\n\n基于 Avalonia 11 + Cocoa 编译器内核的类 Visual Studio 桌面 IDE。\n"
                        + "支持解决方案/项目管理、语法着色、实时诊断、补全/Hover/F12、构建运行。",
@@ -1951,14 +1953,25 @@ public sealed class TextInputDialog : Window
     public TextInputDialog(string title, string prompt, string? initialText = null)
     {
         Title = title;
-        Width = 380;
-        MinHeight = 140;
+        Width = 400;
+        MinHeight = 150;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12 };
+        Background = ThemeBrushes.Brush("PanelBrush");
+        var root = new StackPanel
+        {
+            Margin = new Avalonia.Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
+        };
 
-        root.Children.Add(new TextBlock { Text = prompt, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        root.Children.Add(new TextBlock
+        {
+            Text = prompt,
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
 
         _input = new TextBox { Text = initialText ?? "" };
         root.Children.Add(_input);
@@ -1969,9 +1982,9 @@ public sealed class TextInputDialog : Window
             Spacing = 8,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
         };
-        var okBtn = new Button { Content = "确定", MinWidth = 80, IsDefault = true };
+        var okBtn = new Button { Content = "确定", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         okBtn.Click += (_, _) => Close(_input.Text?.Trim());
-        var cancelBtn = new Button { Content = "取消", MinWidth = 80, IsCancel = true };
+        var cancelBtn = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancelBtn.Click += (_, _) => Close();
         KeyDown += (_, e) =>
         {
@@ -2007,11 +2020,18 @@ public sealed class ConfirmDialog : Window
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 14 };
+        Background = ThemeBrushes.Brush("PanelBrush");
+        var root = new StackPanel
+        {
+            Margin = new Avalonia.Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
+        };
 
         root.Children.Add(new TextBlock
         {
             Text = message,
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             MaxWidth = 400,
         });
@@ -2021,17 +2041,23 @@ public sealed class ConfirmDialog : Window
             Orientation = Avalonia.Layout.Orientation.Horizontal,
             Spacing = 8,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            Margin = new Avalonia.Thickness(0, 4, 0, 0),
         };
         if (showCancel)
         {
-            var cancelBtn = new Button { Content = string.IsNullOrEmpty(cancelText) ? "取消" : cancelText, MinWidth = 80 };
+            var cancelBtn = new Button
+            {
+                Content = string.IsNullOrEmpty(cancelText) ? "取消" : cancelText,
+                MinWidth = IdeMetrics.DialogButtonMinWidth,
+                IsCancel = true,
+            };
             cancelBtn.Click += (_, _) => Close(false);
             buttons.Children.Add(cancelBtn);
         }
         var confirmBtn = new Button
         {
             Content = string.IsNullOrEmpty(confirmText) ? "确定" : confirmText,
-            MinWidth = 80,
+            MinWidth = IdeMetrics.DialogButtonMinWidth,
             IsDefault = true,
         };
         confirmBtn.Click += (_, _) => Close(true);
@@ -2051,11 +2077,18 @@ public sealed class SavePromptWindow : Window
         SizeToContent = SizeToContent.Height;
         CanResize = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12 };
+        Background = ThemeBrushes.Brush("PanelBrush");
+        var root = new StackPanel
+        {
+            Margin = new Avalonia.Thickness(IdeMetrics.DialogPadding),
+            Spacing = IdeMetrics.RowSpacing,
+        };
 
         root.Children.Add(new TextBlock
         {
             Text = $"是否保存对以下文件的更改：\n{fileNames}",
+            FontSize = IdeMetrics.BodyFontSize,
+            Foreground = ThemeBrushes.Brush("TextBrush"),
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
             MaxWidth = 380
         });
@@ -2064,15 +2097,16 @@ public sealed class SavePromptWindow : Window
         {
             Orientation = Avalonia.Layout.Orientation.Horizontal,
             Spacing = 8,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            Margin = new Avalonia.Thickness(0, 4, 0, 0),
         };
 
         // Close(bool?) 会作为 ShowDialog<bool?>(owner) 的返回值
-        var saveBtn = new Button { Content = "保存", MinWidth = 80 };
+        var saveBtn = new Button { Content = "保存", MinWidth = IdeMetrics.DialogButtonMinWidth, IsDefault = true };
         saveBtn.Click += (_, _) => Close(true);
-        var dontSaveBtn = new Button { Content = "不保存", MinWidth = 80 };
+        var dontSaveBtn = new Button { Content = "不保存", MinWidth = IdeMetrics.DialogButtonMinWidth };
         dontSaveBtn.Click += (_, _) => Close(false);
-        var cancelBtn = new Button { Content = "取消", MinWidth = 80 };
+        var cancelBtn = new Button { Content = "取消", MinWidth = IdeMetrics.DialogButtonMinWidth, IsCancel = true };
         cancelBtn.Click += (_, _) => Close();
 
         buttons.Children.Add(cancelBtn);
