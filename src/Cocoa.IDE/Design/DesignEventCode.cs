@@ -24,7 +24,76 @@ public static class DesignEventCode
     public static bool HasHandler(string? code, string? handler)
     {
         if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(handler)) return false;
-        return code.Contains("function " + handler.Trim() + "(", StringComparison.Ordinal);
+        return ExtractHandlerNames(code).Contains(handler.Trim(), StringComparer.Ordinal);
+    }
+
+    /// <summary>事件处理器签名预览（向导/代码生成共用）。</summary>
+    public static string HandlerSignature(string functionName) =>
+        "private function " + functionName + "(sender: Object, e: System.UI.EventArgs): void";
+
+    /// <summary>扫描代码中的函数名（跳过注释与字符串/字符字面量），按出现顺序去重。</summary>
+    public static IReadOnlyList<string> ExtractHandlerNames(string? code)
+    {
+        var names = new List<string>();
+        if (string.IsNullOrWhiteSpace(code)) return names;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var i = 0;
+        var length = code!.Length;
+        while (i < length)
+        {
+            var c = code[i];
+            if (c == '/' && i + 1 < length && code[i + 1] == '/')
+            {
+                var lineEnd = code.IndexOf('\n', i + 2);
+                if (lineEnd < 0) break;
+                i = lineEnd + 1;
+                continue;
+            }
+            if (c == '/' && i + 1 < length && code[i + 1] == '*')
+            {
+                var blockEnd = code.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                if (blockEnd < 0) break;
+                i = blockEnd + 2;
+                continue;
+            }
+            if (c == '"' || c == '\'')
+            {
+                var quote = c;
+                i++;
+                while (i < length)
+                {
+                    if (code[i] == '\\') { i += 2; continue; }
+                    if (code[i] == quote) { i++; break; }
+                    i++;
+                }
+                continue;
+            }
+            if (c == 'f' && i + 8 <= length && string.CompareOrdinal(code, i, "function", 0, 8) == 0 &&
+                (i == 0 || (!char.IsLetterOrDigit(code[i - 1]) && code[i - 1] != '_')) &&
+                (i + 8 >= length || (!char.IsLetterOrDigit(code[i + 8]) && code[i + 8] != '_')))
+            {
+                var j = i + 8;
+                while (j < length && (code[j] == ' ' || code[j] == '\t' || code[j] == '\r' || code[j] == '\n')) j++;
+                var start = j;
+                if (j < length && (char.IsLetter(code[j]) || code[j] == '_'))
+                {
+                    j++;
+                    while (j < length && (char.IsLetterOrDigit(code[j]) || code[j] == '_')) j++;
+                    var end = j;
+                    var k = j;
+                    while (k < length && (code[k] == ' ' || code[k] == '\t' || code[k] == '\r' || code[k] == '\n')) k++;
+                    if (k < length && code[k] == '(')
+                    {
+                        var name = code.Substring(start, end - start);
+                        if (seen.Add(name)) names.Add(name);
+                    }
+                }
+                i = j;
+                continue;
+            }
+            i++;
+        }
+        return names;
     }
 
     /// <summary>查找 `class ClassName` 声明，要求类名后不是标识符字符（避免 Form1 命中 Form12）。</summary>

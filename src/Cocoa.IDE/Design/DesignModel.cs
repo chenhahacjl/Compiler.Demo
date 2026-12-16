@@ -66,6 +66,9 @@ public sealed class DesignItem
     /// <summary>父容器（Panel / GroupBox）；null 表示直接位于窗体画布上。</summary>
     public DesignItem? Parent { get; set; }
 
+    /// <summary>设计期锁定：禁止在画布上拖动/缩放/删除/对齐/分布（仅设计器使用，写入 .Design.co 注释）。</summary>
+    public bool IsLocked { get; set; }
+
     /// <summary>设计期坐标始终是相对窗体客户区的绝对坐标；容器子项写入 .Design.co 时转为相对坐标。</summary>
     public int Left { get; set; }
     public int Top { get; set; }
@@ -249,6 +252,7 @@ public sealed class DesignItem
             Kind = Kind,
             CustomType = CustomType,
             Parent = null,
+            IsLocked = IsLocked,
             Left = Left,
             Top = Top,
             Width = Width,

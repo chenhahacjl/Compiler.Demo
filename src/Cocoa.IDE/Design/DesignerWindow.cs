@@ -96,6 +96,7 @@ public sealed class DesignerView : UserControl
     private readonly Dictionary<TextBox, Border> _colorSwatches = new();
     private readonly CheckBox _focusBox = new() { Content = "Focusable", IsChecked = true };
     private readonly CheckBox _visibleBox = new() { Content = "Visible", IsChecked = true };
+    private readonly CheckBox _lockedBox = new() { Content = "Locked" };
     private readonly CheckBox _enabledBox = new() { Content = "Enabled", IsChecked = true };
     private readonly CheckBox _checkedBox = new() { Content = "Checked" };
     private readonly CheckBox _isIntegerBox = new() { Content = "IsInteger" };
@@ -128,6 +129,7 @@ public sealed class DesignerView : UserControl
     private bool _foreignFormat;
 
     private readonly TextBox _toolboxSearch = new();
+    private readonly TextBox _propSearch = new();
     private readonly ListBox _toolbox = new();
     private readonly TextBlock _propHeader = new()
     {
@@ -150,7 +152,7 @@ public sealed class DesignerView : UserControl
     private readonly TextBox _formPaddingBox = new();
     private readonly TextBox _formBackgroundBox = new();
     private Control _formBackgroundEditor = null!;
-    private bool _alphaSort = true;
+    private DesignPropertySortMode _propertySortMode = DesignPropertySortMode.Category;
     private double _zoom = 1.0;
     private LayoutTransformControl? _formScale;
     private readonly List<DesignItem> _clipboard = new();
@@ -388,16 +390,16 @@ public sealed class DesignerView : UserControl
         };
         _sortLabel = new TextBlock
         {
-            Text = "A-Z",
+            Text = DesignPropertyCatalog.ModeLabel(_propertySortMode),
             FontSize = 11,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = new SolidColorBrush(Color.Parse("#4C9AFF")),
         };
-        var sortButton = MakeHeaderButton(_sortLabel, "字母排序 / 原顺序切换", () =>
+        var sortButton = MakeHeaderButton(_sortLabel, "排序切换：分类 / A-Z / 原序", () =>
         {
-            _alphaSort = !_alphaSort;
-            _sortLabel.Foreground = new SolidColorBrush(Color.Parse(_alphaSort ? "#4C9AFF" : "#9C9C9C"));
+            _propertySortMode = DesignPropertyCatalog.NextMode(_propertySortMode);
+            _sortLabel.Text = DesignPropertyCatalog.ModeLabel(_propertySortMode);
             RefreshPropertyGrid();
         });
         propTools.Children.Add(sortButton);
@@ -416,19 +418,45 @@ public sealed class DesignerView : UserControl
         DockPanel.SetDock(headerRow, Dock.Top);
         propPanel.Children.Add(headerRow);
 
-        // 属性 / 事件：VS 风格下划线页签（不再用整块橙色填充按钮）。
+        // 属性 / 事件：VS 风格下划线页签（不再用整块橙色填充按钮）+ 事件绑定向导入口。
         _propTabProperties = MakePropTab("属性", _propTabPropertiesLabel, () => SetPropertyTab(false));
         _propTabEvents = MakePropTab("事件", _propTabEventsLabel, () => SetPropertyTab(true));
-        var propTabs = new StackPanel
+        var propTabStack = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 2,
+        };
+        propTabStack.Children.Add(_propTabProperties);
+        propTabStack.Children.Add(_propTabEvents);
+        var wizardOverride = new Button
+        {
+            Content = "绑定向导…",
+            FontSize = 10,
+            Padding = new Thickness(6, 2),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = new SolidColorBrush(Color.Parse("#9CDCFE")),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(wizardOverride, "事件绑定向导：选择事件，新建处理器或绑定到已有函数");
+        wizardOverride.Click += async (_, _) => await OpenEventBindingWizardAsync();
+        var propTabs = new DockPanel
+        {
             Margin = new Thickness(6, 4, 6, 0),
         };
-        propTabs.Children.Add(_propTabProperties);
-        propTabs.Children.Add(_propTabEvents);
+        DockPanel.SetDock(wizardOverride, Dock.Right);
+        propTabs.Children.Add(wizardOverride);
+        propTabs.Children.Add(propTabStack);
         DockPanel.SetDock(propTabs, Dock.Top);
         propPanel.Children.Add(propTabs);
+
+        // 属性/事件搜索框：按名称、说明或分类过滤当前网格。
+        _propSearch.Watermark = "搜索属性 / 事件";
+        _propSearch.FontSize = 11;
+        _propSearch.Margin = new Thickness(6, 4, 6, 2);
+        _propSearch.TextChanged += (_, _) => RefreshPropertyGrid();
+        DockPanel.SetDock(_propSearch, Dock.Top);
+        propPanel.Children.Add(_propSearch);
 
         var tabSeparator = new Border
         {
@@ -659,7 +687,7 @@ public sealed class DesignerView : UserControl
             };
             box.LostFocus += (_, _) => ApplyProperties();
         }
-        foreach (var box in new[] { _focusBox, _visibleBox, _enabledBox, _checkedBox, _isIntegerBox, _wrapContentsBox, _multilineBox, _readOnlyBox, _listCheckBoxesBox })
+        foreach (var box in new[] { _focusBox, _visibleBox, _lockedBox, _enabledBox, _checkedBox, _isIntegerBox, _wrapContentsBox, _multilineBox, _readOnlyBox, _listCheckBoxesBox })
             box.Click += (_, _) => ApplyProperties();
 
         foreach (var box in new[] { _formTitleBox, _formWBox, _formHBox, _formPaddingBox, _formBackgroundBox })
@@ -808,11 +836,17 @@ public sealed class DesignerView : UserControl
             foreach (var index in selectedIndices)
             {
                 if (index < 0 || index >= _doc.Count) continue;
+                if (DesignLayoutTools.SubtreeContainsLocked(_doc, _doc[index])) continue;
                 // 选中容器时子控件随容器一起微调。
                 var end = _doc.SubtreeEnd(index);
                 for (var j = index; j < end; j++) moving.Add(j);
             }
-            if (moving.Count == 0) return;
+            if (moving.Count == 0)
+            {
+                _status.Text = "控件已锁定，无法移动";
+                e.Handled = true;
+                return;
+            }
             _history.Record(_doc);
             foreach (var index in moving)
             {
@@ -978,12 +1012,16 @@ public sealed class DesignerView : UserControl
         Grid.SetColumn(icon, 1);
         grid.Children.Add(icon);
 
+        var isLocked = row.Item?.IsLocked == true;
         var name = new TextBlock
         {
-            Text = row.Name,
+            Text = isLocked ? row.Name + "  🔒" : row.Name,
             FontSize = 12,
+            Foreground = isLocked ? new SolidColorBrush(Color.Parse("#FFD166")) : null,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
+        if (isLocked)
+            ToolTip.SetTip(name, "控件已锁定（右键解锁）");
         Grid.SetColumn(name, 2);
         grid.Children.Add(name);
 
@@ -1234,11 +1272,12 @@ public sealed class DesignerView : UserControl
     {
         if (_selection.Count == 0) return;
 
-        // 选中容器时连同其子树一起删除；同时选中父子时只删顶层根项。
+        // 选中容器时连同其子树一起删除；同时选中父子时只删顶层根项。锁定控件（或包含锁定子项的容器）跳过。
         var selectedItems = _selection
-            .Where(i => i >= 0 && i < _doc.Count)
+            .Where(i => i >= 0 && i < _doc.Count && !_doc[i].IsLocked)
             .Select(i => _doc[i])
             .ToList();
+        var lockedSelected = DesignLayoutTools.HasLockedSelection(_doc, _selection);
         var selectedSet = new HashSet<DesignItem>(selectedItems);
         var roots = selectedItems
             .Where(it =>
@@ -1251,11 +1290,17 @@ public sealed class DesignerView : UserControl
                 }
                 return true;
             })
+            .Where(it => !DesignLayoutTools.SubtreeContainsLocked(_doc, it))
             .Select(it => _doc.IndexOf(it))
             .Where(i => i >= 0)
             .OrderByDescending(i => i)
             .ToList();
-        if (roots.Count == 0) return;
+        if (roots.Count == 0)
+        {
+            if (lockedSelected || _selection.Count > 0)
+                _status.Text = "控件已锁定（或包含已锁定子控件），无法删除";
+            return;
+        }
 
         _history.Record(_doc);
         foreach (var index in roots)
@@ -1503,72 +1548,82 @@ public sealed class DesignerView : UserControl
 
     private void MakeSameWidth()
     {
-        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count < 2)
+        {
+            _status.Text = DesignLayoutTools.HasLockedSelection(_doc, _selection)
+                ? "select 2+ unlocked controls"
+                : "select 2+ controls";
+            return;
+        }
         _history.Record(_doc);
-        var width = _doc[_primary].Width;
-        foreach (var index in _selection)
-            if (index >= 0 && index < _doc.Count)
-                _doc[index].Width = width;
+        DesignLayoutTools.MakeSameWidth(_doc, _selection, _primary);
         _status.Text = "same width";
         Refresh();
     }
 
     private void MakeSameHeight()
     {
-        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count < 2)
+        {
+            _status.Text = DesignLayoutTools.HasLockedSelection(_doc, _selection)
+                ? "select 2+ unlocked controls"
+                : "select 2+ controls";
+            return;
+        }
         _history.Record(_doc);
-        var height = _doc[_primary].Height;
-        foreach (var index in _selection)
-            if (index >= 0 && index < _doc.Count)
-                _doc[index].Height = height;
+        DesignLayoutTools.MakeSameHeight(_doc, _selection, _primary);
         _status.Text = "same height";
         Refresh();
     }
 
     private void MakeSameSize()
     {
-        if (_selection.Count < 2 || _primary < 0) { _status.Text = "select 2+ controls"; return; }
-        _history.Record(_doc);
-        var width = _doc[_primary].Width;
-        var height = _doc[_primary].Height;
-        foreach (var index in _selection)
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count < 2)
         {
-            if (index < 0 || index >= _doc.Count) continue;
-            _doc[index].Width = width;
-            _doc[index].Height = height;
+            _status.Text = DesignLayoutTools.HasLockedSelection(_doc, _selection)
+                ? "select 2+ unlocked controls"
+                : "select 2+ controls";
+            return;
         }
+        _history.Record(_doc);
+        DesignLayoutTools.MakeSameSize(_doc, _selection, _primary);
         _status.Text = "same size";
         Refresh();
     }
 
-    /// <summary>水平/垂直等距（VS 布局工具栏的 Space Evenly）。</summary>
+    /// <summary>水平/垂直等距（VS 布局工具栏的 Space Evenly），跳过已锁定控件。</summary>
     private void SpaceEvenly(bool horizontal)
     {
-        if (_selection.Count < 3) { _status.Text = "select 3+ controls"; return; }
-
-        var ordered = _selection
-            .Where(i => i >= 0 && i < _doc.Count)
-            .OrderBy(i => horizontal ? _doc[i].Left : _doc[i].Top)
-            .ToList();
-        if (ordered.Count < 3) return;
-
-        _history.Record(_doc);
-        var first = _doc[ordered[0]];
-        var last = _doc[ordered[^1]];
-        var start = horizontal ? first.Left : first.Top;
-        var end = horizontal ? last.Left + last.Width : last.Top + last.Height;
-        var total = ordered.Sum(i => horizontal ? _doc[i].Width : _doc[i].Height);
-        var gap = (end - start - total) / (ordered.Count - 1);
-
-        var cursor = start;
-        foreach (var index in ordered)
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count < 3)
         {
-            if (horizontal) _doc[index].Left = cursor;
-            else _doc[index].Top = cursor;
-            cursor += (horizontal ? _doc[index].Width : _doc[index].Height) + gap;
+            _status.Text = DesignLayoutTools.HasLockedSelection(_doc, _selection)
+                ? "select 3+ unlocked controls"
+                : "select 3+ controls";
+            return;
         }
 
+        _history.Record(_doc);
+        DesignLayoutTools.SpaceEvenly(_doc, _selection, horizontal);
         _status.Text = horizontal ? "space horizontally" : "space vertically";
+        Refresh();
+    }
+
+    /// <summary>锁定/解锁当前选中的控件（锁定后不可拖动/缩放/删除/对齐/分布）。</summary>
+    private void SetSelectionLocked(bool locked)
+    {
+        if (_selection.Count == 0) return;
+        var before = _doc.Clone();
+        var changed = 0;
+        foreach (var index in _selection)
+        {
+            if (index < 0 || index >= _doc.Count) continue;
+            if (_doc[index].IsLocked == locked) continue;
+            _doc[index].IsLocked = locked;
+            changed++;
+        }
+        if (changed == 0) return;
+        CommitHistoryIfChanged(before);
+        _status.Text = locked ? $"已锁定 {changed} 个控件" : $"已解锁 {changed} 个控件";
         Refresh();
     }
 
@@ -1631,6 +1686,11 @@ public sealed class DesignerView : UserControl
     private void CutSelection()
     {
         if (_selection.Count == 0) return;
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count == 0)
+        {
+            _status.Text = "控件已锁定，无法剪切";
+            return;
+        }
         CopySelection();
         DeleteSelected();
         _status.Text = $"cut {_clipboard.Count}";
@@ -1694,6 +1754,21 @@ public sealed class DesignerView : UserControl
         var delete = new MenuItem { Header = "删除" };
         delete.Click += (_, _) => DeleteSelected();
         menu.Items.Add(delete);
+
+        menu.Items.Add(new Separator());
+
+        var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
+        var toggleLock = new MenuItem
+        {
+            Header = primaryItem?.IsLocked == true ? "解锁控件" : "锁定控件",
+            IsEnabled = primaryItem != null,
+        };
+        toggleLock.Click += (_, _) => SetSelectionLocked(primaryItem?.IsLocked != true);
+        menu.Items.Add(toggleLock);
+
+        var wizard = new MenuItem { Header = "事件绑定向导…" };
+        wizard.Click += async (_, _) => await OpenEventBindingWizardAsync();
+        menu.Items.Add(wizard);
 
         menu.Items.Add(new Separator());
 
@@ -1854,26 +1929,15 @@ public sealed class DesignerView : UserControl
 
     private void Align(int mode)
     {
-        if (_selection.Count < 2) { _status.Text = "select 2+ for align"; return; }
-        var indices = _selection.ToList();
-        var minL = indices.Min(i => _doc[i].Left);
-        var minT = indices.Min(i => _doc[i].Top);
-        var maxR = indices.Max(i => _doc[i].Left + _doc[i].Width);
-        var maxB = indices.Max(i => _doc[i].Top + _doc[i].Height);
-        _history.Record(_doc);
-        foreach (var i in indices)
+        if (DesignLayoutTools.EditableSelection(_doc, _selection).Count < 2)
         {
-            var item = _doc[i];
-            switch (mode)
-            {
-                case 0: item.Left = minL; break;
-                case 1: item.Top = minT; break;
-                case 2: item.Left = maxR - item.Width; break;
-                case 3: item.Top = maxB - item.Height; break;
-                case 4: item.Left = (minL + maxR - item.Width) / 2; break;
-                case 5: item.Top = (minT + maxB - item.Height) / 2; break;
-            }
+            _status.Text = DesignLayoutTools.HasLockedSelection(_doc, _selection)
+                ? "select 2+ unlocked for align"
+                : "select 2+ for align";
+            return;
         }
+        _history.Record(_doc);
+        DesignLayoutTools.Align(_doc, _selection, mode);
         _status.Text = "aligned";
         Refresh();
     }
@@ -2061,11 +2125,14 @@ public sealed class DesignerView : UserControl
         if (roots.Count == 0) return;
         var primaryItem = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
         var valid = roots
+            .Where(it => !it.IsLocked && !DesignLayoutTools.SubtreeContainsLocked(_doc, it))
             .Where(it => IsValidParent(it, newParent) && !ReferenceEquals(it.Parent, newParent))
             .ToList();
         if (valid.Count == 0)
         {
-            _status.Text = newParent == null ? "已经在窗体根层级" : "已经在 " + newParent.Name + " 中";
+            _status.Text = roots.Any(it => it.IsLocked || DesignLayoutTools.SubtreeContainsLocked(_doc, it))
+                ? "控件已锁定，无法移动父容器"
+                : newParent == null ? "已经在窗体根层级" : "已经在 " + newParent.Name + " 中";
             return;
         }
 
@@ -2474,6 +2541,7 @@ public sealed class DesignerView : UserControl
                 item.Focusable = false;
             }
             item.Visible = _visibleBox.IsChecked == true;
+            item.IsLocked = _lockedBox.IsChecked == true;
             item.Enabled = _enabledBox.IsChecked == true;
             item.Checked = _checkedBox.IsChecked == true;
             item.ToolTip = _toolTipBox.Text?.Trim() ?? "";
@@ -2693,8 +2761,15 @@ public sealed class DesignerView : UserControl
         _maxHBox.Text = FormatPositiveSize(item.MaxHeight);
         _isIntegerBox.IsChecked = item.IsInteger;
         _visibleBox.IsChecked = item.Visible;
+        _lockedBox.IsChecked = item.IsLocked;
         _enabledBox.IsChecked = item.Enabled;
         _checkedBox.IsChecked = item.Checked;
+        // 锁定时几何输入框只读（可在 Locked 复选框/右键解锁后再编辑）。
+        _leftBox.IsEnabled = !item.IsLocked;
+        _topBox.IsEnabled = !item.IsLocked;
+        _wBox.IsEnabled = !item.IsLocked;
+        _hBox.IsEnabled = !item.IsLocked;
+        _marginBox.IsEnabled = !item.IsLocked;
         _toolTipBox.Text = item.ToolTip;
         _maxLengthBox.Text = item.MaxLength.ToString(CultureInfo.InvariantCulture);
         _passwordCharBox.Text = item.PasswordChar;
@@ -2781,6 +2856,8 @@ public sealed class DesignerView : UserControl
             rows.Add(("(Name)", _nameBox, "控件字段名（生成到 .Design.co 的 private field）。"));
             rows.Add(("Parent", _parentBox,
                 "父容器（窗体 / Panel / GroupBox）；更改保持屏幕位置并改写 .Design.co 的 Children.Add。"));
+            rows.Add(("Locked", _lockedBox,
+                "锁定控件：禁止在画布上拖动、缩放、删除与对齐/分布（仅设计期；保存到 .Design.co 注释）。"));
             rows.Add(("Left", _leftBox,
                 item.Parent != null ? "相对父容器内容区左边距（像素）。" : "相对窗体客户区左边距（像素）。"));
             rows.Add(("Top", _topBox,
@@ -2951,11 +3028,36 @@ public sealed class DesignerView : UserControl
                     : "窗体背景色（#RRGGBB / #AARRGGBB；留空 = 主题 WindowBg）。"));
         }
 
-        if (_alphaSort)
-            rows.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        var query = _propSearch.Text;
+        rows = rows.Where(r => DesignPropertyCatalog.Matches(r.Name, r.Description, query)).ToList();
 
-        foreach (var row in rows)
-            _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+        if (rows.Count == 0)
+        {
+            _propRows.Children.Add(Hint(string.IsNullOrWhiteSpace(query) ? "没有可显示的属性" : "没有匹配的属性"));
+            _propDescription.Text = "未找到匹配的属性；清空搜索框可恢复显示全部属性。";
+            return;
+        }
+
+        if (_propertySortMode == DesignPropertySortMode.Category)
+        {
+            foreach (var category in DesignPropertyCatalog.CategoryOrder)
+            {
+                var group = rows
+                    .Where(r => string.Equals(DesignPropertyCatalog.GetCategory(r.Name), category, StringComparison.Ordinal))
+                    .ToList();
+                if (group.Count == 0) continue;
+                _propRows.Children.Add(PropertyCategoryHeader($"{category} ({group.Count})"));
+                foreach (var row in group)
+                    _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+            }
+        }
+        else
+        {
+            if (_propertySortMode == DesignPropertySortMode.Alphabetical)
+                rows.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            foreach (var row in rows)
+                _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+        }
 
         _propDescription.Text = _primary >= 0 && _primary < _doc.Count
             ? "编辑后按 Enter 或点击别处提交；拖动控件可移动，拖白色/蓝色手柄可改尺寸。"
@@ -2963,6 +3065,20 @@ public sealed class DesignerView : UserControl
                 ? "UserControl 根节点：可直接改尺寸和背景，拖四周白色手柄也可缩放；运行时由使用它的窗体实例化。"
                 : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
     }
+
+    private static Control PropertyCategoryHeader(string text) => new Border
+    {
+        Background = new SolidColorBrush(Color.Parse("#2D2D30")),
+        Margin = new Thickness(0, 3, 0, 1),
+        Padding = new Thickness(6, 2),
+        Child = new TextBlock
+        {
+            Text = text,
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(Color.Parse("#B0B0B0")),
+        },
+    };
 
     private void SetPropertyTab(bool events)
     {
@@ -3092,8 +3208,19 @@ public sealed class DesignerView : UserControl
                 : "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
         }
 
-        foreach (var row in rows)
-            _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+        var query = _propSearch.Text;
+        var filtered = rows
+            .Where(r => DesignPropertyCatalog.Matches(r.Name, r.Description, query))
+            .ToList();
+        if (filtered.Count == 0)
+        {
+            _propRows.Children.Add(Hint(string.IsNullOrWhiteSpace(query) ? "没有可显示的事件" : "没有匹配的事件"));
+        }
+        else
+        {
+            foreach (var row in filtered)
+                _propRows.Children.Add(PropertyRow(row.Name, row.Editor, row.Description));
+        }
         _propDescription.Text = description;
     }
 
@@ -3356,6 +3483,57 @@ public sealed class DesignerView : UserControl
             EnsureHandler(handler);
         }
         UpdateEventIndicator(eventName, handler);
+    }
+
+    /// <summary>事件绑定向导：选择事件 → 新建处理器或绑定已有函数 → 写入事件表并补空处理器。</summary>
+    private async Task OpenEventBindingWizardAsync()
+    {
+        var item = _primary >= 0 && _primary < _doc.Count ? _doc[_primary] : null;
+        IReadOnlyList<(string Name, string Description)> events;
+        string targetLabel;
+        Func<string, string> defaultFor;
+        Func<string, string, string> bindingFor;
+
+        if (item != null)
+        {
+            events = EventsFor(item.Kind);
+            targetLabel = $"{item.Name} ({item.TypeName})";
+            defaultFor = evt => DefaultHandlerName(item, evt);
+            bindingFor = (evt, handler) => $"{item.Name}.{evt} += {handler}";
+            if (events.Count == 0)
+            {
+                _status.Text = "该控件没有可用事件";
+                return;
+            }
+        }
+        else
+        {
+            events = _doc.IsUserControl ? UserControlEvents : FormEvents;
+            var rootType = _doc.IsUserControl ? "UserControl" : "Window";
+            targetLabel = $"{_doc.ClassName} ({rootType})";
+            defaultFor = evt => DefaultFormHandlerName(_doc.ClassName, evt);
+            bindingFor = (evt, handler) => $"{evt} += {handler}";
+        }
+
+        var existing = DesignEventCode.ExtractHandlerNames(ReadCodeFileText());
+        var owner = TopLevel.GetTopLevel(this) as Window;
+        var dialog = new EventBindingWizardDialog(targetLabel, events, existing, defaultFor, bindingFor);
+        var result = owner != null ? await dialog.ShowDialog<EventBindingWizardResult?>(owner) : null;
+        if (result == null) return;
+
+        var created = !existing.Contains(result.Handler, StringComparer.Ordinal);
+        _history.Record(_doc);
+        if (item != null)
+            item.Events[result.EventName] = result.Handler;
+        else
+            _doc.Events[result.EventName] = result.Handler;
+
+        EnsureHandler(result.Handler);
+        UpdatePropertyFields();
+        SetPropertyTab(true);
+        var targetName = item != null ? item.Name : _doc.ClassName;
+        _status.Text = $"事件绑定：{targetName}.{result.EventName} → {result.Handler}" +
+            (created ? "（已生成空处理器）" : "（复用已有函数）");
     }
 
     /// <summary>双击控件：没有绑定就生成默认处理器（`_btnBack` → `BtnBack_Click`），然后跳到代码。</summary>
@@ -3934,13 +4112,14 @@ public sealed class DesignerView : UserControl
         }
 
         _dragBefore = _doc.Clone();
-        _dragActive = true;
         _dragMoved = false;
         _dragStart = e.GetPosition(_canvas);
         _dragOrig.Clear();
         foreach (var i in _selection)
         {
             if (i < 0 || i >= _doc.Count) continue;
+            // 锁定控件（或含锁定子项的容器）不参与拖动。
+            if (DesignLayoutTools.SubtreeContainsLocked(_doc, _doc[i])) continue;
             // 拖动容器时子控件随容器一起平移。
             var end = _doc.SubtreeEnd(i);
             for (var j = i; j < end; j++)
@@ -3948,7 +4127,11 @@ public sealed class DesignerView : UserControl
         }
         _dragPrimaryOrigX = _doc[index].Left;
         _dragPrimaryOrigY = _doc[index].Top;
-        e.Pointer.Capture(border);
+        _dragActive = _dragOrig.ContainsKey(_primary);
+        if (!_dragActive && _doc[index].IsLocked)
+            _status.Text = "控件已锁定（右键或属性面板取消 Locked 后拖动）";
+        if (_dragActive)
+            e.Pointer.Capture(border);
         e.Handled = true;
         ApplySelectionVisuals();
         UpdatePropertyFields();
@@ -3983,6 +4166,7 @@ public sealed class DesignerView : UserControl
         {
             var i = pair.Key;
             if (i < 0 || i >= _doc.Count || i >= _borders.Count) continue;
+            if (_doc[i].IsLocked) continue;
             if (_doc[i].Dock != DesignDockStyle.None) continue;
             var left = Math.Max(0, pair.Value.X + ddx);
             var top = Math.Max(0, pair.Value.Y + ddy);
@@ -4028,6 +4212,7 @@ public sealed class DesignerView : UserControl
             foreach (var root in roots)
             {
                 if (root.Dock != DesignDockStyle.None) continue;
+                if (DesignLayoutTools.SubtreeContainsLocked(_doc, root)) continue;
                 var index = _doc.IndexOf(root);
                 if (index < 0) continue;
                 var rect = DisplayRect(index);
@@ -4267,9 +4452,9 @@ public sealed class DesignerView : UserControl
             return;
         }
 
-        // 移除不再选中的控件手柄（保留正在拖拽的那一套，避免拖动中断）。
+        // 移除不再选中或已锁定的控件手柄（保留正在拖拽的那一套，避免拖动中断）。
         var stale = _handleSets.Keys
-            .Where(index => !_selection.Contains(index) && index != _resizeIndex)
+            .Where(index => (!_selection.Contains(index) || index >= _doc.Count || _doc[index].IsLocked) && index != _resizeIndex)
             .ToList();
         foreach (var index in stale)
         {
@@ -4282,6 +4467,7 @@ public sealed class DesignerView : UserControl
         foreach (var index in _selection)
         {
             if (index < 0 || index >= _doc.Count) continue;
+            if (_doc[index].IsLocked) continue;
             if (!_handleSets.ContainsKey(index))
                 _handleSets[index] = CreateHandleSet(index);
             PositionHandleSet(index);
@@ -4366,6 +4552,12 @@ public sealed class DesignerView : UserControl
     {
         if (index < 0 || index >= _doc.Count) return;
         var item = _doc[index];
+        if (item.IsLocked)
+        {
+            _status.Text = "控件已锁定，无法缩放";
+            e.Handled = true;
+            return;
+        }
         _resizeBefore = _doc.Clone();
         _resizeActive = true;
         _resizeIndex = index;
@@ -4379,6 +4571,7 @@ public sealed class DesignerView : UserControl
     private void UpdateResize(PointerEventArgs e)
     {
         if (_resizeIndex < 0 || _resizeIndex >= _doc.Count) return;
+        if (_doc[_resizeIndex].IsLocked) return;
         var p = e.GetPosition(_canvas);
         var dx = (int)Math.Round(p.X - _resizeStart.X);
         var dy = (int)Math.Round(p.Y - _resizeStart.Y);

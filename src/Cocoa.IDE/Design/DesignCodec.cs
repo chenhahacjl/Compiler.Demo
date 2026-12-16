@@ -89,6 +89,8 @@ public static class DesignCodec
             var name = fieldNames[item];
             s.Append('\n');
             s.Append("        ").Append(name).Append(" = new ").Append(item.TypeName).Append("()\n");
+            if (item.IsLocked)
+                s.Append("        // designer-lock\n");
             s.Append("        ").Append(name).Append(".Name = ").Append(Quote(item.Name)).Append('\n');
             s.Append("        ").Append(name).Append(".Left = ").Append(F32(item.Left - originX)).Append('\n');
             s.Append("        ").Append(name).Append(".Top = ").Append(F32(item.Top - originY)).Append('\n');
@@ -488,6 +490,10 @@ public static class DesignCodec
             else if (line.StartsWith("Padding = "))
             {
                 doc.Padding = ParseF32(AfterEquals(line));
+            }
+            else if (line == "// designer-lock")
+            {
+                if (current != null) current.IsLocked = true;
             }
             else if (line.Contains(" = new ") && line.EndsWith("()"))
             {
