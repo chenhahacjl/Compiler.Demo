@@ -66,35 +66,9 @@
         </Style>
     </Window.Styles>
 
-    <Window.KeyBindings>
-        <KeyBinding Gesture="Ctrl+Shift+N" Command="{Binding NewProjectCommand}" />
-        <KeyBinding Gesture="Ctrl+O"  Command="{Binding OpenFileCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+O" Command="{Binding OpenSolutionPickerCommand}" />
-        <KeyBinding Gesture="Ctrl+S"  Command="{Binding SaveCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAllCommand}" />
-        <KeyBinding Gesture="Ctrl+W"  Command="{Binding CloseTabCommand}" />
-        <KeyBinding Gesture="Ctrl+F"  Command="{Binding FindCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+F" Command="{Binding FindInFilesCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+H" Command="{Binding ReplaceInFilesCommand}" />
-        <KeyBinding Gesture="Ctrl+P" Command="{Binding QuickOpenCommand}" />
-        <KeyBinding Gesture="Ctrl+Shift+P" Command="{Binding QuickOpenCommand}" />
-        <KeyBinding Gesture="Ctrl+G" Command="{Binding GoToLineCommand}" />
-        <KeyBinding Gesture="Alt+Left" Command="{Binding NavigateBackCommand}" />
-        <KeyBinding Gesture="Alt+Right" Command="{Binding NavigateForwardCommand}" />
-        <KeyBinding Gesture="Ctrl+F2" Command="{Binding ToggleBookmarkCommand}" />
-        <KeyBinding Gesture="F6"      Command="{Binding BuildCommand}" />
-        <KeyBinding Gesture="F5"      Command="{Binding DebugStartCommand}" />
-        <KeyBinding Gesture="Ctrl+F5" Command="{Binding RunCommand}" />
-        <KeyBinding Gesture="F10"     Command="{Binding DebugStepOverCommand}" />
-        <KeyBinding Gesture="F7"      Command="{Binding ToggleDesignerCommand}" />
-        <KeyBinding Gesture="F11"     Command="{Binding DebugStepIntoCommand}" />
-        <KeyBinding Gesture="Shift+F11" Command="{Binding DebugStepOutCommand}" />
-        <KeyBinding Gesture="F9"      Command="{Binding ToggleBreakpointCommand}" />
-    </Window.KeyBindings>
-
     <DockPanel>
         <!-- ═══ ① 菜单栏 ═══ -->
-        <Menu DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}">
+        <Menu x:Name="MainMenu" DockPanel.Dock="Top" Background="{DynamicResource ChromeBrush}">
             <MenuItem Header="文件(_F)">
                 <MenuItem Header="新建项目…"        Command="{Binding NewProjectCommand}" InputGesture="Ctrl+Shift+N" />
                 <Separator />
@@ -118,13 +92,13 @@
                 <Separator />
                 <MenuItem Header="全选" Command="{Binding SelectAllCommand}" InputGesture="Ctrl+A" />
                 <Separator />
-                <MenuItem Header="查看定义 (Peek)" Click="OnPeekDefinitionClick" InputGesture="Alt+F12" />
-                <MenuItem Header="查找所有引用" Click="OnFindReferencesClick" InputGesture="Shift+F12" />
-                <MenuItem Header="重命名符号…" Click="OnRenameSymbolClick" InputGesture="Ctrl+R" />
+                <MenuItem x:Name="PeekDefinitionItem" Header="查看定义 (Peek)" Click="OnPeekDefinitionClick" InputGesture="Alt+F12" />
+                <MenuItem x:Name="FindReferencesItem" Header="查找所有引用" Click="OnFindReferencesClick" InputGesture="Shift+F12" />
+                <MenuItem x:Name="RenameSymbolItem" Header="重命名符号…" Click="OnRenameSymbolClick" InputGesture="Ctrl+R" />
                 <Separator />
-                <MenuItem Header="注释选中行 (Ctrl+K, C)" Click="OnCommentSelectionClick" />
-                <MenuItem Header="取消注释选中行 (Ctrl+K, U)" Click="OnUncommentSelectionClick" />
-                <MenuItem Header="格式化文档 (Ctrl+K, D)" Click="OnFormatDocumentClick" />
+                <MenuItem x:Name="CommentSelectionItem" Header="注释选中行 (Ctrl+K, C)" Click="OnCommentSelectionClick" />
+                <MenuItem x:Name="UncommentSelectionItem" Header="取消注释选中行 (Ctrl+K, U)" Click="OnUncommentSelectionClick" />
+                <MenuItem x:Name="FormatDocumentItem" Header="格式化文档 (Ctrl+K, D)" Click="OnFormatDocumentClick" />
                 <Separator />
                 <MenuItem Header="转到行…" Command="{Binding GoToLineCommand}" InputGesture="Ctrl+G" />
                 <Separator />
@@ -199,6 +173,7 @@
             <MenuItem Header="工具(_T)">
                 <MenuItem Header="自定义工具栏…" Click="OnToolbarCustomizeClick" />
                 <MenuItem Header="重置工具栏" Click="OnToolbarResetClick" />
+                <MenuItem Header="键盘快捷方式…" Click="OnKeybindingsCustomizeClick" />
                 <Separator />
                 <MenuItem Header="选项…" Click="OnOptionsClick" />
             </MenuItem>

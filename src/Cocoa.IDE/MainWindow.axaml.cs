@@ -79,6 +79,9 @@ public partial class MainWindow : Window
         // R9.26：可扩展主工具栏（恢复显隐/排序/外部工具，订阅变化自动保存）。
         SetupToolbar();
 
+        // R9.27：可自定义键位（恢复覆盖并动态构建 Window.KeyBindings）。
+        SetupKeybindings();
+
         // 双击在隧道阶段拦截 PointerPressed(ClickCount=2)：窗体/设计器/源码行直接打开，
         // 不再传给 TreeViewItem 的默认双击展开。容器行继续用默认展开/折叠。
         SolutionTree.AddHandler(InputElement.PointerPressedEvent, OnTreePointerDoubleClick,
@@ -2041,6 +2044,7 @@ public partial class MainWindow : Window
     {
         SaveDockLayout();
         SaveToolbar();
+        SaveKeybindings();
         if (_closingConfirmed) return;
 
         // 覆盖所有窗口（主窗口 + 浮窗）的未保存标签：应用退出时浮窗 Closing 未必触发

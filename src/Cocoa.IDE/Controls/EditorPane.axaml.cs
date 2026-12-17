@@ -9,6 +9,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using Cocoa.CodeAnalysis;
+using Cocoa.IDE.Keybindings;
 using Cocoa.IDE.LanguageServices;
 using Cocoa.IDE.Services;
 using Cocoa.IDE.ViewModels;
@@ -52,8 +53,11 @@ public partial class EditorPane : UserControl
     /// <summary>查找引用结果已更新，请宿主切换到查找结果面板。</summary>
     public event Action? SearchResultsUpdated;
 
+    /// <summary>当前生效键位模型（null 时回退全局 KeybindingRuntime.Current）；支持自定义编辑器快捷键与和弦键。</summary>
+    public KeybindingModel? Keybindings { get; set; }
+
     private Popup? _peekPopup;
-    private bool _chordPending;
+    private string? _pendingChordPrefix;
     private IReadOnlyList<NavigationTypeItem> _navTypes = Array.Empty<NavigationTypeItem>();
     private bool _syncingNav;
 
@@ -256,69 +260,155 @@ public partial class EditorPane : UserControl
             return;
         }
 
-        // Ctrl+K,C / Ctrl+K,U / Ctrl+K,D（VS 和弦键：注释/取消注释/格式化）
-        if (_chordPending)
+        // R9.27：编辑器快捷键走可自定义键位模型（F12/Alt+F12/Shift+F12/Ctrl+R/Ctrl+K 和弦/Ctrl+Space/F9/F2 等）。
+        var keybindings = Keybindings ?? KeybindingRuntime.Current;
+        if (keybindings != null)
         {
-            _chordPending = false;
-            if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            var pressed = KeybindingModel.FormatGesture(e.Key, e.KeyModifiers);
+            if (pressed.Length > 0)
             {
-                EditorHost.CommentSelection();
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.U && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                EditorHost.UncommentSelection();
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.D && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                FormatDocument();
-                e.Handled = true;
-                return;
-            }
-        }
+                if (!string.IsNullOrEmpty(_pendingChordPrefix))
+                {
+                    var prefix = _pendingChordPrefix;
+                    _pendingChordPrefix = null;
+                    var chordCommand = FindEditorChordCommand(keybindings, prefix, pressed);
+                    if (chordCommand != null)
+                    {
+                        ExecuteEditorKeybinding(chordCommand);
+                        e.Handled = true;
+                        return;
+                    }
+                }
 
-        if (e.Key == Key.K && e.KeyModifiers == KeyModifiers.Control)
-        {
-            _chordPending = true;
-            e.Handled = true;
+                var directCommand = FindEditorKeyCommand(keybindings, pressed);
+                if (directCommand != null)
+                {
+                    ExecuteEditorKeybinding(directCommand);
+                    e.Handled = true;
+                    return;
+                }
+
+                if (HasEditorChordPrefix(keybindings, pressed))
+                {
+                    _pendingChordPrefix = pressed;
+                    e.Handled = true;
+                    return;
+                }
+            }
         }
-        else if (e.Key == Key.Space && (e.KeyModifiers & KeyModifiers.Control) != 0)
+    }
+
+    private static readonly HashSet<string> EditorKeyCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "edit.complete",
+        "edit.gotodefinition",
+        "edit.peekdefinition",
+        "edit.findreferences",
+        "edit.renamesymbol",
+        "edit.commentselection",
+        "edit.uncommentselection",
+        "edit.formatdocument",
+        "edit.togglebookmark",
+        "edit.nextbookmark",
+        "edit.previousbookmark",
+        "debug.togglebreakpoint",
+    };
+
+    private static string? FindEditorKeyCommand(KeybindingModel model, string pressed)
+    {
+        foreach (var entry in model.Entries)
         {
-            ShowCompletion();
-            e.Handled = true;
+            if (!EditorKeyCommands.Contains(entry.Definition.CommandId)) continue;
+            if (string.IsNullOrEmpty(entry.Gesture) || entry.Gesture.Contains(',')) continue;
+            if (KeybindingModel.GestureEquals(entry.Gesture, pressed))
+                return entry.Definition.CommandId;
         }
-        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.None)
+        return null;
+    }
+
+    private static string? FindEditorChordCommand(KeybindingModel model, string prefix, string second)
+    {
+        foreach (var entry in model.Entries)
         {
-            GoToDefinition();
-            e.Handled = true;
+            if (!EditorKeyCommands.Contains(entry.Definition.CommandId)) continue;
+            if (string.IsNullOrEmpty(entry.Gesture)) continue;
+            var parts = entry.Gesture.Split(',');
+            if (parts.Length != 2) continue;
+            if (KeybindingModel.GestureEquals(parts[0], prefix) &&
+                ChordSecondStepMatches(prefix, parts[1], second))
+                return entry.Definition.CommandId;
         }
-        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.Alt)
+        return null;
+    }
+
+    /// <summary>和弦第二段匹配：兼容 VS 风格 Ctrl+K,C（第二段未写修饰键时继承前缀修饰键，实际事件为 Ctrl+C）。</summary>
+    private static bool ChordSecondStepMatches(string prefix, string step, string pressed)
+    {
+        if (KeybindingModel.GestureEquals(step, pressed)) return true;
+        if (step.Contains('+')) return false;
+        var plus = prefix.LastIndexOf('+');
+        if (plus <= 0) return false;
+        return KeybindingModel.GestureEquals(prefix[..(plus + 1)] + step, pressed);
+    }
+
+    private static bool HasEditorChordPrefix(KeybindingModel model, string pressed)
+    {
+        foreach (var entry in model.Entries)
         {
-            ShowPeekDefinition();
-            e.Handled = true;
+            if (!EditorKeyCommands.Contains(entry.Definition.CommandId)) continue;
+            if (string.IsNullOrEmpty(entry.Gesture)) continue;
+            var comma = entry.Gesture.IndexOf(',');
+            if (comma <= 0) continue;
+            if (KeybindingModel.GestureEquals(entry.Gesture[..comma], pressed))
+                return true;
         }
-        else if (e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.Shift)
+        return false;
+    }
+
+    private void ExecuteEditorKeybinding(string commandId)
+    {
+        switch (commandId)
         {
-            FindReferencesAtCaret();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.R && e.KeyModifiers == KeyModifiers.Control)
-        {
-            _ = RenameSymbolAtCaretAsync();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.F9 && e.KeyModifiers == KeyModifiers.None)
-        {
-            EditorHost.ToggleBreakpointAtCaret();
-            e.Handled = true;
-        }
-        else if (e.Key == Key.F2 && (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift))
-        {
-            BookmarkNavigateRequested?.Invoke(e.KeyModifiers == KeyModifiers.Shift ? -1 : 1);
-            e.Handled = true;
+            case "edit.complete":
+                ShowCompletion();
+                break;
+            case "edit.gotodefinition":
+                GoToDefinition();
+                break;
+            case "edit.peekdefinition":
+                ShowPeekDefinition();
+                break;
+            case "edit.findreferences":
+                FindReferencesAtCaret();
+                break;
+            case "edit.renamesymbol":
+                _ = RenameSymbolAtCaretAsync();
+                break;
+            case "edit.commentselection":
+                EditorHost.CommentSelection();
+                break;
+            case "edit.uncommentselection":
+                EditorHost.UncommentSelection();
+                break;
+            case "edit.formatdocument":
+                FormatDocument();
+                break;
+            case "edit.togglebookmark":
+            {
+                var tab = EditorTabs?.ActiveTab;
+                if (tab is { IsVirtual: false, IsDesigner: false })
+                    MainViewModel.Shared?.ToggleBookmark(tab.FilePath, EditorHost.GetCaretLine());
+                break;
+            }
+            case "edit.nextbookmark":
+                BookmarkNavigateRequested?.Invoke(1);
+                break;
+            case "edit.previousbookmark":
+                BookmarkNavigateRequested?.Invoke(-1);
+                break;
+            case "debug.togglebreakpoint":
+                EditorHost.ToggleBreakpointAtCaret();
+                break;
         }
     }
 

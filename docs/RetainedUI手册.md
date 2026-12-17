@@ -713,6 +713,19 @@ namespace DesignerDemo
     设计器标签分别在两页签切换 `DesignerPropertyView`（属性/事件网格）与 `DesignerOutlineView`
     （仅文档大纲层级），独立 `DesignerWindow` 也注册为左右停靠的独立属性/大纲页签；同时移除
     解决方案资源管理器面板内重复的“解决方案资源管理器”标题头（标题统一由停靠页签显示）。
+  - R9.27 可自定义键位（IDE 侧）：新增纯逻辑 `KeybindingModel`（`KeybindingDefinition`/`KeybindingEntry`/
+    `KeybindingState`）与 `KeybindingDefaults` 内置 33 个命令（文件/编辑/导航/书签/生成/调试/视图），
+    支持规范化读写快捷键（大小写、Control 别名、Esc/Del 等别名、单段组合键与 `Ctrl+K,C` 和弦键）、
+    空值禁用、修改/单条恢复默认/全部重置、冲突检测（返回占用命令）与保存；仅将非默认覆盖写入
+    `IdeSettings.Keybindings`（含禁用的空字符串）并随设置 JSON 持久化。主窗口移除静态
+    `Window.KeyBindings`，改为按模型动态重建并同步菜单快捷键提示（命令绑定菜单与编辑器 Click 菜单），
+    编辑器内 F12/Alt+F12/Shift+F12/Ctrl+R/Ctrl+Space/F9/F2/Ctrl+K 和弦等快捷键统一走同一键位模型
+    （兼容第二段继承前缀 Ctrl 的录制/事件匹配）；工具菜单新增“键盘快捷方式…”，
+    `KeybindingDialog` 左侧选择命令、右侧录制/手工编辑/应用/清除/恢复默认/全部重置并提示冲突与非法格式，
+    确定后一次性应用并保存。`KeybindingRuntime.Current` 供浮窗等共享当前键位。
+    回归：`RetainedR927KeybindingTests`（默认键位规范化/唯一/解析、修改/禁用/冲突/非法格式/事件、单条与
+    全部重置、ToState 仅自定义覆盖、保存状态合并容错/ApplyState、IdeSettings JSON 往返/运行时共享、
+    FormatGesture 修饰键过滤）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -783,6 +796,7 @@ namespace DesignerDemo
 | R9.25 | ✅ 自研停靠外壳：`DockLayout` 模型 + `DockHost`（中央文档固定、四侧工具窗口页签组、页签拖动停靠提示/关闭/组菜单/分隔条、布局持久化与重置）、主窗口 13 个工具窗口停靠化、设计器工具箱拆分为 `DesignerToolboxView` 并接入主窗口/独立设计器 `DockHost`（2026-12-17） |
 | R9.26 | ✅ 可扩展工具栏：`ToolbarModel` 模型与动态工具栏（显隐/排序/分组分隔/滚轮滚动/重置）、工具菜单与工具栏菜单/自定义对话框、外部工具增删改与启动、`RegisterToolbarCommand`/`UnregisterToolbarCommand` 运行期扩展、`IdeSettings.Toolbar` 持久化与未注册扩展状态恢复（2026-12-17） |
 | R9.25f | ✅ 停靠检查器整理：属性与文档大纲拆为 2 个独立停靠页签（普通/设计器标签同步切换、独立设计器窗口同步），移除解决方案资源管理器面板内重复标题头（2026-12-17） |
+| R9.27 | ✅ 可自定义键位：`KeybindingModel`/`KeybindingDefaults`（规范化/别名/和弦/禁用/冲突检测/重置/状态覆盖）、动态 `Window.KeyBindings` 与菜单快捷键同步、编辑器快捷键统一走键位模型、工具菜单“键盘快捷方式…”对话框（录制/编辑/冲突提示/恢复默认）、`IdeSettings.Keybindings` 持久化（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 
