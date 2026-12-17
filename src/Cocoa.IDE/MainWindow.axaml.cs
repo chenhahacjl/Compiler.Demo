@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         new("explorer", "解决方案资源管理器", DockSide.Left, 0, true, true),
         new("toolbox", "工具箱", DockSide.Left, 1),
         new("properties", "属性", DockSide.Right, 0, true, true),
+        new("outline", "大纲", DockSide.Right, 1),
         new("output", "输出", DockSide.Bottom, 0, true, true),
         new("errors", "错误列表", DockSide.Bottom, 1),
         new("locals", "局部变量", DockSide.Bottom, 2),
@@ -85,7 +86,7 @@ public partial class MainWindow : Window
 
         // 主窗口绑定共享 ViewModel 的标签集合
         Pane.AttachTabs(ViewModel.EditorTabs);
-        IdeInspector.OutlineNavigateRequested += node => ViewModel.Outline.NavigateTo(node);
+        IdeOutline.OutlineNavigateRequested += node => ViewModel.Outline.NavigateTo(node);
 
         // 编辑器内容变化 → 实时诊断
         Pane.TextEdited += tab => ViewModel.EditorTextChanged(tab);
@@ -387,6 +388,7 @@ public partial class MainWindow : Window
         _dock.Register("explorer", ExplorerPanel);
         _dock.Register("toolbox", _toolboxHost);
         _dock.Register("properties", PropertiesPanel);
+        _dock.Register("outline", OutlinePanel);
         _dock.Register("output", OutputPanel);
         _dock.Register("errors", ErrorsPanel);
         _dock.Register("locals", LocalsPanel);
@@ -444,6 +446,7 @@ public partial class MainWindow : Window
             ViewExplorerItem.IsChecked = _dockModel.IsVisible("explorer");
             ViewToolboxItem.IsChecked = _dockModel.IsVisible("toolbox");
             ViewPropertiesItem.IsChecked = _dockModel.IsVisible("properties");
+            ViewOutlineItem.IsChecked = _dockModel.IsVisible("outline");
             ViewOutputItem.IsChecked = _dockModel.IsVisible("output");
             ViewErrorItem.IsChecked = _dockModel.IsVisible("errors");
         }
@@ -459,26 +462,36 @@ public partial class MainWindow : Window
         SettingsService.Current.Save();
     }
 
-    /// <summary>按活动标签切换共享右栏内容，保留外层面板列宽与显隐开关。</summary>
+    /// <summary>按活动标签切换右侧属性/大纲两个工具窗口内容，保留外层面板列宽与显隐开关。</summary>
     private void ShowInspectorContent(Design.DesignerView? designer)
     {
         if (designer != null)
         {
-            if (!ReferenceEquals(DesignerInspectorHost.Content, designer.Inspector))
-                DesignerInspectorHost.Content = designer.Inspector;
-            DesignerInspectorHost.IsVisible = true;
-            IdeInspector.IsVisible = false;
+            if (!ReferenceEquals(DesignerPropertiesHost.Content, designer.PropertiesInspector))
+                DesignerPropertiesHost.Content = designer.PropertiesInspector;
+            if (!ReferenceEquals(DesignerOutlineHost.Content, designer.OutlineInspector))
+                DesignerOutlineHost.Content = designer.OutlineInspector;
+            DesignerPropertiesHost.IsVisible = true;
+            DesignerOutlineHost.IsVisible = true;
+            IdeProperties.IsVisible = false;
+            IdeOutline.IsVisible = false;
         }
         else
         {
-            DesignerInspectorHost.IsVisible = false;
-            DesignerInspectorHost.Content = null;
-            IdeInspector.IsVisible = true;
+            DesignerPropertiesHost.IsVisible = false;
+            DesignerPropertiesHost.Content = null;
+            DesignerOutlineHost.IsVisible = false;
+            DesignerOutlineHost.Content = null;
+            IdeProperties.IsVisible = true;
+            IdeOutline.IsVisible = true;
         }
     }
 
     private void OnToggleProperties(object? sender, RoutedEventArgs e)
         => SetDockItemVisible("properties", ViewPropertiesItem.IsChecked == true);
+
+    private void OnToggleOutline(object? sender, RoutedEventArgs e)
+        => SetDockItemVisible("outline", ViewOutlineItem.IsChecked == true);
 
     private void OnToggleErrors(object? sender, RoutedEventArgs e)
         => SetDockItemVisible("errors", ViewErrorItem.IsChecked == true);

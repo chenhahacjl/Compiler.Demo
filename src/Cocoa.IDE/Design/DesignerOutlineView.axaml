@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Cocoa.IDE.Design.DesignerOutlineView">
+
+    <UserControl.Styles>
+        <!-- 文档大纲行 -->
+        <Style Selector="TextBlock.outlineName">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.outlineNameLocked">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource InspectorLockedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.outlineType">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="8,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        </Style>
+        <Style Selector="Border.outlineGuide">
+            <Setter Property="Background" Value="{DynamicResource SeparatorBrush}" />
+        </Style>
+
+        <!-- 文档大纲 ListBoxItem：覆盖 Fluent 默认选中色 -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource SeparatorBrush}"
+            BorderThickness="1,0,0,0">
+        <ListBox x:Name="Hierarchy"
+                 Background="Transparent"
+                 Foreground="{DynamicResource TextBrush}"
+                 BorderThickness="0"
+                 Padding="0" />
+    </Border>
+</UserControl>

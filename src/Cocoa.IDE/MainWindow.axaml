@@ -51,18 +51,6 @@
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="6,3" />
         </Style>
-        <Style Selector="Border.panelHeader">
-            <Setter Property="Background" Value="{DynamicResource PanelHeaderBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
-            <Setter Property="BorderThickness" Value="0,0,0,1" />
-        </Style>
-        <Style Selector="TextBlock.panelTitle">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
         <!-- 工具栏单色矢量图标（随按钮前景色/主题渲染，替代彩色 emoji） -->
         <Style Selector="PathIcon.toolIcon">
             <Setter Property="Width" Value="15" />
@@ -152,6 +140,7 @@
                 <MenuItem x:Name="ViewExplorerItem" Header="解决方案资源管理器" ToggleType="CheckBox" IsChecked="True" Click="OnToggleExplorer" />
                 <MenuItem x:Name="ViewToolboxItem" Header="工具箱" ToggleType="CheckBox" IsChecked="True" Click="OnToggleToolbox" />
                 <MenuItem x:Name="ViewPropertiesItem" Header="属性窗口" ToggleType="CheckBox" IsChecked="True" Click="OnToggleProperties" />
+                <MenuItem x:Name="ViewOutlineItem" Header="文档大纲" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutline" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
                 <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
                 <MenuItem Header="重置窗口布局" Click="OnResetDockLayout" />
@@ -280,10 +269,7 @@
                 <Border x:Name="ExplorerPanel"
                         Background="{DynamicResource PanelBrush}">
                     <DockPanel>
-                        <Border DockPanel.Dock="Top" Classes="panelHeader">
-                            <TextBlock Classes="panelTitle" Text="解决方案资源管理器" />
-                        </Border>
-                        <!-- 工具栏 -->
+                        <!-- 工具栏（工具窗口标题由停靠页签显示，面板内不再重复标题头） -->
                         <Border DockPanel.Dock="Top" Classes="panelToolbar">
                             <StackPanel Orientation="Horizontal" Spacing="3">
                                 <Button Classes="panelToolButton" ToolTip.Tip="刷新" Click="OnTreeRefresh">
@@ -340,12 +326,19 @@
                 <!-- 中央固定文档区：编辑器（含文档标签栏 / 设计器标签 / 导航栏） -->
                 <controls:EditorPane x:Name="Pane" />
 
-                <!-- 右：共享检查器（默认停靠右侧）。普通标签显示 IDE 属性/大纲，设计器标签显示设计器属性/事件/大纲。 -->
+                <!-- 右：属性与大纲是 2 个独立停靠工具窗口页签（默认停靠右侧）。普通标签显示 IDE 属性/大纲，设计器标签切换为设计器属性/事件与设计器大纲。 -->
                 <Border x:Name="PropertiesPanel"
                         Background="{DynamicResource PanelBrush}">
                     <Grid>
-                        <controls:IdInspectorView x:Name="IdeInspector" />
-                        <ContentControl x:Name="DesignerInspectorHost" IsVisible="False" />
+                        <controls:IdPropertiesView x:Name="IdeProperties" />
+                        <ContentControl x:Name="DesignerPropertiesHost" IsVisible="False" />
+                    </Grid>
+                </Border>
+                <Border x:Name="OutlinePanel"
+                        Background="{DynamicResource PanelBrush}">
+                    <Grid>
+                        <controls:IdOutlineView x:Name="IdeOutline" />
+                        <ContentControl x:Name="DesignerOutlineHost" IsVisible="False" />
                     </Grid>
                 </Border>
 

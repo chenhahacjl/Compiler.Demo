@@ -707,6 +707,12 @@ namespace DesignerDemo
     未注册扩展项的保存状态会暂存并在重新注册时恢复显隐/顺序，重置布局保留外部工具定义并恢复默认位置。
     回归：`RetainedR926ToolbarTests`（默认顺序/显隐/分组、显隐/切换/移动/重排/重置、外部工具 CRUD/
     校验/克隆隔离、非法状态合并与 JSON 往返/ApplyState、运行期扩展注册与未注册扩展状态暂存恢复）。
+  - R9.25 follow-up 右侧检查器独立页签（IDE 侧）：属性与文档大纲不再嵌套在同一个工具窗口内，
+    拆为“属性”（`properties`）与“大纲”（`outline`）两个独立停靠工具窗口页签（默认同组停靠右侧，
+    视图菜单新增“文档大纲”显隐项）；普通标签分别显示 `IdPropertiesView`/`IdOutlineView`，
+    设计器标签分别在两页签切换 `DesignerPropertyView`（属性/事件网格）与 `DesignerOutlineView`
+    （仅文档大纲层级），独立 `DesignerWindow` 也注册为左右停靠的独立属性/大纲页签；同时移除
+    解决方案资源管理器面板内重复的“解决方案资源管理器”标题头（标题统一由停靠页签显示）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -776,6 +782,7 @@ namespace DesignerDemo
 | R9.24 | ✅ 运行时控件深化：ComboBox 弹层滚动（6 行弹层、滚轮/滚动条拖动/键盘自动滚动、点外关闭不重开）、NumericUpDown 直接键入整数（Enter/Tab/失焦提交钳制、Esc 取消、Backspace/Delete）、ListView/DataGridView 表头拖动列宽（相邻联动、最小宽度、`GetColumnWidth`）、`ControlsGallery` 可滚动样例（Dark/Light）（2026-12-17） |
 | R9.25 | ✅ 自研停靠外壳：`DockLayout` 模型 + `DockHost`（中央文档固定、四侧工具窗口页签组、页签拖动停靠提示/关闭/组菜单/分隔条、布局持久化与重置）、主窗口 13 个工具窗口停靠化、设计器工具箱拆分为 `DesignerToolboxView` 并接入主窗口/独立设计器 `DockHost`（2026-12-17） |
 | R9.26 | ✅ 可扩展工具栏：`ToolbarModel` 模型与动态工具栏（显隐/排序/分组分隔/滚轮滚动/重置）、工具菜单与工具栏菜单/自定义对话框、外部工具增删改与启动、`RegisterToolbarCommand`/`UnregisterToolbarCommand` 运行期扩展、`IdeSettings.Toolbar` 持久化与未注册扩展状态恢复（2026-12-17） |
+| R9.25f | ✅ 停靠检查器整理：属性与文档大纲拆为 2 个独立停靠页签（普通/设计器标签同步切换、独立设计器窗口同步），移除解决方案资源管理器面板内重复标题头（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 

@@ -35,7 +35,8 @@ public sealed class DesignerView : UserControl
     private readonly DesignDocument _doc = new();
     private readonly DesignHistory _history = new();
     private readonly Canvas _canvas = new();
-    private readonly DesignerInspectorView _inspector = new();
+    private readonly DesignerPropertyView _propertyInspector = new();
+    private readonly DesignerOutlineView _outlineInspector = new();
     private readonly DesignerToolboxView _toolboxView;
     private readonly List<DesignItemPreview> _borders = new();
     private readonly HashSet<int> _selection = new();
@@ -273,8 +274,11 @@ public sealed class DesignerView : UserControl
     /// <summary>宿主（IDE）有真实代码编辑器：代码模式切到代码标签，而不是内嵌文本框。</summary>
     public bool ExternalCodeEditor { get; set; }
 
-    /// <summary>右侧检查器视图：嵌入 IDE 时由主窗口右栏托管，独立窗口时由 DesignerWindow 放置。</summary>
-    public DesignerInspectorView Inspector => _inspector;
+    /// <summary>右侧属性/事件工具窗口：嵌入 IDE 时由主窗口右栏托管，独立窗口时由 DesignerWindow 放置。</summary>
+    public DesignerPropertyView PropertiesInspector => _propertyInspector;
+
+    /// <summary>右侧文档大纲工具窗口：与属性分开停靠/切换。</summary>
+    public DesignerOutlineView OutlineInspector => _outlineInspector;
 
     /// <summary>工具箱视图：由停靠外壳托管（主窗口左侧工具窗口或独立设计器窗口）。</summary>
     public DesignerToolboxView Toolbox => _toolboxView;
@@ -504,12 +508,12 @@ public sealed class DesignerView : UserControl
             box.LostFocus += (_, _) => ApplyFormProperties();
         }
 
-        // 检查器（属性/事件 + 文档大纲）只负责外观与搜索排序；数据/命令经事件回到设计器。
-        _inspector.RefreshRequested += UpdatePropertyFields;
-        _inspector.PropertyTabRequested += SetPropertyTab;
-        _inspector.EventWizardRequested += OnInspectorEventWizardRequested;
-        _inspector.HierarchySelectionChanged += OnInspectorHierarchySelectionChanged;
-        _inspector.HierarchyContextRequested += OnInspectorHierarchyContextRequested;
+        // 属性/事件与大纲视图只负责外观与搜索排序；数据/命令经事件回到设计器。
+        _propertyInspector.RefreshRequested += UpdatePropertyFields;
+        _propertyInspector.PropertyTabRequested += SetPropertyTab;
+        _propertyInspector.EventWizardRequested += OnInspectorEventWizardRequested;
+        _outlineInspector.HierarchySelectionChanged += OnInspectorHierarchySelectionChanged;
+        _outlineInspector.HierarchyContextRequested += OnInspectorHierarchyContextRequested;
 
         Refresh();
         // Ctrl+S 用隧道事件，避免焦点在属性文本框时被 TextBox 吞掉。
@@ -1795,7 +1799,7 @@ public sealed class DesignerView : UserControl
         _primary = index;
         ApplySelectionVisuals();
         UpdatePropertyFields();
-        ShowItemContextMenu(_inspector.HierarchyList);
+        ShowItemContextMenu(_outlineInspector.HierarchyList);
     }
 
     private static int AnchorPresetIndex(int anchor)
@@ -2311,7 +2315,7 @@ public sealed class DesignerView : UserControl
             rows.Add(new DesignerOutlineRow(_doc.GetDepth(i) + 1, it.Name, it.TypeName, it.Kind, it));
         }
 
-        _inspector.SetHierarchy(rows, _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0);
+        _outlineInspector.SetHierarchy(rows, _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0);
 
         UpdatePropertyFields();
 
@@ -2628,7 +2632,7 @@ public sealed class DesignerView : UserControl
             : _doc.IsUserControl
                 ? "UserControl 根节点：可直接改尺寸和背景，拖四周白色手柄也可缩放；运行时由使用它的窗体实例化。"
                 : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
-        _inspector.ShowContent(
+        _propertyInspector.ShowContent(
             header,
             rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
             description,
@@ -2639,7 +2643,7 @@ public sealed class DesignerView : UserControl
     private void SetPropertyTab(bool events)
     {
         _showEvents = events;
-        _inspector.SetActiveTab(events);
+        _propertyInspector.SetActiveTab(events);
         RefreshPropertyGrid();
     }
 
@@ -2752,7 +2756,7 @@ public sealed class DesignerView : UserControl
                 : "事件页：窗体事件只填函数名，生成 `事件 += 函数名`，签名 (sender: Object, e: EventArgs)。";
         }
 
-        _inspector.ShowContent(
+        _propertyInspector.ShowContent(
             header,
             rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
             description,
@@ -4136,7 +4140,7 @@ public sealed class DesignerView : UserControl
         _selection.Clear();
         _primary = -1;
         ApplySelectionVisuals();
-        _inspector.SelectHierarchy(-1);
+        _outlineInspector.SelectHierarchy(-1);
         UpdatePropertyFields();
     }
 
@@ -4151,7 +4155,7 @@ public sealed class DesignerView : UserControl
 
         // 同步文档大纲高亮（窗体根 = 0，控件 = index + 1）。
         var target = _primary >= 0 && _primary < _doc.Count ? _primary + 1 : 0;
-        _inspector.SelectHierarchy(target);
+        _outlineInspector.SelectHierarchy(target);
 
         UpdateHandles();
     }
@@ -4308,15 +4312,17 @@ public sealed class DesignerWindow : Window
         Background = ThemeBrushes.Brush("PanelBrush");
 
         var view = new DesignerView(designFilePath);
-        // 独立设计器窗口同样使用自研停靠外壳：中央画布固定，工具箱（左）与属性检查器（右）可拖动停靠/关闭。
+        // 独立设计器窗口同样使用自研停靠外壳：中央画布固定，工具箱（左）与属性/大纲（右）可拖动停靠/关闭。
         var layout = new Docking.DockLayout(new[]
         {
             new Docking.DockItemDefinition("toolbox", "工具箱", Docking.DockSide.Left, 0, true, true),
             new Docking.DockItemDefinition("properties", "属性", Docking.DockSide.Right, 0, true, true),
+            new Docking.DockItemDefinition("outline", "大纲", Docking.DockSide.Right, 1, true, false),
         });
         var dock = new Docking.DockHost(layout);
         dock.Register("toolbox", view.Toolbox);
-        dock.Register("properties", view.Inspector);
+        dock.Register("properties", view.PropertiesInspector);
+        dock.Register("outline", view.OutlineInspector);
         dock.Center = view;
         Content = dock;
     }
