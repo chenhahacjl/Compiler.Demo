@@ -24,6 +24,12 @@ namespace System.UI.Controls
         private field _lastClickRow: i32
         private field _lastClickCol: i32
         private field _lastClickTime: f32
+        private field _colFractions: f32[]
+        private field _resizing: bool
+        private field _resizeIndex: i32
+        private field _resizeStartX: f32
+        private field _resizeStartFrac: f32
+        private field _resizePairFrac: f32
 
         public constructor()
         {
@@ -41,6 +47,12 @@ namespace System.UI.Controls
             _lastClickRow = -1
             _lastClickCol = -1
             _lastClickTime = f32(-10.0)
+            _colFractions = new f32[0]
+            _resizing = false
+            _resizeIndex = 0
+            _resizeStartX = f32(0.0)
+            _resizeStartFrac = f32(0.0)
+            _resizePairFrac = f32(0.0)
             MinHeight = f32(60.0)
         }
 
@@ -93,6 +105,7 @@ namespace System.UI.Controls
                     _columns = value
                 }
 
+                ResetColumnFractions()
                 ClampColumn()
                 InvalidateMeasure()
                 InvalidateVisual()
@@ -132,6 +145,7 @@ namespace System.UI.Controls
                 }
 
                 _offset = f32(0.0)
+                ResetColumnFractions()
                 InvalidateMeasure()
                 InvalidateVisual()
             }
@@ -528,16 +542,170 @@ namespace System.UI.Controls
             return h
         }
 
-        private function ColumnWidth(): f32
+        private function ResetColumnFractions(): void
         {
-            let count = ColumnCount()
-            var cw = GridAreaWidth() / f32(count)
+            _colFractions = new f32[0]
+            _resizing = false
+        }
+
+        private function EnsureColumnFractions(): void
+        {
+            var count = ColumnCount()
+            if count < 1
+            {
+                count = 1
+            }
+
+            if _colFractions.Length != count
+            {
+                _colFractions = new f32[count]
+                let each = f32(1.0) / f32(count)
+                var i: i32 = 0
+                while i < count
+                {
+                    _colFractions[i] = each
+                    i = i + 1
+                }
+
+                _resizing = false
+            }
+        }
+
+        private function ColumnWidthAt(col: i32): f32
+        {
+            EnsureColumnFractions()
+            if col < 0 || col >= _colFractions.Length
+            {
+                return f32(0.0)
+            }
+
+            var cw = GridAreaWidth() * _colFractions[col]
             if cw < f32(1.0)
             {
                 cw = f32(1.0)
             }
 
             return cw
+        }
+
+        /// <summary>当前列宽（像素；列宽可由拖动表头分隔线调整）。</summary>
+        public function GetColumnWidth(col: i32): f32
+        {
+            return ColumnWidthAt(col)
+        }
+
+        private function ColumnAt(x: f32): i32
+        {
+            EnsureColumnFractions()
+            let count = ColumnCount()
+            let area = GridAreaWidth()
+            let rel = x - _bounds.X - f32(1.0)
+            if rel <= f32(0.0)
+            {
+                return 0
+            }
+
+            var acc = f32(0.0)
+            var c: i32 = 0
+            while c < count
+            {
+                acc = acc + _colFractions[c] * area
+                if rel < acc
+                {
+                    return c
+                }
+
+                c = c + 1
+            }
+
+            return count - 1
+        }
+
+        private function HitSeparator(x: f32): i32
+        {
+            EnsureColumnFractions()
+            let count = ColumnCount()
+            if count <= 1
+            {
+                return -1
+            }
+
+            let gx = _bounds.X + f32(1.0)
+            let area = GridAreaWidth()
+            var acc = f32(0.0)
+            var c: i32 = 0
+            while c < count - 1
+            {
+                acc = acc + _colFractions[c] * area
+                let bx = gx + acc
+                if x >= bx - f32(4.0) && x <= bx + f32(4.0)
+                {
+                    return c
+                }
+
+                c = c + 1
+            }
+
+            return -1
+        }
+
+        private function BeginColumnResize(sepIndex: i32, x: f32): void
+        {
+            EnsureColumnFractions()
+            let count = ColumnCount()
+            if sepIndex < 0 || sepIndex >= count - 1
+            {
+                return
+            }
+
+            _resizing = true
+            _resizeIndex = sepIndex
+            _resizeStartX = x
+            _resizeStartFrac = _colFractions[sepIndex]
+            _resizePairFrac = _colFractions[sepIndex] + _colFractions[sepIndex + 1]
+            _dragging = false
+        }
+
+        private function UpdateColumnResize(x: f32): void
+        {
+            let count = ColumnCount()
+            if _resizeIndex < 0 || _resizeIndex >= count - 1
+            {
+                return
+            }
+
+            let area = GridAreaWidth()
+            if area <= f32(0.0)
+            {
+                return
+            }
+
+            let dx = x - _resizeStartX
+            var left = _resizeStartFrac + dx / area
+            let pair = _resizePairFrac
+            var minFrac = f32(20.0) / area
+            if minFrac * f32(2.0) > pair
+            {
+                minFrac = pair * f32(0.5)
+            }
+
+            if left < minFrac
+            {
+                left = minFrac
+            }
+
+            if left > pair - minFrac
+            {
+                left = pair - minFrac
+            }
+
+            let right = pair - left
+            if _colFractions[_resizeIndex] != left || _colFractions[_resizeIndex + 1] != right
+            {
+                _colFractions[_resizeIndex] = left
+                _colFractions[_resizeIndex + 1] = right
+                InvalidateVisual()
+            }
         }
 
         private function GridAreaTop(): f32
@@ -728,19 +896,21 @@ namespace System.UI.Controls
             }
 
             ctx.PushClip(_bounds.X, _bounds.Y, _bounds.Width, _bounds.Height)
+            EnsureColumnFractions()
             let gx = _bounds.X + f32(1.0)
-            let cw = ColumnWidth()
+            let areaW = GridAreaWidth()
             let areaTop = GridAreaTop()
             let rowH = RowHeight()
             let colCount = ColumnCount()
             let hh = HeaderHeight()
             let headerY = _bounds.Y + f32(1.0)
-            ctx.FillRect(gx, headerY, GridAreaWidth(), hh, ctx.Color(10))
+            ctx.FillRect(gx, headerY, areaW, hh, ctx.Color(10))
 
             var hc: i32 = 0
+            var hx = gx
             while hc < colCount
             {
-                let hx = gx + f32(hc) * cw
+                let cw = areaW * _colFractions[hc]
                 if hc < _columns.Length
                 {
                     let hty = headerY + (hh - FontHeight()) * f32(0.5)
@@ -752,6 +922,7 @@ namespace System.UI.Controls
                     ctx.FillRect(hx, headerY, f32(1.0), hh, ctx.Color(11))
                 }
 
+                hx = hx + cw
                 hc = hc + 1
             }
 
@@ -766,9 +937,10 @@ namespace System.UI.Controls
                     let cells = _rows[r].Split('|')
                     let rty = ry + (rowH - FontHeight()) * f32(0.5)
                     var c: i32 = 0
+                    var cx = gx
                     while c < colCount
                     {
-                        let cx = gx + f32(c) * cw
+                        let cw = areaW * _colFractions[c]
                         if r == _selectedRow && c == _selectedCol
                         {
                             ctx.FillRect(cx, ry, cw, rowH, ctx.Color(5))
@@ -796,10 +968,11 @@ namespace System.UI.Controls
                             ctx.FillRect(cx, ry, f32(1.0), rowH, ctx.Color(11))
                         }
 
+                        cx = cx + cw
                         c = c + 1
                     }
 
-                    ctx.FillRect(gx, ry + rowH - f32(1.0), GridAreaWidth(), f32(1.0), ctx.Color(11))
+                    ctx.FillRect(gx, ry + rowH - f32(1.0), areaW, f32(1.0), ctx.Color(11))
                 }
 
                 r = r + 1
@@ -813,6 +986,18 @@ namespace System.UI.Controls
         {
             if !IsEnabled
             {
+                return
+            }
+
+            if y >= _bounds.Y + f32(1.0) && y < GridAreaTop()
+            {
+                EnsureColumnFractions()
+                let sep = HitSeparator(x)
+                if sep >= 0
+                {
+                    BeginColumnResize(sep, x)
+                }
+
                 return
             }
 
@@ -846,7 +1031,7 @@ namespace System.UI.Controls
                 return
             }
 
-            var col = i32(localX / ColumnWidth())
+            var col = ColumnAt(x)
             if col < 0
             {
                 col = 0
@@ -882,6 +1067,12 @@ namespace System.UI.Controls
 
         public override function OnPointerMove(x: f32, y: f32): void
         {
+            if _resizing
+            {
+                UpdateColumnResize(x)
+                return
+            }
+
             if _dragging
             {
                 UpdateScrollFromY(y)
@@ -891,6 +1082,7 @@ namespace System.UI.Controls
         public override function OnPointerUp(x: f32, y: f32): void
         {
             _dragging = false
+            _resizing = false
         }
 
         public override function OnMouseWheel(px: f32, py: f32, delta: f32): void

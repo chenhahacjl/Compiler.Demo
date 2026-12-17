@@ -1,0 +1,295 @@
+using System
+using System.UI
+using System.UI.Controls
+using System.UI.Skia
+
+// ControlsGallery（R9.24）：可滚动控件画廊。
+// ScrollViewer 内纵向堆叠 GroupBox：
+//   · ComboBox：10 项下拉（弹层固定 6 行，滚轮/拖动滚动条/键盘自动滚动）
+//   · NumericUpDown：聚焦后直接键入整数，Enter/Tab/失焦提交，Esc 取消
+//   · ListView / DataGridView：拖动表头分隔线调整列宽
+// 顶部按钮在 Dark / Light 主题间切换（运行期 ImGuiStyle + 根背景同步）。
+
+class ThemeCommand extends ICommand
+{
+    private field _window: ControlsGalleryWindow
+
+    public constructor(window: ControlsGalleryWindow)
+    {
+        _window = window
+    }
+
+    public function Execute(): void
+    {
+        _window.ToggleTheme()
+    }
+}
+
+class NumericCommand extends ICommand
+{
+    private field _num: NumericUpDown
+    private field _status: TextBlock
+
+    public constructor(num: NumericUpDown, status: TextBlock)
+    {
+        _num = num
+        _status = status
+    }
+
+    public function Execute(): void
+    {
+        _status.Text = "NumericUpDown = " + _num.Value.ToString()
+    }
+}
+
+class ControlsGalleryWindow extends Window
+{
+    private field _root: Border
+    private field _themeButton: Button
+    private field _status: TextBlock
+    private field _dark: bool
+
+    public constructor()
+    {
+        _dark = true
+        BuildUI()
+    }
+
+    public function ToggleTheme(): void
+    {
+        _dark = !_dark
+        if _dark
+        {
+            Style.MakeDark()
+            _root.Background = ImGuiStyle.Abgr(32, 32, 36, 255)
+            _themeButton.Content = "Theme: Dark"
+            _status.Text = "Dark theme"
+        }
+        else
+        {
+            Style.MakeLight()
+            _root.Background = ImGuiStyle.Abgr(243, 243, 243, 255)
+            _themeButton.Content = "Theme: Light"
+            _status.Text = "Light theme"
+        }
+
+        Invalidate()
+    }
+
+    private function BuildUI(): void
+    {
+        Title = "Cocoa.UI ControlsGallery"
+        Width = 900
+        Height = 620
+        Padding = f32(0.0)
+
+        _root = new Border()
+        _root.Padding = f32(12.0)
+        _root.Background = ImGuiStyle.Abgr(32, 32, 36, 255)
+
+        var dock = new DockPanel()
+
+        var toolbar = new StackPanel()
+        toolbar.Orientation = Orientation.Horizontal
+        toolbar.Spacing = f32(10.0)
+        toolbar.Dock = DockPosition.Top
+        toolbar.Margin = new Thickness(f32(0.0), f32(0.0), f32(0.0), f32(8.0))
+
+        var title = new TextBlock()
+        title.Text = "ControlsGallery"
+        title.FontSize = f32(18.0)
+        toolbar.Children.Add(title)
+
+        _themeButton = new Button()
+        _themeButton.Name = "themeButton"
+        _themeButton.Content = "Theme: Dark"
+        _themeButton.ToolTip = "Switch between Dark and Light theme"
+        _themeButton.Command = new ThemeCommand(this)
+        toolbar.Children.Add(_themeButton)
+
+        _status = new TextBlock()
+        _status.Name = "statusText"
+        _status.Text = "Dark theme"
+        toolbar.Children.Add(_status)
+
+        dock.Children.Add(toolbar)
+
+        var scroll = new ScrollViewer()
+        scroll.Name = "galleryScroll"
+        scroll.ViewportHeight = f32(0.0)
+
+        var content = new StackPanel()
+        content.Orientation = Orientation.Vertical
+        content.Spacing = f32(10.0)
+
+        // ---- Inputs ----
+        var inputs = new GroupBox()
+        inputs.Header = "Inputs"
+
+        var inputPanel = new StackPanel()
+        inputPanel.Orientation = Orientation.Vertical
+        inputPanel.Spacing = f32(8.0)
+
+        var row1 = new StackPanel()
+        row1.Orientation = Orientation.Horizontal
+        row1.Spacing = f32(8.0)
+
+        var combo = new ComboBox()
+        combo.Name = "comboGallery"
+        combo.Items = ComboItems()
+        combo.SelectedIndex = 2
+        combo.ToolTip = "Wheel, drag scrollbar or use Up/Down to scroll 10 items"
+        row1.Children.Add(combo)
+
+        var num = new NumericUpDown()
+        num.Name = "numberGallery"
+        num.Minimum = -20
+        num.Maximum = 100
+        num.Value = 7
+        num.ToolTip = "Type digits directly; Enter/Tab commits, Esc cancels"
+        num.Command = new NumericCommand(num, _status)
+        row1.Children.Add(num)
+
+        var check = new CheckBox()
+        check.Content = "Enable option"
+        check.IsChecked = true
+        row1.Children.Add(check)
+
+        inputPanel.Children.Add(row1)
+
+        var row2 = new StackPanel()
+        row2.Orientation = Orientation.Horizontal
+        row2.Spacing = f32(8.0)
+
+        var box = new TextBox()
+        box.Text = "editable text"
+        row2.Children.Add(box)
+
+        var slider = new Slider()
+        slider.Label = "Zoom"
+        slider.Minimum = f32(0.0)
+        slider.Maximum = f32(100.0)
+        slider.Value = f32(40.0)
+        row2.Children.Add(slider)
+
+        var progress = new ProgressBar()
+        progress.Value = f32(0.4)
+        row2.Children.Add(progress)
+
+        inputPanel.Children.Add(row2)
+
+        inputs.Content = inputPanel
+        content.Children.Add(inputs)
+
+        // ---- ListView ----
+        var listGroup = new GroupBox()
+        listGroup.Header = "ListView (drag header separators to resize columns)"
+
+        var listPanel = new StackPanel()
+        listPanel.Orientation = Orientation.Vertical
+        listPanel.Spacing = f32(6.0)
+
+        var listHint = new TextBlock()
+        listHint.Text = "4 columns / 10 rows; click header separator and drag horizontally."
+        listPanel.Children.Add(listHint)
+
+        var list = new ListView()
+        list.Name = "listGallery"
+        list.Columns = SplitText("Name;Role;City;Score")
+        list.Items = ListItems()
+        list.Height = f32(190.0)
+        listPanel.Children.Add(list)
+
+        listGroup.Content = listPanel
+        content.Children.Add(listGroup)
+
+        // ---- DataGridView ----
+        var gridGroup = new GroupBox()
+        gridGroup.Header = "DataGridView (drag header separators to resize columns)"
+
+        var gridPanel = new StackPanel()
+        gridPanel.Orientation = Orientation.Vertical
+        gridPanel.Spacing = f32(6.0)
+
+        var gridHint = new TextBlock()
+        gridHint.Text = "4 columns / 10 rows; double-click a cell to edit in place."
+        gridPanel.Children.Add(gridHint)
+
+        var grid = new DataGridView()
+        grid.Name = "gridGallery"
+        grid.Columns = SplitText("ID;Product;Qty;Price")
+        grid.Rows = GridRows()
+        grid.Height = f32(200.0)
+        gridPanel.Children.Add(grid)
+
+        gridGroup.Content = gridPanel
+        content.Children.Add(gridGroup)
+
+        // ---- Footer ----
+        var footer = new TextBlock()
+        footer.Text = "ComboBox: 6-row popup with wheel / scrollbar drag / keyboard scroll.  NumericUpDown: direct integer typing (Enter/Tab commit, Esc cancel).  ListView / DataGridView: draggable column widths."
+        content.Children.Add(footer)
+
+        scroll.Content = content
+        dock.Children.Add(scroll)
+
+        _root.Content = dock
+        Content = _root
+    }
+}
+
+function SplitText(text: string): string[]
+{
+    return text.Split(';')
+}
+
+function ComboItems(): string[]
+{
+    var items = new string[10]
+    var i: i32 = 0
+    while i < 10
+    {
+        var n = i + 1
+        items[i] = "Option " + n.ToString()
+        i = i + 1
+    }
+
+    return items
+}
+
+function ListItems(): string[]
+{
+    var rows = new string[10]
+    rows[0] = "Alice|Engineer|Shanghai|95"
+    rows[1] = "Bob|Designer|Beijing|88"
+    rows[2] = "Carol|Manager|Shenzhen|91"
+    rows[3] = "David|Tester|Hangzhou|84"
+    rows[4] = "Eve|Engineer|Chengdu|90"
+    rows[5] = "Frank|Analyst|Wuhan|79"
+    rows[6] = "Grace|Support|Nanjing|86"
+    rows[7] = "Henry|Engineer|Xi'an|93"
+    rows[8] = "Ivy|Designer|Suzhou|82"
+    rows[9] = "Jack|Manager|Tianjin|89"
+    return rows
+}
+
+function GridRows(): string[]
+{
+    var rows = new string[10]
+    rows[0] = "1|Keyboard|12|199"
+    rows[1] = "2|Mouse|25|89"
+    rows[2] = "3|Monitor|8|1299"
+    rows[3] = "4|Dock|15|399"
+    rows[4] = "5|Cable|60|19"
+    rows[5] = "6|Headset|18|249"
+    rows[6] = "7|Webcam|9|459"
+    rows[7] = "8|Speaker|11|299"
+    rows[8] = "9|Lamp|22|79"
+    rows[9] = "10|Stand|7|159"
+    return rows
+}
+
+function Main(): i32
+{
+    return RetainedSkiaHost.Run(new ControlsGalleryWindow())
+}

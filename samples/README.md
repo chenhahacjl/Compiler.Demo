@@ -78,6 +78,7 @@ System.UI 保留式控件树（WPF 风格，见 [`docs/RetainedUI手册.md`](../
 | BasicUI | 保留式控件总览（Slider/ProgressBar/GroupBox/TreeView） | IL + Skia |
 | AdvancedUI | 两栏 Grid + 树导航 + 主题切换 + 滚动日志 | IL + Skia |
 | DeclarativeUI | 原声明式示例迁移为保留式组合布局 | IL + Skia |
+| ControlsGallery | 可滚动控件画廊：ComboBox 弹层滚动、NumericUpDown 直接键入、ListView/DataGridView 列宽拖动、Dark/Light 切换 | IL + Skia |
 | NativeUI | native 后端低层 ImGui/DrawList（保留式跨库虚表暂不支持 native） | native |
 
 ## Linux 原生示例（Samples/Linux）

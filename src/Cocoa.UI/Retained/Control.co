@@ -242,6 +242,7 @@ namespace System.UI
             }
 
             _focused = value
+            OnFocusStateChanged(value)
             if value
             {
                 GotFocus(this, new EventArgs())
@@ -250,6 +251,14 @@ namespace System.UI
             {
                 LostFocus(this, new EventArgs())
             }
+        }
+
+        /// <summary>
+        /// 焦点状态变化钩子（在 GotFocus/LostFocus 事件之前调用）。
+        /// 控件可覆写以在失焦时提交未完成输入（例如 NumericUpDown 直接输入）。
+        /// </summary>
+        protected virtual function OnFocusStateChanged(focused: bool): void
+        {
         }
 
         public function SetHoverState(value: bool): void
@@ -307,6 +316,22 @@ namespace System.UI
 
         /// <summary>弹层内按下（返回 true 表示已消费）。</summary>
         public virtual function PopupPointerDown(x: f32, y: f32): bool
+        {
+            return false
+        }
+
+        /// <summary>弹层拖动（弹层内按下后按住移动时由 Window 派发；用于滚动条拖动）。</summary>
+        public virtual function PopupPointerMove(x: f32, y: f32): void
+        {
+        }
+
+        /// <summary>弹层内抬起（弹层拖动结束）。</summary>
+        public virtual function PopupPointerUp(x: f32, y: f32): void
+        {
+        }
+
+        /// <summary>弹层滚轮（返回 true 表示已消费，底层内容不再滚动）。</summary>
+        public virtual function PopupMouseWheel(x: f32, y: f32, delta: f32): bool
         {
             return false
         }

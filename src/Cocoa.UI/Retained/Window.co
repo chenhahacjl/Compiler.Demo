@@ -35,6 +35,7 @@ namespace System.UI
         private field _shiftDown: bool
         private field _time: f32
         private field _popup: Control
+        private field _popupDrag: Control
         private field _keyHandler: IKeyHandler
         private field _mouseX: f32
         private field _mouseY: f32
@@ -79,6 +80,7 @@ namespace System.UI
             _shiftDown = false
             _time = f32(0.0)
             _popup = null
+            _popupDrag = null
             _keyHandler = null
             _mouseX = f32(0.0)
             _mouseY = f32(0.0)
@@ -461,6 +463,10 @@ namespace System.UI
             set
             {
                 _popup = value
+                if _popupDrag != null && _popupDrag != value
+                {
+                    _popupDrag = null
+                }
             }
         }
 
@@ -886,13 +892,38 @@ namespace System.UI
 
             if !down && _mouseWasDown
             {
+                if _popupDrag != null
+                {
+                    let dragging = _popupDrag
+                    _popupDrag = null
+                    if _popup == dragging
+                    {
+                        dragging.PopupPointerUp(io.MouseX, io.MouseY)
+                    }
+                }
+
                 PointerUp(io.MouseX, io.MouseY)
             }
 
-            if down && _mouseWasDown && _captured != null
+            if down && _mouseWasDown
             {
-                let local = MapToControl(_captured, io.MouseX, io.MouseY)
-                _captured.OnPointerMove(local.X, local.Y)
+                if _popupDrag != null
+                {
+                    let dragging = _popupDrag
+                    if _popup == dragging
+                    {
+                        dragging.PopupPointerMove(io.MouseX, io.MouseY)
+                    }
+                    else
+                    {
+                        _popupDrag = null
+                    }
+                }
+                else if _captured != null
+                {
+                    let local = MapToControl(_captured, io.MouseX, io.MouseY)
+                    _captured.OnPointerMove(local.X, local.Y)
+                }
             }
 
             _mouseWasDown = down
@@ -951,7 +982,16 @@ namespace System.UI
             if _content != null && io.MouseWheel != f32(0.0)
             {
                 Invalidate()
-                _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+                var handledWheel = false
+                if _popup != null && _popup.PopupHitTest(io.MouseX, io.MouseY)
+                {
+                    handledWheel = _popup.PopupMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+                }
+
+                if !handledWheel
+                {
+                    _content.OnMouseWheel(io.MouseX, io.MouseY, io.MouseWheel)
+                }
 
                 // 滚轮增量是“事件”而非持续状态：消费后清零，避免宿主（DoEvents 路径）
                 // 未调用 NewFrame 时同一增量被重复应用。
@@ -1103,16 +1143,25 @@ namespace System.UI
         {
             if _popup != null
             {
-                if _popup.PopupHitTest(x, y)
+                let popup = _popup
+                if popup.PopupHitTest(x, y)
                 {
-                    _popup.PopupPointerDown(x, y)
+                    popup.PopupPointerDown(x, y)
                     _captured = null
+                    if _popup == popup
+                    {
+                        _popupDrag = popup
+                    }
+
                     return
                 }
 
-                let closing = _popup
+                // 点击弹层外部：关闭弹层并消费本次点击，避免同一次点击重新打开下拉框。
                 _popup = null
-                closing.ClosePopup()
+                _popupDrag = null
+                popup.ClosePopup()
+                _captured = null
+                return
             }
 
             var hit: Control = null
@@ -1185,6 +1234,7 @@ namespace System.UI
             {
                 let closing = _popup
                 _popup = null
+                _popupDrag = null
                 closing.ClosePopup()
                 Invalidate()
                 return

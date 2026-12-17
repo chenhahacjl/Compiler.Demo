@@ -1,6 +1,10 @@
 // Cocoa UI 库 · System.UI.Controls · Retained 模式
 // NumericUpDown —— 整数步进控件（WinForms NumericUpDown 最小面）：
 // 右侧 -/+ 按钮、↑/→ 增加、↓/← 减少、Home/End 取端点、滚轮步进。
+// R9.24：聚焦后可直接键入整数（数字与负号），Enter/Tab/失焦提交并钳制到
+// Minimum..Maximum，Esc 取消；步进按钮/方向键/滚轮仍可用。
+
+using System.Syscall
 
 namespace System.UI.Controls
 {
@@ -10,6 +14,10 @@ namespace System.UI.Controls
         private field _minimum: i32
         private field _maximum: i32
         private field _command: ICommand
+        private field _editing: bool
+        private field _editBuf: char[]
+        private field _editLen: i32
+        private field _parsedValue: i32
 
         public constructor()
         {
@@ -17,6 +25,10 @@ namespace System.UI.Controls
             _minimum = 0
             _maximum = 100
             _command = null
+            _editing = false
+            _editBuf = new char[16]
+            _editLen = 0
+            _parsedValue = 0
         }
 
         /// <summary>值改变事件（命令执行之后触发；sender/e）。</summary>
@@ -56,7 +68,23 @@ namespace System.UI.Controls
             }
             set
             {
+                if _editing
+                {
+                    _editing = false
+                    _editLen = 0
+                    InvalidateVisual()
+                }
+
                 ApplyValue(value, true)
+            }
+        }
+
+        /// <summary>当前是否处于直接键入编辑态（只读）。</summary>
+        public property IsEditing: bool
+        {
+            get
+            {
+                return _editing
             }
         }
 
@@ -102,6 +130,148 @@ namespace System.UI.Controls
             }
         }
 
+        private function EditText(): string
+        {
+            if _editLen <= 0
+            {
+                return ""
+            }
+
+            var buf = new char[_editLen]
+            var i: i32 = 0
+            while i < _editLen
+            {
+                buf[i] = _editBuf[i]
+                i = i + 1
+            }
+
+            return StringSyscall.StringFromChars(buf)
+        }
+
+        private function ParseEdit(): bool
+        {
+            _parsedValue = 0
+            if !_editing || _editLen <= 0
+            {
+                return false
+            }
+
+            var i: i32 = 0
+            var negative = false
+            if _editBuf[0] == '-'
+            {
+                negative = true
+                i = 1
+            }
+
+            if i >= _editLen
+            {
+                return false
+            }
+
+            var acc: i64 = 0
+            while i < _editLen
+            {
+                let d = i32(_editBuf[i]) - 48
+                if d < 0 || d > 9
+                {
+                    return false
+                }
+
+                acc = acc * 10 + i64(d)
+                i = i + 1
+            }
+
+            if negative
+            {
+                acc = -acc
+            }
+
+            if acc > 2147483647
+            {
+                acc = 2147483647
+            }
+
+            var minI64: i64 = -2147483647
+            minI64 = minI64 - 1
+            if acc < minI64
+            {
+                acc = minI64
+            }
+
+            _parsedValue = i32(acc)
+            return true
+        }
+
+        private function CommitEdit(): void
+        {
+            if !_editing
+            {
+                return
+            }
+
+            let valid = ParseEdit()
+            let parsed = _parsedValue
+            _editing = false
+            _editLen = 0
+            if valid
+            {
+                ApplyValue(parsed, true)
+            }
+
+            InvalidateVisual()
+        }
+
+        private function CancelEdit(): void
+        {
+            if !_editing
+            {
+                return
+            }
+
+            _editing = false
+            _editLen = 0
+            InvalidateVisual()
+        }
+
+        private function StepValue(delta: i32): void
+        {
+            var baseValue = _value
+            if _editing
+            {
+                if ParseEdit()
+                {
+                    baseValue = _parsedValue
+                }
+
+                _editing = false
+                _editLen = 0
+            }
+
+            ApplyValue(baseValue + delta, true)
+            InvalidateVisual()
+        }
+
+        private function JumpTo(v: i32): void
+        {
+            if _editing
+            {
+                _editing = false
+                _editLen = 0
+            }
+
+            ApplyValue(v, true)
+            InvalidateVisual()
+        }
+
+        protected override function OnFocusStateChanged(focused: bool): void
+        {
+            if !focused
+            {
+                CommitEdit()
+            }
+        }
+
         public override function Measure(availableW: f32, availableH: f32): void
         {
             SetDesired(f32(120.0), f32(26.0))
@@ -130,7 +300,18 @@ namespace System.UI.Controls
             ctx.FillRect(x, y, w, h, frame)
             ctx.StrokeRect(x, y, w, h, ctx.Color(2))
             let ty = y + (h - FontHeight()) * f32(0.5)
-            DrawText(ctx, x + f32(8.0), ty, _value.ToString())
+            var text = _value.ToString()
+            if _editing
+            {
+                text = EditText()
+            }
+
+            DrawText(ctx, x + f32(8.0), ty, text)
+            if _editing && IsFocused
+            {
+                let tw = ctx.MeasureTextSized(text, _fontSize)
+                ctx.FillRect(x + f32(8.0) + tw, ty, f32(1.0), FontHeight(), TextColor(ctx))
+            }
 
             let minY = y + f32(1.0)
             let btnH = h - f32(2.0)
@@ -160,31 +341,99 @@ namespace System.UI.Controls
             let right = _bounds.X + _bounds.Width
             if x >= right - btnW * f32(2.0) && x < right - btnW
             {
-                ApplyValue(_value - 1, true)
+                StepValue(-1)
             }
             else if x >= right - btnW
             {
-                ApplyValue(_value + 1, true)
+                StepValue(1)
             }
+        }
+
+        public override function OnTextInput(c: i32): void
+        {
+            if !IsEnabled
+            {
+                return
+            }
+
+            let isDigit = c >= 48 && c <= 57
+            let isMinus = c == 45 && _editLen == 0
+            if !isDigit && !isMinus
+            {
+                return
+            }
+
+            if _editLen >= 15
+            {
+                return
+            }
+
+            if !_editing
+            {
+                _editing = true
+                _editLen = 0
+            }
+
+            _editBuf[_editLen] = (char)c
+            _editLen = _editLen + 1
+            InvalidateVisual()
         }
 
         public override function OnKeyPressed(vk: i32): void
         {
+            if !IsEnabled
+            {
+                return
+            }
+
+            if _editing
+            {
+                if vk == 27
+                {
+                    CancelEdit()
+                    return
+                }
+
+                if vk == 13 || vk == 9
+                {
+                    CommitEdit()
+                    return
+                }
+
+                if vk == 8
+                {
+                    if _editLen > 0
+                    {
+                        _editLen = _editLen - 1
+                        InvalidateVisual()
+                    }
+
+                    return
+                }
+
+                if vk == 46
+                {
+                    _editLen = 0
+                    InvalidateVisual()
+                    return
+                }
+            }
+
             if vk == 38 || vk == 39
             {
-                ApplyValue(_value + 1, true)
+                StepValue(1)
             }
             else if vk == 40 || vk == 37
             {
-                ApplyValue(_value - 1, true)
+                StepValue(-1)
             }
             else if vk == 36
             {
-                ApplyValue(_minimum, true)
+                JumpTo(_minimum)
             }
             else if vk == 35
             {
-                ApplyValue(_maximum, true)
+                JumpTo(_maximum)
             }
         }
 
@@ -197,11 +446,11 @@ namespace System.UI.Controls
 
             if delta > f32(0.0)
             {
-                ApplyValue(_value + 1, true)
+                StepValue(1)
             }
             else if delta < f32(0.0)
             {
-                ApplyValue(_value - 1, true)
+                StepValue(-1)
             }
         }
     }

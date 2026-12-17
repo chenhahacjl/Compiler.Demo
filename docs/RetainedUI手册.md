@@ -141,7 +141,7 @@ function Main(): i32
 | `TextBox` | `Text`/`MaxLength`/`TextChanged`；点击落位、拖选、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、IME 组合预览、水平滚动 |
 | `CheckBox` | `Content`/`IsChecked`/`CheckedChanged`；点击整行（含标签文字）或 Enter/Space 切换 |
 | `RadioButton` + `RadioGroup` | `Content`/`Group`/`IsChecked`/`CheckedChanged`；同组互斥，点击整行或 Enter/Space 选中 |
-| `ComboBox` | `Items`/`SelectedIndex`/`SelectedIndexChanged`；点击/Enter/Space 展开，Up/Down 改选，Esc 关闭，弹层点击选择 |
+| `ComboBox` | `Items`/`SelectedIndex`/`SelectedIndexChanged`/`IsDropDownOpen`/`TopIndex`；点击/Enter/Space 展开，弹层固定 6 行，滚轮/拖动滚动条/Up/Down 自动滚动，Esc 或点击外部关闭，弹层点击选择 |
 | `ListBox` | `Items/Add/Clear/RemoveAt/Item/Count`、`SelectedIndex/SelectedItem`、`ItemHeight`、`ScrollOffset`、`SelectedIndexChanged`；点击选中、滚轮、↑↓/Home/End/PageUp/PageDown、滚动条点击/拖动 |
 | `ScrollViewer` | `Content`/`ViewportHeight`/`VerticalOffset`；裁剪绘制 + 滚轮 + 竖向滚动条（点击/拖动） |
 | `Canvas` | 绝对定位容器：子元素按 `Left/Top` 排列，`Width/Height > 0` 用显式尺寸（设计器画布） |
@@ -150,7 +150,7 @@ function Main(): i32
 | `Slider` | `Minimum/Maximum/Value`、`Label`、`IsInteger/IntValue`、`Command`；点击/拖动、←→/Home/End |
 | `GroupBox` | `Header`/`Content`/`IsExpanded`；点击标题栏展开/收起 |
 | `TreeView` + `TreeViewItem` | `Items/Add(header)`/`Selected`；节点 `Header/IsExpanded/Children/Add`；点击行选择/切换，↑↓←→/Enter/Space |
-| `NumericUpDown` | `Minimum/Maximum/Value/Command`；-/+ 按钮、↑→/↓←、Home/End、滚轮 |
+| `NumericUpDown` | `Minimum/Maximum/Value/Command/IsEditing`；-/+ 按钮、↑→/↓←、Home/End、滚轮；聚焦后可直接键入整数（Enter/Tab/失焦提交并钳制，Esc 取消，Backspace/Delete） |
 | `TabControl` + `TabItem` | `Items/Add(header, content)`/`SelectedIndex`；点击标签或 ←→ 切换 |
 | `ICommand` | 旧文件兼容（`Button.Command` 等）；新代码用 `控件.事件 += 处理器`（见 §4.1） |
 | `IKeyHandler` | 应用级按键接口（`Window.KeyHandler`；Co 暂不支持函数字段） |
@@ -188,10 +188,18 @@ label.FontSize = f32(22.0)
 - Button：按下并在内部抬起触发；聚焦后 `Enter/Space` 触发。
 - CheckBox / RadioButton：点击**整行（框 + 标签文字）**切换（WinForms 习惯）；聚焦后 `Enter/Space` 同样生效。
 - ComboBox：点击/`Enter/Space` 展开；弹层由 `Window.Popup` 在整棵树之后绘制，保证覆盖；
-  `Up/Down` 改选、`Enter` 确认、`Esc` 关闭，弹层内点击选择。
+  弹层固定 6 行高（`VisibleCount()` 上限 6，超出时绘制滚动条）：滚轮在弹层内只滚动列表
+  （不穿透到底层 ScrollViewer），可按住滚动条拖动，`Up/Down` 改选并自动保持可见，
+  `Enter` 确认、`Esc` 关闭，弹层内点击选择；点击弹层外部关闭并消费该次点击（不会立即重开）。
+- NumericUpDown：聚焦后直接输入整数（数字与前导 `-`，最多 16 字符缓冲），`Enter`/`Tab`/失焦
+  提交并按 `Minimum..Maximum` 钳制、`Esc` 取消、`Backspace` 删字符、`Delete` 清空输入；
+  步进按钮/方向键/滚轮仍有效（先以当前键入文本为基准再步进），外部赋值 `Value` 会退出编辑态。
 - TextBox：点击落位并按拖动选区、方向键/Home/End、Shift 选择、Backspace/Delete、Ctrl+A/C/X/V、
   IME 组合预览（下划线）与组合内光标、超宽水平滚动；`Enter/Esc` 取消焦点。
 - ScrollViewer：滚轮在视口内滚动，内容裁剪绘制；竖向滚动条可点击/拖动。
+- ListView / DataGridView：表头分隔线（命中范围 ±4px）可按住左右拖动调整相邻两列宽度
+  （左列变化、右列补偿，单列最小 20px），渲染与命中测试均使用调整后的列宽；`Columns`
+  或数据源变化时重置为等宽，`GetColumnWidth(index)` 可查询当前列宽。
 - 文本裁剪：所有控件文字按自身 `Bounds` 裁剪（窗口变窄/TextBox 变小时不再画到控件外），
   由 Skia canvas clip 实现；见 `RetainedTextClipTests`。
 - ToolTip：`UIElement.ToolTip` 非空且悬停 0.5s 后显示（弹层打开时不显示）。
@@ -266,6 +274,8 @@ dotnet src\Cocoa.Cs\Tools\Cli\Cocoa.Cli\bin\Debug\net9.0\cocoa.dll build -p samp
 - 样例：`samples/Samples/UI/BasicUI/`（保留式控件总览：Button/CheckBox/Slider/ProgressBar/TextBox/GroupBox/TreeView/ScrollViewer）。
 - 样例：`samples/Samples/UI/AdvancedUI/`（两栏 Grid + TreeView 导航 + GroupBox + 滑块/进度 + 可滚动日志 + 主题切换）。
 - 样例：`samples/Samples/UI/DeclarativeUI/`（原声明式示例迁移为保留式；按钮/CheckBox/GroupBox+ScrollViewer）。
+- 样例：`samples/Samples/UI/ControlsGallery/`（R9.24：可滚动控件画廊——6 行 ComboBox 弹层滚动/拖动/键入
+  NumericUpDown/ListView 与 DataGridView 拖动表头改列宽，顶部按钮切换 Dark/Light 主题）。
 - 样例：`samples/Samples/UI/Designer/`（R3 窗体设计器：工具箱、画布选择/拖动/缩放、Delete、Save/Load）。
 - 样例：`samples/Samples/UI/NativeUI/`（native 后端低层 ImGui/DrawList；保留式控件跨库虚表暂不支持 native 链接）。
 - 测试：`RetainedCoreTests`（布局顺序/渲染文本/命中/Tab/键盘/鼠标/焦点）、
@@ -650,6 +660,24 @@ namespace DesignerDemo
     `Icons.cs` 的 24×24 单色矢量 `PathIcon`（新建/打开文件/打开解决方案/撤销/重做/剪切/复制/
     粘贴/生成/运行/调试/停止，刷新/折叠全部/同步/显示所有文件/属性），随按钮前景色与
     选中/禁用态渲染，替代彩色 emoji；设计器大纲锁定项改为金色名称 +“（锁定）”标注。
+  - R9.24 运行时控件深化（运行时 + 样例）：ComboBox 弹层固定 6 行高（`VisibleCount()` 上限 6），
+    超出时在弹层右侧绘制滚动条；弹层内滚轮只滚动 `TopIndex` 且不穿透到底层 ScrollViewer，
+    支持按住滚动条拖动（`Window` 新增弹层拖动路由，`Control` 新增 `PopupPointerMove/Up`、
+    `PopupMouseWheel` 与聚焦状态钩子 `OnFocusStateChanged`），`Up/Down` 自动滚动保证选中项可见，
+    点击弹层外关闭并消费该次点击避免立即重开；公开 `IsDropDownOpen`/`TopIndex`。
+    NumericUpDown 聚焦后可直接键入整数：数字与前导 `-` 进入文本缓冲（`IsEditing`），
+    `Enter`/`Tab`/失焦提交并按 `Minimum..Maximum` 钳制并触发 `ValueChanged`/`Command`，
+    `Esc` 取消还原，`Backspace` 删除、`Delete` 清空，步进按钮/方向键/Home/End/滚轮先以当前
+    编辑文本为基准再步进，外部赋值 `Value` 退出编辑态。ListView 与 DataGridView 支持拖动表头
+    分隔线调整列宽：按列比例归一化分配可用宽度（`Columns` 变化或 ListView `Items`/DataGridView
+    `Rows` 赋值时重置等宽），命中分隔线后左右相邻列联动并保证单列最小约 20px，渲染、表头
+    点击、行/单元格命中测试统一使用调整后的累计列宽，公开 `GetColumnWidth(index)`。
+    新增样例 `samples/Samples/UI/ControlsGallery/`：DockPanel 顶部标题/主题按钮/状态 + ScrollViewer
+    纵向画廊（ComboBox 10 项、NumericUpDown -20..100、检查框/滑块/进度条、10 行 ListView、
+    10 行 DataGridView 与页脚提示），按钮调用 `Style.MakeDark()/MakeLight()` 切换主题并同步根背景与文字。
+    回归：`RetainedR924ControlsTests`（ComboBox 弹层高度/滚轮隔离/滚动条拖动/键盘自动滚动/点外关闭；
+    NumericUpDown 键入/Enter/Tab/失焦/Esc/钳制/Backspace/按钮/方向键/滚轮/外部赋值；ListView 与
+    DataGridView 列宽初始等分/拖动/最小宽度/列与数据重置/调整后命中测试；渲染冒烟）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -716,6 +744,7 @@ namespace DesignerDemo
 | R9.21 | ✅ 编辑器效率包：自研代码格式化（Ctrl+K,D）、Tab 代码片段展开、TODO 任务列表、导航栏（类型/成员下拉）（2026-12-16） |
 | R9.22 | ✅ 设计器进阶：对齐/分布工具条跳过锁定控件、控件锁定（画布/属性/设计文件往返）、属性分类与搜索、事件绑定向导（2026-12-16） |
 | R9.23 | ✅ 运行时质量/发布：命中按父容器/窗口裁剪、窗口测量失效、禁用重画清焦点、DrawList 自动扩容、WPF 风格自动 DPI 缩放（DIP 布局/`Window.DpiScale`/`DpiChanged`/`WM_DPICHANGED`/Skia 自动缩放）、`Viewbox` 缩放容器、`HeadlessWindowHost` 无窗口宿主、Skia 上下文幂等清理、IDE 依赖瘦身（2026-12-16） |
+| R9.24 | ✅ 运行时控件深化：ComboBox 弹层滚动（6 行弹层、滚轮/滚动条拖动/键盘自动滚动、点外关闭不重开）、NumericUpDown 直接键入整数（Enter/Tab/失焦提交钳制、Esc 取消、Backspace/Delete）、ListView/DataGridView 表头拖动列宽（相邻联动、最小宽度、`GetColumnWidth`）、`ControlsGallery` 可滚动样例（Dark/Light）（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 
