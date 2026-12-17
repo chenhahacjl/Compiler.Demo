@@ -156,6 +156,11 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
 
                         _tokens.End();
                         break;
+                    case "branding":
+                        // 品牌标识：校验字段可读后忽略（Logo 内容由 checksum 保护，不参与语义绑定）。
+                        _tokens.ExpectString();
+                        _tokens.End();
+                        break;
                     case "docs":
                         while (_tokens.TryExpect(out var docItem))
                         {

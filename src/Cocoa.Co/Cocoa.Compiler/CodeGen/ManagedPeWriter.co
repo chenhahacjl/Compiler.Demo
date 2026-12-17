@@ -4,6 +4,7 @@
 // 输入 = 方法体（编码后指令 hex + localSigToken + maxStack）+ 元数据五流 hex + entryPointToken。
 // 差分基准：C# Compilation.Emit → 自举对同一输入产出逐字节一致 .dll（PEReader 可加载）。
 
+using Cocoa
 using Cocoa.CodeAnalysis.Syntax
 using Cocoa.CodeAnalysis.Binding
 
@@ -321,8 +322,9 @@ namespace Cocoa.CodeGen
             off = off + 12
 
             // 流头：flags(2) + count(2)
+            let logo = CocoaBranding.Logo()
             WriteU16(b, off, 0)
-            WriteU16(b, off + 2, 5)
+            WriteU16(b, off + 2, 6)
             off = off + 4
 
             // 流头区（每流：offset(4) + size(4) + 名字 + alig 4）
@@ -361,6 +363,13 @@ namespace Cocoa.CodeGen
             off = off + 4
             off = WriteStreamName(b, off, "#Blob")
 
+            var lOff = off - start
+            WriteU32(b, off, 0)   // #CocoaLogo offset placeholder
+            off = off + 4
+            WriteU32(b, off, Align4(logo.Length))
+            off = off + 4
+            off = WriteStreamName(b, off, "#CocoaLogo")
+
             // 回填流偏移（首个流紧跟流头区）
             var firstStreamOffset = off - start
             WriteU32(b, start + tOff, firstStreamOffset)
@@ -368,6 +377,7 @@ namespace Cocoa.CodeGen
             WriteU32(b, start + uOff, firstStreamOffset + Align4(tables.Length) + Align4(strings.Length))
             WriteU32(b, start + gOff, firstStreamOffset + Align4(tables.Length) + Align4(strings.Length) + Align4(us.Length))
             WriteU32(b, start + bOff, firstStreamOffset + Align4(tables.Length) + Align4(strings.Length) + Align4(us.Length) + Align4(guid.Length))
+            WriteU32(b, start + lOff, firstStreamOffset + Align4(tables.Length) + Align4(strings.Length) + Align4(us.Length) + Align4(guid.Length) + Align4(blob.Length))
 
             // 流数据
             var k = 0
@@ -414,6 +424,16 @@ namespace Cocoa.CodeGen
             }
 
             off = off + blob.Length
+            off = Align4(off)
+            k = 0
+            while k < logo.Length
+            {
+                b[off + k] = i32(logo[k])
+                k = k + 1
+            }
+
+            off = off + logo.Length
+            off = Align4(off)
             // 对齐 C# ManagedPEWriter：metadata 之后、resources 之前按 8 字节对齐（相对元数据根），
             // metadataSize 含这段 padding。sectionBytes 预清零，推进 off 即等价写 0。
             while off % 8 != 0

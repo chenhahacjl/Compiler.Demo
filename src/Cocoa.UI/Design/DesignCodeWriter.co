@@ -12,7 +12,14 @@ namespace System.UI.Design
     {
         public static function ToCode(doc: DesignDocument): string
         {
-            var s = "using System\n"
+            var s = "//  _______  __   __  ___  ___      _______           _______  _______ \n"
+            s = s + "// |    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|\n"
+            s = s + "// |   |    |       ||   ||   |    |   |___          |   |__|||   |___ \n"
+            s = s + "// |   |    | || || ||   ||   |    |    ___|         |___    || __    |\n"
+            s = s + "// |   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |\n"
+            s = s + "// |_______||_|   |_||___||_______||_______||_______||_______||_______|\n"
+            s = s + "\n"
+            s = s + "using System\n"
             s = s + "using System.UI\n"
             s = s + "using System.UI.Controls\n"
             s = s + "\n"
@@ -119,7 +126,14 @@ namespace System.UI.Design
         /// </summary>
         public static function ToUserCode(doc: DesignDocument): string
         {
-            var s = "using System\n"
+            var s = "//  _______  __   __  ___  ___      _______           _______  _______ \n"
+            s = s + "// |    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|\n"
+            s = s + "// |   |    |       ||   ||   |    |   |___          |   |__|||   |___ \n"
+            s = s + "// |   |    | || || ||   ||   |    |    ___|         |___    || __    |\n"
+            s = s + "// |   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |\n"
+            s = s + "// |_______||_|   |_||___||_______||_______||_______||_______||_______|\n"
+            s = s + "\n"
+            s = s + "using System\n"
             s = s + "using System.UI\n"
             s = s + "using System.UI.Controls\n"
             s = s + "\n"

@@ -195,5 +195,6 @@
     (requires any)
     (ns System.Collections.Immutable)
   )
+  (branding \s_______\s\s__\s\s\s__\s\s___\s\s___\s\s\s\s\s\s_______\s\s\s\s\s\s\s\s\s\s\s_______\s\s_______\s\n|\s\s\s\s___||\s\s|_|\s\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s\s___|\s\s\s\s\s\s\s\s\s|\s\s\s\s__\s||\s\s\s\s___|\n|\s\s\s|\s\s\s\s|\s\s\s\s\s\s\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s|___\s\s\s\s\s\s\s\s\s\s|\s\s\s|__|||\s\s\s|___\s\n|\s\s\s|\s\s\s\s|\s||\s||\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s\s___|\s\s\s\s\s\s\s\s\s|___\s\s\s\s||\s__\s\s\s\s|\n|\s\s\s|___\s|\s||_||\s||\s\s\s||\s\s\s|___\s|\s\s\s|___\s\s_______\s\s___|\s\s\s|||__|\s\s\s|\n|_______||_|\s\s\s|_||___||_______||_______||_______||_______||_______|\n)
 )
-(checksum sha256:bcc5bd26d4233b4898cb6a84ebcbee1a0a00d011e64fa541f9622a5eb7df4f95)
+(checksum sha256:10eec6f5c869ce1dacbc1da64db8e642a43fd4c834c2ec3a2d379da6da7e5b8c)

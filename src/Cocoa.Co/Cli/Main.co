@@ -5,6 +5,7 @@
 // M5-a5 批 3：新增 `compile <file.co> [output.dll]` 子命令——自举全链（Binder→IL→元数据→PE）产物理 .dll。
 // 用法：cocoa-co <file.co> | cocoa-co run <file.co> | cocoa-co compile <file.co> [output.dll]
 
+using Cocoa
 using Cocoa.CodeAnalysis.Syntax
 using Cocoa.CodeAnalysis.Binding
 using System
@@ -16,6 +17,13 @@ function Main(args: string[]): i32
     {
         Console.WriteLine("usage: cocoa-co <file.co> | cocoa-co run <file.co> | cocoa-co compile <file.co> [output.dll]")
         return 1
+    }
+
+    if args[0] == "--version" || args[0] == "-V"
+    {
+        Console.Write(CocoaBranding.Logo())
+        Console.WriteLine("Cocoa " + CocoaBranding.Version())
+        return 0
     }
 
     if args[0] == "run"

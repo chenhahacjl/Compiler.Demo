@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Cocoa.CodeAnalysis;
 
 namespace Cocoa.IDE.Design;
 
@@ -16,6 +17,7 @@ public static class DesignCodec
     public static string Write(DesignDocument doc)
     {
         var s = new StringBuilder();
+        s.Append(CocoaBranding.SourceHeader);
         s.Append("using System\n");
         s.Append("using System.UI\n");
         s.Append("using System.UI.Controls\n");

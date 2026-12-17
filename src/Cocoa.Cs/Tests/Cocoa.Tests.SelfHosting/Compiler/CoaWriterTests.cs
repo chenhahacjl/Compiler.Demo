@@ -72,6 +72,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var payload = output.Substring(start + marker.Length).TrimStart('\r', '\n');
 
             _o.WriteLine("COA TEXT:\n" + payload);
+            Assert.Contains("(branding ", payload);
 
             // C# 读回（checksum 已由 .co 自产）
             var program = CoaSerializer.Read(payload, "CoComp", ImmutableArray<CoaProgram>.Empty);

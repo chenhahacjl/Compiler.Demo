@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Cocoa.Build;
+using Cocoa.CodeAnalysis;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.IDE.Controls;
 using Cocoa.IDE.Docking;
@@ -526,8 +527,8 @@ public partial class MainWindow : Window
         var about = new Window
         {
             Title = "关于 Cocoa IDE",
-            Width = 440,
-            Height = 200,
+            Width = 640,
+            Height = 360,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = ThemeBrushes.Brush("PanelBrush"),
             Content = new TextBlock
@@ -536,7 +537,7 @@ public partial class MainWindow : Window
                 FontSize = IdeMetrics.BodyFontSize,
                 Foreground = ThemeBrushes.Brush("TextBrush"),
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Text = "Cocoa IDE\n\n基于 Avalonia 11 + Cocoa 编译器内核的类 Visual Studio 桌面 IDE。\n"
+                Text = CocoaBranding.Logo + "\n" + "Cocoa IDE\n\n基于 Avalonia 11 + Cocoa 编译器内核的类 Visual Studio 桌面 IDE。\n"
                        + "支持解决方案/项目管理、语法着色、实时诊断、补全/Hover/F12、构建运行。",
             },
         };
@@ -1419,6 +1420,7 @@ public partial class MainWindow : Window
     }
 
     private static string BuildFormCode(string name) =>
+        CocoaBranding.SourceHeader +
         "using System\n" +
         "using System.UI\n" +
         "using System.UI.Controls\n" +
@@ -1432,6 +1434,7 @@ public partial class MainWindow : Window
         "}\n";
 
     private static string BuildUserControlCode(string name) =>
+        CocoaBranding.SourceHeader +
         "using System\n" +
         "using System.UI\n" +
         "using System.UI.Controls\n" +

@@ -104,5 +104,33 @@ function Main()
             Assert.Equal(0, exitCode);
             Assert.Contains("usage: cocoa", stdout);
         }
+
+        [Fact]
+        public void Version_Prints_Logo_AndVersion()
+        {
+            var (exitCode, stdout, stderr) = Run("--version");
+            Assert.True(exitCode == 0, $"version failed: {stderr}");
+            Assert.Contains("_______", stdout);
+            Assert.Contains("|_______|", stdout);
+            Assert.Contains("Cocoa " + Cocoa.CodeAnalysis.CocoaBranding.Version, stdout);
+        }
+
+        [Fact]
+        public void New_ConsoleTemplate_IncludesBrandingCommentHeader()
+        {
+            var dir = Path.Combine(GetTempDir(), "new-brand-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var (exitCode, stdout, stderr) = Run($"new console BrandApp -o \"{dir}\"");
+                Assert.True(exitCode == 0, $"new failed: {stderr}");
+                var source = File.ReadAllText(Path.Combine(dir, "main.co"));
+                Assert.StartsWith(Cocoa.CodeAnalysis.CocoaBranding.CommentBlock, source);
+                Assert.Contains("using System", source);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 }

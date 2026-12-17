@@ -126,6 +126,7 @@ namespace Cocoa.CodeGen.Managed
                 ("#US", blobs.Us),
                 ("#GUID", blobs.Guid),
                 ("#Blob", blobs.Blob),
+                (CocoaBranding.MetadataStreamName, CocoaBranding.GetLogoBytes()),
             };
 
             WriteMetadataRoot(section, metadataOffset, streams);

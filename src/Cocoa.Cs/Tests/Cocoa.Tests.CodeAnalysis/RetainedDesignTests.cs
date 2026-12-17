@@ -132,6 +132,7 @@ function Main(): i32
     }
 
     Console.WriteLine(code.Contains(""public partial class Form2"").ToString())
+    Console.WriteLine(code.StartsWith(""//  _______"").ToString())
     Console.WriteLine((!code.Contains("" extends Window"")).ToString())
     Console.WriteLine(code.Contains(""private field button1: Button"").ToString())
     Console.WriteLine(code.Contains(""public constructor()"").ToString())
@@ -148,7 +149,7 @@ function Main(): i32
             "radioButton3|4|200|12|100|18|R1\n" +
             "comboBox4|5|10|100|140|24|A;B;C\n" +
             "scrollViewer5|6|20|140|180|80|scroll\n" +
-            "True\nTrue\nTrue\nFalse\nTrue\nTrue\nTrue\n";
+            "True\nTrue\nTrue\nTrue\nFalse\nTrue\nTrue\nTrue\n";
 
         [Fact]
         public void Design_CodeWriterReader_RoundTrip_Evaluator()

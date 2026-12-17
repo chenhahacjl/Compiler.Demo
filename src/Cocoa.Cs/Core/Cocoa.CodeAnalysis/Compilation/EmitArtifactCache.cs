@@ -21,7 +21,7 @@ namespace Cocoa.CodeAnalysis
     /// </summary>
     public static class EmitArtifactCache
     {
-        private const string CacheVersion = "v1";
+        private const string CacheVersion = "v2";
 
         private static readonly bool DebugLog =
             Environment.GetEnvironmentVariable("COCOA_EMIT_CACHE_DEBUG") == "1";

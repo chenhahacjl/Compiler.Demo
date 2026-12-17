@@ -1,0 +1,19 @@
+// Cocoa branding constants for the text .coa writer.
+// Must stay byte-identical to C# Cocoa.CodeAnalysis.CocoaBranding (locked by tests).
+
+namespace Cocoa.CoaFormat
+{
+    class CoaBranding
+    {
+        public static function Logo(): string
+        {
+            var s = " _______  __   __  ___  ___      _______           _______  _______ \n"
+            s = s + "|    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|\n"
+            s = s + "|   |    |       ||   ||   |    |   |___          |   |__|||   |___ \n"
+            s = s + "|   |    | || || ||   ||   |    |    ___|         |___    || __    |\n"
+            s = s + "|   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |\n"
+            s = s + "|_______||_|   |_||___||_______||_______||_______||_______||_______|\n"
+            return s
+        }
+    }
+}

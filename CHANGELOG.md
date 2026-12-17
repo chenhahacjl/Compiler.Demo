@@ -10,6 +10,12 @@
 
 ## 未发布（2026-12-17）
 
+### COCOA 品牌标识：产物/模板/CLI/IDE 嵌入 ✅
+- **单一事实源**：C# `Cocoa.CodeAnalysis.CocoaBranding` 与 Co `Cocoa.Compiler.CodeGen/CocoaBranding.co`、`Cocoa.CoaFormat/CoaBranding.co` 保存同一份 6 行 ASCII Logo（414 字节，固定字节无时间戳）与版本 `1.0.0`；`BrandingParityProbe` 锁定 C#/Co Logo、注释头、版本字节一致。
+- **静默嵌入**：托管 PE 元数据根追加 `#CocoaLogo` 流（流数 6）；native PE/ELF `.cocoa` 元数据根追加 `#CocoaLogo` 流；`.coa` 根写入 `(branding "...")` 节点（C#/Co 双写、C# 读侧兼容忽略，checksum 覆盖）；不打印程序 banner，不改用户手写源码。`EmitArtifactCache` 升级 `v2` 防止复用旧 Logo 前产物。
+- **生成源码与界面**：CLI `--version`/`-V` 与 IDE About 对话框显示 Logo；CLI `new` 模板、IDE 模板、C#/Co 设计器生成表单/用户控件、`.Design.co` 头部写入 Logo 注释头。
+- **验证**：`CocoaBrandingArtifactTests`（Logo 格式、托管 PE、native PE、ELF、`.coa` 5 项）、`BrandingParityProbe`、`CoaWriterTests`、`ManagedPeWriterDifferentialTests`、`CocoaCompilerCliTests`（`--version`、`new` 头）、设计器回归通过；`RebuildB1Probe` B1 = 505,856 B（ilverify 0），`SelfHostCliProbe` CLI = 508,416 B（ilverify 0），`tools\build-selfhost.ps1` bootstrap=out=508,416 B、`sha256_equal=True`，`FixpointProbe`/`SelfHostSelfTestProbe`/`SdkInjectionProbe` 通过；重建 `System.Core.coa`/`System.Collections.Immutable.coa`/`System.UI.coa`/`System.UI.Skia.coa` 并同步 `Z:\Cocoa.Demos\lib`，同步 `Z:\Cocoa.Demos\ide` 与 `compiler` 后 `build.bat` 构建通过且 `Demo.exe` 含 `#CocoaLogo`。
+
 ### P0：修复自举门禁并刷新 bootstrap ✅
 - 根因：① committed bootstrap（2026-11-25，429,568 B）早于 B3o `.Length` 局部推断等修复，编译当前源码时把 `IlMetadataBuilder.EmitTables` 的局部退化为 `object`，导致 ilverify/JIT `InvalidProgramException`；② `.co` Binder 缺 `File.ReadAllText`/`File.ReadAllBytes` 返回类型推断，自举 CLI `Main.co` 的 `src`/`source` 局部退化为 `object`（3 条 ilverify 错误）。
 - 修复：`Binder.co` `InferTypeOfExpression` 补 `ReadAllText -> string`、`ReadAllBytes -> u8[]`；`SdkInjectionProbe` 新增 `file-readalltext-infer` 回归；用 C# 轨 `RebuildB1Probe` 重建 B1，再经 `SelfHostCliProbe` 重建 CLI 并刷新 `tools\cocoa-co\bootstrap\Cocoa.Cli.dll`。

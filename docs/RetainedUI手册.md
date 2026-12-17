@@ -794,6 +794,16 @@ namespace DesignerDemo
     回归：`RetainedR932ParamsOutVarTests`（解释器三端一致输出：展开/正规数组/零实参/
     命名/重载择优/类成员/构造器；非法 params 末位/数组校验、out var 传 ref 诊断；
     IL E2E、Native windows-x64/x86 E2E、`.coa` 跨库 params 往返）。
+  - R9.33 COCOA 品牌标识（C#/Co 双轨 + 产物/模板/IDE）：新增 C# `Cocoa.CodeAnalysis.CocoaBranding`
+    与 Co `Cocoa.Compiler/CodeGen/CocoaBranding.co`、`Cocoa.CoaFormat/CoaBranding.co` 作为单一事实源，
+    固定 6 行 ASCII Logo（414 字节）与版本 `1.0.0`（无时间戳固定字节）；CLI `--version`/`-V` 与 IDE
+    关于对话框显示 Logo，CLI `new` 模板、IDE 模板、C#/Co 设计器生成的窗体/用户控件与 `.Design.co`
+    头部写入 Logo 注释头。产物静默嵌入且不打印运行时 banner：托管 PE 元数据根追加 `#CocoaLogo`
+    流（流数 6），native PE/ELF `.cocoa` 元数据根追加 `#CocoaLogo` 流，`.coa` 根写入
+    `(branding "...")` 节点（C#/Co 双写，C# 读侧校验并忽略，checksum 覆盖）；`EmitArtifactCache`
+    升级 `v2` 避免复用旧产物。回归：`CocoaBrandingArtifactTests`（Logo 格式/托管 PE/native PE/ELF/`.coa`）、
+    `BrandingParityProbe`（C#/Co 字节一致）、`CoaWriterTests`/`ManagedPeWriterDifferentialTests`、
+    CLI `--version`/`new` 模板头、设计器生成头回归。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。

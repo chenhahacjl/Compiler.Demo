@@ -2,6 +2,7 @@ using Cocoa.Targeting;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Cocoa.CodeAnalysis;
 
 namespace Cocoa.Cli
 {
@@ -220,6 +221,8 @@ var solution = $@"<Solution Version=""1"">
             }
         }
 
+        private static string WithHeader(string source) => CocoaBranding.SourceHeader + source;
+
         private static (string Coproj, string SourceFileName, string Source) BuildTemplate(
             string template, string name, string? dotnetRuntime)
         {
@@ -248,7 +251,7 @@ var solution = $@"<Solution Version=""1"">
 </Project>
 ",
                         name + ".co",
-                        $@"namespace {name}
+                        WithHeader($@"namespace {name}
 {{
     public class Greeter
     {{
@@ -258,7 +261,7 @@ var solution = $@"<Solution Version=""1"">
         }}
     }}
 }}
-");
+"));
 
                 case CocoaTemplate:
                     return (
@@ -281,7 +284,7 @@ var solution = $@"<Solution Version=""1"">
 </Project>
 ",
                         name + ".co",
-                        $@"namespace {name}
+                        WithHeader($@"namespace {name}
 {{
     function Add(a: int, b: int): int
     {{
@@ -293,7 +296,7 @@ var solution = $@"<Solution Version=""1"">
         return ""Hello, "" + name
     }}
 }}
-");
+"));
 
                 case SolutionTemplate:
                     return (
@@ -317,13 +320,13 @@ var solution = $@"<Solution Version=""1"">
 </Project>
 ",
                         "main.co",
-                        $@"using System
+                        WithHeader($@"using System
 
 function Main()
 {{
     Console.WriteLine(""Hello from {name}!"")
 }}
-");
+"));
 
                 default: // console
                     return (
@@ -347,7 +350,7 @@ function Main()
 </Project>
 ",
                         "main.co",
-                        $@"using System
+                        WithHeader($@"using System
 
 function Factorial(n: i32): i32
 {{
@@ -368,7 +371,7 @@ function Main()
         Console.WriteLine(values[i].ToString() + "" -> "" + Factorial(values[i]).ToString())
     }}
 }}
-");
+"));
             }
         }
 

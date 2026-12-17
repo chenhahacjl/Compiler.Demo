@@ -1,0 +1,37 @@
+// Cocoa branding constants shared by the self-hosted compiler:
+// fixed ASCII logo bytes (no timestamps) for metadata streams and CLI --version.
+// Must stay byte-identical to C# Cocoa.CodeAnalysis.CocoaBranding (locked by tests).
+
+namespace Cocoa
+{
+    class CocoaBranding
+    {
+        public static function Version(): string
+        {
+            return "1.0.0"
+        }
+
+        public static function Logo(): string
+        {
+            var s = " _______  __   __  ___  ___      _______           _______  _______ \n"
+            s = s + "|    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|\n"
+            s = s + "|   |    |       ||   ||   |    |   |___          |   |__|||   |___ \n"
+            s = s + "|   |    | || || ||   ||   |    |    ___|         |___    || __    |\n"
+            s = s + "|   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |\n"
+            s = s + "|_______||_|   |_||___||_______||_______||_______||_______||_______|\n"
+            return s
+        }
+
+        public static function SourceHeader(): string
+        {
+            var s = "//  _______  __   __  ___  ___      _______           _______  _______ \n"
+            s = s + "// |    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|\n"
+            s = s + "// |   |    |       ||   ||   |    |   |___          |   |__|||   |___ \n"
+            s = s + "// |   |    | || || ||   ||   |    |    ___|         |___    || __    |\n"
+            s = s + "// |   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |\n"
+            s = s + "// |_______||_|   |_||___||_______||_______||_______||_______||_______|\n"
+            s = s + "\n"
+            return s
+        }
+    }
+}

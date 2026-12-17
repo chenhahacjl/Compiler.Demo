@@ -277,6 +277,7 @@ namespace Cocoa.Tests.CodeAnalysis
             btn.ContextMenuName = "contextMenuStrip1";
 
             var code = DesignCodec.Write(doc);
+            Assert.StartsWith(Cocoa.CodeAnalysis.CocoaBranding.CommentBlock, code);
             Assert.Contains("flowLayoutPanel1.FlowDirection = FlowDirection.TopDown", code);
             Assert.Contains("flowLayoutPanel1.WrapContents = false", code);
             Assert.Contains("flowLayoutPanel1.Children.Add(flowButton1)", code);

@@ -25,6 +25,12 @@ namespace Cocoa.Cli
                 return 0;
             }
 
+            if (args[0] is "--version" or "-V")
+            {
+                PrintVersion();
+                return 0;
+            }
+
             if (args.Any(a => a is "-i" or "--interactive"))
             {
                 RunInteractive();
@@ -62,6 +68,12 @@ namespace Cocoa.Cli
             engine.Run();
         }
 
+        internal static void PrintVersion()
+        {
+            Console.Write(Cocoa.CodeAnalysis.CocoaBranding.Logo);
+            Console.WriteLine("Cocoa " + Cocoa.CodeAnalysis.CocoaBranding.Version);
+        }
+
         internal static void PrintHelp()
         {
             Console.WriteLine("usage: cocoa <command> [options]");
@@ -89,6 +101,7 @@ namespace Cocoa.Cli
             Console.WriteLine("  --nowarn:<codes>  Suppress warnings by diagnostic code (comma-separated, e.g. COC2001)");
             Console.WriteLine("  -i, --interactive   Launches the interactive REPL");
             Console.WriteLine("  -?, -h, --help      Prints help");
+            Console.WriteLine("  --version           Prints logo and version");
         }
     }
 }

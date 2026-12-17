@@ -22829,6 +22829,7 @@
     (ns System.Text)
     (ns System.Threading)
   )
+  (branding \s_______\s\s__\s\s\s__\s\s___\s\s___\s\s\s\s\s\s_______\s\s\s\s\s\s\s\s\s\s\s_______\s\s_______\s\n|\s\s\s\s___||\s\s|_|\s\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s\s___|\s\s\s\s\s\s\s\s\s|\s\s\s\s__\s||\s\s\s\s___|\n|\s\s\s|\s\s\s\s|\s\s\s\s\s\s\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s|___\s\s\s\s\s\s\s\s\s\s|\s\s\s|__|||\s\s\s|___\s\n|\s\s\s|\s\s\s\s|\s||\s||\s||\s\s\s||\s\s\s|\s\s\s\s|\s\s\s\s___|\s\s\s\s\s\s\s\s\s|___\s\s\s\s||\s__\s\s\s\s|\n|\s\s\s|___\s|\s||_||\s||\s\s\s||\s\s\s|___\s|\s\s\s|___\s\s_______\s\s___|\s\s\s|||__|\s\s\s|\n|_______||_|\s\s\s|_||___||_______||_______||_______||_______||_______|\n)
   (docs
     (doc M:System.Char.IsControl\(System.Char\) <summary>控制字符（CoaSerializer\s转义判断）。</summary>)
     (doc M:System.Char.IsHexDigit\(System.Char\) <summary>十六进制数字（0-9\sA-F\sa-f）。</summary>)
@@ -22971,4 +22972,4 @@
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:25abf1adaeb0eb4f235c7eeda9e9e970f63074cdfb5f1094f00b977a302f13a5)
+(checksum sha256:80c6858e78ea34f85989f9a50567cba9603db9a16111829b08266952c192176e)

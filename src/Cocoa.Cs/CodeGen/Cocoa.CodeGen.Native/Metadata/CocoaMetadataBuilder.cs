@@ -69,6 +69,7 @@ namespace Cocoa.CodeGen.Native.Metadata
                 ("#Strings", _strings.ToArray()),
                 ("#Blob", _blobs.ToArray()),
                 ("#Docs", _docs.ToArray()),
+                (Cocoa.CodeAnalysis.CocoaBranding.MetadataStreamName, Cocoa.CodeAnalysis.CocoaBranding.GetLogoBytes()),
             };
 
             // .cocoa 根：魔数(0x0A) + 流头表 + 各流

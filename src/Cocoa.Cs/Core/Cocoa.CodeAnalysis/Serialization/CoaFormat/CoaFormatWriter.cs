@@ -172,6 +172,11 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             }
             _output.End(); // manifest
 
+            // Branding: fixed ASCII logo embedded as one escaped token (covered by checksum).
+            _output.Open("branding");
+            _output.Field(CoaText.Str(Cocoa.CodeAnalysis.CocoaBranding.Logo));
+            _output.End();
+
             // 6e-M24：文档注释段（DocID → 规范化原文）
             if (program.Docs.Count > 0)
             {

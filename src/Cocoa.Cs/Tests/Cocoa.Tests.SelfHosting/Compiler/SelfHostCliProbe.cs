@@ -50,6 +50,17 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             File.WriteAllBytes(cliDll, Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray());
             File.WriteAllText(Path.Combine(work, "cli.runtimeconfig.json"),
                 "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var verPsi = new ProcessStartInfo("dotnet") { WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            verPsi.ArgumentList.Add(cliDll); verPsi.ArgumentList.Add("--version");
+            using var verPr = Process.Start(verPsi)!;
+            var verOt = verPr.StandardOutput.ReadToEndAsync(); var verEt = verPr.StandardError.ReadToEndAsync();
+            if (!verPr.WaitForExit(30000)) { try { verPr.Kill(true); } catch { } verPr.WaitForExit(5000); }
+            Assert.Equal(0, verPr.ExitCode);
+            var verOut = verOt.Result;
+            Assert.Contains("_______", verOut);
+            Assert.Contains("|_______|", verOut);
+            Assert.Contains("Cocoa " + CocoaBranding.Version, verOut);
+
             var simple = Path.Combine(work, "simple.co"); File.WriteAllText(simple, "function Main(): i32 { let x = 1 return x }\n");
             var outDll = Path.Combine(work, "out.dll");
             var psi2 = new ProcessStartInfo("dotnet") { WorkingDirectory = work, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

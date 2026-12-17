@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Cocoa.CodeAnalysis;
 using System.Xml.Linq;
 
 namespace Cocoa.IDE.Services;
@@ -265,6 +266,8 @@ public static class NewProjectService
 
     // ─────────── 内嵌兜底文件内容（模板目录缺失时用，与 CLI cocoa new 一致） ───────────
 
+    private static string WithHeader(string source) => CocoaBranding.SourceHeader + source;
+
     private static (string Coproj, string SourceFileName, string Source) BuildTemplateFallback(
         string template, string name, string? dotnetRuntime)
     {
@@ -276,7 +279,7 @@ public static class NewProjectService
                 return (
                     BuildCoprojFallback(name, "Library", tfm),
                     name + ".co",
-                    $@"namespace {name}
+                    WithHeader($@"namespace {name}
 {{
     public class Greeter
     {{
@@ -286,12 +289,12 @@ public static class NewProjectService
         }}
     }}
 }}
-");
+"));
             case "cocoa":
                 return (
                     BuildCoprojFallback(name, "Cocoa", tfm),
                     name + ".co",
-                    $@"namespace {name}
+                    WithHeader($@"namespace {name}
 {{
     function Add(a: int, b: int): int
     {{
@@ -303,12 +306,12 @@ public static class NewProjectService
         return ""Hello, "" + name
     }}
 }}
-");
+"));
             default: // console — 类风格（namespace + class + static function Main）
                 return (
                     BuildCoprojFallback(name, "Executable", tfm),
                     "main.co",
-                    $@"using System
+                    WithHeader($@"using System
 
 namespace {name}
 {{
@@ -335,7 +338,7 @@ namespace {name}
         }}
     }}
 }}
-");
+"));
         }
     }
 
