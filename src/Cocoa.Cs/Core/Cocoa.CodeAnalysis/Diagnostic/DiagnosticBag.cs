@@ -102,6 +102,18 @@ namespace Cocoa.CodeAnalysis
             ReportError(location, message);
         }
 
+        /// <summary>`params` 形参必须位于参数列表末尾。</summary>
+        public void ReportParamsParameterNotLast(TextLocation location)
+        {
+            ReportError(location, "params 形参必须位于参数列表末尾。");
+        }
+
+        /// <summary>`params` 形参的类型必须为数组类型。</summary>
+        public void ReportParamsParameterNotArray(TextLocation location)
+        {
+            ReportError(location, "params 形参必须为数组类型。");
+        }
+
         public void ReportUndefinedVariable(TextLocation location, string name)
         {
             var message = $"Variable '{name}' doesn't exist.";

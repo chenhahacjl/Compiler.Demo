@@ -815,13 +815,15 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 var isOut = false;
                 var isRef = false;
                 var isIn = false;
+                var isParams = false;
                 var modifierText = _tokens.PeekRaw();
-                if (modifierText is "out:" or "ref:" or "in:" or "out" or "ref" or "-")
+                if (modifierText is "out:" or "ref:" or "in:" or "out" or "ref" or "params" or "-")
                 {
                     _tokens.ExpectString();
                     isOut = modifierText is "out:" or "out";
                     isRef = modifierText is "ref:" or "ref";
                     isIn = modifierText is "in:";
+                    isParams = modifierText == "params";
                 }
 
                 var isThis = false;
@@ -832,7 +834,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                     isThis = thisText == "this";
                 }
 
-                var parameter = new ParameterSymbol(pName, pType, ordinal, isOut, isRef, isThis, isReadOnly: isIn);
+                var parameter = new ParameterSymbol(pName, pType, ordinal, isOut, isRef, isThis, isParams: isParams, isReadOnly: isIn);
                 parameters.Add(parameter);
                 _context.VariablesByKey[pKey] = parameter;
                 _tokens.End();

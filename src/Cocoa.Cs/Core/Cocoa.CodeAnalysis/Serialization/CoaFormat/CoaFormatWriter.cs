@@ -573,7 +573,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             return method.Parameters.Length == 0
                 ? method.Name
                 : method.Name + "[" + string.Join(",", method.Parameters.Select(p =>
-                    (p.IsOut ? "out:" : p.IsRef ? "ref:" : "-") + CoaTypeCodec.TypeRef(p.Type))) + "]";
+                    (p.IsOut ? "out:" : p.IsRef ? "ref:" : p.IsParams ? "params:" : "-") + CoaTypeCodec.TypeRef(p.Type))) + "]";
         }
 
         /// <summary>接口方法完整签名：Name[params]:Return（返回类型必须携带——接口无 fn 条目承载方法体签名）。</summary>
@@ -582,7 +582,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
             var parameters = method.Parameters.Length == 0
                 ? ""
                 : "[" + string.Join(",", method.Parameters.Select(p =>
-                    (p.IsOut ? "out:" : p.IsRef ? "ref:" : "-") + CoaTypeCodec.TypeRef(p.Type))) + "]";
+                    (p.IsOut ? "out:" : p.IsRef ? "ref:" : p.IsParams ? "params:" : "-") + CoaTypeCodec.TypeRef(p.Type))) + "]";
             return method.Name + parameters + ":" + CoaTypeCodec.TypeRef(method.ReturnType);
         }
 
@@ -773,7 +773,7 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                 _output.Field(CoaText.Str(p.Name));
                 _output.Field(CoaTypeCodec.TypeRef(p.Type));
                 _output.Field(p.Ordinal);
-                _output.Field(p.IsOut ? "out:" : p.IsRef ? "ref:" : p.IsReadOnly && !p.IsThisParameter ? "in:" : "-");
+                _output.Field(p.IsOut ? "out:" : p.IsRef ? "ref:" : p.IsParams ? "params" : p.IsReadOnly && !p.IsThisParameter ? "in:" : "-");
                 _output.Field(p.IsThisParameter ? "this" : "-");
                 _output.End();
             }

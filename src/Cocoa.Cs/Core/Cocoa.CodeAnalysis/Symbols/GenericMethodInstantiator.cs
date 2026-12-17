@@ -51,7 +51,10 @@ namespace Cocoa.CodeAnalysis.Symbols
 
             var map = TypeSubstituter.BuildMap(definition.TypeParameters, arguments);
             var parameters = definition.Parameters
-                .Select(p => new ParameterSymbol(p.Name, TypeSubstituter.Substitute(p.Type, map), p.Ordinal, p.IsOut, p.IsRef))
+                .Select(p => new ParameterSymbol(p.Name, TypeSubstituter.Substitute(p.Type, map), p.Ordinal,
+                    isOut: p.IsOut, isRef: p.IsRef, isThis: p.IsThisParameter,
+                    defaultValue: p.DefaultValue, hasDefault: p.HasDefaultValue,
+                    isParams: p.IsParams, isReadOnly: p.IsReadOnly && !p.IsThisParameter))
                 .ToImmutableArray();
             var returnType = TypeSubstituter.Substitute(definition.ReturnType, map);
 

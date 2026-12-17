@@ -900,8 +900,7 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             ctors = ctors.Distinct().ToImmutableArray();
-            var arityMatched = ctors.Where(c => c.Parameters.Length == arguments.Count ||
-                                                (c.Parameters.Length > arguments.Count && RequiredParameterCount(c.Parameters) <= arguments.Count))
+            var arityMatched = ctors.Where(c => ArgumentCountFits(c.Parameters, arguments.Count))
                                     .ToImmutableArray();
             FunctionSymbol? ctor;
             if (arityMatched.Length == 1)
@@ -936,16 +935,17 @@ namespace Cocoa.CodeAnalysis.Binder
                     return new BoundErrorExpression(syntax);
                 }
 
-                if (ctor.Parameters.Length != arguments.Count && arguments.Count < RequiredParameterCount(ctor.Parameters))
+                if (!ArgumentCountFits(ctor.Parameters, arguments.Count))
                 {
-                    _diagnostics.ReportWrongArgumentCount(syntax.Identifier.Location, classType.Name, ctor.Parameters.Length, arguments.Count);
+                    var expectedCount = MinArgumentCount(ctor.Parameters);
+                    _diagnostics.ReportWrongArgumentCount(syntax.Identifier.Location, classType.Name, expectedCount, arguments.Count);
                     return new BoundErrorExpression(syntax);
                 }
             }
 
             if (ctor != null)
             {
-                var reorderedArguments = ReorderCallArguments(syntax, syntax.Arguments, arguments.ToImmutable(), ctor.Parameters, (loc, val, p) => BindConversion(loc, val, p.Type));
+                var reorderedArguments = ReorderCallArguments(syntax, syntax.Arguments, arguments.ToImmutable(), ctor.Parameters, BindArgumentConversion);
                 arguments = ImmutableArray.CreateBuilder<BoundExpression>();
                 foreach (var reorderedArgument in reorderedArguments)
                 {
@@ -1666,14 +1666,10 @@ namespace Cocoa.CodeAnalysis.Binder
                         return new BoundErrorExpression(syntax);
                     }
 
-                    var arguments = ImmutableArray.CreateBuilder<BoundExpression>();
-                    for (var i = 0; i < staticArguments.Count; i++)
-                    {
-                        arguments.Add(BindConversion(syntax.Arguments[i].Location, staticArguments[i], staticMethod.Parameters[i].Type));
-                    }
+                    var arguments = ReorderCallArguments(syntax, syntax.Arguments, staticArguments.ToImmutable(), staticMethod.Parameters, BindArgumentConversion);
 
                     ReportObsoleteUsage(syntax.IdentifierToken.Location, staticMethod);
-                    return new BoundMemberCallExpression(syntax, new BoundStaticTypeExpression(syntax.Expression, staticType), identifier, arguments.ToImmutable(), staticMethod.ReturnType, staticMethod);
+                    return new BoundMemberCallExpression(syntax, new BoundStaticTypeExpression(syntax.Expression, staticType), identifier, arguments, staticMethod.ReturnType, staticMethod);
                 }
             }
 
@@ -1852,17 +1848,17 @@ namespace Cocoa.CodeAnalysis.Binder
                 return new BoundErrorExpression(syntax);
             }
 
-            if (method.Parameters.Length != arguments.Length && arguments.Length < RequiredParameterCount(method.Parameters))
+            if (!ArgumentCountFits(method.Parameters, syntax.Arguments.Count))
             {
-                _diagnostics.ReportWrongArgumentCount(syntax.IdentifierToken.Location, identifier, method.Parameters.Length, arguments.Length);
+                _diagnostics.ReportWrongArgumentCount(syntax.IdentifierToken.Location, identifier, MinArgumentCount(method.Parameters), syntax.Arguments.Count);
                 return new BoundErrorExpression(syntax);
             }
 
             var converted = ImmutableArray.CreateBuilder<BoundExpression>(method.Parameters.Length);
             foreach (var reorderedArgument in ReorderCallArguments(syntax, syntax.Arguments, arguments, method.Parameters, (loc, val, p) =>
             {
-                // 参数类型 any：非 void 值隐式装箱/引用转换（Conversion.Classify）
-                return BindConversion(loc, val, p.Type);
+                // 参数类型 any：非 void 值隐式装箱/引用转换（Conversion.Classify）；byref 走统一校验
+                return BindArgumentConversion(loc, val, p);
             }))
             {
                 converted.Add(reorderedArgument);
@@ -1992,12 +1988,8 @@ namespace Cocoa.CodeAnalysis.Binder
                 return true;
             }
 
-            for (var i = 0; i < syntax.Arguments.Count; i++)
-            {
-                boundArguments[i] = BindArgumentConversion(syntax.Arguments[i].Location, boundArguments[i], function.Parameters[i]);
-            }
-
-            result = new BoundCallExpression(syntax, function, boundArguments.ToImmutable());
+            var reorderedArguments = ReorderCallArguments(syntax, syntax.Arguments, boundArguments.ToImmutable(), function.Parameters, BindArgumentConversion);
+            result = new BoundCallExpression(syntax, function, reorderedArguments);
             return true;
         }
 
@@ -2632,25 +2624,8 @@ namespace Cocoa.CodeAnalysis.Binder
                 var parameter = function.Parameters[i];
                 if (parameter.IsParams)
                 {
-                    // params 尾参（语言后置件）：收集命名值 + 余下全部位置实参 → 打包成元素数组。
-                    var elementType = parameter.Type.ElementType ?? TypeSymbol.Int32;
-                    var items = ImmutableArray.CreateBuilder<BoundExpression>();
-                    if (hasNamedArgument && namedValues.TryGetValue(parameter.Name, out var paramsNamedValue))
-                    {
-                        items.Add(BindConversion(paramsNamedValue.Syntax?.Location ?? syntax.Location, paramsNamedValue, elementType));
-                    }
-
-                    while (positionalIndex < positionalValues.Count)
-                    {
-                        items.Add(BindConversion(positionalValues[positionalIndex].Syntax?.Location ?? syntax.Location, positionalValues[positionalIndex], elementType));
-                        positionalIndex++;
-                    }
-
-                    reordered.Add(new BoundArrayCreationExpression(
-                        syntax,
-                        parameter.Type,
-                        new BoundLiteralExpression(syntax, items.Count, TypeSymbol.Int32),
-                        items.ToImmutable()));
+                    // params 尾参（语言后置件）：正规形式（直接数组实参）或展开形式（收集命名值 + 余下位置实参打包）
+                    reordered.Add(BuildParamsArgument(syntax, parameter, namedValues, hasNamedArgument, positionalValues, ref positionalIndex));
                     continue;
                 }
 
@@ -2702,29 +2677,10 @@ namespace Cocoa.CodeAnalysis.Binder
             {
                 var parameter = parameters[i];
 
-                // params 形参：其后全部位实参折叠为数组（与顶层/命名空间函数路径同构）
+                // params 形参：正规形式（直接数组实参）或其后全部位实参折叠为数组（与顶层/命名空间函数路径同构）
                 if (parameter.IsParams)
                 {
-                    var elementType = parameter.Type.ElementType ?? TypeSymbol.Int32;
-                    var items = ImmutableArray.CreateBuilder<BoundExpression>();
-
-                    if (hasNamedArgument && namedValues.TryGetValue(parameter.Name, out var paramsNamedValue))
-                    {
-                        items.Add(BindConversion(paramsNamedValue.Syntax?.Location ?? syntax.Location, paramsNamedValue, elementType));
-                    }
-
-                    while (positionalIndex < positionalValues.Count)
-                    {
-                        var location = positionalValues[positionalIndex].Syntax?.Location ?? syntax.Location;
-                        items.Add(BindConversion(location, positionalValues[positionalIndex], elementType));
-                        positionalIndex++;
-                    }
-
-                    reordered.Add(new BoundArrayCreationExpression(
-                        syntax,
-                        parameter.Type,
-                        new BoundLiteralExpression(syntax, items.Count, TypeSymbol.Int32),
-                        items.ToImmutable()));
+                    reordered.Add(BuildParamsArgument(syntax, parameter, namedValues, hasNamedArgument, positionalValues, ref positionalIndex));
                     continue;
                 }
 
@@ -2760,6 +2716,63 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// params 实参构建：单个数组实参且可隐式转换为形参数组类型时走正规形式直接传递；
+        /// 否则收集命名 params 值与余下位置实参，逐个转换为元素类型并打包成数组（展开形式）。
+        /// </summary>
+        private BoundExpression BuildParamsArgument(
+            CoreSyntax.SyntaxNode syntax,
+            ParameterSymbol parameter,
+            Dictionary<string, BoundExpression> namedValues,
+            bool hasNamedArgument,
+            List<BoundExpression> positionalValues,
+            ref int positionalIndex)
+        {
+            var elementType = parameter.Type.ElementType ?? TypeSymbol.Int32;
+            BoundExpression? paramsNamedValue = null;
+            var hasParamsNamed = hasNamedArgument && namedValues.TryGetValue(parameter.Name, out paramsNamedValue);
+
+            // 正规形式（命名）：`M(values: arr)`，数组类型直接匹配且无剩余位置实参
+            if (hasParamsNamed && positionalIndex >= positionalValues.Count &&
+                TryGetImplicitConversion(paramsNamedValue!.Type, parameter.Type))
+            {
+                return BindConversion(paramsNamedValue.Syntax?.Location ?? syntax.Location, paramsNamedValue, parameter.Type);
+            }
+
+            // 正规形式（位置）：单个剩余实参可隐式转换为数组类型 → 直接传入
+            if (!hasParamsNamed && positionalValues.Count - positionalIndex == 1 &&
+                TryGetImplicitConversion(positionalValues[positionalIndex].Type, parameter.Type))
+            {
+                var normalArgument = positionalValues[positionalIndex++];
+                return BindConversion(normalArgument.Syntax?.Location ?? syntax.Location, normalArgument, parameter.Type);
+            }
+
+            var items = ImmutableArray.CreateBuilder<BoundExpression>();
+            if (hasParamsNamed)
+            {
+                items.Add(BindConversion(paramsNamedValue!.Syntax?.Location ?? syntax.Location, paramsNamedValue, elementType));
+            }
+
+            while (positionalIndex < positionalValues.Count)
+            {
+                var argument = positionalValues[positionalIndex];
+                items.Add(BindConversion(argument.Syntax?.Location ?? syntax.Location, argument, elementType));
+                positionalIndex++;
+            }
+
+            return new BoundArrayCreationExpression(
+                syntax,
+                parameter.Type,
+                new BoundLiteralExpression(syntax, items.Count, TypeSymbol.Int32),
+                items.ToImmutable());
+        }
+
+        private static bool TryGetImplicitConversion(TypeSymbol from, TypeSymbol to)
+        {
+            var conversion = Conversion.Classify(from, to);
+            return conversion.Exists && conversion.IsImplicit;
         }
 
         /// <summary>
@@ -2850,7 +2863,7 @@ namespace Cocoa.CodeAnalysis.Binder
 
         private FunctionSymbol? ResolveOverloadByScore(TextLocation location, string name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<BoundExpression> arguments)
         {
-            var viable = new List<(FunctionSymbol Function, int Score)>();
+            var viable = new List<(FunctionSymbol Function, int Score, int ExpandedForm)>();
             foreach (var candidate in candidates)
             {
                 if (!ArgumentCountFits(candidate.Parameters, arguments.Length))
@@ -2860,25 +2873,52 @@ namespace Cocoa.CodeAnalysis.Binder
 
                 var paramsIndex = ParamArrayIndex(candidate.Parameters);
                 var score = 0;
+                // 零实参的 params 亦属展开形式（非 params 零参重载优先）；同分时正规形式优先于展开形式
+                var expandedForm = paramsIndex >= 0 && arguments.Length <= paramsIndex ? 1 : 0;
                 var ok = true;
                 for (var i = 0; i < arguments.Length; i++)
                 {
                     var effectiveIndex = i < candidate.Parameters.Length ? i : paramsIndex;
+                    if (effectiveIndex < 0)
+                    {
+                        ok = false;
+                        break;
+                    }
+
+                    var parameter = candidate.Parameters[effectiveIndex];
+                    var expandedElement = false;
+                    if (paramsIndex >= 0 && i >= paramsIndex)
+                    {
+                        // params 形参两种适用形态：正规形式（单个数组实参）与展开形式（按元素类型转换）
+                        var normalForm = i == paramsIndex && i == arguments.Length - 1 &&
+                                         TryGetImplicitConversion(arguments[i].Type, parameter.Type);
+                        if (normalForm)
+                        {
+                            // 正规形式：参数类型即数组类型
+                        }
+                        else
+                        {
+                            expandedElement = true;
+                            expandedForm = 1;
+                        }
+                    }
+
                     // byref 对应过滤（6e-M23 R3）：修饰符不匹配的候选直接出局（f(i32) 与 f(out i32) 不构成歧义）
-                    if (candidate.Parameters[effectiveIndex].IsByRef != arguments[i] is BoundByRefArgument)
+                    if (parameter.IsByRef != arguments[i] is BoundByRefArgument)
                     {
                         ok = false;
                         break;
                     }
 
                     if (arguments[i] is BoundByRefArgument wrapped &&
-                        wrapped.IsRef != candidate.Parameters[effectiveIndex].IsRef)
+                        wrapped.IsRef != parameter.IsRef)
                     {
                         ok = false;
                         break;
                     }
 
-                    var conversion = Conversion.Classify(arguments[i].Type, candidate.Parameters[effectiveIndex].Type);
+                    var targetType = expandedElement ? (parameter.Type.ElementType ?? TypeSymbol.Int32) : parameter.Type;
+                    var conversion = Conversion.Classify(arguments[i].Type, targetType);
                     if (!conversion.Exists || !conversion.IsImplicit)
                     {
                         ok = false;
@@ -2893,7 +2933,7 @@ namespace Cocoa.CodeAnalysis.Binder
 
                 if (ok)
                 {
-                    viable.Add((candidate, score));
+                    viable.Add((candidate, score, expandedForm));
                 }
             }
 
@@ -2904,7 +2944,8 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             var minScore = viable.Min(v => v.Score);
-            var best = viable.Where(v => v.Score == minScore).ToList();
+            var minExpandedForm = viable.Where(v => v.Score == minScore).Min(v => v.ExpandedForm);
+            var best = viable.Where(v => v.Score == minScore && v.ExpandedForm == minExpandedForm).ToList();
             if (best.Count == 1)
             {
                 return best[0].Function;
@@ -2954,6 +2995,11 @@ namespace Cocoa.CodeAnalysis.Binder
             var sum = 0;
             for (var i = 0; i < arguments.Length; i++)
             {
+                if (i >= f1.Parameters.Length || i >= f2.Parameters.Length)
+                {
+                    continue;
+                }
+
                 var r1 = NumericPromotionRank(f1.Parameters[i].Type);
                 var r2 = NumericPromotionRank(f2.Parameters[i].Type);
                 if (r1 < 0 || r2 < 0)
@@ -3018,7 +3064,8 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             var location = new TextLocation(syntax.SyntaxTree.Text, span);
-            _diagnostics.ReportWrongArgumentCount(location, function.Name, function.Parameters.Length, syntax.Arguments.Count);
+            var expectedCount = HasParamsTail(function.Parameters) ? MinArgumentCount(function.Parameters) : function.Parameters.Length;
+            _diagnostics.ReportWrongArgumentCount(location, function.Name, expectedCount, syntax.Arguments.Count);
         }
 
         private BoundExpression BindMemberCall(CallExpressionSyntax syntax, BoundExpression target, FunctionSymbol method)
@@ -3030,18 +3077,14 @@ namespace Cocoa.CodeAnalysis.Binder
                 boundArguments.Add(BindExpression(argument));
             }
 
-            if (syntax.Arguments.Count != method.Parameters.Length)
+            if (!ArgumentCountFits(method.Parameters, syntax.Arguments.Count))
             {
-                _diagnostics.ReportWrongArgumentCount(syntax.Identifier.Location, method.Name, method.Parameters.Length, syntax.Arguments.Count);
+                _diagnostics.ReportWrongArgumentCount(syntax.Identifier.Location, method.Name, MinArgumentCount(method.Parameters), syntax.Arguments.Count);
                 return new BoundErrorExpression(syntax);
             }
 
-            for (var i = 0; i < syntax.Arguments.Count; i++)
-            {
-                boundArguments[i] = BindArgumentConversion(syntax.Arguments[i].Location, boundArguments[i], method.Parameters[i]);
-            }
-
-            return new BoundMemberCallExpression(syntax, target, method.Name, boundArguments.ToImmutable(), method.ReturnType, method);
+            var reorderedArguments = ReorderCallArguments(syntax, syntax.Arguments, boundArguments.ToImmutable(), method.Parameters, BindArgumentConversion);
+            return new BoundMemberCallExpression(syntax, target, method.Name, reorderedArguments, method.ReturnType, method);
         }
 
         private BoundExpression BindConversion(ExpressionSyntax syntax, TypeSymbol type, bool allowExplicit = false)

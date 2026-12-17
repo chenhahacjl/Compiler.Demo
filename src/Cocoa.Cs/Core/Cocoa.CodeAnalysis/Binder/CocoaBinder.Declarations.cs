@@ -34,10 +34,12 @@ namespace Cocoa.CodeAnalysis.Binder
 
                 var seenParameterNames = new HashSet<string>();
 
-                foreach (var parameterSyntax in syntax.Parameters)
+                for (var parameterIndex = 0; parameterIndex < syntax.Parameters.Count; parameterIndex++)
                 {
+                    var parameterSyntax = syntax.Parameters[parameterIndex];
                     var parameterName = parameterSyntax.Identifier.Text;
                     var parameterType = BindTypeClause(parameterSyntax.Type);
+                    ValidateParamsParameter(parameterSyntax, parameterType, parameterIndex == syntax.Parameters.Count - 1);
 
                     if (!seenParameterNames.Add(parameterName))
                     {
@@ -117,10 +119,12 @@ namespace Cocoa.CodeAnalysis.Binder
 
             var seenParameterNames = new HashSet<string>();
 
-            foreach (var parameterSyntax in parameterSyntaxList)
+            for (var parameterIndex = 0; parameterIndex < parameterSyntaxList.Count; parameterIndex++)
             {
+                var parameterSyntax = parameterSyntaxList[parameterIndex];
                 var parameterName = parameterSyntax.Identifier.Text;
                 var parameterType = BindTypeClause(parameterSyntax.Type);
+                ValidateParamsParameter(parameterSyntax, parameterType, parameterIndex == parameterSyntaxList.Count - 1);
 
                 if (!seenParameterNames.Add(parameterName))
                 {
@@ -134,6 +138,25 @@ namespace Cocoa.CodeAnalysis.Binder
             }
 
             return parameters.ToImmutable();
+        }
+
+        /// <summary>`params` 修饰符校验：必须为末位形参，且类型必须为数组类型。</summary>
+        private void ValidateParamsParameter(ParameterSyntax parameterSyntax, TypeSymbol? parameterType, bool isLast)
+        {
+            if (parameterSyntax.Modifier?.Kind != CoreSyntax.SyntaxKind.ParamsKeyword)
+            {
+                return;
+            }
+
+            if (!isLast)
+            {
+                _diagnostics.ReportParamsParameterNotLast(parameterSyntax.Location);
+            }
+
+            if (parameterType != null && parameterType != TypeSymbol.Error && parameterType.ElementType == null)
+            {
+                _diagnostics.ReportParamsParameterNotArray(parameterSyntax.Location);
+            }
         }
 
         /// <summary>形参符号构造（6e-M23 R2）：携带 out/ref 修饰符；普通形参可赋值（对齐 C#），this 保持只读。

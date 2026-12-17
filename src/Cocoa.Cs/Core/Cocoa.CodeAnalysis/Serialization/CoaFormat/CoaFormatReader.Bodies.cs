@@ -193,9 +193,10 @@ namespace Cocoa.CodeAnalysis.Serialization.CoaFormat
                     {
                         var isOut = raw.StartsWith("out:", StringComparison.Ordinal);
                         var isRef = raw.StartsWith("ref:", StringComparison.Ordinal);
+                        var isParams = raw.StartsWith("params:", StringComparison.Ordinal);
                         var isNone = raw.StartsWith("-", StringComparison.Ordinal);
-                        var typeText = isOut ? raw.Substring(4) : isRef ? raw.Substring(4) : isNone ? raw.Substring(1) : raw;
-                        parameters.Add(new ParameterSymbol("p" + ordinal, _typeCodec.ResolveTypeRef(typeText), ordinal, isOut, isRef, isThis: false));
+                        var typeText = isOut ? raw.Substring(4) : isRef ? raw.Substring(4) : isParams ? raw.Substring(7) : isNone ? raw.Substring(1) : raw;
+                        parameters.Add(new ParameterSymbol("p" + ordinal, _typeCodec.ResolveTypeRef(typeText), ordinal, isOut, isRef, isThis: false, isParams: isParams));
                         ordinal++;
                     }
                 }

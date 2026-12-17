@@ -1543,18 +1543,18 @@ namespace Cocoa.CodeAnalysis.Binder
                 return new BoundErrorExpression(argument.Syntax);
             }
 
+            if (wrapped.IsRef != parameter.IsRef)
+            {
+                _diagnostics.ReportByRefModifierMismatch(location, expectedModifier);
+                return new BoundErrorExpression(wrapped.Syntax);
+            }
+
             // out var v：声明式实参——用形参类型声明局部变量（类型推断），再作 out 实参（copy-out 由发射器处理）
             if (wrapped.Syntax is ByRefArgumentExpressionSyntax byRefSyntax &&
                 byRefSyntax.Expression is DeclarationExpressionSyntax decl)
             {
                 var variable = BindVariableDeclaration(decl.Identifier, isReadOnly: false, parameter.Type);
                 return new BoundByRefArgument(wrapped.Syntax, new BoundVariableExpression(decl.Identifier, variable), wrapped.IsRef);
-            }
-
-            if (wrapped.IsRef != parameter.IsRef)
-            {
-                _diagnostics.ReportByRefModifierMismatch(location, expectedModifier);
-                return new BoundErrorExpression(wrapped.Syntax);
             }
 
             if (wrapped.Type != TypeSymbol.Error && wrapped.Expression.Type != parameter.Type)

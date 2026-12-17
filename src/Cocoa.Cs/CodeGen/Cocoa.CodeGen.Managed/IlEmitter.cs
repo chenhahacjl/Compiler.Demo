@@ -1324,6 +1324,8 @@ namespace Cocoa.CodeGen.Managed
                 case BoundVariableDeclaration variableDeclaration:
                     _locals.Add(variableDeclaration.Variable, localTypes.Count);
                     localTypes.Add(ToIlType(variableDeclaration.Variable.Type));
+                    // 初始化表达式内可能含 out var（`var ok = TryGet(out var value)`）
+                    CollectExpressionLocals(variableDeclaration.Initializer, localTypes);
                     break;
                 case BoundExpressionStatement expressionStatement:
                     // out var 内联声明变量（无显式声明语句）：从任意表达式位置的 byref 变量收集局部
@@ -1358,6 +1360,23 @@ namespace Cocoa.CodeGen.Managed
                     break;
                 case BoundConditionalGotoStatement conditionalGoto:
                     CollectExpressionLocals(conditionalGoto.Condition, localTypes);
+                    break;
+                case BoundThrowStatement throwStatement:
+                    CollectExpressionLocals(throwStatement.Expression, localTypes);
+                    break;
+                case BoundYieldReturnStatement yieldReturnStatement:
+                    CollectExpressionLocals(yieldReturnStatement.Expression, localTypes);
+                    break;
+                case BoundForRangeStatement forRangeStatement:
+                    if (forRangeStatement.Variable is LocalVariableSymbol)
+                    {
+                        DeclareLocal(forRangeStatement.Variable, localTypes);
+                    }
+
+                    CollectExpressionLocals(forRangeStatement.LowerBound, localTypes);
+                    CollectExpressionLocals(forRangeStatement.UpperBound, localTypes);
+                    CollectExpressionLocals(forRangeStatement.Step, localTypes);
+                    CollectLocals(forRangeStatement.Body, localTypes);
                     break;
                 case BoundTryStatement tryStatement:
                     CollectLocals(tryStatement.TryBlock, localTypes);
@@ -1465,6 +1484,110 @@ namespace Cocoa.CodeGen.Managed
                     }
 
                     CollectExpressionLocals(assignment.Expression, localTypes);
+                    break;
+
+                case BoundObjectCreationExpression creation:
+                    foreach (var argument in creation.Arguments)
+                    {
+                        CollectExpressionLocals(argument, localTypes);
+                    }
+
+                    break;
+
+                case BoundConstructorChainExpression chain:
+                    foreach (var argument in chain.Arguments)
+                    {
+                        CollectExpressionLocals(argument, localTypes);
+                    }
+
+                    break;
+
+                case BoundArrayCreationExpression arrayCreation:
+                    CollectExpressionLocals(arrayCreation.Length, localTypes);
+                    foreach (var initializer in arrayCreation.Initializers)
+                    {
+                        CollectExpressionLocals(initializer, localTypes);
+                    }
+
+                    break;
+
+                case BoundArraySpreadExpression spread:
+                    CollectExpressionLocals(spread.Array, localTypes);
+                    break;
+
+                case BoundElementAccessExpression elementAccess:
+                    CollectExpressionLocals(elementAccess.Target, localTypes);
+                    CollectExpressionLocals(elementAccess.Index, localTypes);
+                    break;
+
+                case BoundElementAssignmentExpression elementAssignment:
+                    CollectExpressionLocals(elementAssignment.Target, localTypes);
+                    CollectExpressionLocals(elementAssignment.Expression, localTypes);
+                    if (elementAssignment.Target is BoundElementAccessExpression && elementAssignment.Target.Index != null)
+                    {
+                        CollectExpressionLocals(elementAssignment.Target.Index, localTypes);
+                    }
+
+                    break;
+
+                case BoundMemberAccessExpression memberAccess:
+                    CollectExpressionLocals(memberAccess.Target, localTypes);
+                    break;
+
+                case BoundMemberAssignmentExpression memberAssignment:
+                    CollectExpressionLocals(memberAssignment.Target, localTypes);
+                    CollectExpressionLocals(memberAssignment.Expression, localTypes);
+                    break;
+
+                case BoundCompoundAssignmentExpression compound:
+                    if (compound.Variable is LocalVariableSymbol)
+                    {
+                        DeclareLocal(compound.Variable, localTypes);
+                    }
+
+                    CollectExpressionLocals(compound.Expression, localTypes);
+                    break;
+
+                case BoundConversionExpression conversion:
+                    CollectExpressionLocals(conversion.Expression, localTypes);
+                    break;
+
+                case BoundAsExpression asExpression:
+                    CollectExpressionLocals(asExpression.Expression, localTypes);
+                    break;
+
+                case BoundIsExpression isExpression:
+                    CollectExpressionLocals(isExpression.Expression, localTypes);
+                    break;
+
+                case BoundConditionalAccessExpression conditionalAccess:
+                    CollectExpressionLocals(conditionalAccess.Expression, localTypes);
+                    CollectExpressionLocals(conditionalAccess.WhenNotNull, localTypes);
+                    break;
+
+                case BoundInvocationExpression invocation:
+                    CollectExpressionLocals(invocation.Callee, localTypes);
+                    foreach (var argument in invocation.Arguments)
+                    {
+                        CollectExpressionLocals(argument, localTypes);
+                    }
+
+                    break;
+
+                case BoundInterpolatedStringExpression interpolated:
+                    foreach (var item in interpolated.Items)
+                    {
+                        CollectExpressionLocals(item.Value, localTypes);
+                    }
+
+                    break;
+
+                case BoundFormatExpression format:
+                    CollectExpressionLocals(format.Value, localTypes);
+                    break;
+
+                case BoundFunctionValueExpression functionValue:
+                    CollectExpressionLocals(functionValue.Receiver, localTypes);
                     break;
             }
         }
