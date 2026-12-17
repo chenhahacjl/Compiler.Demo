@@ -10,6 +10,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using Cocoa.CodeAnalysis;
+using Cocoa.CodeGen.Interpreter;
 using Cocoa.IDE.Keybindings;
 using Cocoa.IDE.LanguageServices;
 using Cocoa.IDE.Services;
@@ -134,6 +135,8 @@ public partial class EditorPane : UserControl
         var commentSelection = new MenuItem { Header = "注释选中行 (Ctrl+K, C)" };
         var uncommentSelection = new MenuItem { Header = "取消注释选中行 (Ctrl+K, U)" };
         var formatDocument = new MenuItem { Header = "格式化文档 (Ctrl+K, D)" };
+        var foldAll = new MenuItem { Header = "全部折叠" };
+        var unfoldAll = new MenuItem { Header = "展开全部折叠" };
         var toggleBreakpoint = new MenuItem { Header = "切换断点 (F9)" };
         var toggleBookmark = new MenuItem { Header = "切换书签 (Ctrl+F2)" };
 
@@ -151,6 +154,8 @@ public partial class EditorPane : UserControl
         commentSelection.Click += (_, _) => EditorHost.CommentSelection();
         uncommentSelection.Click += (_, _) => EditorHost.UncommentSelection();
         formatDocument.Click += (_, _) => FormatDocument();
+        foldAll.Click += (_, _) => EditorHost.CollapseAllFoldings();
+        unfoldAll.Click += (_, _) => EditorHost.ExpandAllFoldings();
         toggleBreakpoint.Click += (_, _) => EditorHost.ToggleBreakpointAtCaret();
         toggleBookmark.Click += (_, _) =>
         {
@@ -176,6 +181,8 @@ public partial class EditorPane : UserControl
         menu.Items.Add(commentSelection);
         menu.Items.Add(uncommentSelection);
         menu.Items.Add(formatDocument);
+        menu.Items.Add(foldAll);
+        menu.Items.Add(unfoldAll);
         menu.Items.Add(new Separator());
         menu.Items.Add(toggleBreakpoint);
         menu.Items.Add(toggleBookmark);
@@ -195,6 +202,8 @@ public partial class EditorPane : UserControl
             commentSelection.IsEnabled = hasTextTab;
             uncommentSelection.IsEnabled = hasTextTab;
             formatDocument.IsEnabled = hasTextTab;
+            foldAll.IsEnabled = hasTextTab;
+            unfoldAll.IsEnabled = hasTextTab;
             toggleBreakpoint.IsEnabled = hasTextTab;
             toggleBookmark.IsEnabled = hasTextTab;
         };
@@ -416,7 +425,47 @@ public partial class EditorPane : UserControl
     private void OnEditorPreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && TryExpandSnippetAtCaret())
+        {
             e.Handled = true;
+            return;
+        }
+
+        // R9.31：自动缩进（回车继承缩进/花括号后增级/`{|}` 自动拆行；行首空白处输入 `}` 自动退级）。
+        if (EditorHost.Editor.IsReadOnly || _completionWindow != null) return;
+        if (EditorTabs?.ActiveTab is not { IsVirtual: false, IsDesigner: false }) return;
+
+        var indentSize = EditorHost.Editor.Options.IndentationSize;
+        if (indentSize < 1) indentSize = CodeIndentation.DefaultIndentSize;
+
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+        {
+            var edit = CodeIndentation.OnEnter(
+                EditorHost.GetText(),
+                EditorHost.Editor.SelectionStart,
+                EditorHost.Editor.SelectionLength,
+                indentSize);
+            if (edit is { } enterEdit)
+            {
+                EditorHost.ReplaceRange(enterEdit.Start, enterEdit.Length, enterEdit.Replacement, enterEdit.CaretOffset);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key == Key.OemCloseBrackets &&
+            (e.KeyModifiers == KeyModifiers.None || e.KeyModifiers == KeyModifiers.Shift) &&
+            EditorHost.Editor.SelectionLength == 0)
+        {
+            var edit = CodeIndentation.OnClosingBrace(
+                EditorHost.GetText(),
+                EditorHost.Editor.TextArea.Caret.Offset,
+                indentSize);
+            if (edit is { } braceEdit)
+            {
+                EditorHost.ReplaceRange(braceEdit.Start, braceEdit.Length, braceEdit.Replacement, braceEdit.CaretOffset);
+                e.Handled = true;
+            }
+        }
     }
 
     /// <summary>Tab 代码片段展开：光标前为片段缩写时用模板替换并定位 $0。</summary>
@@ -950,14 +999,26 @@ public partial class EditorPane : UserControl
 
     private void OnEditorPointerHover(object? sender, PointerEventArgs e)
     {
-        var host = EnsureSemanticHost();
-        if (host == null) return;
-
         var pos = e.GetPosition(EditorHost.Editor.TextArea.TextView);
         var viewPos = EditorHost.Editor.TextArea.TextView.GetPositionFloor(pos);
         if (viewPos == null) return;
 
         var offset = EditorHost.Editor.Document.GetOffset(viewPos.Value.Location);
+
+        // R9.31：调试暂停时优先显示数据提示（DataTip：表达式 = 当前暂停帧求值结果）。
+        var debugger = MainViewModel.Shared?.DebuggerService;
+        if (debugger is { State: DebugExecutionState.Paused } &&
+            EditorTabs?.ActiveTab is { IsVirtual: false, IsDesigner: false } &&
+            DebugDataTip.TryBuild(EditorHost.GetText(), offset, debugger.SelectedFrameLocals, out var dataTip))
+        {
+            ToolTip.SetTip(EditorHost.Editor.TextArea, dataTip);
+            ToolTip.SetPlacement(EditorHost.Editor.TextArea, PlacementMode.Pointer);
+            ToolTip.SetIsOpen(EditorHost.Editor.TextArea, true);
+            return;
+        }
+
+        var host = EnsureSemanticHost();
+        if (host == null) return;
 
         var hover = HoverProvider.GetHover(host, offset);
         if (hover == null) return;

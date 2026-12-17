@@ -166,7 +166,13 @@
                 <Separator />
                 <MenuItem Header="切换断点" Command="{Binding ToggleBreakpointCommand}" InputGesture="F9" />
                 <MenuItem Header="条件断点…" Click="OnDebugConditionalBreakpoint" />
+                <MenuItem Header="断点命中条件…" Click="OnDebugHitCondition" />
+                <MenuItem Header="日志断点…" Click="OnDebugLogPoint" />
+                <Separator />
                 <MenuItem Header="首次异常时中断" Click="OnToggleBreakOnFirstChance" />
+                <MenuItem Header="异常设置…" Click="OnDebugExceptionSettings" />
+                <Separator />
+                <MenuItem Header="重置所有命中计数" Click="OnDebugResetHitCounts" />
                 <MenuItem Header="删除所有断点" Command="{Binding ClearAllBreakpointsCommand}" />
                 <Separator />
                 <MenuItem Header="立即窗口" Click="OnShowImmediatePanel" />
@@ -451,10 +457,17 @@
                                     <CheckBox Content="异常时中断" FontSize="12"
                                               IsChecked="{Binding BreakOnFirstChanceExceptions, Mode=TwoWay}"
                                               ToolTip.Tip="首次异常时在抛出点暂停（即使异常会被 catch 捕获）" />
-                                    <Button Content="跳转" FontSize="12" Padding="10,3" Click="OnBreakpointGotoClick" />
-                                    <Button Content="编辑条件…" FontSize="12" Padding="10,3" Click="OnBreakpointConditionClick" />
-                                    <Button Content="删除" FontSize="12" Padding="10,3" Click="OnBreakpointRemoveClick" />
-                                    <Button Content="清空" FontSize="12" Padding="10,3" Click="OnBreakpointClearClick" />
+                                    <Button Content="跳转" FontSize="12" Padding="8,2" Click="OnBreakpointGotoClick" />
+                                    <Button Content="编辑条件…" FontSize="12" Padding="8,2" Click="OnBreakpointConditionClick" />
+                                    <Button Content="命中条件…" FontSize="12" Padding="8,2" Click="OnBreakpointHitConditionClick"
+                                            ToolTip.Tip="仅在命中断点达到指定次数时暂停（如 >= 5、== 3、% 2）" />
+                                    <Button Content="日志消息…" FontSize="12" Padding="8,2" Click="OnBreakpointLogMessageClick"
+                                            ToolTip.Tip="日志断点：输出 {表达式} 插值消息且不暂停" />
+                                    <Button Content="异常设置…" FontSize="12" Padding="8,2" Click="OnDebugExceptionSettings"
+                                            ToolTip.Tip="按异常类型设置首次异常时中断" />
+                                    <Button Content="重置命中" FontSize="12" Padding="8,2" Click="OnBreakpointResetHitCountClick" />
+                                    <Button Content="删除" FontSize="12" Padding="8,2" Click="OnBreakpointRemoveClick" />
+                                    <Button Content="清空" FontSize="12" Padding="8,2" Click="OnBreakpointClearClick" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="BreakpointsListBox"
@@ -467,6 +480,11 @@
                                     <ContextMenu>
                                         <MenuItem Header="跳转到源" Click="OnBreakpointGotoClick" />
                                         <MenuItem Header="编辑条件…" Click="OnBreakpointConditionClick" />
+                                        <MenuItem Header="命中条件…" Click="OnBreakpointHitConditionClick" />
+                                        <MenuItem Header="日志消息…" Click="OnBreakpointLogMessageClick" />
+                                        <MenuItem Header="重置命中计数" Click="OnBreakpointResetHitCountClick" />
+                                        <Separator />
+                                        <MenuItem Header="异常设置…" Click="OnDebugExceptionSettings" />
                                         <Separator />
                                         <MenuItem Header="删除" Click="OnBreakpointRemoveClick" />
                                     </ContextMenu>
@@ -479,8 +497,9 @@
                                                       ToolTip.Tip="启用/禁用断点" />
                                             <TextBlock Grid.Column="1" Text="{Binding Location}" FontSize="12"
                                                        Foreground="{DynamicResource IdentifierBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding ConditionDisplay}" FontSize="12"
-                                                       Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding DetailsDisplay}" FontSize="12"
+                                                       Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DetailsDisplay}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>

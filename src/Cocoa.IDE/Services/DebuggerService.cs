@@ -4,8 +4,15 @@ using Cocoa.CodeGen.Interpreter;
 
 namespace Cocoa.IDE.Services;
 
-/// <summary>断点快照：文件、行号、可选条件与启用状态（供断点窗口与编辑器边距展示）。</summary>
-public sealed record BreakpointInfo(string FilePath, int Line, string? Condition, bool IsEnabled);
+/// <summary>断点快照：文件、行号、可选条件、启用状态，以及 R9.31 的命中条件、日志消息与累计命中次数。</summary>
+public sealed record BreakpointInfo(
+    string FilePath,
+    int Line,
+    string? Condition,
+    bool IsEnabled,
+    int HitCount = 0,
+    string? HitCondition = null,
+    string? LogMessage = null);
 
 /// <summary>M7 调试器服务：管理 <see cref="DebuggerSession"/> 生命周期与断点表；
 /// 求值线程的暂停/结束事件封送回 UI 线程。</summary>
@@ -15,14 +22,17 @@ public sealed class DebuggerService
     {
         public string? Condition { get; set; }
         public bool IsEnabled { get; set; } = true;
+        public string? HitCondition { get; set; }
+        public string? LogMessage { get; set; }
+        public int HitCount { get; set; }
     }
 
     private readonly Dictionary<string, SortedDictionary<int, BreakpointEntry>> _breakpoints =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly DebuggerExceptionSettings _exceptionSettings = new();
     private DebuggerSession? _session;
     private string[]? _pendingArgs;
     private int _selectedFrameIndex;
-    private bool _breakOnFirstChanceExceptions;
 
     /// <summary>某文件断点集变化（UI 线程）。</summary>
     public event Action<string>? BreakpointsChanged;
@@ -36,7 +46,7 @@ public sealed class DebuggerService
     /// <summary>会话结束（UI 线程）。</summary>
     public event Action? Exited;
 
-    /// <summary>E2：调试期间解释器 Console 输出（UI 线程）。</summary>
+    /// <summary>E2：调试期间解释器 Console 输出与 R9.31 日志断点消息（UI 线程）。</summary>
     public event Action<string>? OutputLine;
 
     private TextWriter? _savedOut;
@@ -53,15 +63,43 @@ public sealed class DebuggerService
     public IReadOnlyList<StackFrame> CallStack => _session?.CallStack ?? Array.Empty<StackFrame>();
     public IReadOnlyList<LocalVariable>? Locals => SelectedFrameLocals;
 
-    /// <summary>首次异常断点开关：异常抛出即暂停（即使会被 catch 捕获）。</summary>
+    /// <summary>R9.31 异常设置（全部异常或指定异常类型的首次异常断点）。</summary>
+    public DebuggerExceptionSettings ExceptionSettings => _exceptionSettings;
+
+    /// <summary>首次异常断点开关：异常抛出即暂停（即使会被 catch 捕获）；对应“所有异常”开关。</summary>
     public bool BreakOnFirstChanceExceptions
     {
-        get => _breakOnFirstChanceExceptions;
+        get => _exceptionSettings.BreakOnAllExceptions;
         set
         {
-            _breakOnFirstChanceExceptions = value;
-            if (_session != null) _session.BreakOnFirstChanceExceptions = value;
+            _exceptionSettings.BreakOnAllExceptions = value;
+            SyncExceptionSettings();
         }
+    }
+
+    /// <summary>应用来自异常设置对话框的副本并同步到当前调试会话。</summary>
+    public void ApplyExceptionSettings(DebuggerExceptionSettings settings)
+    {
+        _exceptionSettings.CopyFrom(settings);
+        SyncExceptionSettings();
+    }
+
+    public void SetExceptionTypeEnabled(string typeName, bool enabled)
+    {
+        _exceptionSettings.SetTypeEnabled(typeName, enabled);
+        SyncExceptionSettings();
+    }
+
+    public void ResetExceptionSettings()
+    {
+        _exceptionSettings.BreakOnAllExceptions = false;
+        _exceptionSettings.ClearTypes();
+        SyncExceptionSettings();
+    }
+
+    private void SyncExceptionSettings()
+    {
+        _session?.ExceptionSettings.CopyFrom(_exceptionSettings);
     }
 
     /// <summary>当前选中的调用栈帧序号（0 = 顶帧）。</summary>
@@ -123,8 +161,9 @@ public sealed class DebuggerService
         BreakpointsChanged?.Invoke(filePath);
     }
 
-    /// <summary>新增或更新断点（条件为空白时按无条件断点处理）。</summary>
-    public void SetBreakpoint(string filePath, int line, string? condition = null, bool enabled = true)
+    /// <summary>新增或更新断点（条件/命中条件/日志消息为空白时按无处理）。</summary>
+    public void SetBreakpoint(string filePath, int line, string? condition = null, bool enabled = true,
+        string? hitCondition = null, string? logMessage = null)
     {
         if (string.IsNullOrEmpty(filePath) || line <= 0) return;
 
@@ -134,10 +173,14 @@ public sealed class DebuggerService
             _breakpoints[filePath] = set;
         }
 
+        var hitCount = set.TryGetValue(line, out var existing) ? existing.HitCount : 0;
         set[line] = new BreakpointEntry
         {
             Condition = string.IsNullOrWhiteSpace(condition) ? null : condition.Trim(),
             IsEnabled = enabled,
+            HitCondition = string.IsNullOrWhiteSpace(hitCondition) ? null : hitCondition.Trim(),
+            LogMessage = string.IsNullOrWhiteSpace(logMessage) ? null : logMessage.Trim(),
+            HitCount = hitCount,
         };
         SyncSessionBreakpoints();
         BreakpointsChanged?.Invoke(filePath);
@@ -152,6 +195,38 @@ public sealed class DebuggerService
         SyncSessionBreakpoints();
         BreakpointsChanged?.Invoke(filePath);
         return true;
+    }
+
+    /// <summary>R9.31：设置命中计数条件（如 <c>&gt;= 5</c>；留空清除）。</summary>
+    public bool SetBreakpointHitCondition(string filePath, int line, string? hitCondition)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.TryGetValue(line, out var entry))
+            return false;
+
+        entry.HitCondition = string.IsNullOrWhiteSpace(hitCondition) ? null : hitCondition.Trim();
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    /// <summary>R9.31：设置日志断点消息（留空恢复普通断点）。</summary>
+    public bool SetBreakpointLogMessage(string filePath, int line, string? logMessage)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.TryGetValue(line, out var entry))
+            return false;
+
+        entry.LogMessage = string.IsNullOrWhiteSpace(logMessage) ? null : logMessage.Trim();
+        SyncSessionBreakpoints();
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    /// <summary>校验命中条件语法（空白视为清除，合法）。</summary>
+    public bool TryValidateHitCondition(string? hitCondition, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(hitCondition)) return true;
+        return BreakpointHitCondition.TryParse(hitCondition, out _, out error);
     }
 
     public bool SetBreakpointEnabled(string filePath, int line, bool enabled)
@@ -177,6 +252,31 @@ public sealed class DebuggerService
         return true;
     }
 
+    /// <summary>R9.31：重置单个断点的命中计数。</summary>
+    public bool ResetHitCount(string filePath, int line)
+    {
+        if (!_breakpoints.TryGetValue(filePath, out var set) || !set.TryGetValue(line, out var entry))
+            return false;
+
+        entry.HitCount = 0;
+        _session?.ResetHitCount(filePath, line);
+        BreakpointsChanged?.Invoke(filePath);
+        return true;
+    }
+
+    /// <summary>R9.31：重置所有断点命中计数。</summary>
+    public void ResetAllHitCounts()
+    {
+        foreach (var pair in _breakpoints)
+        {
+            foreach (var entry in pair.Value.Values)
+                entry.HitCount = 0;
+        }
+        _session?.ResetHitCounts();
+        foreach (var file in _breakpoints.Keys.ToList())
+            BreakpointsChanged?.Invoke(file);
+    }
+
     public bool HasBreakpoint(string filePath, int line)
         => _breakpoints.TryGetValue(filePath, out var set) && set.ContainsKey(line);
 
@@ -185,16 +285,18 @@ public sealed class DebuggerService
 
     public IReadOnlyList<BreakpointInfo> GetBreakpointInfos(string filePath)
         => _breakpoints.TryGetValue(filePath, out var set)
-            ? set.Select(kv => new BreakpointInfo(filePath, kv.Key, kv.Value.Condition, kv.Value.IsEnabled)).ToList()
+            ? set.Select(kv => new BreakpointInfo(filePath, kv.Key, kv.Value.Condition, kv.Value.IsEnabled,
+                kv.Value.HitCount, kv.Value.HitCondition, kv.Value.LogMessage)).ToList()
             : Array.Empty<BreakpointInfo>();
 
     public IEnumerable<(string File, int Line)> AllBreakpoints
         => _breakpoints.SelectMany(kv => kv.Value.Keys.Select(line => (kv.Key, line))).ToList();
 
-    /// <summary>全部断点（含条件与启用状态），按文件、行号排序。</summary>
+    /// <summary>全部断点（含条件、启用状态、命中条件/日志消息/命中次数），按文件、行号排序。</summary>
     public IReadOnlyList<BreakpointInfo> AllBreakpointInfos
         => _breakpoints
-            .SelectMany(kv => kv.Value.Select(p => new BreakpointInfo(kv.Key, p.Key, p.Value.Condition, p.Value.IsEnabled)))
+            .SelectMany(kv => kv.Value.Select(p => new BreakpointInfo(kv.Key, p.Key, p.Value.Condition,
+                p.Value.IsEnabled, p.Value.HitCount, p.Value.HitCondition, p.Value.LogMessage)))
             .OrderBy(b => b.FilePath, StringComparer.OrdinalIgnoreCase)
             .ThenBy(b => b.Line)
             .ToList();
@@ -241,7 +343,14 @@ public sealed class DebuggerService
         foreach (var breakpoint in AllBreakpointInfos)
         {
             if (!breakpoint.IsEnabled) continue;
-            _session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition);
+            _session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition,
+                breakpoint.HitCondition, breakpoint.LogMessage);
+        }
+        // 会话内断点被整体重建，命中计数从 0 重新累计；同步清空本地显示计数。
+        foreach (var pair in _breakpoints)
+        {
+            foreach (var entry in pair.Value.Values)
+                entry.HitCount = 0;
         }
     }
 
@@ -278,11 +387,17 @@ public sealed class DebuggerService
         Stop();
 
         var session = DebuggerSession.Create(compilation, args ?? _pendingArgs);
-        session.BreakOnFirstChanceExceptions = _breakOnFirstChanceExceptions;
+        session.ExceptionSettings.CopyFrom(_exceptionSettings);
+        foreach (var pair in _breakpoints)
+        {
+            foreach (var entry in pair.Value.Values)
+                entry.HitCount = 0;
+        }
         foreach (var breakpoint in AllBreakpointInfos)
         {
             if (!breakpoint.IsEnabled) continue;
-            session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition);
+            session.SetBreakpoint(breakpoint.FilePath, breakpoint.Line, breakpoint.Condition,
+                breakpoint.HitCondition, breakpoint.LogMessage);
         }
 
         _selectedFrameIndex = 0;
@@ -296,6 +411,22 @@ public sealed class DebuggerService
             RestoreConsole();
             Dispatcher.UIThread.Post(() => Exited?.Invoke());
         };
+        session.LogMessage += text => Dispatcher.UIThread.Post(() => OutputLine?.Invoke(text));
+        session.BreakpointHit += (file, line, count) => Dispatcher.UIThread.Post(() =>
+        {
+            var normalized = NormalizePath(file);
+            foreach (var pair in _breakpoints)
+            {
+                if (!string.Equals(NormalizePath(pair.Key), normalized, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (pair.Value.TryGetValue(line, out var entry))
+                {
+                    entry.HitCount = count;
+                    BreakpointsChanged?.Invoke(pair.Key);
+                }
+                break;
+            }
+        });
 
         _session = session;
         RedirectConsole();
@@ -333,6 +464,8 @@ public sealed class DebuggerService
         _selectedFrameIndex = 0;
         RestoreConsole();
     }
+
+    private static string NormalizePath(string path) => path.Replace('\\', '/');
 
     // ─── E2：解释器 Console → IDE 输出面板 ───
 

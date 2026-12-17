@@ -15,6 +15,11 @@ public partial class BreakpointItemViewModel : ObservableObject
     public string FileName => Path.GetFileName(FilePath);
     public string Location => $"{FileName}({Line})";
 
+    /// <summary>R9.31：累计命中次数、命中条件与日志断点消息。</summary>
+    public int HitCount { get; }
+    public string? HitCondition { get; }
+    public string? LogMessage { get; }
+
     [ObservableProperty]
     private string? _condition;
 
@@ -23,6 +28,24 @@ public partial class BreakpointItemViewModel : ObservableObject
 
     public bool IsConditional => !string.IsNullOrWhiteSpace(Condition);
     public string ConditionDisplay => IsConditional ? Condition! : "（无条件）";
+    public bool HasHitCondition => !string.IsNullOrWhiteSpace(HitCondition);
+    public bool IsLogPoint => !string.IsNullOrWhiteSpace(LogMessage);
+    public string HitCountDisplay => HitCount > 0 ? $"命中 {HitCount} 次" : "";
+
+    /// <summary>R9.31：断点列表详情列：条件 / 命中条件 / 日志消息 / 已命中次数合并显示。</summary>
+    public string DetailsDisplay
+    {
+        get
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (IsConditional) parts.Add("条件: " + Condition);
+            if (HasHitCondition) parts.Add("命中: " + HitCondition);
+            if (IsLogPoint) parts.Add("日志: " + LogMessage);
+            if (parts.Count == 0) parts.Add("（无条件）");
+            if (HitCount > 0) parts.Add($"已命中 {HitCount} 次");
+            return string.Join(" · ", parts);
+        }
+    }
 
     public BreakpointItemViewModel(BreakpointInfo info, Action<BreakpointItemViewModel>? enabledChanged = null)
     {
@@ -30,6 +53,9 @@ public partial class BreakpointItemViewModel : ObservableObject
         Line = info.Line;
         _condition = info.Condition;
         _isEnabled = info.IsEnabled;
+        HitCount = info.HitCount;
+        HitCondition = info.HitCondition;
+        LogMessage = info.LogMessage;
         _enabledChanged = enabledChanged;
     }
 
@@ -37,6 +63,7 @@ public partial class BreakpointItemViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsConditional));
         OnPropertyChanged(nameof(ConditionDisplay));
+        OnPropertyChanged(nameof(DetailsDisplay));
     }
 
     partial void OnIsEnabledChanged(bool value) => _enabledChanged?.Invoke(this);

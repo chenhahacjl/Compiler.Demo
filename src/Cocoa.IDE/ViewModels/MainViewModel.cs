@@ -1112,7 +1112,10 @@ public partial class MainViewModel : ObservableObject
                 if (!string.Equals(item.FilePath, info.FilePath, StringComparison.OrdinalIgnoreCase) ||
                     item.Line != info.Line ||
                     !string.Equals(item.Condition, info.Condition, StringComparison.Ordinal) ||
-                    item.IsEnabled != info.IsEnabled)
+                    item.IsEnabled != info.IsEnabled ||
+                    item.HitCount != info.HitCount ||
+                    !string.Equals(item.HitCondition, info.HitCondition, StringComparison.Ordinal) ||
+                    !string.Equals(item.LogMessage, info.LogMessage, StringComparison.Ordinal))
                 {
                     same = false;
                     break;
@@ -1142,6 +1145,43 @@ public partial class MainViewModel : ObservableObject
     {
         if (item == null) return false;
         return DebuggerService.SetBreakpointCondition(item.FilePath, item.Line, condition);
+    }
+
+    /// <summary>R9.31：设置断点命中条件（如 >= 5；留空清除）。</summary>
+    public bool SetBreakpointHitCondition(BreakpointItemViewModel? item, string? hitCondition)
+    {
+        if (item == null) return false;
+        return DebuggerService.SetBreakpointHitCondition(item.FilePath, item.Line, hitCondition);
+    }
+
+    /// <summary>R9.31：设置断点日志消息（留空恢复普通断点）。</summary>
+    public bool SetBreakpointLogMessage(BreakpointItemViewModel? item, string? logMessage)
+    {
+        if (item == null) return false;
+        return DebuggerService.SetBreakpointLogMessage(item.FilePath, item.Line, logMessage);
+    }
+
+    public bool ValidateHitCondition(string? hitCondition, out string? error)
+        => DebuggerService.TryValidateHitCondition(hitCondition, out error);
+
+    public void ResetHitCount(BreakpointItemViewModel? item)
+    {
+        if (item != null) DebuggerService.ResetHitCount(item.FilePath, item.Line);
+    }
+
+    public void ResetAllHitCounts() => DebuggerService.ResetAllHitCounts();
+
+    /// <summary>R9.31：应用异常设置对话框结果（同步“异常时中断”复选框状态）。</summary>
+    public void ApplyExceptionSettings(DebuggerExceptionSettings settings)
+    {
+        DebuggerService.ApplyExceptionSettings(settings);
+        if (BreakOnFirstChanceExceptions != settings.BreakOnAllExceptions)
+            BreakOnFirstChanceExceptions = settings.BreakOnAllExceptions;
+        StatusBar.StatusText = settings.BreakOnAllExceptions
+            ? "异常设置：所有异常首次抛出时中断"
+            : settings.BreakOnTypes.Count > 0
+                ? $"异常设置：{settings.BreakOnTypes.Count} 种异常类型首次抛出时中断"
+                : "异常设置：首次异常不中断";
     }
 
     public BreakpointInfo? FindBreakpoint(string filePath, int line)

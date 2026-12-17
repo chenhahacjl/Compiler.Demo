@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Folding;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Highlighting.Xshd;
 using AvaloniaEdit.Rendering;
@@ -13,6 +14,7 @@ using AvaloniaEdit.Search;
 using Avalonia.Media;
 using Cocoa.CodeAnalysis;
 using Cocoa.CodeAnalysis.Syntax;
+using Cocoa.IDE.LanguageServices;
 using Cocoa.IDE.Services;
 using System.Xml;
 
@@ -31,6 +33,9 @@ public partial class EditorView : UserControl
     private readonly DebugMarkerRenderer _debugMarkers;
     private readonly BreakpointMargin _breakpointMargin;
     private readonly SemanticColorizer _colorizer = new();
+    private readonly BracketHighlightRenderer _bracketRenderer;
+    private readonly FoldingManager _foldingManager;
+    private BracketMatch? _bracketMatch;
     private readonly HashSet<int> _breakpoints = new();
     private readonly HashSet<int> _disabledBreakpoints = new();
     private readonly HashSet<int> _bookmarks = new();
@@ -58,9 +63,18 @@ public partial class EditorView : UserControl
         TextEditor.Document.TextChanged += (_, _) =>
         {
             if (!_isLoading)
+            {
                 TextChanged?.Invoke(this, EventArgs.Empty);
+                // R9.31：文本变化后刷新折叠区域与括号匹配
+                UpdateFolding();
+                UpdateBracketMatch();
+            }
         };
-        TextEditor.TextArea.Caret.PositionChanged += (_, _) => CaretChanged?.Invoke(this, EventArgs.Empty);
+        TextEditor.TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            UpdateBracketMatch();
+            CaretChanged?.Invoke(this, EventArgs.Empty);
+        };
 
         TextEditor.TextArea.TextView.BackgroundRenderers.Add(_squiggles);
 
@@ -80,6 +94,12 @@ public partial class EditorView : UserControl
         TextEditor.TextArea.TextView.BackgroundRenderers.Add(_debugMarkers);
         _breakpointMargin = new BreakpointMargin(this);
         TextEditor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
+
+        // R9.31：代码折叠（折叠边距随 FoldingManager.Install 安装）+ 括号匹配高亮层
+        _foldingManager = FoldingManager.Install(TextEditor.TextArea);
+        ConfigureFoldingMargin();
+        _bracketRenderer = new BracketHighlightRenderer(this);
+        TextEditor.TextArea.TextView.BackgroundRenderers.Add(_bracketRenderer);
 
         // F14：在文本视图左侧的整条行号/断点槽（含行号边距）点击均可切换断点
         TextEditor.AddHandler(PointerPressedEvent, OnGutterPointerPressed, RoutingStrategies.Bubble);
@@ -112,6 +132,63 @@ public partial class EditorView : UserControl
     public IReadOnlyCollection<int> DisabledBreakpoints => _disabledBreakpoints;
     public IReadOnlyCollection<int> Bookmarks => _bookmarks;
     public int? CurrentDebugLine => _currentDebugLine;
+
+    /// <summary>R9.31：当前光标处匹配到的括号对（无匹配为 null），供括号高亮层绘制。</summary>
+    public BracketMatch? CurrentBracketMatch => _bracketMatch;
+
+    private void ConfigureFoldingMargin()
+    {
+        foreach (var margin in TextEditor.TextArea.LeftMargins.OfType<FoldingMargin>())
+        {
+            margin.FoldingMarkerBrush = ThemeBrushes.Brush("SubtleTextBrush");
+            margin.FoldingMarkerBackgroundBrush = ThemeBrushes.Brush("PanelBrush");
+            margin.SelectedFoldingMarkerBrush = ThemeBrushes.Brush("TextBrush");
+            margin.SelectedFoldingMarkerBackgroundBrush = ThemeBrushes.Brush("InspectorSelectedBrush");
+        }
+    }
+
+    /// <summary>R9.31：按当前文本重建折叠区域（跨行花括号块）。</summary>
+    private void UpdateFolding()
+    {
+        if (_foldingManager == null) return;
+        var regions = CodeFolding.Compute(TextEditor.Text ?? "");
+        var foldings = new List<NewFolding>(regions.Count);
+        foreach (var region in regions)
+            foldings.Add(new NewFolding(region.StartOffset, region.EndOffset) { Name = region.Name });
+        _foldingManager.UpdateFoldings(foldings, -1);
+    }
+
+    /// <summary>R9.31：按光标位置重算括号匹配并重绘高亮层。</summary>
+    private void UpdateBracketMatch()
+    {
+        var document = TextEditor.Document;
+        if (document == null || _isLoading)
+        {
+            _bracketMatch = null;
+            return;
+        }
+
+        var text = TextEditor.Text ?? "";
+        var offset = Math.Clamp(TextEditor.TextArea.Caret.Offset, 0, text.Length);
+        var match = BracketMatcher.Find(text, offset);
+        if (Equals(match, _bracketMatch)) return;
+        _bracketMatch = match;
+        TextEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+    }
+
+    public void CollapseAllFoldings()
+    {
+        if (_foldingManager == null) return;
+        foreach (var folding in _foldingManager.AllFoldings)
+            folding.IsFolded = true;
+    }
+
+    public void ExpandAllFoldings()
+    {
+        if (_foldingManager == null) return;
+        foreach (var folding in _foldingManager.AllFoldings)
+            folding.IsFolded = false;
+    }
 
     /// <summary>设置当前文件的断点行集（可选禁用断点行，空心圆展示）。</summary>
     public void SetBreakpoints(IEnumerable<int> lines, IEnumerable<int>? disabledLines = null)
@@ -198,8 +275,10 @@ public partial class EditorView : UserControl
             _isLoading = false;
         }
 
-        // 切换文件后清理旧诊断
+        // 切换文件后清理旧诊断，并刷新折叠与括号匹配
         _squiggles.SetDiagnostics(Array.Empty<Diagnostic>());
+        UpdateFolding();
+        UpdateBracketMatch();
         TextEditor.TextArea.TextView.Redraw();
     }
 
@@ -475,6 +554,41 @@ public sealed class SquiggleRenderer : IBackgroundRenderer
 
     private static bool IsEmptyGeometry(Geometry geometry)
         => geometry.Bounds.Width <= 0 || geometry.Bounds.Height <= 0;
+}
+
+/// <summary>R9.31：括号匹配高亮（在匹配的左右括号字符背景绘制方框）。</summary>
+public sealed class BracketHighlightRenderer : IBackgroundRenderer
+{
+    private readonly EditorView _owner;
+    private static readonly IBrush MatchFill = new SolidColorBrush(Color.Parse("#553A9EFF"));
+    private static readonly IPen MatchBorder = new Pen(new SolidColorBrush(Color.Parse("#AA3A9EFF")), 1);
+
+    public BracketHighlightRenderer(EditorView owner) => _owner = owner;
+
+    public KnownLayer Layer => KnownLayer.Selection;
+
+    public void Draw(TextView textView, DrawingContext drawingContext)
+    {
+        if (textView.Document == null) return;
+        if (_owner.CurrentBracketMatch is not { } match) return;
+        DrawBracket(textView, drawingContext, match.OpenOffset);
+        DrawBracket(textView, drawingContext, match.CloseOffset);
+    }
+
+    private static void DrawBracket(TextView textView, DrawingContext drawingContext, int offset)
+    {
+        if (textView.Document == null || offset < 0 || offset >= textView.Document.TextLength) return;
+        var builder = new BackgroundGeometryBuilder
+        {
+            AlignToWholePixels = true,
+            BorderThickness = 1.0,
+            CornerRadius = 2,
+        };
+        builder.AddSegment(textView, new SimpleSegment(offset, 1));
+        var geometry = builder.CreateGeometry();
+        if (geometry == null) return;
+        drawingContext.DrawGeometry(MatchFill, MatchBorder, geometry);
+    }
 }
 
 /// <summary>M7：调试暂停行黄色高亮（背景层）。</summary>

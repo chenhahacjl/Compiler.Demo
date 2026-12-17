@@ -692,6 +692,109 @@ public partial class MainWindow : Window
         ViewModel.StatusBar.StatusText = "已清除所有断点";
     }
 
+    // ─── R9.31：断点命中条件 / 日志断点 / 异常设置 ───
+
+    private async void OnBreakpointHitConditionClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedBreakpoint is not { } bp) return;
+        var input = await ShowTextInputAsync("断点命中条件",
+            $"{bp.Location}\n仅在命中达到指定次数时暂停（如 >= 5、== 3、% 2；纯数字等价于 >= N；留空清除）：",
+            bp.HitCondition ?? "");
+        if (input == null) return;
+        if (!ViewModel.ValidateHitCondition(input, out var error))
+        {
+            await ShowMessageAsync("断点命中条件", error ?? "命中条件无效");
+            return;
+        }
+        ViewModel.SetBreakpointHitCondition(bp, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已清除命中条件：{bp.Location}"
+            : $"已设置命中条件：{bp.Location}（{input}）";
+    }
+
+    private async void OnBreakpointLogMessageClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedBreakpoint is not { } bp) return;
+        var input = await ShowTextInputAsync("日志断点消息",
+            $"{bp.Location}\n日志断点消息（用 {{表达式}} 插值，如 i={{i}}；输出到输出面板且不暂停；留空恢复普通断点）：",
+            bp.LogMessage ?? "");
+        if (input == null) return;
+        ViewModel.SetBreakpointLogMessage(bp, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已清除日志消息：{bp.Location}"
+            : $"已设置日志断点：{bp.Location}（{input}）";
+    }
+
+    private void OnBreakpointResetHitCountClick(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedBreakpoint is not { } bp) return;
+        ViewModel.ResetHitCount(bp);
+        ViewModel.StatusBar.StatusText = $"已重置命中计数：{bp.Location}";
+    }
+
+    private async void OnDebugExceptionSettings(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new ExceptionSettingsDialog(ViewModel.DebuggerService.ExceptionSettings);
+        var ok = await dialog.ShowDialog<bool?>(this);
+        if (ok == true && dialog.Result != null)
+            ViewModel.ApplyExceptionSettings(dialog.Result);
+    }
+
+    private async void OnDebugHitCondition(object? sender, RoutedEventArgs e)
+    {
+        if (!TryGetActiveTextLocation(out var file, out var line))
+        {
+            await ShowMessageAsync("断点命中条件", "请先打开源文件并把光标定位到要设置断点的行");
+            return;
+        }
+        EnsureBreakpointAt(file, line);
+        var existing = ViewModel.FindBreakpoint(file, line);
+        var input = await ShowTextInputAsync("断点命中条件",
+            $"{Path.GetFileName(file)}({line})\n命中条件（如 >= 5、== 3、% 2；纯数字等价于 >= N；留空清除）：",
+            existing?.HitCondition ?? "");
+        if (input == null) return;
+        if (!ViewModel.ValidateHitCondition(input, out var error))
+        {
+            await ShowMessageAsync("断点命中条件", error ?? "命中条件无效");
+            return;
+        }
+        ViewModel.DebuggerService.SetBreakpointHitCondition(file, line, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已清除命中条件：{Path.GetFileName(file)}({line})"
+            : $"已设置命中条件：{Path.GetFileName(file)}({line})（{input}）";
+    }
+
+    private async void OnDebugLogPoint(object? sender, RoutedEventArgs e)
+    {
+        if (!TryGetActiveTextLocation(out var file, out var line))
+        {
+            await ShowMessageAsync("日志断点", "请先打开源文件并把光标定位到要设置断点的行");
+            return;
+        }
+        EnsureBreakpointAt(file, line);
+        var existing = ViewModel.FindBreakpoint(file, line);
+        var input = await ShowTextInputAsync("日志断点消息",
+            $"{Path.GetFileName(file)}({line})\n日志断点消息（用 {{表达式}} 插值，如 i={{i}}；输出到输出面板且不暂停；留空恢复普通断点）：",
+            existing?.LogMessage ?? "");
+        if (input == null) return;
+        ViewModel.DebuggerService.SetBreakpointLogMessage(file, line, input);
+        ViewModel.StatusBar.StatusText = string.IsNullOrWhiteSpace(input)
+            ? $"已清除日志消息：{Path.GetFileName(file)}({line})"
+            : $"已设置日志断点：{Path.GetFileName(file)}({line})（{input}）";
+    }
+
+    private void EnsureBreakpointAt(string file, int line)
+    {
+        if (ViewModel.FindBreakpoint(file, line) == null)
+            ViewModel.SetConditionalBreakpoint(file, line, null);
+    }
+
+    private void OnDebugResetHitCounts(object? sender, RoutedEventArgs e)
+    {
+        ViewModel.ResetAllHitCounts();
+        ViewModel.StatusBar.StatusText = "已重置所有断点命中计数";
+    }
+
     private void OnFindReferencesClick(object? sender, RoutedEventArgs e) => Pane.FindReferencesAtCaret();
 
     private void OnPeekDefinitionClick(object? sender, RoutedEventArgs e) => Pane.ShowPeekDefinition();

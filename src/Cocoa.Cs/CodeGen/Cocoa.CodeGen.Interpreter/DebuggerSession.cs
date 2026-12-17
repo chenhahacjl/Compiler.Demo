@@ -14,7 +14,8 @@ namespace Cocoa.CodeGen.Interpreter
     {
         private readonly IExecutionHost _evaluator;
         private readonly string[]? _args;
-        private readonly Dictionary<BreakpointKey, string?> _breakpoints = new();
+        private readonly Dictionary<BreakpointKey, BreakpointState> _breakpoints = new();
+        private readonly DebuggerExceptionSettings _exceptionSettings = new();
 
         private readonly ManualResetEventSlim _resume = new(false);
         private readonly ManualResetEventSlim _pausedSignal = new(false);
@@ -24,7 +25,6 @@ namespace Cocoa.CodeGen.Interpreter
         private volatile DebugPauseReason _pauseReason = DebugPauseReason.Entry;
         private volatile bool _stopRequested;
         private volatile bool _breakAtEntry;
-        private volatile bool _breakOnFirstChanceExceptions;
         private volatile Exception? _pausedException;
 
         private StepMode _stepMode = StepMode.None;
@@ -34,6 +34,17 @@ namespace Cocoa.CodeGen.Interpreter
         private enum StepMode { None, Over, Into, Out }
 
         private readonly record struct BreakpointKey(string File, int Line);
+
+        /// <summary>断点运行期状态：条件、命中条件、日志消息与累计命中次数。</summary>
+        private sealed class BreakpointState
+        {
+            public string? Condition;
+            public string? HitCondition;
+            public BreakpointHitCondition? ParsedHitCondition;
+            public bool HitConditionInvalid;
+            public string? LogMessage;
+            public int HitCount;
+        }
 
         private DebuggerSession(BoundProgram program, string[]? args)
         {
@@ -56,12 +67,15 @@ namespace Cocoa.CodeGen.Interpreter
         public object? ReturnValue { get; private set; }
         public Exception? UnhandledException { get; private set; }
 
-        /// <summary>首次异常断点：异常抛出（即使随后被 catch）时是否在抛出点暂停。</summary>
+        /// <summary>首次异常断点：异常抛出（即使随后被 catch）时是否在抛出点暂停（等价于异常设置中的“所有异常”）。</summary>
         public bool BreakOnFirstChanceExceptions
         {
-            get => _breakOnFirstChanceExceptions;
-            set => _breakOnFirstChanceExceptions = value;
+            get => _exceptionSettings.BreakOnAllExceptions;
+            set => _exceptionSettings.BreakOnAllExceptions = value;
         }
+
+        /// <summary>R9.31：异常设置（全部异常或指定异常类型触发首次异常暂停）。</summary>
+        public DebuggerExceptionSettings ExceptionSettings => _exceptionSettings;
 
         /// <summary>触发当前异常暂停的异常对象（非异常暂停为 null）。</summary>
         public Exception? PausedException => _pausedException;
@@ -72,12 +86,32 @@ namespace Cocoa.CodeGen.Interpreter
         /// <summary>会话结束（完成/停止/异常）时触发。</summary>
         public event Action? Exited;
 
-        public void SetBreakpoint(string filePath, int line, string? condition = null)
+        /// <summary>R9.31：日志断点输出消息（求值线程）。</summary>
+        public event Action<string>? LogMessage;
+
+        /// <summary>R9.31：断点命中的计数回报（文件、行、累计命中次数；求值线程）。</summary>
+        public event Action<string, int, int>? BreakpointHit;
+
+        public void SetBreakpoint(string filePath, int line, string? condition = null,
+            string? hitCondition = null, string? logMessage = null)
         {
+            var state = new BreakpointState
+            {
+                Condition = string.IsNullOrWhiteSpace(condition) ? null : condition.Trim(),
+                HitCondition = string.IsNullOrWhiteSpace(hitCondition) ? null : hitCondition.Trim(),
+                LogMessage = string.IsNullOrWhiteSpace(logMessage) ? null : logMessage,
+            };
+            if (state.HitCondition != null)
+            {
+                if (BreakpointHitCondition.TryParse(state.HitCondition, out var parsed, out _))
+                    state.ParsedHitCondition = parsed;
+                else
+                    state.HitConditionInvalid = true;
+            }
+
             lock (_breakpoints)
             {
-                _breakpoints[new BreakpointKey(Normalize(filePath), line)] =
-                    string.IsNullOrWhiteSpace(condition) ? null : condition.Trim();
+                _breakpoints[new BreakpointKey(Normalize(filePath), line)] = state;
             }
         }
 
@@ -89,6 +123,37 @@ namespace Cocoa.CodeGen.Interpreter
         public void ClearBreakpoints()
         {
             lock (_breakpoints) _breakpoints.Clear();
+        }
+
+        /// <summary>R9.31：重置全部断点的命中计数（下一次命中从 1 重新计数）。</summary>
+        public void ResetHitCounts()
+        {
+            lock (_breakpoints)
+            {
+                foreach (var state in _breakpoints.Values)
+                    state.HitCount = 0;
+            }
+        }
+
+        /// <summary>R9.31：重置指定断点的命中计数。</summary>
+        public void ResetHitCount(string filePath, int line)
+        {
+            lock (_breakpoints)
+            {
+                if (_breakpoints.TryGetValue(new BreakpointKey(Normalize(filePath), line), out var state))
+                    state.HitCount = 0;
+            }
+        }
+
+        /// <summary>R9.31：查询指定断点当前累计命中次数（未设置返回 0）。</summary>
+        public int GetHitCount(string filePath, int line)
+        {
+            lock (_breakpoints)
+            {
+                return _breakpoints.TryGetValue(new BreakpointKey(Normalize(filePath), line), out var state)
+                    ? state.HitCount
+                    : 0;
+            }
         }
 
         /// <summary>是否在首个语句处暂停（从起点开始单步时使用）。</summary>
@@ -245,30 +310,56 @@ namespace Cocoa.CodeGen.Interpreter
 
             if (!shouldPause)
             {
-                string? condition = null;
-                var hit = false;
+                BreakpointState? state = null;
                 lock (_breakpoints)
                 {
-                    hit = _breakpoints.TryGetValue(new BreakpointKey(Normalize(file), line), out condition);
+                    _breakpoints.TryGetValue(new BreakpointKey(Normalize(file), line), out state);
                 }
 
-                if (hit)
+                if (state != null)
                 {
-                    // 无条件断点直接暂停；条件断点用当前帧局部变量求值，仅当条件为 true 时暂停。
-                    // 条件表达式求值失败时保守暂停，便于在 IDE 中查看断点错误。
+                    // 无条件断点直接命中；条件断点用当前帧局部变量求值，仅当条件为 true 时命中。
+                    // 条件表达式求值失败时保守视为命中，便于在 IDE 中查看断点错误。
                     var conditionTrue = true;
-                    if (!string.IsNullOrWhiteSpace(condition))
+                    ExecutionSnapshot? snapshot = null;
+                    if (!string.IsNullOrWhiteSpace(state.Condition))
                     {
-                        var snapshot = snapshotFactory();
-                        if (DebugExpressionEvaluator.TryEvaluate(condition, snapshot.TopLocals,
+                        snapshot = snapshotFactory();
+                        if (DebugExpressionEvaluator.TryEvaluate(state.Condition, snapshot.TopLocals,
                                 out var value, out _) && value is bool b)
                             conditionTrue = b;
                     }
 
                     if (conditionTrue)
                     {
-                        shouldPause = true;
-                        reason = DebugPauseReason.Breakpoint;
+                        int hitCount;
+                        lock (_breakpoints)
+                        {
+                            state.HitCount++;
+                            hitCount = state.HitCount;
+                        }
+                        BreakpointHit?.Invoke(file, line, hitCount);
+
+                        // R9.31：命中条件过滤（无效条件保守放行，便于在断点窗口修正）。
+                        var hitConditionMet = state.ParsedHitCondition is not { } hitCondition ||
+                                              state.HitConditionInvalid ||
+                                              hitCondition.ShouldBreak(hitCount);
+
+                        if (!string.IsNullOrWhiteSpace(state.LogMessage))
+                        {
+                            // R9.31：日志断点（logpoint）：输出插值消息且不暂停。
+                            if (hitConditionMet)
+                            {
+                                snapshot ??= snapshotFactory();
+                                var text = DebugLogFormatter.Format(state.LogMessage, snapshot.TopLocals);
+                                LogMessage?.Invoke(text);
+                            }
+                        }
+                        else if (hitConditionMet)
+                        {
+                            shouldPause = true;
+                            reason = DebugPauseReason.Breakpoint;
+                        }
                     }
                 }
             }
@@ -303,10 +394,10 @@ namespace Cocoa.CodeGen.Interpreter
         {
         }
 
-        /// <summary>IExecutionHook（3.5）：首次异常断点——异常抛出且尚未展开调用栈时暂停。</summary>
+        /// <summary>IExecutionHook（3.5）：首次异常断点——异常抛出且尚未展开调用栈时暂停（按异常设置过滤类型）。</summary>
         public void OnExceptionThrown(Exception exception, TextLocation? location, int frameCount, Func<ExecutionSnapshot> snapshotFactory)
         {
-            if (!_breakOnFirstChanceExceptions) return;
+            if (!_exceptionSettings.ShouldBreak(exception)) return;
             if (_stopRequested) throw new DebuggerStopException();
             if (location is not { Text: not null } loc) return;
 
