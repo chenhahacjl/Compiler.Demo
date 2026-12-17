@@ -200,7 +200,7 @@ public partial class MainViewModel : ObservableObject
             Reanalyze(EditorTabs.ActiveTab);
     }
 
-    public void OpenFile(string path)
+    public void OpenFile(string path, bool preview = false)
     {
         if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
             SettingsService.Current.AddRecent(SettingsService.Current.Settings.RecentFiles, path);
@@ -211,15 +211,26 @@ public partial class MainViewModel : ObservableObject
             var existing = set.Tabs.FirstOrDefault(t => t.FilePath == path && !t.IsDesigner);
             if (existing != null)
             {
+                if (!preview && existing.IsPreview) existing.IsPreview = false;
                 set.Activate(existing);
                 FileActivated?.Invoke(path);
                 return;
             }
         }
 
-        EditorTabs.OpenFile(path);
+        EditorTabs.OpenFile(path, preview);
         var tab = EditorTabs.ActiveTab;
-        if (tab != null && tab.FilePath == path)
+        if (tab != null && tab.FilePath == path && !tab.IsDesigner)
+            Reanalyze(tab);
+    }
+
+    /// <summary>R9.28：以预览标签打开文件（快速打开等；再次预览打开会替换当前组的预览标签）。</summary>
+    public void OpenPreviewFile(string path) => OpenFile(path, preview: true);
+
+    /// <summary>会话恢复后为所有已加载文本标签建立语法树/诊断（并刷新当前大纲）。</summary>
+    public void ReanalyzeRestoredTabs()
+    {
+        foreach (var tab in EditorTabs.Tabs.Where(t => !t.IsVirtual && !t.IsDesigner).ToList())
             Reanalyze(tab);
     }
 

@@ -293,6 +293,10 @@ public partial class MainWindow : Window
             return;
         }
 
+        // R9.28：优先恢复上次会话（解决方案 + 标签组/标签），有恢复内容时不再弹启动窗口。
+        if (TryRestoreEditorSession())
+            return;
+
         if (SettingsService.Current.Settings.ShowStartDialog && !ViewModel.SolutionTree.HasSolution)
             await ViewModel.ShowStartupDialogAsync();
     }
@@ -964,7 +968,7 @@ public partial class MainWindow : Window
         if (ext is ".cosln" or ".coproj")
             ViewModel.OpenRecentPath(path);
         else
-            ViewModel.OpenFile(path);
+            ViewModel.OpenPreviewFile(path); // R9.28：快速打开使用预览标签，编辑/保存/再次打开后固定
     }
 
     // ─── 项目引用 / 启动参数 / 项目属性菜单 ───
@@ -2045,6 +2049,7 @@ public partial class MainWindow : Window
         SaveDockLayout();
         SaveToolbar();
         SaveKeybindings();
+        SaveEditorSession();
         if (_closingConfirmed) return;
 
         // 覆盖所有窗口（主窗口 + 浮窗）的未保存标签：应用退出时浮窗 Closing 未必触发

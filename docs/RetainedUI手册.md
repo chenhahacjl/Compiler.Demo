@@ -726,6 +726,19 @@ namespace DesignerDemo
     回归：`RetainedR927KeybindingTests`（默认键位规范化/唯一/解析、修改/禁用/冲突/非法格式/事件、单条与
     全部重置、ToState 仅自定义覆盖、保存状态合并容错/ApplyState、IdeSettings JSON 往返/运行时共享、
     FormatGesture 修饰键过滤）。
+  - R9.28 编辑器标签组/预览标签/会话恢复（IDE 侧）：`EditorTabsViewModel` 新增标签组模型
+    `EditorTabGroupViewModel`（每组独立标签列表/活动标签/活动标志，`Tabs` 扁平镜像保持既有诊断/保存/
+    快速打开兼容），支持拆分当前标签到新组（`SplitTabToNewGroup`/`SplitActiveTabToNewGroup`，源组保留）、
+    新建/切换组（组切换条显示 `组 N (数量)` 与关闭按钮）、移动标签到其它组（源组为空自动关闭）、
+    关闭组/关闭其它标签（脏标签逐个确认、取消保留）。预览标签 `EditorTabViewModel.IsPreview`：
+    快速打开（`MainViewModel.OpenPreviewFile`）以斜体预览标签打开，当前组已有预览标签时原位替换，
+    编辑内容/保存/双击标签/普通方式重新打开自动固定；标签右键菜单支持固定、关闭、关闭其它、
+    拆分到新组、移动到其它组、关闭组；View 菜单新增“拆分到新标签组/下一个标签组”。
+    会话恢复：`EditorSessionState`（`EditorSessionGroup`/`EditorSessionTab`）记录解决方案/项目路径、
+    组 Id/标题/顺序、活动组/标签索引、预览状态与光标行列；关闭窗口写入 `IdeSettings.EditorSession`，
+    启动时恢复（跳过缺失文件/虚拟属性标签并按组重建、重建诊断，有恢复内容时跳过启动窗口）。
+    回归：`RetainedR928EditorTabsTests`（标签组拆分/移动/切换/关闭与扁平镜像、预览原位替换/固定/
+    编辑保存自动固定/跨组隔离、关闭组/其它标签确认取消、会话捕获/JSON 往返/恢复与缺失跳过）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -797,6 +810,7 @@ namespace DesignerDemo
 | R9.26 | ✅ 可扩展工具栏：`ToolbarModel` 模型与动态工具栏（显隐/排序/分组分隔/滚轮滚动/重置）、工具菜单与工具栏菜单/自定义对话框、外部工具增删改与启动、`RegisterToolbarCommand`/`UnregisterToolbarCommand` 运行期扩展、`IdeSettings.Toolbar` 持久化与未注册扩展状态恢复（2026-12-17） |
 | R9.25f | ✅ 停靠检查器整理：属性与文档大纲拆为 2 个独立停靠页签（普通/设计器标签同步切换、独立设计器窗口同步），移除解决方案资源管理器面板内重复标题头（2026-12-17） |
 | R9.27 | ✅ 可自定义键位：`KeybindingModel`/`KeybindingDefaults`（规范化/别名/和弦/禁用/冲突检测/重置/状态覆盖）、动态 `Window.KeyBindings` 与菜单快捷键同步、编辑器快捷键统一走键位模型、工具菜单“键盘快捷方式…”对话框（录制/编辑/冲突提示/恢复默认）、`IdeSettings.Keybindings` 持久化（2026-12-17） |
+| R9.28 | ✅ 编辑器标签体验：标签组（拆分/新建/切换条/移动/关闭组/关闭其它，扁平镜像兼容）、预览标签（快速打开原位替换、斜体显示、编辑/保存/双击固定、标签右键菜单）、会话恢复（解决方案/标签组/活动标签/预览/光标，`IdeSettings.EditorSession`，跳过缺失文件、启动恢复）（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 

@@ -74,8 +74,8 @@ public partial class FloatingEditorWindow : Window
     /// <summary>由 MainWindow 在拖出标签后调用：把标签挂进本窗口并显示。</summary>
     public void AddTab(EditorTabViewModel tab)
     {
-        ViewTabs.Tabs.Add(tab);
-        ViewTabs.ActiveTab = tab;
+        ViewTabs.AddExistingTab(tab);
+        ViewTabs.Activate(tab);
         Title = tab.FileName;
     }
 
@@ -115,7 +115,7 @@ public partial class FloatingEditorWindow : Window
         foreach (var tab in ViewTabs.Tabs.ToList())
         {
             if (!mainTabs.Tabs.Contains(tab))
-                mainTabs.Tabs.Add(tab);
+                mainTabs.AddExistingTab(tab);
         }
 
         ViewTabs.DisposeSet();

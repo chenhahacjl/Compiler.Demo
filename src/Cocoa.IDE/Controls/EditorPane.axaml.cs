@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -971,6 +972,9 @@ public partial class EditorPane : UserControl
         ToolTip.SetIsOpen(EditorHost.Editor.TextArea, false);
     }
 
+    private bool _syncingTabSelection;
+    private readonly HashSet<EditorTabGroupViewModel> _watchedTabGroups = new();
+
     public void AttachTabs(EditorTabsViewModel tabs)
     {
         EditorTabs = tabs;
@@ -978,29 +982,152 @@ public partial class EditorPane : UserControl
         tabs.ConfirmClose = ConfirmCloseAsync;
 
         if (TabList != null)
-            TabList.SelectedItem = tabs.ActiveTab;
+        {
+            TabList.ItemsSource = tabs.ActiveGroup?.Tabs;
+            _syncingTabSelection = true;
+            try { TabList.SelectedItem = tabs.ActiveTab; }
+            finally { _syncingTabSelection = false; }
+        }
 
         tabs.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(EditorTabsViewModel.ActiveTab))
-                OnActiveTabChanged();
-        };
-
-        tabs.Tabs.CollectionChanged += (_, e) =>
-        {
-            if (e.OldItems == null) return;
-            foreach (var item in e.OldItems)
             {
-                if (item is EditorTabViewModel { IsDesigner: true } removed &&
-                    _designerViews.Remove(removed.FilePath, out var view) &&
-                    ReferenceEquals(DesignerPanel.Content, view))
-                {
-                    DesignerPanel.Content = null;
-                }
+                RefreshTabSelection();
+                OnActiveTabChanged();
+            }
+            else if (e.PropertyName == nameof(EditorTabsViewModel.ActiveGroup))
+            {
+                RefreshTabSelection();
+                RefreshGroupBar();
             }
         };
 
+        tabs.Groups.CollectionChanged += OnTabGroupsCollectionChanged;
+        WatchTabGroups(tabs);
+
+        tabs.Tabs.CollectionChanged += (_, e) =>
+        {
+            if (e.OldItems != null)
+            {
+                foreach (var item in e.OldItems)
+                {
+                    if (item is EditorTabViewModel { IsDesigner: true } removed &&
+                        _designerViews.Remove(removed.FilePath, out var view) &&
+                        ReferenceEquals(DesignerPanel.Content, view))
+                    {
+                        DesignerPanel.Content = null;
+                    }
+                }
+            }
+            RefreshGroupBar();
+        };
+
+        RefreshTabSelection();
+        RefreshGroupBar();
         OnActiveTabChanged();
+    }
+
+    private void WatchTabGroups(EditorTabsViewModel tabs)
+    {
+        foreach (var group in tabs.Groups)
+        {
+            if (_watchedTabGroups.Add(group))
+                group.Tabs.CollectionChanged += OnGroupTabsChanged;
+        }
+    }
+
+    private void OnTabGroupsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (EditorTabs != null) WatchTabGroups(EditorTabs);
+        RefreshTabSelection();
+        RefreshGroupBar();
+    }
+
+    private void OnGroupTabsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshGroupBar();
+
+    /// <summary>同步标签栏显示当前活动组的标签与活动标签（避免 ListBox 双向绑定在切换组时回写 null）。</summary>
+    private void RefreshTabSelection()
+    {
+        if (TabList == null || EditorTabs == null) return;
+        _syncingTabSelection = true;
+        try
+        {
+            var groupTabs = EditorTabs.ActiveGroup?.Tabs;
+            if (!ReferenceEquals(TabList.ItemsSource, groupTabs))
+                TabList.ItemsSource = groupTabs;
+            if (!ReferenceEquals(TabList.SelectedItem, EditorTabs.ActiveTab))
+                TabList.SelectedItem = EditorTabs.ActiveTab;
+        }
+        finally
+        {
+            _syncingTabSelection = false;
+        }
+    }
+
+    private void OnTabSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTabSelection || EditorTabs == null) return;
+        if (TabList.SelectedItem is EditorTabViewModel tab)
+            EditorTabs.Activate(tab);
+    }
+
+    /// <summary>重建标签组切换条（仅在存在多个组时显示）：每组显示名称/标签数/关闭按钮。</summary>
+    private void RefreshGroupBar()
+    {
+        if (GroupChips == null || GroupBar == null) return;
+        GroupChips.Children.Clear();
+        var tabs = EditorTabs;
+        if (tabs == null)
+        {
+            GroupBar.IsVisible = false;
+            return;
+        }
+
+        GroupBar.IsVisible = tabs.Groups.Count > 1;
+        if (!GroupBar.IsVisible) return;
+
+        foreach (var group in tabs.Groups)
+        {
+            var captured = group;
+            var pair = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 1,
+            };
+
+            var toggle = new ToggleButton
+            {
+                Content = $"{group.Title} ({group.Tabs.Count})",
+                IsChecked = group.IsActive,
+                Focusable = false,
+            };
+            toggle.Classes.Add("groupChip");
+            ToolTip.SetTip(toggle, "切换标签组");
+            toggle.Click += (_, _) => EditorTabs?.ActivateGroup(captured);
+            pair.Children.Add(toggle);
+
+            var close = new Button
+            {
+                Content = "✕",
+                Focusable = false,
+            };
+            close.Classes.Add("groupChipClose");
+            ToolTip.SetTip(close, "关闭标签组");
+            close.Click += async (_, _) =>
+            {
+                if (EditorTabs != null)
+                    await EditorTabs.RequestCloseGroupAsync(captured);
+            };
+            pair.Children.Add(close);
+
+            GroupChips.Children.Add(pair);
+        }
+    }
+
+    private void OnSplitGroupClick(object? sender, RoutedEventArgs e)
+    {
+        EditorTabs?.SplitActiveTabToNewGroup();
     }
 
     /// <summary>外部请求定位（错误列表双击等）。</summary>
@@ -1124,11 +1251,77 @@ public partial class EditorPane : UserControl
 
     private void OnTabPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Border { DataContext: EditorTabViewModel tab } && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (sender is not Border { DataContext: EditorTabViewModel tab } border) return;
+        var point = e.GetCurrentPoint(this);
+
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
         {
-            _dragTab = tab;
-            _dragStart = e.GetPosition(this);
+            _dragTab = null;
+            ShowTabContextMenu(border, tab);
+            e.Handled = true;
+            return;
         }
+
+        if (!point.Properties.IsLeftButtonPressed) return;
+
+        // 双击预览标签固定为普通标签。
+        if (e.ClickCount == 2)
+        {
+            EditorTabs?.PinPreview(tab);
+            _dragTab = null;
+            return;
+        }
+
+        _dragTab = tab;
+        _dragStart = e.GetPosition(this);
+    }
+
+    /// <summary>标签右键菜单：固定预览/关闭/关闭其它/拆分到新组/移动到其它组/关闭组。</summary>
+    private void ShowTabContextMenu(Control anchor, EditorTabViewModel tab)
+    {
+        var tabs = EditorTabs;
+        if (tabs == null) return;
+        var group = tabs.FindGroup(tab);
+        var menu = new ContextMenu();
+
+        if (tab.IsPreview)
+        {
+            var pin = new MenuItem { Header = "固定标签页" };
+            pin.Click += (_, _) => tabs.PinPreview(tab);
+            menu.Items.Add(pin);
+            menu.Items.Add(new Separator());
+        }
+
+        var close = new MenuItem { Header = "关闭" };
+        close.Click += async (_, _) => await tabs.RequestCloseAsync(tab);
+        menu.Items.Add(close);
+
+        var closeOthers = new MenuItem { Header = "关闭其他标签页" };
+        closeOthers.Click += async (_, _) => await tabs.RequestCloseOtherTabsAsync(tab);
+        menu.Items.Add(closeOthers);
+
+        menu.Items.Add(new Separator());
+        var split = new MenuItem { Header = "拆分到新标签组" };
+        split.Click += (_, _) => tabs.SplitTabToNewGroup(tab);
+        menu.Items.Add(split);
+
+        foreach (var target in tabs.Groups.Where(g => !ReferenceEquals(g, group)).ToList())
+        {
+            var captured = target;
+            var move = new MenuItem { Header = $"移动到 {target.Title}" };
+            move.Click += (_, _) => tabs.MoveTabToGroup(tab, captured);
+            menu.Items.Add(move);
+        }
+
+        if (group != null && tabs.Groups.Count > 1)
+        {
+            menu.Items.Add(new Separator());
+            var closeGroup = new MenuItem { Header = $"关闭标签组（{group.Title}）" };
+            closeGroup.Click += async (_, _) => await tabs.RequestCloseGroupAsync(group);
+            menu.Items.Add(closeGroup);
+        }
+
+        menu.Open(anchor);
     }
 
     private void OnTabPointerMoved(object? sender, PointerEventArgs e)

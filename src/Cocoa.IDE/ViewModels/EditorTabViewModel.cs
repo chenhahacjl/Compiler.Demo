@@ -73,6 +73,10 @@ public partial class EditorTabViewModel : ObservableObject
     [ObservableProperty]
     private int _cursorColumn = 1;
 
+    /// <summary>R9.28：预览标签（斜体显示；再次快速打开会替换它，编辑/保存/双击标签后固定为普通标签）。</summary>
+    [ObservableProperty]
+    private bool _isPreview;
+
     /// <summary>当前文件最新诊断（M3 实时诊断结果），供编辑器画波浪线。</summary>
     [ObservableProperty]
     private ImmutableArray<Diagnostic> _diagnostics = ImmutableArray<Diagnostic>.Empty;
@@ -86,12 +90,17 @@ public partial class EditorTabViewModel : ObservableObject
     partial void OnContentChanged(string value)
     {
         if (!_suppressDirty)
+        {
             IsModified = true;
+            // 预览标签一旦被编辑即固定为普通标签。
+            if (IsPreview) IsPreview = false;
+        }
     }
 
     public void MarkSaved()
     {
         IsModified = false;
+        IsPreview = false;
         _suppressDirty = false;
     }
 }

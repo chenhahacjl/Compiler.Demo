@@ -49,51 +49,115 @@
             <Setter Property="FocusAdorner" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
         </Style>
+        <!-- 预览标签：斜体标题 -->
+        <Style Selector="TextBlock.preview">
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
+        <!-- 标签栏拆分组按钮 -->
+        <Style Selector="Button.tabBarButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+        </Style>
+        <!-- 标签组切换条 -->
+        <Style Selector="ToggleButton.groupChip">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SeparatorBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+        </Style>
+        <Style Selector="ToggleButton.groupChip:checked">
+            <Setter Property="Background" Value="{DynamicResource InspectorSelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.groupChipClose">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <DockPanel>
-        <!-- 标签栏 -->
+        <!-- 标签栏：当前标签组的标签 + 拆分新组按钮 -->
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource ChromeBrush}"
                 BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,0,0,1">
-            <ListBox x:Name="TabList"
-                     ItemsSource="{Binding Tabs}"
-                     SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     FocusAdorner="{x:Null}"
-                     Padding="0">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Border x:Name="TabChrome"
-                                MinHeight="28"
-                                Padding="10,4"
-                                Background="{DynamicResource TabInactiveBrush}"
-                                CornerRadius="3,3,0,0"
-                                Margin="0,0,1,0"
-                                PointerPressed="OnTabPointerPressed"
-                                PointerMoved="OnTabPointerMoved"
-                                PointerReleased="OnTabPointerReleased">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock x:Name="TabTitle" Text="{Binding FileName}" FontSize="12"
-                                           Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="●" FontSize="8" Foreground="{DynamicResource TypeBrush}"
-                                           IsVisible="{Binding IsModified}"
-                                           VerticalAlignment="Center" />
-                                <Button Classes="tabClose" Content="✕"
-                                        Command="{Binding $parent[UserControl].DataContext.CloseCommand}"
-                                        CommandParameter="{Binding}" />
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Classes="tabBarButton"
+                        Content="拆分标签组"
+                        ToolTip.Tip="将当前标签页拆分到新标签组（无标签时新建空组）"
+                        Click="OnSplitGroupClick" />
+                <ListBox x:Name="TabList"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         FocusAdorner="{x:Null}"
+                         SelectionChanged="OnTabSelectionChanged"
+                         Padding="0">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="TabChrome"
+                                    MinHeight="28"
+                                    Padding="10,4"
+                                    Background="{DynamicResource TabInactiveBrush}"
+                                    CornerRadius="3,3,0,0"
+                                    Margin="0,0,1,0"
+                                    PointerPressed="OnTabPointerPressed"
+                                    PointerMoved="OnTabPointerMoved"
+                                    PointerReleased="OnTabPointerReleased">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock x:Name="TabTitle" Text="{Binding FileName}" FontSize="12"
+                                               Classes.preview="{Binding IsPreview}"
+                                               Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="●" FontSize="8" Foreground="{DynamicResource TypeBrush}"
+                                               IsVisible="{Binding IsModified}"
+                                               VerticalAlignment="Center" />
+                                    <Button Classes="tabClose" Content="✕"
+                                            Command="{Binding $parent[UserControl].DataContext.CloseCommand}"
+                                            CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- 标签组切换条（存在多个标签组时显示） -->
+        <Border x:Name="GroupBar"
+                DockPanel.Dock="Top"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource SeparatorBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="6,2"
+                IsVisible="False">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="GroupChips" Orientation="Horizontal" Spacing="6" />
+            </ScrollViewer>
         </Border>
 
         <!-- 导航栏：类型 / 成员下拉 -->

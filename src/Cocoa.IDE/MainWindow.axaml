@@ -117,6 +117,8 @@
                 <MenuItem x:Name="ViewOutlineItem" Header="文档大纲" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutline" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
                 <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
+                <MenuItem Header="拆分到新标签组" Click="OnSplitTabGroupClick" />
+                <MenuItem Header="下一个标签组" Click="OnNextTabGroupClick" />
                 <MenuItem Header="重置窗口布局" Click="OnResetDockLayout" />
                 <Separator />
                 <MenuItem Header="向后导航" Command="{Binding NavigateBackCommand}" InputGesture="Alt+Left" />
