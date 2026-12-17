@@ -6096,6 +6096,11 @@ _localCount = 0
                     if m == "Exists" { return "bool" }
                     if m == "GetCurrentDirectory" { return "string" }
                     if m == "GetFiles" { return "string[]" }
+                    if m == "GetDirectories" { return "string[]" }
+                }
+                if tgtName == "Environment"
+                {
+                    if m == "GetEnvironmentVariable" { return "string" }
                 }
                 if tgtName == "Path"
                 {

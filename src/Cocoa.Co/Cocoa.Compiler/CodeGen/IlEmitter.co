@@ -1696,14 +1696,15 @@ private field _pendingCount: i32
                 if expr.ChildCount() > 2
                 {
                     let bclM = expr.Child(2).Text()
-                    if bclM == "Split" || bclM == "GetFiles" { return "string[]" }
+                    if bclM == "Split" || bclM == "GetFiles" || bclM == "GetDirectories" { return "string[]" }
                     if bclM == "LastIndexOf" || bclM == "IndexOf" || bclM == "get_Length" { return "i32" }
-                    if bclM == "FromHexString" { return "u8[]" }
+                    if bclM == "FromHexString" || bclM == "ReadAllBytes" { return "u8[]" }
                     if bclM == "Trim" || bclM == "TrimStart" || bclM == "TrimEnd" ||
                        bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "Replace" ||
                        bclM == "GetCurrentDirectory" || bclM == "Combine" || bclM == "GetFullPath" ||
                        bclM == "GetFileName" || bclM == "GetDirectoryName" ||
-                       bclM == "GetFileNameWithoutExtension" || bclM == "GetExtension" { return "string" }
+                       bclM == "GetFileNameWithoutExtension" || bclM == "GetExtension" ||
+                       bclM == "GetEnvironmentVariable" { return "string" }
                     if bclM == "StartsWith" || bclM == "EndsWith" || bclM == "Contains" || bclM == "Exists" { return "bool" }
                 }
 
@@ -4598,9 +4599,10 @@ private field _pendingCount: i32
                     }
 
                     var bret = 0
-                    if bclName == "File.ReadAllText" || bclName == "File.Exists" || bclName == "Convert.FromHexString" ||
+                    if bclName == "File.ReadAllText" || bclName == "File.ReadAllBytes" || bclName == "File.Exists" || bclName == "Convert.FromHexString" ||
                        bclName == "Directory.Exists" || bclName == "Directory.CreateDirectory" ||
                        bclName == "Directory.GetCurrentDirectory" || bclName == "Directory.GetFiles" ||
+                       bclName == "Directory.GetDirectories" || bclName == "Environment.GetEnvironmentVariable" ||
                        bclName == "Path.Combine" || bclName == "Path.GetFullPath" ||
                        bclName == "Path.GetFileName" || bclName == "Path.GetDirectoryName" ||
                        bclName == "Path.GetFileNameWithoutExtension" || bclName == "Path.GetExtension"

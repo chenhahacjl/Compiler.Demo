@@ -47,6 +47,11 @@ function Main(args: string[]): i32
         return CliRunClean(args, 1)
     }
 
+    if args[0] == "build"
+    {
+        return CliRunBuild(args, 1)
+    }
+
     if args[0] == "run"
     {
         if args.Length < 2
@@ -221,6 +226,7 @@ function CliPrintHelp(): void
     Console.WriteLine("  new [<template>] [name] [options]   Create a project or solution")
     Console.WriteLine("  list <templates|projects|references> [-p <path>]")
     Console.WriteLine("  clean [-p <project-or-solution>]")
+    Console.WriteLine("  build <project-or-solution> [options]  Build a .coproj or .cosln project")
     Console.WriteLine("  run <file.co>                       Run a .co script")
     Console.WriteLine("  compile <file.co> [output.dll] [lib1.co,...]  Compile to IL/PE DLL")
     Console.WriteLine("  <file.co>                           Dump tokens/tree/symbols/bound")
@@ -1083,4 +1089,1440 @@ function CliRunClean(args: string[], start: i32): i32
     }
     Console.WriteLine("error: '" + path + "' is not a .coproj or .cosln file")
     return 1
+}
+
+// ---------------------------------------------------------------------------
+// P1 build command: managed .coproj/.cosln build, SDK source auto-loading,
+// glob expansion, Content CopyToOutput and reference validation.
+// ---------------------------------------------------------------------------
+
+class CliBuildStringList
+{
+    private field _items: string[]
+    private field _count: i32
+
+    public constructor()
+    {
+        _items = new string[8]
+        _count = 0
+    }
+
+    public function GetCount(): i32
+    {
+        return _count
+    }
+
+    public function At(index: i32): string
+    {
+        return _items[index]
+    }
+
+    public function Add(value: string): void
+    {
+        if _count >= _items.Length
+        {
+            let grown = new string[_items.Length * 2]
+            var i = 0
+            while i < _count
+            {
+                grown[i] = _items[i]
+                i = i + 1
+            }
+
+            _items = grown
+        }
+
+        _items[_count] = value
+        _count = _count + 1
+    }
+
+    public function AddUnique(value: string): void
+    {
+        let lower = value.ToLower()
+        var i = 0
+        while i < _count
+        {
+            if _items[i].ToLower() == lower
+            {
+                return
+            }
+
+            i = i + 1
+        }
+
+        Add(value)
+    }
+
+    public function SortOrdinal(): void
+    {
+        var i = 1
+        while i < _count
+        {
+            let value = _items[i]
+            var j = i - 1
+            while j >= 0 && CompareOrdinal(_items[j], value) > 0
+            {
+                _items[j + 1] = _items[j]
+                j = j - 1
+            }
+
+            _items[j + 1] = value
+            i = i + 1
+        }
+    }
+
+    private function CompareOrdinal(a: string, b: string): i32
+    {
+        var n = a.Length
+        if b.Length < n
+        {
+            n = b.Length
+        }
+
+        var i = 0
+        while i < n
+        {
+            let ca = i32(a[i])
+            let cb = i32(b[i])
+            if ca < cb
+            {
+                return -1
+            }
+
+            if ca > cb
+            {
+                return 1
+            }
+
+            i = i + 1
+        }
+
+        if a.Length < b.Length
+        {
+            return -1
+        }
+
+        if a.Length > b.Length
+        {
+            return 1
+        }
+
+        return 0
+    }
+}
+
+class CliBuildStringBox
+{
+    public field BoxText: string
+
+    public constructor()
+    {
+        BoxText = ""
+    }
+}
+
+class CliBuildOptions
+{
+    public field Format: string
+    public field Output: string
+    public field Tfm: string
+    public field Config: string
+    public field Backend: string
+    public field SdkSource: string
+    public field References: CliBuildStringList
+
+    public constructor()
+    {
+        Format = ""
+        Output = ""
+        Tfm = ""
+        Config = ""
+        Backend = ""
+        SdkSource = ""
+        References = new CliBuildStringList()
+    }
+}
+
+function CliBuildEnv(name: string): string
+{
+    let v = Environment.GetEnvironmentVariable(name)
+    if v == null
+    {
+        return ""
+    }
+
+    return v
+}
+
+function CliToSlash(path: string): string
+{
+    var result = ""
+    var i = 0
+    while i < path.Length
+    {
+        let c = path[i]
+        if c == '\\'
+        {
+            result = result + "/"
+        }
+        else
+        {
+            result = result + path.substring(i, 1)
+        }
+
+        i = i + 1
+    }
+
+    return result
+}
+
+function CliIsAbsolutePath(path: string): bool
+{
+    let norm = CliToSlash(path)
+    if norm.Length >= 2 && norm[1] == ':'
+    {
+        return true
+    }
+
+    if norm.Length >= 1 && norm[0] == '/'
+    {
+        return true
+    }
+
+    return false
+}
+
+function CliIsNetFxTfm(tfm: string): bool
+{
+    return tfm.ToLower().StartsWith("net4")
+}
+
+function CliRuntimeConfigJson(tfm: string): string
+{
+    let l = tfm.ToLower()
+    var version = "9.0.0"
+    if l.Length > 3
+    {
+        version = l.substring(3, l.Length - 3) + ".0"
+    }
+
+    return "{\"runtimeOptions\":{\"tfm\":\"" + l + "\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"" + version + "\"}}}"
+}
+
+function CliOutputStem(path: string): string
+{
+    let slash = path.LastIndexOf("/")
+    let back = path.LastIndexOf("\\")
+    let sep = slash > back ? slash : back
+    let dot = path.LastIndexOf(".")
+    if dot > sep
+    {
+        return path.substring(0, dot)
+    }
+
+    return path
+}
+
+function CliCopyFileBytes(source: string, dest: string): void
+{
+    let bytes = File.ReadAllBytes(source)
+    File.WriteAllBytes(dest, bytes)
+}
+
+function CliRelativeUnder(root: string, file: string): string
+{
+    var rf = CliToSlash(Path.GetFullPath(root))
+    while rf.Length > 1 && rf[rf.Length - 1] == '/'
+    {
+        rf = rf.substring(0, rf.Length - 1)
+    }
+
+    let ff = CliToSlash(Path.GetFullPath(file))
+    if ff.Length > rf.Length
+    {
+        let prefix = ff.substring(0, rf.Length)
+        let next = ff[rf.Length]
+        if next == '/' && prefix.ToLower() == rf.ToLower()
+        {
+            return ff.substring(rf.Length + 1, ff.Length - rf.Length - 1)
+        }
+    }
+
+    return Path.GetFileName(file)
+}
+
+function CliLineContentCopy(line: string): string
+{
+    let inc = CliLineAttr(line, "Content", "Include")
+    if inc.Length == 0
+    {
+        return ""
+    }
+
+    let copy = CliLineAttr(line, "Content", "CopyToOutput")
+    if copy.ToLower() != "true"
+    {
+        return ""
+    }
+
+    return inc
+}
+
+function CliGetContentCopyValues(text: string): string
+{
+    var result = ""
+    var line = ""
+    var i = 0
+    while i < text.Length
+    {
+        if text[i] == '\n'
+        {
+            let v = CliLineContentCopy(line)
+            if v.Length > 0
+            {
+                result = result + v + "\n"
+            }
+
+            line = ""
+        }
+        else if text[i] != '\r'
+        {
+            line = line + text.substring(i, 1)
+        }
+
+        i = i + 1
+    }
+
+    let last = CliLineContentCopy(line)
+    if last.Length > 0
+    {
+        result = result + last + "\n"
+    }
+
+    return result
+}
+
+function CliCollectFilesRecursive(dir: string, pattern: string, list: CliBuildStringList): void
+{
+    if !Directory.Exists(dir)
+    {
+        return
+    }
+
+    let files = Directory.GetFiles(dir, pattern)
+    var i = 0
+    while i < files.Length
+    {
+        list.AddUnique(Path.GetFullPath(files[i]))
+        i = i + 1
+    }
+
+    let subs = Directory.GetDirectories(dir)
+    var s = 0
+    while s < subs.Length
+    {
+        CliCollectFilesRecursive(subs[s], pattern, list)
+        s = s + 1
+    }
+}
+
+function CliExpandPattern(projectDir: string, pattern: string, list: CliBuildStringList): i32
+{
+    let norm = CliToSlash(pattern)
+    let before = list.GetCount()
+    let starstar = norm.IndexOf("**")
+    if starstar >= 0
+    {
+        var prefix = ""
+        if starstar > 0
+        {
+            prefix = norm.substring(0, starstar)
+        }
+
+        while prefix.Length > 0 && prefix[prefix.Length - 1] == '/'
+        {
+            prefix = prefix.substring(0, prefix.Length - 1)
+        }
+
+        let lastSlash = norm.LastIndexOf("/")
+        var filePat = "*.co"
+        if lastSlash >= 0 && lastSlash + 1 < norm.Length
+        {
+            filePat = norm.substring(lastSlash + 1, norm.Length - lastSlash - 1)
+        }
+        else if lastSlash < 0
+        {
+            filePat = norm
+        }
+
+        if filePat == "**" || filePat.Length == 0
+        {
+            filePat = "*.co"
+        }
+
+        var baseDir = projectDir
+        if prefix.Length > 0
+        {
+            baseDir = Path.Combine(projectDir, prefix)
+        }
+
+        CliCollectFilesRecursive(baseDir, filePat, list)
+    }
+    else
+    {
+        let slash = norm.LastIndexOf("/")
+        if slash >= 0
+        {
+            let sub = norm.substring(0, slash)
+            var filePat2 = norm.substring(slash + 1, norm.Length - slash - 1)
+            if filePat2.Length == 0
+            {
+                filePat2 = "*"
+            }
+
+            let dir = Path.Combine(projectDir, sub)
+            if Directory.Exists(dir)
+            {
+                let files = Directory.GetFiles(dir, filePat2)
+                var i = 0
+                while i < files.Length
+                {
+                    list.AddUnique(Path.GetFullPath(files[i]))
+                    i = i + 1
+                }
+            }
+        }
+        else if norm.IndexOf("*") >= 0 || norm.IndexOf("?") >= 0
+        {
+            let files2 = Directory.GetFiles(projectDir, norm)
+            var i2 = 0
+            while i2 < files2.Length
+            {
+                list.AddUnique(Path.GetFullPath(files2[i2]))
+                i2 = i2 + 1
+            }
+        }
+        else
+        {
+            let full = Path.GetFullPath(Path.Combine(projectDir, norm))
+            if File.Exists(full)
+            {
+                list.AddUnique(full)
+            }
+        }
+    }
+
+    return list.GetCount() - before
+}
+
+function CliExpandPatternList(projectDir: string, patternsText: string, label: string, list: CliBuildStringList): void
+{
+    var rest = patternsText
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var pat = rest
+        if nl >= 0
+        {
+            pat = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+
+        if pat.Length > 0
+        {
+            let matched = CliExpandPattern(projectDir, pat, list)
+            if matched == 0 && label.Length > 0
+            {
+                Console.WriteLine("warning: " + label + " pattern '" + pat + "' did not match any file")
+            }
+        }
+    }
+}
+
+function CliFindSdkCoaUpward(startDir: string): string
+{
+    var dir = Path.GetFullPath(startDir)
+    var guard = 0
+    while dir.Length > 0 && guard < 64
+    {
+        let p1 = Path.Combine(Path.Combine(Path.Combine(Path.Combine(dir, "src"), "Cocoa.Cs"), "libs"), "System.Core.coa")
+        if File.Exists(p1)
+        {
+            return Path.GetDirectoryName(p1)
+        }
+
+        let p2 = Path.Combine(Path.Combine(Path.Combine(dir, "tools"), "cocoa-sdk"), "System.Core.coa")
+        if File.Exists(p2)
+        {
+            return Path.GetDirectoryName(p2)
+        }
+
+        let p3 = Path.Combine(Path.Combine(dir, "lib"), "System.Core.coa")
+        if File.Exists(p3)
+        {
+            return Path.GetDirectoryName(p3)
+        }
+
+        if dir.Length <= 3
+        {
+            break
+        }
+
+        let parent = Path.GetDirectoryName(dir)
+        if parent == null
+        {
+            break
+        }
+
+        if parent.Length == 0 || parent == dir
+        {
+            break
+        }
+
+        dir = parent
+        guard = guard + 1
+    }
+
+    return ""
+}
+
+function CliResolveCoaSdkDir(projectDir: string): string
+{
+    let env = CliBuildEnv("COCOA_SDK")
+    if env.Length > 0 && Directory.Exists(env)
+    {
+        return env
+    }
+
+    let env2 = CliBuildEnv("COCOA_STDLIB")
+    if env2.Length > 0 && Directory.Exists(env2)
+    {
+        return env2
+    }
+
+    let found = CliFindSdkCoaUpward(projectDir)
+    if found.Length > 0
+    {
+        return found
+    }
+
+    return CliFindSdkCoaUpward(Directory.GetCurrentDirectory())
+}
+
+function CliFindSdkSourceUpward(startDir: string): string
+{
+    var dir = Path.GetFullPath(startDir)
+    var guard = 0
+    while dir.Length > 0 && guard < 64
+    {
+        let cand = Path.Combine(Path.Combine(dir, "src"), "Cocoa.SDK")
+        if File.Exists(Path.Combine(Path.Combine(cand, "System.Core"), "String.co"))
+        {
+            return cand
+        }
+
+        if dir.Length <= 3
+        {
+            break
+        }
+
+        let parent = Path.GetDirectoryName(dir)
+        if parent == null
+        {
+            break
+        }
+
+        if parent.Length == 0 || parent == dir
+        {
+            break
+        }
+
+        dir = parent
+        guard = guard + 1
+    }
+
+    return ""
+}
+
+function CliResolveSdkSourceDir(projectDir: string, opts: CliBuildOptions): string
+{
+    if opts.SdkSource.Length > 0
+    {
+        return opts.SdkSource
+    }
+
+    let env = CliBuildEnv("COCOA_SDK_SRC")
+    if env.Length > 0
+    {
+        if Directory.Exists(env)
+        {
+            return Path.GetFullPath(env)
+        }
+
+        Console.WriteLine("warning: COCOA_SDK_SRC directory '" + env + "' doesn't exist; SDK source not loaded")
+    }
+
+    let sdkEnv = CliBuildEnv("COCOA_SDK")
+    if sdkEnv.Length > 0 && Directory.Exists(sdkEnv)
+    {
+        if File.Exists(Path.Combine(Path.Combine(sdkEnv, "System.Core"), "String.co"))
+        {
+            return Path.GetFullPath(sdkEnv)
+        }
+    }
+
+    let found = CliFindSdkSourceUpward(projectDir)
+    if found.Length > 0
+    {
+        return found
+    }
+
+    return CliFindSdkSourceUpward(Directory.GetCurrentDirectory())
+}
+
+function CliSdkAddFile(list: CliBuildStringList, path: string): void
+{
+    if File.Exists(path)
+    {
+        list.AddUnique(Path.GetFullPath(path))
+    }
+}
+
+/// <summary>
+/// SDK 源码按需加载：按用户源码实际引用的集合/泛型类别挑选 SDK 定义文件，
+/// 避免把整个 SDK 全部注入导致自举发射器超时或遇到无关 SDK 方法。
+/// </summary>
+function CliCollectSdkSources(sdkSourceDir: string, source: string, list: CliBuildStringList): void
+{
+    let core = Path.Combine(sdkSourceDir, "System.Core")
+    let coll = Path.Combine(core, "Collections")
+    var needCollections = false
+    if source.IndexOf("List<") >= 0
+    {
+        needCollections = true
+        CliSdkAddFile(list, Path.Combine(coll, "List.co"))
+    }
+
+    if source.IndexOf("Dictionary<") >= 0 || source.IndexOf("IDictionary<") >= 0 || source.IndexOf("IReadOnlyDictionary<") >= 0
+    {
+        needCollections = true
+        CliSdkAddFile(list, Path.Combine(coll, "Dictionary.co"))
+    }
+
+    if source.IndexOf("HashSet<") >= 0
+    {
+        needCollections = true
+        CliSdkAddFile(list, Path.Combine(coll, "HashSet.co"))
+    }
+
+    if source.IndexOf("Queue<") >= 0
+    {
+        needCollections = true
+        CliSdkAddFile(list, Path.Combine(coll, "Queue.co"))
+    }
+
+    if source.IndexOf("Stack<") >= 0
+    {
+        needCollections = true
+        CliSdkAddFile(list, Path.Combine(coll, "Stack.co"))
+    }
+
+    if source.IndexOf("ArrayList") >= 0 || source.IndexOf("Hashtable") >= 0
+    {
+        CliSdkAddFile(list, Path.Combine(coll, "NonGenericCollections.co"))
+    }
+
+    if source.IndexOf("IEnumerable<") >= 0 || source.IndexOf("IEnumerator<") >= 0 ||
+       source.IndexOf("ICollection<") >= 0 || source.IndexOf("IList<") >= 0 ||
+       source.IndexOf("IReadOnlyList<") >= 0 || source.IndexOf("IReadOnlyCollection<") >= 0 ||
+       source.IndexOf("ISet<") >= 0 || source.IndexOf("KeyValuePair<") >= 0
+    {
+        needCollections = true
+    }
+
+    if needCollections
+    {
+        CliSdkAddFile(list, Path.Combine(coll, "Enumerable.co"))
+    }
+
+    if source.IndexOf("ImmutableArray<") >= 0
+    {
+        CliSdkAddFile(list, Path.Combine(Path.Combine(sdkSourceDir, "System.Collections.Immutable"), "ImmutableArray.co"))
+    }
+}
+
+function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox): void
+{
+    let dir = Path.GetDirectoryName(projectPath)
+    let text = File.ReadAllText(projectPath)
+    let patterns = CliGetAttrValues(text, "Source", "Include")
+    let files = new CliBuildStringList()
+    CliExpandPatternList(dir, patterns, "", files)
+    files.SortOrdinal()
+    var i = 0
+    while i < files.GetCount()
+    {
+        libBox.BoxText = libBox.BoxText + File.ReadAllText(files.At(i)) + "\n"
+        i = i + 1
+    }
+}
+
+function CliWarnUnloadedCoa(reference: string, fullPath: string): void
+{
+    let baseName = Path.GetFileNameWithoutExtension(fullPath)
+    if !baseName.StartsWith("System.")
+    {
+        Console.WriteLine("warning: .coa reference '" + reference + "' is validated but semantic loading is not implemented in self-host build yet")
+    }
+}
+
+function CliHandleReference(
+    reference: string,
+    projectDir: string,
+    sdkDir: string,
+    dllRefs: CliBuildStringList,
+    libBox: CliBuildStringBox): bool
+{
+    let normalized = CliToSlash(reference)
+    let lower = normalized.ToLower()
+    var full = reference
+    if !CliIsAbsolutePath(reference)
+    {
+        full = Path.Combine(projectDir, reference)
+    }
+
+    full = Path.GetFullPath(full)
+    if lower.EndsWith(".coproj")
+    {
+        if !File.Exists(full)
+        {
+            Console.WriteLine("error: project reference '" + full + "' doesn't exist!")
+            return false
+        }
+
+        CliAppendProjectSources(full, libBox)
+        return true
+    }
+
+    if lower.EndsWith(".coa")
+    {
+        if !File.Exists(full) && sdkDir.Length > 0
+        {
+            let cand = Path.Combine(sdkDir, Path.GetFileName(full))
+            if File.Exists(cand)
+            {
+                full = cand
+            }
+        }
+
+        if !File.Exists(full)
+        {
+            Console.WriteLine("error: file '" + full + "' doesn't exist!")
+            return false
+        }
+
+        CliWarnUnloadedCoa(reference, full)
+        return true
+    }
+
+    if lower.EndsWith(".dll")
+    {
+        if !File.Exists(full)
+        {
+            Console.WriteLine("error: file '" + full + "' doesn't exist!")
+            return false
+        }
+
+        dllRefs.Add(full)
+        return true
+    }
+
+    if File.Exists(full)
+    {
+        return true
+    }
+
+    if sdkDir.Length > 0
+    {
+        var fileName = reference
+        if !lower.EndsWith(".coa")
+        {
+            fileName = reference + ".coa"
+        }
+
+        let cand2 = Path.Combine(sdkDir, Path.GetFileName(fileName))
+        if File.Exists(cand2)
+        {
+            CliWarnUnloadedCoa(reference, cand2)
+            return true
+        }
+    }
+
+    Console.WriteLine("error: file '" + full + "' doesn't exist!")
+    return false
+}
+
+function CliCopyContentToOutput(text: string, projectDir: string, outputDir: string): void
+{
+    let includes = CliGetContentCopyValues(text)
+    var rest = includes
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var inc = rest
+        if nl >= 0
+        {
+            inc = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+
+        if inc.Length > 0
+        {
+            let files = new CliBuildStringList()
+            let matched = CliExpandPattern(projectDir, inc, files)
+            if matched == 0
+            {
+                Console.WriteLine("warning: content pattern '" + inc + "' did not match any file")
+            }
+            else
+            {
+                files.SortOrdinal()
+                var i = 0
+                while i < files.GetCount()
+                {
+                    let src = files.At(i)
+                    let rel = CliRelativeUnder(projectDir, src)
+                    let dest = Path.Combine(outputDir, rel)
+                    let parent = Path.GetDirectoryName(dest)
+                    if parent.Length > 0
+                    {
+                        Directory.CreateDirectory(parent)
+                    }
+
+                    CliCopyFileBytes(src, dest)
+                    i = i + 1
+                }
+            }
+        }
+    }
+}
+
+function CliPrintBuildHelp(): void
+{
+    Console.WriteLine("usage: cocoa build <project-or-solution> [options]")
+    Console.WriteLine("       cocoa build -p <project-or-solution> [options]")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -p <path>          The path to a .coproj or .cosln file")
+    Console.WriteLine("  -f <format>        The output format: executable (default), library, cocoa")
+    Console.WriteLine("  -o <path>          The output file path")
+    Console.WriteLine("  -r <path>          The path of a reference to add (can be repeated)")
+    Console.WriteLine("  -b <name>          The code generation backend: dotnet (managed-fx/managed-net also accepted)")
+    Console.WriteLine("  --dotnet-runtime <tfm>  The .NET target framework: net40~net48 (default net48) or net5+ (e.g. net9.0)")
+    Console.WriteLine("  --debug / --release     Build mode (default: project setting / Debug)")
+    Console.WriteLine("  --sdk <dir>        SDK .co source directory for auto-loading (overrides COCOA_SDK_SRC)")
+    Console.WriteLine("  --platform <arch>  Accepted for compatibility: x86, x64, AnyCPU")
+    Console.WriteLine("  --no-incremental   Force a full rebuild (self-host build always rebuilds)")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+}
+
+function CliRunBuild(args: string[], start: i32): i32
+{
+    let opts = new CliBuildOptions()
+    var projectPath = ""
+    var help = false
+    var debugFlag = false
+    var releaseFlag = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-p" || opt == "--path"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                projectPath = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                projectPath = args[i]
+            }
+        }
+        else if opt == "-o" || opt == "--output"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.Output = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.Output = args[i]
+            }
+        }
+        else if opt == "-f" || opt == "--format"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.Format = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.Format = args[i]
+            }
+        }
+        else if opt == "-b" || opt == "--backend"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.Backend = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.Backend = args[i]
+            }
+        }
+        else if opt == "--dotnet-runtime"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.Tfm = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.Tfm = args[i]
+            }
+        }
+        else if opt == "--sdk"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.SdkSource = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.SdkSource = args[i]
+            }
+        }
+        else if opt == "--platform"
+        {
+            let inline = CliOptionInline(arg)
+            var platform = ""
+            if inline.Length > 0
+            {
+                platform = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                platform = args[i]
+            }
+
+            let pl = platform.ToLower()
+            if pl != "x86" && pl != "x64" && pl != "anycpu"
+            {
+                Console.WriteLine("error: invalid platform '" + platform + "'. Expected: x86, x64, AnyCPU")
+                return 1
+            }
+        }
+        else if opt == "-r" || opt == "--reference"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                opts.References.Add(inline)
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                opts.References.Add(args[i])
+            }
+        }
+        else if opt == "--debug"
+        {
+            debugFlag = true
+        }
+        else if opt == "--release"
+        {
+            releaseFlag = true
+        }
+        else if opt == "--no-incremental"
+        {
+            // 自举 build 目前每次全量重建；保留该开关以兼容 C# CLI 调用。
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if projectPath.Length > 0
+            {
+                Console.WriteLine("error: multiple project files specified")
+                return 1
+            }
+
+            projectPath = arg
+        }
+
+        i = i + 1
+    }
+
+    if help
+    {
+        CliPrintBuildHelp()
+        return 0
+    }
+
+    if debugFlag && releaseFlag
+    {
+        Console.WriteLine("error: cannot specify both --debug and --release")
+        return 1
+    }
+
+    if debugFlag
+    {
+        opts.Config = "Debug"
+    }
+    else if releaseFlag
+    {
+        opts.Config = "Release"
+    }
+
+    if opts.Format.Length > 0
+    {
+        let fmt = opts.Format.ToLower()
+        if fmt != "executable" && fmt != "library" && fmt != "cocoa"
+        {
+            Console.WriteLine("error: invalid format '" + opts.Format + "'. Expected: executable, library, cocoa")
+            return 1
+        }
+
+        opts.Format = fmt
+    }
+
+    if opts.Backend.Length > 0
+    {
+        let b = opts.Backend.ToLower()
+        if b == "native"
+        {
+            Console.WriteLine("error: native backend is not supported by the self-host CLI yet")
+            return 1
+        }
+
+        if b != "dotnet" && b != "managed" && b != "managed-fx" && b != "managed-net"
+        {
+            Console.WriteLine("error: unknown backend '" + opts.Backend + "'. Supported backends: dotnet")
+            return 1
+        }
+
+        opts.Backend = b
+    }
+
+    if opts.Tfm.Length > 0 && !CliIsValidTfm(opts.Tfm)
+    {
+        Console.WriteLine("error: invalid target framework '" + opts.Tfm + "'. Expected e.g. net40~net48 (netfx, default net48) or net8.0/net9.0 (netcore)")
+        return 1
+    }
+
+    if opts.SdkSource.Length > 0
+    {
+        if !Directory.Exists(opts.SdkSource)
+        {
+            Console.WriteLine("error: sdk source directory '" + opts.SdkSource + "' doesn't exist!")
+            return 1
+        }
+
+        opts.SdkSource = Path.GetFullPath(opts.SdkSource)
+    }
+
+    if projectPath.Length == 0
+    {
+        Console.WriteLine("error: need a project file (.coproj) or solution file (.cosln)")
+        return 1
+    }
+
+    if !File.Exists(projectPath)
+    {
+        Console.WriteLine("error: file '" + projectPath + "' doesn't exist!")
+        return 1
+    }
+
+    let fullEntry = Path.GetFullPath(projectPath)
+    let lowerPath = fullEntry.ToLower()
+    if !lowerPath.EndsWith(".coproj") && !lowerPath.EndsWith(".cosln")
+    {
+        Console.WriteLine("error: '" + projectPath + "' is not a .coproj or .cosln file")
+        return 1
+    }
+
+    if lowerPath.EndsWith(".cosln")
+    {
+        let solDir = Path.GetDirectoryName(fullEntry)
+        let solText = File.ReadAllText(fullEntry)
+        let values = CliGetAttrValues(solText, "Project", "Include")
+        var projCount = 0
+        var allOk = true
+        var rest = values
+        while rest.Length > 0
+        {
+            let nl = rest.IndexOf("\n")
+            var inc = rest
+            if nl >= 0
+            {
+                inc = rest.substring(0, nl)
+                rest = rest.substring(nl + 1, rest.Length - nl - 1)
+            }
+            else
+            {
+                rest = ""
+            }
+
+            if inc.Length > 0
+            {
+                projCount = projCount + 1
+                var projFull = inc
+                if !CliIsAbsolutePath(inc)
+                {
+                    projFull = Path.Combine(solDir, inc)
+                }
+
+                projFull = Path.GetFullPath(projFull)
+                if !File.Exists(projFull)
+                {
+                    Console.WriteLine("error: project file '" + projFull + "' doesn't exist")
+                    allOk = false
+                }
+                else
+                {
+                    let rc = CliBuildSingleProject(projFull, opts)
+                    if rc != 0
+                    {
+                        allOk = false
+                    }
+                }
+            }
+        }
+
+        if projCount == 0
+        {
+            Console.WriteLine("error: [Solution] requires at least one <Project Include .../>")
+            return 1
+        }
+
+        if !allOk
+        {
+            return 1
+        }
+
+        return 0
+    }
+
+    return CliBuildSingleProject(fullEntry, opts)
+}
+
+function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
+{
+    let fullProject = Path.GetFullPath(projectPath)
+    let projectDir = Path.GetDirectoryName(fullProject)
+    let text = File.ReadAllText(fullProject)
+    let projectName = Path.GetFileNameWithoutExtension(fullProject)
+    var assemblyName = CliTagValue(text, "AssemblyName")
+    if assemblyName.Length == 0
+    {
+        assemblyName = projectName
+    }
+
+    var outputTypeText = CliTagValue(text, "OutputType")
+    if outputTypeText.Length == 0
+    {
+        outputTypeText = "Executable"
+    }
+
+    if opts.Format.Length > 0
+    {
+        outputTypeText = opts.Format
+    }
+
+    let outLower = outputTypeText.ToLower()
+    if outLower != "executable" && outLower != "library" && outLower != "cocoa"
+    {
+        Console.WriteLine("error: invalid OutputType '" + outputTypeText + "'. Expected: executable, library, cocoa")
+        return 1
+    }
+
+    if outLower == "cocoa"
+    {
+        Console.WriteLine("error: OutputType 'Cocoa' (.coa emission) is not supported by the self-host CLI yet")
+        return 1
+    }
+
+    var tfm = opts.Tfm
+    if tfm.Length == 0
+    {
+        tfm = CliTagValue(text, "TargetFramework")
+    }
+
+    if tfm.Length == 0
+    {
+        if outLower == "library"
+        {
+            tfm = "net48"
+        }
+        else
+        {
+            Console.WriteLine("error: TargetFramework is required for the managed backend (net40~net48 for managed-fx, net5+ for managed-net)")
+            return 1
+        }
+    }
+
+    if !CliIsValidTfm(tfm)
+    {
+        Console.WriteLine("error: invalid TargetFramework '" + tfm + "'. Expected net40~net48 (managed-fx) or net5+ (managed-net)")
+        return 1
+    }
+
+    let tfmLower = tfm.ToLower()
+    if opts.Backend == "managed-fx" && !CliIsNetFxTfm(tfm)
+    {
+        Console.WriteLine("error: managed-fx requires TargetFramework net40~net48, got '" + tfm + "'")
+        return 1
+    }
+
+    if opts.Backend == "managed-net" && CliIsNetFxTfm(tfm)
+    {
+        Console.WriteLine("error: managed-net requires TargetFramework net5+ (e.g. net9.0), got '" + tfm + "'")
+        return 1
+    }
+
+    var config = opts.Config
+    if config.Length == 0
+    {
+        config = CliTagValue(text, "Configuration")
+    }
+
+    if config.Length == 0
+    {
+        config = "Debug"
+    }
+
+    var outputFile = ""
+    if opts.Output.Length > 0
+    {
+        outputFile = Path.GetFullPath(opts.Output)
+    }
+    else
+    {
+        var outDir = ""
+        let outPathProp = CliTagValue(text, "OutputPath")
+        if outPathProp.Length > 0
+        {
+            outDir = Path.GetFullPath(Path.Combine(projectDir, outPathProp))
+        }
+        else
+        {
+            let bin = Path.Combine(projectDir, "bin")
+            let cfgDir = Path.Combine(bin, config)
+            outDir = Path.Combine(Path.Combine(cfgDir, "managed"), tfmLower)
+        }
+
+        var ext = ".exe"
+        if outLower == "library"
+        {
+            ext = ".dll"
+        }
+
+        outputFile = Path.Combine(outDir, assemblyName + ext)
+    }
+
+    let outputDir = Path.GetDirectoryName(outputFile)
+    let sourceFiles = new CliBuildStringList()
+    let sourcePatterns = CliGetAttrValues(text, "Source", "Include")
+    CliExpandPatternList(projectDir, sourcePatterns, "source", sourceFiles)
+    if sourceFiles.GetCount() == 0
+    {
+        Console.WriteLine("error: no source files found")
+        return 1
+    }
+
+    sourceFiles.SortOrdinal()
+    var source = ""
+    var si = 0
+    while si < sourceFiles.GetCount()
+    {
+        source = source + File.ReadAllText(sourceFiles.At(si)) + "\n"
+        si = si + 1
+    }
+
+    let sdkDir = CliResolveCoaSdkDir(projectDir)
+    let sdkSourceDir = CliResolveSdkSourceDir(projectDir, opts)
+    var librarySource = ""
+    if sdkSourceDir.Length > 0
+    {
+        let sdkFiles = new CliBuildStringList()
+        CliCollectSdkSources(sdkSourceDir, source, sdkFiles)
+        sdkFiles.SortOrdinal()
+        var sfi = 0
+        while sfi < sdkFiles.GetCount()
+        {
+            librarySource = librarySource + File.ReadAllText(sdkFiles.At(sfi)) + "\n"
+            sfi = sfi + 1
+        }
+    }
+
+    let libBox = new CliBuildStringBox()
+    libBox.BoxText = librarySource
+    let dllRefs = new CliBuildStringList()
+    let refsText = CliGetAttrValues(text, "Reference", "Include")
+    var refRest = refsText
+    while refRest.Length > 0
+    {
+        let nl = refRest.IndexOf("\n")
+        var refv = refRest
+        if nl >= 0
+        {
+            refv = refRest.substring(0, nl)
+            refRest = refRest.substring(nl + 1, refRest.Length - nl - 1)
+        }
+        else
+        {
+            refRest = ""
+        }
+
+        if refv.Length > 0
+        {
+            if !CliHandleReference(refv, projectDir, sdkDir, dllRefs, libBox)
+            {
+                return 1
+            }
+        }
+    }
+
+    var oi = 0
+    while oi < opts.References.GetCount()
+    {
+        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, dllRefs, libBox)
+        {
+            return 1
+        }
+
+        oi = oi + 1
+    }
+
+    if outputDir.Length > 0
+    {
+        Directory.CreateDirectory(outputDir)
+    }
+
+    var peHex = Cocoa.CodeGen.IlDriver.BuildDllHexWithLibrary(source, libBox.BoxText)
+    // 自举发射器当前要求存在顶层 Main；无 Main 的库工程（例如类库模板只有 class）
+    // 以合成空 Main 重试，产出可被引用的托管 DLL。
+    if outLower == "library" && (peHex == "ERR:no functions" || peHex == "ERR:no function Main")
+    {
+        peHex = Cocoa.CodeGen.IlDriver.BuildDllHexWithLibrary(source + "\nfunction Main(): i32 { return 0 }\n", libBox.BoxText)
+    }
+
+    if peHex.StartsWith("ERR:")
+    {
+        Console.WriteLine(peHex)
+        return 1
+    }
+
+    let bytes = Convert.FromHexString(peHex)
+    if bytes.Length == 0
+    {
+        Console.WriteLine("error: PE hex decode failed")
+        return 1
+    }
+
+    File.WriteAllBytes(outputFile, bytes)
+    if outLower == "executable" && !CliIsNetFxTfm(tfm)
+    {
+        File.WriteAllText(CliOutputStem(outputFile) + ".runtimeconfig.json", CliRuntimeConfigJson(tfm))
+    }
+
+    CliCopyContentToOutput(text, projectDir, outputDir)
+    var di = 0
+    while di < dllRefs.GetCount()
+    {
+        let srcDll = dllRefs.At(di)
+        CliCopyFileBytes(srcDll, Path.Combine(outputDir, Path.GetFileName(srcDll)))
+        di = di + 1
+    }
+
+    Console.WriteLine(outputFile)
+    return 0
 }

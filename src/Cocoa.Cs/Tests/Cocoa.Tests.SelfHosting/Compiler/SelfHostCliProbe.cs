@@ -201,6 +201,148 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(0, cleanDefault.ExitCode);
             Assert.False(Directory.Exists(Path.Combine(demoDir, "bin")), "default clean left bin directory");
 
+            // P1 self-host CLI build: .coproj/.cosln, SDK auto-loading, references, recursive globs, Content copy.
+            var buildHelp = RunCli(cliDll, work, "build", "--help");
+            Assert.Equal(0, buildHelp.ExitCode);
+            Assert.Contains("usage: cocoa build", buildHelp.StdOut);
+            Assert.Contains("--dotnet-runtime", buildHelp.StdOut);
+
+            Assert.Equal(0, RunCli(cliDll, work, "new", "console", "BuildDemo", "--dotnet-runtime", "net9.0").ExitCode);
+            var buildDemoDir = Path.Combine(work, "BuildDemo");
+            var buildDemoProj = Path.Combine(buildDemoDir, "BuildDemo.coproj");
+            var buildDemoRes = RunCli(cliDll, work, "build", buildDemoProj);
+            Assert.True(buildDemoRes.ExitCode == 0, "build console failed: " + buildDemoRes.StdOut + buildDemoRes.StdErr);
+            var buildDemoExe = Path.Combine(buildDemoDir, "out", "BuildDemo.exe");
+            Assert.True(File.Exists(buildDemoExe), "console output missing: " + buildDemoRes.StdOut);
+            Assert.Equal(buildDemoExe, buildDemoRes.StdOut.Trim());
+            Assert.True(File.Exists(Path.Combine(buildDemoDir, "out", "BuildDemo.runtimeconfig.json")), "runtimeconfig missing");
+            var buildDemoRun = RunDotnet(work, buildDemoExe);
+            Assert.True(buildDemoRun.ExitCode == 0, "built console run failed: " + buildDemoRun.StdOut + buildDemoRun.StdErr);
+            Assert.Contains("Hello from BuildDemo!", buildDemoRun.StdOut);
+            Assert.Contains("5 -> 120", buildDemoRun.StdOut);
+
+            Assert.Equal(0, RunCli(cliDll, work, "new", "library", "BuildLib").ExitCode);
+            var buildLibDir = Path.Combine(work, "BuildLib");
+            var buildLibRes = RunCli(cliDll, work, "build", Path.Combine(buildLibDir, "BuildLib.coproj"));
+            Assert.True(buildLibRes.ExitCode == 0, "build library failed: " + buildLibRes.StdOut + buildLibRes.StdErr);
+            var buildLibOut = Path.Combine(buildLibDir, "out", "BuildLib.dll");
+            Assert.True(File.Exists(buildLibOut), "library output missing: " + buildLibRes.StdOut);
+            Assert.Equal(buildLibOut, buildLibRes.StdOut.Trim());
+
+            Assert.Equal(0, RunCli(cliDll, work, "new", "solution", "BuildSln").ExitCode);
+            var buildSlnPath = Path.Combine(work, "BuildSln", "BuildSln.cosln");
+            var buildSlnRes = RunCli(cliDll, work, "build", buildSlnPath, "--dotnet-runtime", "net9.0");
+            Assert.True(buildSlnRes.ExitCode == 0, "build solution failed: " + buildSlnRes.StdOut + buildSlnRes.StdErr);
+            var buildSlnExe = Path.Combine(work, "BuildSln", "BuildSln", "out", "BuildSln.exe");
+            Assert.True(File.Exists(buildSlnExe), "solution output missing: " + buildSlnRes.StdOut);
+            var buildSlnRun = RunDotnet(work, buildSlnExe);
+            Assert.Equal(0, buildSlnRun.ExitCode);
+            Assert.Contains("Hello from BuildSln!", buildSlnRun.StdOut);
+
+            var recDir = Path.Combine(work, "BuildRec");
+            Directory.CreateDirectory(Path.Combine(recDir, "sub"));
+            Directory.CreateDirectory(Path.Combine(recDir, "content"));
+            var sharedDir = Path.Combine(work, "shared");
+            Directory.CreateDirectory(sharedDir);
+            File.WriteAllText(Path.Combine(recDir, "sub", "helper.co"), "function Triple(x: i32): i32 { return x * 3 }\n");
+            File.WriteAllText(Path.Combine(recDir, "content", "msg.txt"), "content-ok");
+            File.WriteAllText(Path.Combine(sharedDir, "extra.txt"), "extra-ok");
+            File.WriteAllText(Path.Combine(recDir, "main.co"),
+                "using System\nfunction Main(): i32\n{\n    Console.WriteLine(\"triple=\" + Triple(14).ToString())\n    return 0\n}\n");
+            var recProj = Path.Combine(recDir, "BuildRec.coproj");
+            File.WriteAllText(recProj,
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>BuildRec</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <Platform>anycpu</Platform>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"**/*.co\" />\n  </ItemGroup>\n" +
+                "  <ItemGroup>\n    <Content Include=\"content\\msg.txt\" CopyToOutput=\"true\" />\n    <Content Include=\"..\\shared\\extra.txt\" CopyToOutput=\"true\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+            var recRes = RunCli(cliDll, work, "build", recProj, "--release");
+            Assert.True(recRes.ExitCode == 0, "build recursive failed: " + recRes.StdOut + recRes.StdErr);
+            var recOutDir = Path.Combine(recDir, "bin", "Release", "managed", "net9.0");
+            Assert.Equal(Path.Combine(recOutDir, "BuildRec.exe"), recRes.StdOut.Trim());
+            Assert.True(File.Exists(Path.Combine(recOutDir, "BuildRec.runtimeconfig.json")), "net9 release output missing runtimeconfig");
+            Assert.True(File.Exists(Path.Combine(recOutDir, "content", "msg.txt")), "content copy missing");
+            Assert.Equal("extra-ok", File.ReadAllText(Path.Combine(recOutDir, "extra.txt")));
+            var recRun = RunDotnet(work, Path.Combine(recOutDir, "BuildRec.exe"));
+            Assert.Equal(0, recRun.ExitCode);
+            Assert.Contains("triple=42", recRun.StdOut);
+
+            var customOut = Path.Combine(work, "custom", "Custom.exe");
+            var customRes = RunCli(cliDll, work, "build", "-p", recProj, "-o", customOut);
+            Assert.True(customRes.ExitCode == 0, "build -o failed: " + customRes.StdOut + customRes.StdErr);
+            Assert.Equal(customOut, customRes.StdOut.Trim());
+            Assert.True(File.Exists(customOut), "build -o output missing");
+            Assert.True(File.Exists(Path.Combine(work, "custom", "Custom.runtimeconfig.json")), "build -o runtimeconfig missing");
+            var customRun = RunDotnet(work, customOut);
+            Assert.Equal(0, customRun.ExitCode);
+            Assert.Contains("triple=42", customRun.StdOut);
+
+            // SDK source auto-loading + bare Reference resolution through upward lib/System.Core.coa discovery.
+            var sdkRoot = Path.Combine(root!, "src", "Cocoa.SDK");
+            var libsCoa = Path.Combine(root!, "src", "Cocoa.Cs", "libs", "System.Core.coa");
+            var sdkCase = Path.Combine(work, "SdkCase");
+            var sdkCaseApp = Path.Combine(sdkCase, "app");
+            Directory.CreateDirectory(sdkCaseApp);
+            Directory.CreateDirectory(Path.Combine(sdkCase, "lib"));
+            File.Copy(libsCoa, Path.Combine(sdkCase, "lib", "System.Core.coa"), overwrite: true);
+            File.WriteAllText(Path.Combine(sdkCaseApp, "main.co"),
+                "using System\n" +
+                "using System.Collections.Generic\n" +
+                "function Main(): i32\n{\n" +
+                "    let xs = new List<i32>()\n    xs.Add(10)\n    xs.Add(20)\n    xs.Add(12)\n" +
+                "    var sum = 0\n    foreach (var x in xs) { sum = sum + x }\n" +
+                "    Console.WriteLine(\"sum=\" + sum.ToString())\n    return 0\n}\n");
+            var sdkProj = Path.Combine(sdkCaseApp, "SdkCase.coproj");
+            File.WriteAllText(sdkProj,
+                "<Project Version=\"1\">\n" +
+                "  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>SdkCase</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <Platform>anycpu</Platform>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"System.Core\" />\n  </ItemGroup>\n" +
+                "</Project>\n");
+            var sdkRes = RunCli(cliDll, work, "build", "-p", sdkProj, "--sdk", sdkRoot);
+            Assert.True(sdkRes.ExitCode == 0, "build sdk auto-load failed: " + sdkRes.StdOut + sdkRes.StdErr);
+            var sdkExe = Path.Combine(sdkCaseApp, "bin", "Debug", "managed", "net9.0", "SdkCase.exe");
+            Assert.True(File.Exists(sdkExe), "sdk output missing: " + sdkRes.StdOut);
+            var sdkRun = RunDotnet(work, sdkExe);
+            Assert.Equal(0, sdkRun.ExitCode);
+            Assert.Contains("sum=42", sdkRun.StdOut);
+
+            var badRefDir = Path.Combine(work, "BadRef");
+            Directory.CreateDirectory(badRefDir);
+            File.WriteAllText(Path.Combine(badRefDir, "main.co"), "function Main(): i32 { return 0 }\n");
+            var badRefProj = Path.Combine(badRefDir, "BadRef.coproj");
+            File.WriteAllText(badRefProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>BadRef</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"Missing.dll\" />\n  </ItemGroup>\n</Project>\n");
+            var badRefRes = RunCli(cliDll, work, "build", badRefProj);
+            Assert.Equal(1, badRefRes.ExitCode);
+            Assert.Contains("doesn't exist", badRefRes.StdOut);
+            var cocoaOutTypeProj = Path.Combine(badRefDir, "CocoaOut.coproj");
+            File.WriteAllText(cocoaOutTypeProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>CocoaOut</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"main.co\" />\n  </ItemGroup>\n</Project>\n");
+            var cocoaOutRes = RunCli(cliDll, work, "build", cocoaOutTypeProj);
+            Assert.Equal(1, cocoaOutRes.ExitCode);
+            Assert.Contains(".coa emission", cocoaOutRes.StdOut);
+            var noProjRes = RunCli(cliDll, work, "build");
+            Assert.Equal(1, noProjRes.ExitCode);
+            Assert.Contains("need a project file", noProjRes.StdOut);
+            var badExtRes = RunCli(cliDll, work, "build", Path.Combine(badRefDir, "main.co"));
+            Assert.Equal(1, badExtRes.ExitCode);
+            Assert.Contains("is not a .coproj or .cosln file", badExtRes.StdOut);
+            var nativeRes = RunCli(cliDll, work, "build", badRefProj, "-b", "native");
+            Assert.Equal(1, nativeRes.ExitCode);
+            Assert.Contains("native backend is not supported", nativeRes.StdOut);
+            var conflictRes = RunCli(cliDll, work, "build", badRefProj, "--debug", "--release");
+            Assert.Equal(1, conflictRes.ExitCode);
+            Assert.Contains("cannot specify both --debug and --release", conflictRes.StdOut);
+
             // P1 self-host BCL IO/path proof: compile and execute a snippet using the new File/Directory/Path facade calls.
             var bclProbeDir = Path.Combine(work, "bclprobe");
             Directory.CreateDirectory(bclProbeDir);
@@ -227,6 +369,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    if files.Length == 1 { Console.WriteLine(\"files=1\") }\n" +
                 "    if full.Length > dir.Length { Console.WriteLine(\"fullPrefix=ok\") }\n" +
                 "    if Directory.GetCurrentDirectory().Length > 0 { Console.WriteLine(\"cwd=ok\") }\n" +
+                "    let sub = Path.Combine(root, \"sub\")\n" +
+                "    Directory.CreateDirectory(sub)\n" +
+                "    let f2 = Path.Combine(sub, \"copy.txt\")\n" +
+                "    File.WriteAllText(f2, \"copied\")\n" +
+                "    let dirs = Directory.GetDirectories(root)\n" +
+                "    if dirs.Length == 1 { Console.WriteLine(\"dirs=1\") }\n" +
+                "    let dst = Path.Combine(root, \"copy.txt\")\n" +
+                "    File.Copy(f2, dst)\n" +
+                "    if File.Exists(dst) { Console.WriteLine(\"copy=ok\") }\n" +
+                "    let raw = File.ReadAllBytes(dst)\n" +
+                "    if raw.Length == 6 { Console.WriteLine(\"bytes=6\") }\n" +
+                "    let envs = Environment.GetEnvironmentVariable(\"PATH\")\n" +
+                "    if envs == null { Console.WriteLine(\"env=missing\") } else { if envs.Length > 0 { Console.WriteLine(\"env=ok\") } }\n" +
                 "    File.Delete(f)\n" +
                 "    if !File.Exists(f) { Console.WriteLine(\"fileDeleted=ok\") }\n" +
                 "    Directory.Delete(root, true)\n" +
@@ -249,6 +404,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("cwd=ok", bclRun.StdOut);
             Assert.Contains("fileDeleted=ok", bclRun.StdOut);
             Assert.Contains("dirDeleted=ok", bclRun.StdOut);
+            Assert.Contains("dirs=1", bclRun.StdOut);
+            Assert.Contains("copy=ok", bclRun.StdOut);
+            Assert.Contains("bytes=6", bclRun.StdOut);
+            Assert.Contains("env=ok", bclRun.StdOut);
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

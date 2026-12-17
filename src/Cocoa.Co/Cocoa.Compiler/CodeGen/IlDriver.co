@@ -3050,6 +3050,12 @@ namespace Cocoa.CodeGen
                 if bmName == "GetHashCode" || bmName == "Equals" || bmName == "ToString"
                 {
                     needsInt32[0] = true
+                    // p.ToString() 走 Emitter 的 Box + Convert.ToString(object)，与 string(x) 共用
+                    // Convert MemberRef/TypeRef 布局；必须登记 usesConvert，否则 token 未设置（0 → BadImageFormatException）。
+                    if bmName == "ToString"
+                    {
+                        usesConvert[0] = true
+                    }
                 }
             }
 
@@ -3120,7 +3126,7 @@ namespace Cocoa.CodeGen
                 // 仍走下方专用分支（保持既有 key 与行号布局），故此处排除它们。
                 let facadeCi = FacadeClassIndexByName(binder, targetName)
                 if facadeCi >= 0 && !(targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")) &&
-                    !(targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")) &&
+                    !(targetName == "File" && (methodName == "ReadAllText" || methodName == "ReadAllBytes" || methodName == "WriteAllText" || methodName == "WriteAllBytes")) &&
                     !(targetName == "Convert" && methodName == "FromHexString") &&
                     !(targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")) &&
                     methodName != "UtcNowTicks" && methodName != "LocalNowTicks"
@@ -3243,7 +3249,7 @@ namespace Cocoa.CodeGen
                     RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         "DateTime.get_Ticks0", "System", "DateTime", true, "get_Ticks", "i64", "", false)
                 }
-                else if targetName == "File" && (methodName == "ReadAllText" || methodName == "WriteAllText" || methodName == "WriteAllBytes")
+                else if targetName == "File" && (methodName == "ReadAllText" || methodName == "ReadAllBytes" || methodName == "WriteAllText" || methodName == "WriteAllBytes")
                 {
                     // System.IO.File 静态 IO（CLI 工具链用）：BCL facade，家长代码 11（追加 TypeRef 在末尾，
                     // 不挤占 Console=3/Char=7 等既有硬编码行号）。对齐 Cs BuiltinKind.File*。
@@ -3254,6 +3260,14 @@ namespace Cocoa.CodeGen
                         EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                             "File.ReadAllText", 11, "ReadAllText",
                             MetadataEncode.EncodeMethodSignatureHex("string", fp, 1, true))
+                    }
+                    else if methodName == "ReadAllBytes"
+                    {
+                        let fp = new string[1]
+                        fp[0] = "string"
+                        EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                            "File.ReadAllBytes", 11, "ReadAllBytes",
+                            MetadataEncode.EncodeMethodSignatureHex("szarray:u8", fp, 1, true))
                     }
                     else if methodName == "WriteAllText"
                     {
@@ -3312,6 +3326,21 @@ namespace Cocoa.CodeGen
                 {
                     RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
                         "Directory.GetFiles", "System.IO", "Directory", false, "GetFiles", "string[]", "string|string", true)
+                }
+                else if targetName == "Directory" && methodName == "GetDirectories"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.GetDirectories", "System.IO", "Directory", false, "GetDirectories", "string[]", "string", true)
+                }
+                else if targetName == "File" && methodName == "Copy"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "File.Copy", "System.IO", "File", false, "Copy", "void", "string|string", true)
+                }
+                else if targetName == "Environment" && methodName == "GetEnvironmentVariable"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Environment.GetEnvironmentVariable", "System", "Environment", false, "GetEnvironmentVariable", "string", "string", true)
                 }
                 else if targetName == "Directory" && methodName == "Delete"
                 {

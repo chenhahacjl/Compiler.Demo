@@ -1,6 +1,6 @@
 # Cocoa.Co — Cocoa 语言编写的编译器（自举目标）
 
-> 状态：🔄 **阶段 8 自举验证进行中（2026-12-17 P0 完成、P1 首片后：bootstrap=out=532,992 B，B1=B2=509,440 B，ilverify 0；自举 CLI 支持 `--help/new/list/clean`，自举 BCL 支持 File/Directory/Path 常用静态成员）**；增量一（自举 Lexer）✅（2026-09-13）；增量二（自举 Syntax/Parser）✅（2026-09-14）；增量三（自举 Binder）✅（2026-09-14，M9-a0…a5）；增量四（Lowering）✅（并入增量三）；**增量五（自举 Emit）✅（2026-09-21，M5-a0…a5：Interpreter/IL 骨架/Native LIR/自举 ManagedPEWriter）**；**结构重组 ✅**；**阶段 8 历史：B1 自举闭环 ✅（09-25）→ B1→B2 全量 543K ✅（09-26）→ B2==B1 fixpoint 字节级一致 ✅（09-30；2026-11-17 ilverify 0 复验）**。**P0 修复（2026-12-17）**：`.co` Binder 补 `ReadAllText`/`ReadAllBytes` 返回类型推断，重建 B1 并刷新 bootstrap；修复前红态：旧 bootstrap 429,568 B（2026-11-25）过期，全量 121 个 `.co` 产出 507,904 B 不一致，B1 报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。当前目标（C# 独立档 A/B、P1～P4）见 [`docs-dev/plan/CSharp独立实施计划.md`](../../docs-dev/plan/CSharp独立实施计划.md)；实施历史见 [`docs-dev/plan/自举实施计划.md`](../../docs-dev/plan/自举实施计划.md)。
+> 状态：🔄 **阶段 8 自举验证进行中（2026-12-17 P0 完成、P1 第二片后：bootstrap=out=556,032 B，B1=B2=510,464 B，ilverify 0；自举 CLI 支持 `--help/new/list/clean/build`，自举 BCL 支持 File/Directory/Path 等常用静态成员并可按需加载 SDK 集合源码）**；增量一（自举 Lexer）✅（2026-09-13）；增量二（自举 Syntax/Parser）✅（2026-09-14）；增量三（自举 Binder）✅（2026-09-14，M9-a0…a5）；增量四（Lowering）✅（并入增量三）；**增量五（自举 Emit）✅（2026-09-21，M5-a0…a5：Interpreter/IL 骨架/Native LIR/自举 ManagedPEWriter）**；**结构重组 ✅**；**阶段 8 历史：B1 自举闭环 ✅（09-25）→ B1→B2 全量 543K ✅（09-26）→ B2==B1 fixpoint 字节级一致 ✅（09-30；2026-11-17 ilverify 0 复验）**。**P0 修复（2026-12-17）**：`.co` Binder 补 `ReadAllText`/`ReadAllBytes` 返回类型推断，重建 B1 并刷新 bootstrap；修复前红态：旧 bootstrap 429,568 B（2026-11-25）过期，全量 121 个 `.co` 产出 507,904 B 不一致，B1 报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。当前目标（C# 独立档 A/B、P1～P4）见 [`docs-dev/plan/CSharp独立实施计划.md`](../../docs-dev/plan/CSharp独立实施计划.md)；实施历史见 [`docs-dev/plan/自举实施计划.md`](../../docs-dev/plan/自举实施计划.md)。
 
 本目录（`src/Cocoa.Co`，2026-09-14 复议保留现位置，结构重组其余照旧）容纳**用 Cocoa 语言重写的编译器源码**——阶段 7 自举的产物。只能使用阶段 6 冻结的语言能力（详见 `docs-dev/开发计划.md` §阶段 7）。
 
@@ -32,7 +32,7 @@ src\Cocoa.Co\
 └── Cli\               Main + compile 子命令；（阶段 8 并入 coproj/cosln 构建引擎）
 ```
 
-**精简原则（2026-12-17 修订）**：2026-11-21 用户定案转为 **1:1 对齐 C# 架构**（typed Bound Tree、类名/成员名/继承关系/文件树对齐 Cs），原“通用 Node 红绿合一、终态 ≈30 文件”的精简目标已废弃。当前 `Cocoa.Compiler` 为 121 个 `.co` 文件（约 1.38 MB，另加 `Cli/Main.co`；全量拼接 122 个 `.co` 共 1,408,233 B）；C# 侧目录映射保持 `Syntax`/`Symbols`/`Binding`/`CodeGen` 等 1:1 结构。
+**精简原则（2026-12-17 修订）**：2026-11-21 用户定案转为 **1:1 对齐 C# 架构**（typed Bound Tree、类名/成员名/继承关系/文件树对齐 Cs），原“通用 Node 红绿合一、终态 ≈30 文件”的精简目标已废弃。当前 `Cocoa.Compiler` 为 121 个 `.co` 文件（约 1.38 MB，另加 `Cli/Main.co`；全量拼接 122 个 `.co` 共 1,447,546 B）；C# 侧目录映射保持 `Syntax`/`Symbols`/`Binding`/`CodeGen` 等 1:1 结构。
 
 ## 目录约定
 
@@ -61,6 +61,6 @@ src\Cocoa.Co\
 | 增量四 | Lowering 降级（if/while/do-while/for-range/break/continue/step + 嵌套）+ 绑定树 dump 差分（13 组语料 byte-for-byte） | ✅ 完成（2026-09-15，并入增量三） |
 | 增量五 | CodeGen 发射（M5-a0…a5：结构化输出 + Interpreter + B0 端到端 + IL 骨架 + Native LIR 差分 + **自举 ManagedPEWriter**） | ✅ 完成（2026-09-21） |
 | 结构重组 | Compiler/Cli 程序集拆分 + Backend 项目级声明 + cosln 入口 | ✅ 完成 |
-| 阶段 8 | B0→B1→B2 自举链 + 构建引擎自举 + 命名空间转正 | 🔄 进行中：B1 闭环（09-25）→ B1→B2 全量 543K（09-26）→ **B2==B1 fixpoint 字节级一致（09-30）**；2026-11-17 ilverify 0 复验；**2026-12-17 P0 完成、P1 首片后：bootstrap=out=532,992 B、B1=B2=509,440 B、ilverify 0，自举门禁绿**；当前主线 C# 独立 P1～P4 见 [CSharp独立实施计划.md](../../docs-dev/plan/CSharp独立实施计划.md) |
+| 阶段 8 | B0→B1→B2 自举链 + 构建引擎自举 + 命名空间转正 | 🔄 进行中：B1 闭环（09-25）→ B1→B2 全量 543K（09-26）→ **B2==B1 fixpoint 字节级一致（09-30）**；2026-11-17 ilverify 0 复验；**2026-12-17 P0 完成、P1 第二片后：bootstrap=out=556,032 B、B1=B2=510,464 B、ilverify 0，自举门禁绿（自举 CLI `build` 支持 managed `.coproj`/`.cosln`、递归 glob、Content、引用校验与 SDK 集合源码按需加载）**；当前主线 C# 独立 P1～P4 见 [CSharp独立实施计划.md](../../docs-dev/plan/CSharp独立实施计划.md) |
 
 详见 [`docs-dev/plan/自举实施计划.md`](../../docs-dev/plan/自举实施计划.md)。
