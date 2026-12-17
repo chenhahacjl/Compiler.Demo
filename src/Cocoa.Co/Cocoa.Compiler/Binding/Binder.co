@@ -6087,6 +6087,25 @@ _localCount = 0
                         tgtName = tgt.Text()
                     }
                 }
+                if tgtName == "File"
+                {
+                    if m == "Exists" { return "bool" }
+                }
+                if tgtName == "Directory"
+                {
+                    if m == "Exists" { return "bool" }
+                    if m == "GetCurrentDirectory" { return "string" }
+                    if m == "GetFiles" { return "string[]" }
+                }
+                if tgtName == "Path"
+                {
+                    if m == "Combine" || m == "GetFullPath" || m == "GetFileName" ||
+                       m == "GetDirectoryName" || m == "GetFileNameWithoutExtension" ||
+                       m == "GetExtension"
+                    {
+                        return "string"
+                    }
+                }
                 var cii = 0
                 while cii < _classCount
                 {

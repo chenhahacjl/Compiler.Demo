@@ -1696,12 +1696,15 @@ private field _pendingCount: i32
                 if expr.ChildCount() > 2
                 {
                     let bclM = expr.Child(2).Text()
-                    if bclM == "Split" { return "string[]" }
+                    if bclM == "Split" || bclM == "GetFiles" { return "string[]" }
                     if bclM == "LastIndexOf" || bclM == "IndexOf" || bclM == "get_Length" { return "i32" }
                     if bclM == "FromHexString" { return "u8[]" }
                     if bclM == "Trim" || bclM == "TrimStart" || bclM == "TrimEnd" ||
-                       bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "Replace" { return "string" }
-                    if bclM == "StartsWith" || bclM == "EndsWith" || bclM == "Contains" { return "bool" }
+                       bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "Replace" ||
+                       bclM == "GetCurrentDirectory" || bclM == "Combine" || bclM == "GetFullPath" ||
+                       bclM == "GetFileName" || bclM == "GetDirectoryName" ||
+                       bclM == "GetFileNameWithoutExtension" || bclM == "GetExtension" { return "string" }
+                    if bclM == "StartsWith" || bclM == "EndsWith" || bclM == "Contains" || bclM == "Exists" { return "bool" }
                 }
 
                 // 类静态方法（HexCodec.HexByte / Math.Abs）：receiver 为类名标识符，ExprTypeOf(类名) 返回空，
@@ -4594,8 +4597,23 @@ private field _pendingCount: i32
                         a = a + 1
                     }
 
+                    var bret = 0
+                    if bclName == "File.ReadAllText" || bclName == "File.Exists" || bclName == "Convert.FromHexString" ||
+                       bclName == "Directory.Exists" || bclName == "Directory.CreateDirectory" ||
+                       bclName == "Directory.GetCurrentDirectory" || bclName == "Directory.GetFiles" ||
+                       bclName == "Path.Combine" || bclName == "Path.GetFullPath" ||
+                       bclName == "Path.GetFileName" || bclName == "Path.GetDirectoryName" ||
+                       bclName == "Path.GetFileNameWithoutExtension" || bclName == "Path.GetExtension"
+                    {
+                        bret = 1
+                    }
+
                     let idx = _assembler.EmitOperand("Call", 7, token, -1)
-                    _assembler.SetCallDelta(idx, 0 - argCount)
+                    _assembler.SetCallDelta(idx, bret - argCount)
+                    if bclName == "Directory.CreateDirectory"
+                    {
+                        _assembler.EmitOperand("Pop", 0, 0, -1)
+                    }
                 }
             }
             else if k == "ThisExpression"

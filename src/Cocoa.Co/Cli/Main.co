@@ -15,7 +15,7 @@ function Main(args: string[]): i32
 {
     if args.Length < 1
     {
-        Console.WriteLine("usage: cocoa-co <file.co> | cocoa-co run <file.co> | cocoa-co compile <file.co> [output.dll]")
+        CliPrintHelp()
         return 1
     }
 
@@ -24,6 +24,27 @@ function Main(args: string[]): i32
         Console.Write(CocoaBranding.Logo())
         Console.WriteLine("Cocoa " + CocoaBranding.Version())
         return 0
+    }
+
+    if args[0] == "-?" || args[0] == "-h" || args[0] == "--help"
+    {
+        CliPrintHelp()
+        return 0
+    }
+
+    if args[0] == "new"
+    {
+        return CliRunNew(args, 1)
+    }
+
+    if args[0] == "list"
+    {
+        return CliRunList(args, 1)
+    }
+
+    if args[0] == "clean"
+    {
+        return CliRunClean(args, 1)
     }
 
     if args[0] == "run"
@@ -186,4 +207,880 @@ function DefaultOutput(path: string): string
     }
 
     return dir + name + ".dll"
+}
+
+// ---------------------------------------------------------------------------
+// P1 CLI command surface (new/list/clean + options); standalone from C# CLI.
+// ---------------------------------------------------------------------------
+
+function CliPrintHelp(): void
+{
+    Console.WriteLine("usage: cocoa <command> [options]")
+    Console.WriteLine("")
+    Console.WriteLine("commands:")
+    Console.WriteLine("  new [<template>] [name] [options]   Create a project or solution")
+    Console.WriteLine("  list <templates|projects|references> [-p <path>]")
+    Console.WriteLine("  clean [-p <project-or-solution>]")
+    Console.WriteLine("  run <file.co>                       Run a .co script")
+    Console.WriteLine("  compile <file.co> [output.dll] [lib1.co,...]  Compile to IL/PE DLL")
+    Console.WriteLine("  <file.co>                           Dump tokens/tree/symbols/bound")
+    Console.WriteLine("  -V, --version                       Print logo and version")
+    Console.WriteLine("  -?, -h, --help                      Print help")
+}
+
+function CliOptionName(arg: string): string
+{
+    let colon = arg.IndexOf(":")
+    if arg.Length > 1 && arg[0] == '-' && colon > 1
+    {
+        return arg.substring(0, colon)
+    }
+    return arg
+}
+
+function CliOptionInline(arg: string): string
+{
+    let colon = arg.IndexOf(":")
+    if arg.Length > 1 && arg[0] == '-' && colon > 1
+    {
+        return arg.substring(colon + 1, arg.Length - colon - 1)
+    }
+    return ""
+}
+
+function CliLastSegment(path: string): string
+{
+    let slash = path.LastIndexOf("/")
+    let back = path.LastIndexOf("\\")
+    let end = slash > back ? slash : back
+    if end >= 0
+    {
+        if end + 1 < path.Length
+        {
+            return path.substring(end + 1, path.Length - end - 1)
+        }
+        return ""
+    }
+    return path
+}
+
+function CliHasInvalidNameChar(name: string): bool
+{
+    var i = 0
+    while i < name.Length
+    {
+        let c = name[i]
+        if c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|'
+        {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+function CliIsKnownTemplate(template: string): bool
+{
+    let l = template.ToLower()
+    if l == "console" || l == "library" || l == "cocoa" || l == "solution"
+    {
+        return true
+    }
+    return false
+}
+
+function CliIsValidTfm(tfm: string): bool
+{
+    let l = tfm.ToLower()
+    if l == "net40" || l == "net41" || l == "net42" || l == "net43" || l == "net44" ||
+       l == "net45" || l == "net46" || l == "net47" || l == "net48"
+    {
+        return true
+    }
+    if l == "net5.0" || l == "net6.0" || l == "net7.0" || l == "net8.0" || l == "net9.0" || l == "net10.0"
+    {
+        return true
+    }
+    return false
+}
+
+function CliPrintNewHelp(): void
+{
+    Console.WriteLine("usage: cocoa new [<template>] [name] [options]")
+    Console.WriteLine("       cocoa new [name] -t <template> [options]")
+    Console.WriteLine("")
+    Console.WriteLine("templates:")
+    Console.WriteLine("  console (default)  A console application (executable)")
+    Console.WriteLine("  library            A .NET library (dll)")
+    Console.WriteLine("  cocoa              A .coa Cocoa assembly (cocoa library)")
+    Console.WriteLine("  solution           A solution (.cosln) with a console sub-project")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -n <name>          The project name (defaults to the output directory / current directory name)")
+    Console.WriteLine("  -o <dir>           The output directory (default: <name>/ under the current directory)")
+    Console.WriteLine("  -t <template>      The template to use (also accepted as the first positional argument)")
+    Console.WriteLine("  --dotnet-runtime <tfm>  The .NET target framework: net40~net48 (netfx, default net48) or net8.0/net9.0 (netcore)")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+}
+
+function CliProjectTemplate(template: string, name: string, tfm: string): string
+{
+    var outputType = "Executable"
+    if template == "library" { outputType = "Library" }
+    else if template == "cocoa" { outputType = "Cocoa" }
+    var s = "<Project Version=\"1\">\n"
+    s = s + "  <PropertyGroup Label=\"Assembly\">\n"
+    s = s + "    <AssemblyName>" + name + "</AssemblyName>\n"
+    s = s + "  </PropertyGroup>\n"
+    s = s + "  <PropertyGroup Label=\"Target\">\n"
+    s = s + "    <Platform>x64</Platform>\n"
+    if template == "console" || template == "solution"
+    {
+        s = s + "    <TargetFramework>" + tfm + "</TargetFramework>\n"
+    }
+    s = s + "  </PropertyGroup>\n"
+    s = s + "  <PropertyGroup Label=\"Output\">\n"
+    s = s + "    <OutputType>" + outputType + "</OutputType>\n"
+    s = s + "  </PropertyGroup>\n"
+    s = s + "  <PropertyGroup Label=\"Build\">\n"
+    s = s + "    <OutputPath>out</OutputPath>\n"
+    s = s + "  </PropertyGroup>\n"
+    s = s + "  <ItemGroup>\n"
+    s = s + "    <Source Include=\"*.co\" />\n"
+    s = s + "  </ItemGroup>\n"
+    s = s + "</Project>\n"
+    return s
+}
+
+function CliSourceTemplate(template: string, name: string): string
+{
+    var s = CocoaBranding.SourceHeader()
+    if template == "library"
+    {
+        s = s + "namespace " + name + "\n"
+        s = s + "{\n"
+        s = s + "    public class Greeter\n"
+        s = s + "    {\n"
+        s = s + "        public function Greet(name: string): string\n"
+        s = s + "        {\n"
+        s = s + "            return \"Hello, \" + name + \"!\"\n"
+        s = s + "        }\n"
+        s = s + "    }\n"
+        s = s + "}\n"
+        return s
+    }
+    if template == "cocoa"
+    {
+        s = s + "namespace " + name + "\n"
+        s = s + "{\n"
+        s = s + "    function Add(a: int, b: int): int\n"
+        s = s + "    {\n"
+        s = s + "        return a + b\n"
+        s = s + "    }\n"
+        s = s + "\n"
+        s = s + "    function Greet(name: string): string\n"
+        s = s + "    {\n"
+        s = s + "        return \"Hello, \" + name\n"
+        s = s + "    }\n"
+        s = s + "}\n"
+        return s
+    }
+    if template == "solution"
+    {
+        s = s + "using System\n"
+        s = s + "\n"
+        s = s + "function Main()\n"
+        s = s + "{\n"
+        s = s + "    Console.WriteLine(\"Hello from " + name + "!\")\n"
+        s = s + "}\n"
+        return s
+    }
+    s = s + "using System\n"
+    s = s + "\n"
+    s = s + "function Factorial(n: i32): i32\n"
+    s = s + "{\n"
+    s = s + "    var result: i32 = 1\n"
+    s = s + "    for var i = 1 to n\n"
+    s = s + "    {\n"
+    s = s + "        result = result * i\n"
+    s = s + "    }\n"
+    s = s + "    return result\n"
+    s = s + "}\n"
+    s = s + "\n"
+    s = s + "function Main()\n"
+    s = s + "{\n"
+    s = s + "    Console.WriteLine(\"Hello from " + name + "!\")\n"
+    s = s + "    var values = new i32[5] {1, 2, 3, 4, 5}\n"
+    s = s + "    for var i = 0 to values.Length - 1\n"
+    s = s + "    {\n"
+    s = s + "        Console.WriteLine(values[i].ToString() + \" -> \" + Factorial(values[i]).ToString())\n"
+    s = s + "    }\n"
+    s = s + "}\n"
+    return s
+}
+
+function CliCreateProject(template: string, name: string, targetDir: string, tfm: string): i32
+{
+    Directory.CreateDirectory(targetDir)
+    let projectPath = Path.Combine(targetDir, name + ".coproj")
+    if File.Exists(projectPath)
+    {
+        Console.WriteLine("error: file '" + projectPath + "' already exists")
+        return 1
+    }
+    var sourceName = "main.co"
+    if template == "library" || template == "cocoa"
+    {
+        sourceName = name + ".co"
+    }
+    File.WriteAllText(projectPath, CliProjectTemplate(template, name, tfm))
+    Console.WriteLine(projectPath)
+    let sourcePath = Path.Combine(targetDir, sourceName)
+    File.WriteAllText(sourcePath, CliSourceTemplate(template, name))
+    Console.WriteLine(sourcePath)
+    return 0
+}
+
+function CliRunNew(args: string[], start: i32): i32
+{
+    var template = "console"
+    var name = ""
+    var hasName = false
+    var outputDir = ""
+    var hasOutput = false
+    var tfmOpt = ""
+    var hasTfm = false
+    var posCount = 0
+    var pos0 = ""
+    var pos1 = ""
+    var help = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-t" || opt == "--template"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { template = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                template = args[i]
+            }
+        }
+        else if opt == "-n" || opt == "--name"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { name = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                name = args[i]
+            }
+            hasName = true
+        }
+        else if opt == "-o" || opt == "--output"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { outputDir = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                outputDir = args[i]
+            }
+            hasOutput = true
+        }
+        else if opt == "--dotnet-runtime"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { tfmOpt = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                tfmOpt = args[i]
+            }
+            hasTfm = true
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if posCount == 0 { pos0 = arg }
+            else if posCount == 1 { pos1 = arg }
+            posCount = posCount + 1
+        }
+        i = i + 1
+    }
+    if help
+    {
+        CliPrintNewHelp()
+        return 0
+    }
+    if posCount > 0 && CliIsKnownTemplate(pos0)
+    {
+        template = pos0
+        pos0 = pos1
+        pos1 = ""
+        posCount = posCount - 1
+    }
+    if posCount > 1
+    {
+        Console.WriteLine("error: too many arguments")
+        return 1
+    }
+    if !hasName && posCount == 1
+    {
+        name = pos0
+        hasName = true
+    }
+    let cwd = Directory.GetCurrentDirectory()
+    if !hasName
+    {
+        if hasOutput { name = CliLastSegment(Path.GetFullPath(outputDir)) }
+        else { name = CliLastSegment(cwd) }
+    }
+    if name.Length == 0 || CliHasInvalidNameChar(name)
+    {
+        Console.WriteLine("error: invalid name '" + name + "'")
+        return 1
+    }
+    if !CliIsKnownTemplate(template)
+    {
+        Console.WriteLine("error: unknown template '" + template + "'. Supported: console, library, cocoa, solution")
+        return 1
+    }
+    if hasTfm && !CliIsValidTfm(tfmOpt)
+    {
+        Console.WriteLine("error: invalid target framework '" + tfmOpt + "'. Expected e.g. net40~net48 (netfx, default net48) or net8.0/net9.0 (netcore)")
+        return 1
+    }
+    var tfm = "net48"
+    if hasTfm { tfm = tfmOpt }
+    var targetDir = ""
+    if hasOutput { targetDir = Path.GetFullPath(outputDir) }
+    else { targetDir = Path.Combine(cwd, name) }
+    let lowerTemplate = template.ToLower()
+    if lowerTemplate == "solution"
+    {
+        let projectDir = Path.Combine(targetDir, name)
+        let solutionPath = Path.Combine(targetDir, name + ".cosln")
+        if File.Exists(solutionPath)
+        {
+            Console.WriteLine("error: file '" + solutionPath + "' already exists")
+            return 1
+        }
+        let rc = CliCreateProject("console", name, projectDir, tfm)
+        if rc != 0 { return rc }
+        var sol = "<Solution Version=\"1\">\n"
+        sol = sol + "  <Project Include=\"" + name + "/" + name + ".coproj\" />\n"
+        sol = sol + "</Solution>\n"
+        File.WriteAllText(solutionPath, sol)
+        Console.WriteLine(solutionPath)
+        return 0
+    }
+    return CliCreateProject(lowerTemplate, name, targetDir, tfm)
+}
+
+function CliPrintListHelp(): void
+{
+    Console.WriteLine("usage: cocoa list <templates|projects|references> [options]")
+    Console.WriteLine("")
+    Console.WriteLine("list targets:")
+    Console.WriteLine("  templates             Lists the built-in templates")
+    Console.WriteLine("  projects              Lists the projects of a solution (or project files in a directory)")
+    Console.WriteLine("  references            Lists the references of a project or solution")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -p <path>             A .coproj, .cosln, or directory (default: current directory)")
+    Console.WriteLine("  -?, -h, --help        Prints help")
+}
+
+function CliListTemplates(): i32
+{
+    Console.WriteLine("Available templates:")
+    Console.WriteLine("  console    A console application (executable)")
+    Console.WriteLine("  library    A .NET library (dll)")
+    Console.WriteLine("  cocoa      A .coa Cocoa assembly (cocoa library)")
+    Console.WriteLine("  solution   A solution (.cosln) with a console sub-project")
+    return 0
+}
+
+function CliResolveProjectPath(): string
+{
+    let cwd = Directory.GetCurrentDirectory()
+    let sols = Directory.GetFiles(cwd, "*.cosln")
+    if sols.Length == 1
+    {
+        return sols[0]
+    }
+    let projs = Directory.GetFiles(cwd, "*.coproj")
+    if projs.Length == 1
+    {
+        return projs[0]
+    }
+    return ""
+}
+
+function CliResolveSingleEntry(path: string, hasPath: bool): string
+{
+    if !hasPath
+    {
+        let r = CliResolveProjectPath()
+        if r.Length == 0
+        {
+            Console.WriteLine("error: no project or solution file found in the current directory (use -p)")
+            return ""
+        }
+        return r
+    }
+    if Directory.Exists(path)
+    {
+        let sols = Directory.GetFiles(path, "*.cosln")
+        let projs = Directory.GetFiles(path, "*.coproj")
+        let total = sols.Length + projs.Length
+        if total != 1
+        {
+            Console.WriteLine("error: expected exactly one project or solution in '" + path + "', found " + string(total))
+            return ""
+        }
+        if sols.Length == 1
+        {
+            return sols[0]
+        }
+        return projs[0]
+    }
+    if !File.Exists(path)
+    {
+        Console.WriteLine("error: file '" + path + "' doesn't exist!")
+        return ""
+    }
+    let lower = path.ToLower()
+    if !lower.EndsWith(".coproj") && !lower.EndsWith(".cosln")
+    {
+        Console.WriteLine("error: '" + path + "' is not a .coproj or .cosln file")
+        return ""
+    }
+    return path
+}
+
+function CliLineAttr(line: string, openTag: string, attrName: string): string
+{
+    let p = line.IndexOf("<" + openTag)
+    if p < 0
+    {
+        return ""
+    }
+    let tail = line.substring(p, line.Length - p)
+    let needle = attrName + "=\""
+    let a = tail.IndexOf(needle)
+    if a < 0
+    {
+        return ""
+    }
+    let start = p + a + needle.Length
+    var end = start
+    while end < line.Length && line[end] != '"'
+    {
+        end = end + 1
+    }
+    if end <= start
+    {
+        return ""
+    }
+    return line.substring(start, end - start)
+}
+
+function CliGetAttrValues(text: string, openTag: string, attrName: string): string
+{
+    var result = ""
+    var line = ""
+    var i = 0
+    while i < text.Length
+    {
+        if text[i] == '\n'
+        {
+            let v = CliLineAttr(line, openTag, attrName)
+            if v.Length > 0
+            {
+                result = result + v + "\n"
+            }
+            line = ""
+        }
+        else if text[i] != '\r'
+        {
+            line = line + text.substring(i, 1)
+        }
+        i = i + 1
+    }
+    let last = CliLineAttr(line, openTag, attrName)
+    if last.Length > 0
+    {
+        result = result + last + "\n"
+    }
+    return result
+}
+
+function CliPrintAttrValues(text: string, openTag: string, attrName: string, prefix: string): i32
+{
+    let values = CliGetAttrValues(text, openTag, attrName)
+    var count = 0
+    var rest = values
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var v = rest
+        if nl >= 0
+        {
+            v = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+        if v.Length > 0
+        {
+            let line = prefix + v
+            Console.WriteLine(line)
+            count = count + 1
+        }
+    }
+    return count
+}
+
+function CliListProjects(path: string, hasPath: bool): i32
+{
+    var entry = ""
+    if !hasPath
+    {
+        entry = CliResolveProjectPath()
+        if entry.Length == 0
+        {
+            Console.WriteLine("error: no project or solution file found in the current directory (use -p)")
+            return 1
+        }
+    }
+    else
+    {
+        if Directory.Exists(path)
+        {
+            let sols = Directory.GetFiles(path, "*.cosln")
+            var si = 0
+            while si < sols.Length
+            {
+                Console.WriteLine(Path.GetFileName(sols[si]))
+                si = si + 1
+            }
+            let projs = Directory.GetFiles(path, "*.coproj")
+            var pi = 0
+            while pi < projs.Length
+            {
+                Console.WriteLine(Path.GetFileName(projs[pi]))
+                pi = pi + 1
+            }
+            return 0
+        }
+        if !File.Exists(path)
+        {
+            Console.WriteLine("error: file '" + path + "' doesn't exist!")
+            return 1
+        }
+        let lowerPath = path.ToLower()
+        if !lowerPath.EndsWith(".coproj") && !lowerPath.EndsWith(".cosln")
+        {
+            Console.WriteLine("error: '" + path + "' is not a .coproj or .cosln file")
+            return 1
+        }
+        entry = path
+    }
+    if entry.ToLower().EndsWith(".cosln")
+    {
+        let text = File.ReadAllText(entry)
+        CliPrintAttrValues(text, "Project", "Include", "")
+        return 0
+    }
+    Console.WriteLine(entry)
+    return 0
+}
+
+function CliTagValue(text: string, tagName: string): string
+{
+    let open = "<" + tagName + ">"
+    let close = "</" + tagName + ">"
+    let p = text.IndexOf(open)
+    if p < 0
+    {
+        return ""
+    }
+    let start = p + open.Length
+    let c = text.IndexOf(close)
+    if c < start
+    {
+        return ""
+    }
+    let v = text.substring(start, c - start)
+    return v.Trim()
+}
+
+function CliPrintProjectReferences(projectPath: string): void
+{
+    let text = File.ReadAllText(projectPath)
+    var name = CliTagValue(text, "AssemblyName")
+    if name.Length == 0
+    {
+        name = Path.GetFileNameWithoutExtension(projectPath)
+    }
+    Console.WriteLine("Project \"" + name + "\" references:")
+    let count = CliPrintAttrValues(text, "Reference", "Include", "  ")
+    if count == 0
+    {
+        Console.WriteLine("  (none)")
+    }
+}
+
+function CliListReferences(path: string, hasPath: bool): i32
+{
+    let entry = CliResolveSingleEntry(path, hasPath)
+    if entry.Length == 0
+    {
+        return 1
+    }
+    if entry.ToLower().EndsWith(".cosln")
+    {
+        let solText = File.ReadAllText(entry)
+        let solDir = Path.GetDirectoryName(entry)
+        let values = CliGetAttrValues(solText, "Project", "Include")
+        var rest = values
+        while rest.Length > 0
+        {
+            let nl = rest.IndexOf("\n")
+            var v = rest
+            if nl >= 0
+            {
+                v = rest.substring(0, nl)
+                rest = rest.substring(nl + 1, rest.Length - nl - 1)
+            }
+            else
+            {
+                rest = ""
+            }
+            if v.Length > 0
+            {
+                let full = Path.Combine(solDir, v)
+                if !File.Exists(full)
+                {
+                    Console.WriteLine("error: project '" + v + "' doesn't exist!")
+                    return 1
+                }
+                CliPrintProjectReferences(full)
+            }
+        }
+        return 0
+    }
+    CliPrintProjectReferences(entry)
+    return 0
+}
+
+function CliRunList(args: string[], start: i32): i32
+{
+    var verb = ""
+    var hasVerb = false
+    var path = ""
+    var hasPath = false
+    var help = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-p" || opt == "--path"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { path = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                path = args[i]
+            }
+            hasPath = true
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if hasVerb
+            {
+                Console.WriteLine("error: multiple list targets specified")
+                return 1
+            }
+            verb = arg
+            hasVerb = true
+        }
+        i = i + 1
+    }
+    if help
+    {
+        CliPrintListHelp()
+        return 0
+    }
+    if !hasVerb
+    {
+        CliPrintListHelp()
+        return 1
+    }
+    if verb == "templates" { return CliListTemplates() }
+    if verb == "projects" { return CliListProjects(path, hasPath) }
+    if verb == "references" { return CliListReferences(path, hasPath) }
+    Console.WriteLine("error: unknown list target '" + verb + "'. Expected: templates, projects, references")
+    return 1
+}
+
+function CliDeleteDirIfExists(directory: string, label: string): void
+{
+    if Directory.Exists(directory)
+    {
+        Directory.Delete(directory, true)
+        Console.WriteLine("Removed " + label + " directory '" + directory + "'")
+    }
+}
+
+function CliCleanProject(projectPath: string): void
+{
+    let dir = Path.GetDirectoryName(Path.GetFullPath(projectPath))
+    CliDeleteDirIfExists(Path.Combine(dir, "obj"), "obj")
+    let text = File.ReadAllText(projectPath)
+    let outRel = CliTagValue(text, "OutputPath")
+    if outRel.Length > 0
+    {
+        let outDir = Path.GetFullPath(Path.Combine(dir, outRel))
+        if outDir != dir
+        {
+            CliDeleteDirIfExists(outDir, "output")
+        }
+    }
+    CliDeleteDirIfExists(Path.Combine(dir, "bin"), "bin")
+}
+
+function CliPrintCleanHelp(): void
+{
+    Console.WriteLine("usage: cocoa clean [-p <project-or-solution>]")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -p <path>          A .coproj or .cosln file (default: the single project/solution in the current directory)")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+}
+
+function CliRunClean(args: string[], start: i32): i32
+{
+    var path = ""
+    var hasPath = false
+    var help = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-p" || opt == "--path"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0 { path = inline }
+            else
+            {
+                i = i + 1
+                if i >= args.Length { Console.WriteLine("error: option '" + arg + "' requires a value"); return 1 }
+                path = args[i]
+            }
+            hasPath = true
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        i = i + 1
+    }
+    if help
+    {
+        CliPrintCleanHelp()
+        return 0
+    }
+    if !hasPath
+    {
+        path = CliResolveProjectPath()
+        if path.Length == 0
+        {
+            Console.WriteLine("error: no project or solution file found in the current directory (use -p)")
+            return 1
+        }
+    }
+    path = Path.GetFullPath(path)
+    if !File.Exists(path)
+    {
+        Console.WriteLine("error: file '" + path + "' doesn't exist!")
+        return 1
+    }
+    let lower = path.ToLower()
+    if lower.EndsWith(".cosln")
+    {
+        let solText = File.ReadAllText(path)
+        let solDir = Path.GetDirectoryName(path)
+        let values = CliGetAttrValues(solText, "Project", "Include")
+        var rest = values
+        while rest.Length > 0
+        {
+            let nl = rest.IndexOf("\n")
+            var v = rest
+            if nl >= 0
+            {
+                v = rest.substring(0, nl)
+                rest = rest.substring(nl + 1, rest.Length - nl - 1)
+            }
+            else
+            {
+                rest = ""
+            }
+            if v.Length > 0
+            {
+                let full = Path.Combine(solDir, v)
+                if !File.Exists(full)
+                {
+                    Console.WriteLine("error: project '" + v + "' doesn't exist!")
+                    return 1
+                }
+                CliCleanProject(full)
+            }
+        }
+        return 0
+    }
+    if lower.EndsWith(".coproj")
+    {
+        CliCleanProject(path)
+        return 0
+    }
+    Console.WriteLine("error: '" + path + "' is not a .coproj or .cosln file")
+    return 1
 }

@@ -10,6 +10,13 @@
 
 ## 未发布（2026-12-17）
 
+### P1 首片：自举 BCL 文件系统/路径 + 自举 CLI new/list/clean/--help 🧰
+- **自举编译器 BCL facade**：`Binder.co` 补 `File.Exists`、`Directory.Exists/GetCurrentDirectory/GetFiles`、`Path.Combine/GetFullPath/GetFileName/GetDirectoryName/GetFileNameWithoutExtension/GetExtension` 返回类型推断；`IlDriver.co` 为 `File.Exists/Delete`（复用既有 File 父行 11）与 `Directory.*`/`Path.*`（动态 RequestBcl + `DirectoryInfo` 类型登记）补齐 MemberRef；`IlEmitter.co` 增加对应返回类型与静态返回调用的栈差 `bret - argCount`，并对返回 `DirectoryInfo` 的 `Directory.CreateDirectory` 显式 `Pop`。
+- **元数据行顺序修复**：`convertMemberRow` 改到 RequestBcl 合并之后再计算，消除新增 BCL 请求与 `Convert.ToString(object)` MemberRef 行/类 ctor/Func 行重叠导致的空 MemberRef 名/签名（自举编译 `InvalidProgramException` 根因）。
+- **自举 CLI 命令面**：`Cli/Main.co` 新增 `--help/-h/-?`（含子命令帮助入口）、`new`（console/library/cocoa/solution，默认 TFM net48、`--dotnet-runtime`、`-n/-o/-t`，模板/头部与 C# CLI 对齐并含 `CocoaBranding.SourceHeader()`）、`list templates|projects|references`（`-p` 支持项目/解决方案/目录）、`clean`（按 `.coproj`/`.cosln` 删除 `obj`/解析 `<OutputPath>`/`bin`）；仍全部内聚在 `Cli/Main.co`，不改变自举构建脚本拼接规则。
+- **回归测试**：`SelfHostCliProbe` 扩展覆盖 `--help`、`list templates/projects/references`、四种 `new` 模板与选项/错误分支、`clean` 项目/解决方案/默认目录，以及编译并运行 File/Directory/Path BCL 探针（含 `File.Delete`、`Directory.Delete`、路径拼接与扩展名）；`tools\build-selfhost.ps1` 仍为 122 个 `.co`（1,408,233 B）拼接。
+- **验证**：`RebuildB1Probe` B1 = **509,440 B**（ilverify 0）、`FixpointProbe` B2==B1；`SelfHostCliProbe` CLI/bootstrap = **532,992 B**（ilverify 0，cli==cli2）；`SelfHostSelfTestProbe`（FAIL: 0）、`SdkInjectionProbe`（2/2）通过；`tools\build-selfhost.cmd`：bootstrap=out=532,992 B、`sha256_equal=True`、退出 0。本轮仅改自举编译器/CLI/测试与 bootstrap，未触碰运行时/IDE/`Z:\Cocoa.Demos`。
+
 ### COCOA 品牌标识：产物/模板/CLI/IDE 嵌入 ✅
 - **单一事实源**：C# `Cocoa.CodeAnalysis.CocoaBranding` 与 Co `Cocoa.Compiler.CodeGen/CocoaBranding.co`、`Cocoa.CoaFormat/CoaBranding.co` 保存同一份 6 行 ASCII Logo（414 字节，固定字节无时间戳）与版本 `1.0.0`；`BrandingParityProbe` 锁定 C#/Co Logo、注释头、版本字节一致。
 - **静默嵌入**：托管 PE 元数据根追加 `#CocoaLogo` 流（流数 6）；native PE/ELF `.cocoa` 元数据根追加 `#CocoaLogo` 流；`.coa` 根写入 `(branding "...")` 节点（C#/Co 双写、C# 读侧兼容忽略，checksum 覆盖）；不打印程序 banner，不改用户手写源码。`EmitArtifactCache` 升级 `v2` 防止复用旧 Logo 前产物。

@@ -493,9 +493,6 @@ namespace Cocoa.CodeGen
                     MetadataEncode.EncodeMethodSignatureHex("char", cpChars, 1, false))
             }
 
-            var convertMemberRow = 1 + bclCount[0]
-            if classCount > 0 { convertMemberRow = convertMemberRow + 1 }
-
             // ---- B2：延迟 BCL 请求落位（TypeRef 追加在既有布局末尾；MemberRef 随 bclCount 顺移）----
             let dynTypeBase = typeRefCount
             // 额外预留 classCount 格：B3b 把 facade 类型也放进同一 dyn 表（TypeDef 已跳过，
@@ -625,6 +622,10 @@ namespace Cocoa.CodeGen
             }
 
             // B3c：facade 调用是否有返回值（发射端据此算栈增量；void 构造/方法不能按 +1 处理）。
+            // Compute convertMemberRow after RequestBcl merges so it stays aligned with final bclCount.
+            var convertMemberRow = 1 + bclCount[0]
+            if classCount > 0 { convertMemberRow = convertMemberRow + 1 }
+
             var facRetKeys = new string[reqCount[0]]
             var facRetVals = new bool[reqCount[0]]
             var facRetCount = 0
@@ -3272,6 +3273,80 @@ namespace Cocoa.CodeGen
                             "File.WriteAllBytes", 11, "WriteAllBytes",
                             MetadataEncode.EncodeMethodSignatureHex("void", fp, 2, true))
                     }
+                }
+                else if targetName == "File" && methodName == "Exists"
+                {
+                    let fe = new string[1]
+                    fe[0] = "string"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "File.Exists", 11, "Exists",
+                        MetadataEncode.EncodeMethodSignatureHex("bool", fe, 1, true))
+                }
+                else if targetName == "File" && methodName == "Delete"
+                {
+                    let fd = new string[1]
+                    fd[0] = "string"
+                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                        "File.Delete", 11, "Delete",
+                        MetadataEncode.EncodeMethodSignatureHex("void", fd, 1, true))
+                }
+                else if targetName == "Directory" && methodName == "Exists"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.Exists", "System.IO", "Directory", false, "Exists", "bool", "string", true)
+                }
+                else if targetName == "Directory" && methodName == "CreateDirectory"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.CreateDirectory", "System.IO", "Directory", false, "CreateDirectory", "class:System.IO.DirectoryInfo", "string", true)
+                    // BCL CreateDirectory returns DirectoryInfo; register its TypeRef for the real signature.
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DirectoryInfo.get_Exists", "System.IO", "DirectoryInfo", false, "get_Exists", "bool", "", false)
+                }
+                else if targetName == "Directory" && methodName == "GetCurrentDirectory"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.GetCurrentDirectory", "System.IO", "Directory", false, "GetCurrentDirectory", "string", "", true)
+                }
+                else if targetName == "Directory" && methodName == "GetFiles"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.GetFiles", "System.IO", "Directory", false, "GetFiles", "string[]", "string|string", true)
+                }
+                else if targetName == "Directory" && methodName == "Delete"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Directory.Delete", "System.IO", "Directory", false, "Delete", "void", "string|bool", true)
+                }
+                else if targetName == "Path" && methodName == "Combine"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.Combine", "System.IO", "Path", false, "Combine", "string", "string|string", true)
+                }
+                else if targetName == "Path" && methodName == "GetFullPath"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.GetFullPath", "System.IO", "Path", false, "GetFullPath", "string", "string", true)
+                }
+                else if targetName == "Path" && methodName == "GetFileName"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.GetFileName", "System.IO", "Path", false, "GetFileName", "string", "string", true)
+                }
+                else if targetName == "Path" && methodName == "GetDirectoryName"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.GetDirectoryName", "System.IO", "Path", false, "GetDirectoryName", "string", "string", true)
+                }
+                else if targetName == "Path" && methodName == "GetFileNameWithoutExtension"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.GetFileNameWithoutExtension", "System.IO", "Path", false, "GetFileNameWithoutExtension", "string", "string", true)
+                }
+                else if targetName == "Path" && methodName == "GetExtension"
+                {
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Path.GetExtension", "System.IO", "Path", false, "GetExtension", "string", "string", true)
                 }
                 else if methodName == "substring"
                 {
