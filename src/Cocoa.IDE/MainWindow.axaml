@@ -208,6 +208,9 @@
                 <MenuItem Header="启动参数…" Click="OnProjectStartArguments" />
             </MenuItem>
             <MenuItem Header="工具(_T)">
+                <MenuItem Header="自定义工具栏…" Click="OnToolbarCustomizeClick" />
+                <MenuItem Header="重置工具栏" Click="OnToolbarResetClick" />
+                <Separator />
                 <MenuItem Header="选项…" Click="OnOptionsClick" />
             </MenuItem>
             <MenuItem Header="帮助(_H)">
@@ -215,60 +218,33 @@
             </MenuItem>
         </Menu>
 
-        <!-- ═══ ② 工具栏 ═══ -->
+        <!-- ═══ ② 工具栏（R9.26：由 ToolbarModel 动态构建，可隐藏/排序/扩展/添加外部工具） ═══ -->
         <Border DockPanel.Dock="Top"
+                x:Name="MainToolbarBorder"
                 Background="{DynamicResource ChromeBrush}"
                 BorderBrush="{DynamicResource SeparatorBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="6,4">
-            <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Classes="toolButton" ToolTip.Tip="新建项目" Command="{Binding NewProjectCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.NewProject}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="打开文件" Command="{Binding OpenFileCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.OpenFile}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="打开解决方案" Command="{Binding OpenSolutionPickerCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.OpenSolution}" />
-                </Button>
-                <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" ToolTip.Tip="撤销 (Ctrl+Z)" Command="{Binding UndoCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Undo}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="重做 (Ctrl+Y)" Command="{Binding RedoCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Redo}" />
-                </Button>
-                <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" ToolTip.Tip="剪切 (Ctrl+X)" Command="{Binding CutCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Cut}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="复制 (Ctrl+C)" Command="{Binding CopyCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Copy}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="粘贴 (Ctrl+V)" Command="{Binding PasteCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Paste}" />
-                </Button>
-                <Border Classes="toolbarSeparator" />
-                <Button Classes="toolButton" ToolTip.Tip="生成 (F6)" Command="{Binding BuildCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Build}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="运行 (Ctrl+F5)" Command="{Binding RunCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Run}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="调试 (F5)" Command="{Binding DebugStartCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Debug}" />
-                </Button>
-                <Button Classes="toolButton" ToolTip.Tip="停止运行/调试" Command="{Binding StopCommand}">
-                    <PathIcon Classes="toolIcon" Data="{x:Static ide:Icons.Stop}" />
-                </Button>
-                <Border Classes="toolbarSeparator" />
-                <TextBlock Text="配置:" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}" Margin="2,0" />
-                <ComboBox ItemsSource="{Binding BuildConfigurations}"
-                          SelectedItem="{Binding BuildConfiguration, Mode=TwoWay}"
-                          Width="96" Height="26" FontSize="12" />
-                <Button Content="启动参数…" FontSize="12" Padding="10,3" ToolTip.Tip="编辑启动项目命令行参数"
-                        Click="OnProjectStartArguments" />
-            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <ScrollViewer x:Name="ToolbarScroll"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled"
+                              HorizontalAlignment="Stretch"
+                              VerticalAlignment="Center">
+                    <StackPanel x:Name="ToolbarItems"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                VerticalAlignment="Center" />
+                </ScrollViewer>
+                <Button Grid.Column="1"
+                        x:Name="ToolbarMoreButton"
+                        Classes="toolButton"
+                        Content="▾"
+                        FontSize="11"
+                        Margin="4,0,0,0"
+                        ToolTip.Tip="工具栏选项"
+                        Click="OnToolbarMoreClick" />
+            </Grid>
         </Border>
 
         <!-- ═══ ⑤ 状态栏 ═══ -->

@@ -75,6 +75,9 @@ public partial class MainWindow : Window
         _dock = new DockHost(_dockModel);
         SetupDockShell();
 
+        // R9.26：可扩展主工具栏（恢复显隐/排序/外部工具，订阅变化自动保存）。
+        SetupToolbar();
+
         // 双击在隧道阶段拦截 PointerPressed(ClickCount=2)：窗体/设计器/源码行直接打开，
         // 不再传给 TreeViewItem 的默认双击展开。容器行继续用默认展开/折叠。
         SolutionTree.AddHandler(InputElement.PointerPressedEvent, OnTreePointerDoubleClick,
@@ -2024,6 +2027,7 @@ public partial class MainWindow : Window
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
         SaveDockLayout();
+        SaveToolbar();
         if (_closingConfirmed) return;
 
         // 覆盖所有窗口（主窗口 + 浮窗）的未保存标签：应用退出时浮窗 Closing 未必触发

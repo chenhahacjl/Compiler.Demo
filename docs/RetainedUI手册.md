@@ -694,6 +694,19 @@ namespace DesignerDemo
     （中央画布固定，工具箱/属性左右停靠）。回归：`RetainedR925IdeTests`（默认布局、保存状态合并与
     标题/未知 id/尺寸校验、显隐/切换/激活不变量、跨侧/索引停靠与离开侧回退、尺寸钳制与重置、
     `DockLayoutState`/`IdeSettings` JSON 往返）。
+  - R9.26 可扩展工具栏（IDE 侧）：新增纯逻辑 `ToolbarModel`（`ToolbarItemDefinition`/`ToolbarItemState`/
+    `ToolbarCustomCommand`/`ToolbarEntry`/`ToolbarState`）与 `ToolbarDefaults` 内置定义，主窗口工具栏改为
+    模型驱动动态构建（图标按钮/文字按钮/生成配置下拉，按分组自动插入分隔符）：支持显隐、上移/下移/
+    重排、重置与 `IdeSettings.Toolbar` 持久化（显隐/顺序/外部工具），工具栏溢出时支持滚轮横向滚动；内置
+    23 项（14 个默认项 + 可启用的保存/全部保存/重新生成/清理/书签/断点/设计器/查找/快速打开）。
+    工具菜单新增“自定义工具栏…/重置工具栏”，工具栏“▾”与右键菜单提供快速显隐/重置/自定义入口；
+    `ToolbarCustomizeDialog` 左侧勾选并上移/下移全部工具栏项，右侧增删改外部工具（标题/命令/参数/
+    工作目录/提示，可浏览文件与目录），确定后一次性应用。运行期
+    `MainWindow.RegisterToolbarCommand`/`UnregisterToolbarCommand` 可注册自定义工具栏项与命令
+    （`IconKey` 支持内置键名或几何路径），外部工具通过 `ProcessStartInfo` 启动并展开环境变量；
+    未注册扩展项的保存状态会暂存并在重新注册时恢复显隐/顺序，重置布局保留外部工具定义并恢复默认位置。
+    回归：`RetainedR926ToolbarTests`（默认顺序/显隐/分组、显隐/切换/移动/重排/重置、外部工具 CRUD/
+    校验/克隆隔离、非法状态合并与 JSON 往返/ApplyState、运行期扩展注册与未注册扩展状态暂存恢复）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -762,6 +775,7 @@ namespace DesignerDemo
 | R9.23 | ✅ 运行时质量/发布：命中按父容器/窗口裁剪、窗口测量失效、禁用重画清焦点、DrawList 自动扩容、WPF 风格自动 DPI 缩放（DIP 布局/`Window.DpiScale`/`DpiChanged`/`WM_DPICHANGED`/Skia 自动缩放）、`Viewbox` 缩放容器、`HeadlessWindowHost` 无窗口宿主、Skia 上下文幂等清理、IDE 依赖瘦身（2026-12-16） |
 | R9.24 | ✅ 运行时控件深化：ComboBox 弹层滚动（6 行弹层、滚轮/滚动条拖动/键盘自动滚动、点外关闭不重开）、NumericUpDown 直接键入整数（Enter/Tab/失焦提交钳制、Esc 取消、Backspace/Delete）、ListView/DataGridView 表头拖动列宽（相邻联动、最小宽度、`GetColumnWidth`）、`ControlsGallery` 可滚动样例（Dark/Light）（2026-12-17） |
 | R9.25 | ✅ 自研停靠外壳：`DockLayout` 模型 + `DockHost`（中央文档固定、四侧工具窗口页签组、页签拖动停靠提示/关闭/组菜单/分隔条、布局持久化与重置）、主窗口 13 个工具窗口停靠化、设计器工具箱拆分为 `DesignerToolboxView` 并接入主窗口/独立设计器 `DockHost`（2026-12-17） |
+| R9.26 | ✅ 可扩展工具栏：`ToolbarModel` 模型与动态工具栏（显隐/排序/分组分隔/滚轮滚动/重置）、工具菜单与工具栏菜单/自定义对话框、外部工具增删改与启动、`RegisterToolbarCommand`/`UnregisterToolbarCommand` 运行期扩展、`IdeSettings.Toolbar` 持久化与未注册扩展状态恢复（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 
