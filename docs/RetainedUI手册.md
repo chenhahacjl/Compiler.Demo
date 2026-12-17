@@ -678,6 +678,22 @@ namespace DesignerDemo
     回归：`RetainedR924ControlsTests`（ComboBox 弹层高度/滚轮隔离/滚动条拖动/键盘自动滚动/点外关闭；
     NumericUpDown 键入/Enter/Tab/失焦/Esc/钳制/Backspace/按钮/方向键/滚轮/外部赋值；ListView 与
     DataGridView 列宽初始等分/拖动/最小宽度/列与数据重置/调整后命中测试；渲染冒烟）。
+  - R9.25 自研停靠外壳与可停靠设计器（IDE 侧）：新增纯逻辑 `DockLayout`（`DockSide`/`DockItemDefinition`/
+    `DockItemState`/`DockLayoutState`）与自研 `DockHost`（不依赖第三方停靠库）：中央文档区 `Pane` 固定
+    不可停靠，左/上/右/下四侧工具窗口页签组按 `Order` 排序并维护唯一活动页签；支持页签点击/中键关闭/
+    右键菜单（停靠到四侧/关闭/重置）、组菜单“▾”、拖动页签到目标边缘（高亮停靠提示，可停靠到四侧）、
+    页签条滚轮横向滚动与四侧分隔条拖动（实时调整、释放时提交，左右 140–600、上下 100–480 并保证中央
+    文档区最小尺寸）；工具窗口内容通过持久 `ContentControl` 宿主复用，停靠/换侧/隐藏不丢失内部状态。
+    IDE 主窗口的解决方案资源管理器、工具箱、属性、输出/错误列表/局部变量/调用栈/断点/监视/书签/
+    查找结果/立即窗口/任务列表全部注册为停靠工具窗口；视图菜单保留原有显隐项并新增“工具箱”与
+    “重置窗口布局”，关闭/停靠/显隐/尺寸/活动页签写入 `settings.json`（`IdeSettings.DockLayout`）并在
+    下次启动恢复（未知 id 忽略、标题以注册定义为准、非法尺寸/枚举安全回退）。设计器工具箱拆为
+    `DesignerToolboxView`（搜索/分类折叠/标准控件与项目 UserControl 条目/双击或回车添加）由停靠外壳承载：
+    主窗口右侧继续共享 `DesignerInspectorView`/`IdeInspector` 属性与大纲面板；进入设计器标签时若左侧
+    活动页签为解决方案资源管理器则自动切到“工具箱”，离开时切回；独立 `DesignerWindow` 也改用 `DockHost`
+    （中央画布固定，工具箱/属性左右停靠）。回归：`RetainedR925IdeTests`（默认布局、保存状态合并与
+    标题/未知 id/尺寸校验、显隐/切换/激活不变量、跨侧/索引停靠与离开侧回退、尺寸钳制与重置、
+    `DockLayoutState`/`IdeSettings` JSON 往返）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。
@@ -745,6 +761,7 @@ namespace DesignerDemo
 | R9.22 | ✅ 设计器进阶：对齐/分布工具条跳过锁定控件、控件锁定（画布/属性/设计文件往返）、属性分类与搜索、事件绑定向导（2026-12-16） |
 | R9.23 | ✅ 运行时质量/发布：命中按父容器/窗口裁剪、窗口测量失效、禁用重画清焦点、DrawList 自动扩容、WPF 风格自动 DPI 缩放（DIP 布局/`Window.DpiScale`/`DpiChanged`/`WM_DPICHANGED`/Skia 自动缩放）、`Viewbox` 缩放容器、`HeadlessWindowHost` 无窗口宿主、Skia 上下文幂等清理、IDE 依赖瘦身（2026-12-16） |
 | R9.24 | ✅ 运行时控件深化：ComboBox 弹层滚动（6 行弹层、滚轮/滚动条拖动/键盘自动滚动、点外关闭不重开）、NumericUpDown 直接键入整数（Enter/Tab/失焦提交钳制、Esc 取消、Backspace/Delete）、ListView/DataGridView 表头拖动列宽（相邻联动、最小宽度、`GetColumnWidth`）、`ControlsGallery` 可滚动样例（Dark/Light）（2026-12-17） |
+| R9.25 | ✅ 自研停靠外壳：`DockLayout` 模型 + `DockHost`（中央文档固定、四侧工具窗口页签组、页签拖动停靠提示/关闭/组菜单/分隔条、布局持久化与重置）、主窗口 13 个工具窗口停靠化、设计器工具箱拆分为 `DesignerToolboxView` 并接入主窗口/独立设计器 `DockHost`（2026-12-17） |
 
 ## 9. 渲染调度（P2）
 

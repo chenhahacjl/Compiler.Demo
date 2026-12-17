@@ -150,9 +150,11 @@
             </MenuItem>
             <MenuItem Header="视图(_V)">
                 <MenuItem x:Name="ViewExplorerItem" Header="解决方案资源管理器" ToggleType="CheckBox" IsChecked="True" Click="OnToggleExplorer" />
+                <MenuItem x:Name="ViewToolboxItem" Header="工具箱" ToggleType="CheckBox" IsChecked="True" Click="OnToggleToolbox" />
                 <MenuItem x:Name="ViewPropertiesItem" Header="属性窗口" ToggleType="CheckBox" IsChecked="True" Click="OnToggleProperties" />
-                <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
                 <MenuItem x:Name="ViewOutputItem" Header="输出" ToggleType="CheckBox" IsChecked="True" Click="OnToggleOutput" />
+                <MenuItem x:Name="ViewErrorItem" Header="错误列表" ToggleType="CheckBox" IsChecked="True" Click="OnToggleErrors" />
+                <MenuItem Header="重置窗口布局" Click="OnResetDockLayout" />
                 <Separator />
                 <MenuItem Header="向后导航" Command="{Binding NavigateBackCommand}" InputGesture="Alt+Left" />
                 <MenuItem Header="向前导航" Command="{Binding NavigateForwardCommand}" InputGesture="Alt+Right" />
@@ -294,14 +296,13 @@
             </Grid>
         </Border>
 
-        <Grid x:Name="ShellGrid" RowDefinitions="*,180">
-            <!-- ═══ ③ 主内容区 ═══ -->
-            <Grid x:Name="MainContentGrid" Grid.Row="0" ColumnDefinitions="280,4,*,4,300">
-                <!-- 左：解决方案资源管理器（VS 风格） -->
-                <Border Grid.Column="0" x:Name="ExplorerPanel"
-                        Background="{DynamicResource PanelBrush}"
-                        BorderBrush="{DynamicResource SeparatorBrush}"
-                        BorderThickness="0,0,1,0">
+        <!-- ═══ ③④ 自研停靠外壳：DockHost 由代码创建；以下面板先定义在 DockStash，
+             随后按工具窗口注册（可拖动停靠到四侧/关闭/重开，中央文档区 Pane 固定）。 ═══ -->
+        <Grid x:Name="ShellHost">
+            <Grid x:Name="DockStash" IsVisible="False">
+                <!-- 解决方案资源管理器（默认停靠左侧） -->
+                <Border x:Name="ExplorerPanel"
+                        Background="{DynamicResource PanelBrush}">
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Classes="panelHeader">
                             <TextBlock Classes="panelTitle" Text="解决方案资源管理器" />
@@ -360,31 +361,21 @@
                     </DockPanel>
                 </Border>
 
-                <GridSplitter Grid.Column="1" x:Name="ExplorerSplitter" Background="{DynamicResource SeparatorBrush}" Width="4" />
+                <!-- 中央固定文档区：编辑器（含文档标签栏 / 设计器标签 / 导航栏） -->
+                <controls:EditorPane x:Name="Pane" />
 
-                <!-- 中央：编辑器（EditorPane 内嵌标签栏 + 编辑器） -->
-                <controls:EditorPane Grid.Column="2" x:Name="Pane" />
-
-                <GridSplitter Grid.Column="3" x:Name="PropertiesSplitter" Background="{DynamicResource SeparatorBrush}" Width="4" />
-
-                <!-- 右：共享检查器宿主。普通标签显示 IDE 属性/大纲，设计器标签显示设计器属性/事件/大纲。 -->
-                <Border Grid.Column="4" x:Name="PropertiesPanel"
+                <!-- 右：共享检查器（默认停靠右侧）。普通标签显示 IDE 属性/大纲，设计器标签显示设计器属性/事件/大纲。 -->
+                <Border x:Name="PropertiesPanel"
                         Background="{DynamicResource PanelBrush}">
                     <Grid>
                         <controls:IdInspectorView x:Name="IdeInspector" />
                         <ContentControl x:Name="DesignerInspectorHost" IsVisible="False" />
                     </Grid>
                 </Border>
-            </Grid>
 
-            <!-- ═══ ④ 底部面板：输出 / 错误列表 ═══ -->
-            <Border Grid.Row="1" x:Name="BottomPanel"
-                    Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource SeparatorBrush}"
-                    BorderThickness="0,1,0,0">
-                <TabControl x:Name="BottomTabs" Padding="0">
-                    <TabItem Header="输出">
-                        <DockPanel>
+                <!-- 底部工具窗口（默认停靠底部，形成可拖动重排的页签组） -->
+                <!-- 输出 -->
+                <DockPanel x:Name="OutputPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -408,10 +399,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="错误列表">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 错误列表 -->
+                <DockPanel x:Name="ErrorsPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -444,12 +434,12 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="局部变量">
-                        <ListBox ItemsSource="{Binding DebugLocals}"
-                                 Background="Transparent" Foreground="{DynamicResource TextBrush}"
-                                 BorderThickness="0">
+                </DockPanel>
+                <!-- 局部变量 -->
+                <ListBox x:Name="LocalsPanel"
+                         ItemsSource="{Binding DebugLocals}"
+                         Background="Transparent" Foreground="{DynamicResource TextBrush}"
+                         BorderThickness="0">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid ColumnDefinitions="160,120,*">
@@ -459,11 +449,10 @@
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
-                        </ListBox>
-                    </TabItem>
-                    <TabItem Header="调用栈">
-                        <ListBox x:Name="CallStackListBox"
-                                 ItemsSource="{Binding DebugCallStack}"
+                </ListBox>
+                <!-- 调用栈 -->
+                <ListBox x:Name="CallStackListBox"
+                         ItemsSource="{Binding DebugCallStack}"
                                  Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                  BorderThickness="0"
                                  SelectionChanged="OnCallStackSelectionChanged">
@@ -476,10 +465,9 @@
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
-                        </ListBox>
-                    </TabItem>
-                    <TabItem Header="断点">
-                        <DockPanel>
+                </ListBox>
+                <!-- 断点 -->
+                <DockPanel x:Name="BreakpointsPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -523,10 +511,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="监视">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 监视 -->
+                <DockPanel x:Name="WatchPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -565,10 +552,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="书签">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 书签 -->
+                <DockPanel x:Name="BookmarksPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -606,10 +592,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="查找结果">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 查找结果 -->
+                <DockPanel x:Name="SearchPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -666,10 +651,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="立即窗口">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 立即窗口 -->
+                <DockPanel x:Name="ImmediatePanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -697,10 +681,9 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                    <TabItem Header="任务列表">
-                        <DockPanel>
+                </DockPanel>
+                <!-- 任务列表 -->
+                <DockPanel x:Name="TodoPanel">
                             <Border DockPanel.Dock="Top"
                                     Background="{DynamicResource ChromeBrush}"
                                     BorderBrush="{DynamicResource SeparatorBrush}"
@@ -734,10 +717,8 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                    </TabItem>
-                </TabControl>
-            </Border>
+                </DockPanel>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

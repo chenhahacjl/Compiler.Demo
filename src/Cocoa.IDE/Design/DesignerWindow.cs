@@ -36,6 +36,7 @@ public sealed class DesignerView : UserControl
     private readonly DesignHistory _history = new();
     private readonly Canvas _canvas = new();
     private readonly DesignerInspectorView _inspector = new();
+    private readonly DesignerToolboxView _toolboxView;
     private readonly List<DesignItemPreview> _borders = new();
     private readonly HashSet<int> _selection = new();
     private readonly TextBox _nameBox = new();
@@ -126,8 +127,6 @@ public sealed class DesignerView : UserControl
     private bool _applyingProperties;
     private bool _foreignFormat;
 
-    private readonly TextBox _toolboxSearch = new();
-    private readonly ListBox _toolbox = new();
     private readonly TextBox _formTitleBox = new();
     private readonly TextBox _formWBox = new();
     private readonly TextBox _formHBox = new();
@@ -169,25 +168,23 @@ public sealed class DesignerView : UserControl
         Foreground = new SolidColorBrush(Color.Parse("#E6E6E6")),
     };
 
-    private List<DesignToolboxEntry> _toolboxFiltered = new();
-    private readonly List<DesignToolboxEntry> _toolboxItems = new();
-    private readonly HashSet<string> _collapsedToolboxCategories = new(StringComparer.Ordinal);
     private UserControlPreviewResolver? _userControlResolver;
 
-    /// <summary>重建工具箱：标准控件 + 项目内发现的 UserControl。</summary>
-    private void ReloadToolboxItems()
+    /// <summary>读取工具箱条目：标准控件 + 项目内发现的 UserControl（排除当前窗体代码）。</summary>
+    private IReadOnlyList<DesignToolboxEntry> LoadToolboxEntries()
     {
-        _toolboxItems.Clear();
-        _toolboxItems.AddRange(DesignToolbox.StandardEntries);
+        var entries = new List<DesignToolboxEntry>();
+        entries.AddRange(DesignToolbox.StandardEntries);
         _userControlResolver = new UserControlPreviewResolver(_filePath);
         var currentCode = CodeFilePath();
         foreach (var info in UserControlSupport.Discover(_filePath))
         {
             if (currentCode != null && string.Equals(info.CodePath, currentCode, StringComparison.OrdinalIgnoreCase))
                 continue;
-            _toolboxItems.Add(new DesignToolboxEntry(info.Name, "用户控件", DesignItemKind.UserControl,
+            entries.Add(new DesignToolboxEntry(info.Name, "用户控件", DesignItemKind.UserControl,
                 info.Name, "用户控件"));
         }
+        return entries;
     }
 
     /// <summary>
@@ -196,8 +193,7 @@ public sealed class DesignerView : UserControl
     /// </summary>
     public void RefreshToolbox()
     {
-        ReloadToolboxItems();
-        ApplyToolboxFilter();
+        _toolboxView.Refresh();
         if (_doc.Count > 0)
             Refresh();
     }
@@ -280,8 +276,16 @@ public sealed class DesignerView : UserControl
     /// <summary>右侧检查器视图：嵌入 IDE 时由主窗口右栏托管，独立窗口时由 DesignerWindow 放置。</summary>
     public DesignerInspectorView Inspector => _inspector;
 
+    /// <summary>工具箱视图：由停靠外壳托管（主窗口左侧工具窗口或独立设计器窗口）。</summary>
+    public DesignerToolboxView Toolbox => _toolboxView;
+
     public DesignerView(string? designFilePath = null)
     {
+        if (!string.IsNullOrWhiteSpace(designFilePath))
+            _filePath = designFilePath;
+        _toolboxView = new DesignerToolboxView(LoadToolboxEntries);
+        _toolboxView.AddRequested += entry => Add(entry.Kind, entry.CustomType);
+
         // 工具箱 / 文档大纲的悬停与选中样式（VS 风格高亮）。
         Styles.Add(new Style(x => x.OfType<ListBoxItem>())
         {
@@ -317,46 +321,6 @@ public sealed class DesignerView : UserControl
         ThemeBrushes.Bind(_status, TextBlock.ForegroundProperty, "SubtleTextBrush");
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.MaxWidth = 120;
-
-        // 左：工具箱（垂直铺满）。
-        var left = new DockPanel
-        {
-            Margin = new Thickness(8, 6, 8, 8),
-        };
-        var leftHost = new Border
-        {
-            Width = 210,
-            BorderThickness = new Thickness(0, 0, 1, 0),
-            Child = left,
-        };
-        ThemeBrushes.Bind(leftHost, Border.BackgroundProperty, "PanelBrush");
-        ThemeBrushes.Bind(leftHost, Border.BorderBrushProperty, "SeparatorBrush");
-        var toolboxHeader = new TextBlock
-        {
-            Text = "工具箱",
-            FontSize = IdeMetrics.BodyFontSize,
-            FontWeight = FontWeight.SemiBold,
-            Margin = new Thickness(2, 0, 0, 6),
-        };
-        ThemeBrushes.Bind(toolboxHeader, TextBlock.ForegroundProperty, "TextBrush");
-        DockPanel.SetDock(toolboxHeader, Dock.Top);
-        left.Children.Add(toolboxHeader);
-        _toolboxSearch.Watermark = "搜索工具箱";
-        _toolboxSearch.FontSize = IdeMetrics.BodyFontSize;
-        _toolboxSearch.Height = IdeMetrics.CompactHeight;
-        _toolboxSearch.MinHeight = 0;
-        _toolboxSearch.Margin = new Thickness(0, 0, 0, 4);
-        _toolboxSearch.TextChanged += (_, _) => ApplyToolboxFilter();
-        DockPanel.SetDock(_toolboxSearch, Dock.Top);
-        left.Children.Add(_toolboxSearch);
-        _toolbox.DoubleTapped += (_, _) => AddSelectedTool();
-        _toolbox.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter) { AddSelectedTool(); e.Handled = true; }
-        };
-        left.Children.Add(_toolbox);
-        DockPanel.SetDock(leftHost, Dock.Left);
-        root.Children.Add(leftHost);
 
         // 窗体外观：标题栏 + 边框 + 客户区画布（VS 设计器里 Form 的样子）。
         var titleBar = new Grid { Height = 28, Background = new SolidColorBrush(Color.Parse("#3A3A3A")) };
@@ -540,9 +504,6 @@ public sealed class DesignerView : UserControl
             box.LostFocus += (_, _) => ApplyFormProperties();
         }
 
-        _toolbox.ItemContainerTheme = ListItemTheme;
-        _toolbox.ItemTemplate = new FuncDataTemplate<DesignToolboxEntry>((entry, _) => BuildToolboxRow(entry));
-
         // 检查器（属性/事件 + 文档大纲）只负责外观与搜索排序；数据/命令经事件回到设计器。
         _inspector.RefreshRequested += UpdatePropertyFields;
         _inspector.PropertyTabRequested += SetPropertyTab;
@@ -550,10 +511,6 @@ public sealed class DesignerView : UserControl
         _inspector.HierarchySelectionChanged += OnInspectorHierarchySelectionChanged;
         _inspector.HierarchyContextRequested += OnInspectorHierarchyContextRequested;
 
-        if (!string.IsNullOrWhiteSpace(designFilePath))
-            _filePath = designFilePath;
-        ReloadToolboxItems();
-        ApplyToolboxFilter();
         Refresh();
         // Ctrl+S 用隧道事件，避免焦点在属性文本框时被 TextBox 吞掉。
         AddHandler(KeyDownEvent, OnDesignerSaveKeyDown, RoutingStrategies.Tunnel);
@@ -734,97 +691,6 @@ public sealed class DesignerView : UserControl
         Foreground = ThemeBrushes.Brush("IdentifierBrush"),
         Margin = new Thickness(0, 8, 0, 2),
     };
-
-    private void ApplyToolboxFilter()
-    {
-        var query = _toolboxSearch.Text?.Trim() ?? "";
-        _toolboxFiltered = DesignToolbox.BuildRows(_toolboxItems, query, _collapsedToolboxCategories);
-        _toolbox.ItemsSource = _toolboxFiltered;
-        _toolbox.SelectedIndex = DesignToolbox.FirstSelectableIndex(_toolboxFiltered);
-    }
-
-    /// <summary>点击工具箱分组标题折叠/展开该分类。</summary>
-    private void ToggleToolboxCategory(string category)
-    {
-        DesignToolbox.ToggleCategory(_collapsedToolboxCategories, category);
-        ApplyToolboxFilter();
-    }
-
-    /// <summary>工具箱行：分组标题或 图标 + 英文类型名 + 中文名。</summary>
-    private Control BuildToolboxRow(DesignToolboxEntry entry)
-    {
-        if (entry.IsHeader)
-        {
-            var collapsed = _collapsedToolboxCategories.Contains(entry.Category);
-            var headText = new TextBlock
-            {
-                Text = (collapsed ? "▸ " : "▾ ") + entry.English + " (" + entry.Chinese + ")",
-                FontSize = IdeMetrics.CaptionFontSize,
-                FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            ThemeBrushes.Bind(headText, TextBlock.ForegroundProperty, "IdentifierBrush");
-            var head = new Border
-            {
-                Height = 24,
-                Padding = new Thickness(6, 0, 6, 0),
-                Child = headText,
-            };
-            ThemeBrushes.Bind(head, Border.BackgroundProperty, "PanelHeaderBrush");
-            head.PointerPressed += (_, e) =>
-            {
-                ToggleToolboxCategory(entry.Category);
-                e.Handled = true;
-            };
-            return head;
-        }
-
-        var grid = new Grid
-        {
-            Height = 24,
-            ColumnDefinitions = new ColumnDefinitions("24,*,Auto"),
-            Margin = new Thickness(10, 0, 8, 0),
-        };
-
-        var icon = DesignIcons.Create(entry.Kind);
-        icon.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        Grid.SetColumn(icon, 0);
-        grid.Children.Add(icon);
-
-        var english = new TextBlock
-        {
-            Text = entry.English,
-            FontSize = IdeMetrics.BodyFontSize,
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-        ThemeBrushes.Bind(english, TextBlock.ForegroundProperty, "TextBrush");
-        Grid.SetColumn(english, 1);
-        grid.Children.Add(english);
-
-        var chinese = new TextBlock
-        {
-            Text = entry.Chinese,
-            FontSize = IdeMetrics.CaptionFontSize,
-            Margin = new Thickness(8, 0, 0, 0),
-            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-        };
-        ThemeBrushes.Bind(chinese, TextBlock.ForegroundProperty, "SubtleTextBrush");
-        Grid.SetColumn(chinese, 2);
-        grid.Children.Add(chinese);
-
-        return grid;
-    }
-
-    private void AddSelectedTool()
-    {
-        var index = _toolbox.SelectedIndex;
-        if (index >= 0 && index < _toolboxFiltered.Count)
-        {
-            var entry = _toolboxFiltered[index];
-            if (entry.IsHeader) return;
-            Add(entry.Kind, entry.CustomType);
-        }
-    }
 
     private static Control MakeSeparator()
     {
@@ -2354,8 +2220,8 @@ public sealed class DesignerView : UserControl
         var codePath = CodeFilePath();
         var siblingCode = codePath != null && File.Exists(codePath) ? File.ReadAllText(codePath) : "";
         var isUserControl = UserControlSupport.IsUserControlSource(siblingCode);
-        ReloadToolboxItems();
-        var userControlNames = _toolboxItems
+        var toolboxEntries = LoadToolboxEntries();
+        var userControlNames = toolboxEntries
             .Where(t => t.Kind == DesignItemKind.UserControl && !string.IsNullOrEmpty(t.CustomType))
             .Select(t => t.CustomType!)
             .ToList();
@@ -4442,12 +4308,16 @@ public sealed class DesignerWindow : Window
         Background = ThemeBrushes.Brush("PanelBrush");
 
         var view = new DesignerView(designFilePath);
-        // 独立窗口复用与 IDE 主窗体相同的检查器：左设计器，右 300px 检查器。
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,300") };
-        Grid.SetColumn(view, 0);
-        grid.Children.Add(view);
-        Grid.SetColumn(view.Inspector, 1);
-        grid.Children.Add(view.Inspector);
-        Content = grid;
+        // 独立设计器窗口同样使用自研停靠外壳：中央画布固定，工具箱（左）与属性检查器（右）可拖动停靠/关闭。
+        var layout = new Docking.DockLayout(new[]
+        {
+            new Docking.DockItemDefinition("toolbox", "工具箱", Docking.DockSide.Left, 0, true, true),
+            new Docking.DockItemDefinition("properties", "属性", Docking.DockSide.Right, 0, true, true),
+        });
+        var dock = new Docking.DockHost(layout);
+        dock.Register("toolbox", view.Toolbox);
+        dock.Register("properties", view.Inspector);
+        dock.Center = view;
+        Content = dock;
     }
 }

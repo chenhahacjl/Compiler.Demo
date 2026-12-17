@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Cocoa.Build;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.IDE.Controls;
+using Cocoa.IDE.Docking;
 using Cocoa.IDE.Services;
 using Cocoa.IDE.ViewModels;
 using System.ComponentModel;
@@ -22,8 +23,41 @@ public partial class MainWindow : Window
     /// <summary>M6：启动参数（命令行传入的解决方案/文件路径），由 App 创建窗口前赋值。</summary>
     public static string[] StartupPaths { get; set; } = Array.Empty<string>();
 
+    /// <summary>R9.25：全部工具窗口定义（中央文档区固定不可停靠）。</summary>
+    private static readonly DockItemDefinition[] DockDefinitions =
+    {
+        new("explorer", "解决方案资源管理器", DockSide.Left, 0, true, true),
+        new("toolbox", "工具箱", DockSide.Left, 1),
+        new("properties", "属性", DockSide.Right, 0, true, true),
+        new("output", "输出", DockSide.Bottom, 0, true, true),
+        new("errors", "错误列表", DockSide.Bottom, 1),
+        new("locals", "局部变量", DockSide.Bottom, 2),
+        new("callstack", "调用栈", DockSide.Bottom, 3),
+        new("breakpoints", "断点", DockSide.Bottom, 4),
+        new("watch", "监视", DockSide.Bottom, 5),
+        new("bookmarks", "书签", DockSide.Bottom, 6),
+        new("search", "查找结果", DockSide.Bottom, 7),
+        new("immediate", "立即窗口", DockSide.Bottom, 8),
+        new("todo", "任务列表", DockSide.Bottom, 9),
+    };
+
+    /// <summary>旧底部页签索引 → 停靠工具窗口 id（ShowBottomTab 兼容映射）。</summary>
+    private static readonly string[] BottomDockIds =
+    {
+        "output", "errors", "locals", "callstack", "breakpoints",
+        "watch", "bookmarks", "search", "immediate", "todo",
+    };
+
     private bool _closingConfirmed;
-    private GridLength _propertiesColumnWidth = new(300);
+    private readonly DockLayout _dockModel;
+    private readonly DockHost _dock;
+    private readonly ContentControl _toolboxHost = new()
+    {
+        HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+        VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
+    };
+    private Control? _toolboxPlaceholder;
+    private bool _syncingDockMenu;
 
     /// <summary>当前活动标签对应的设计器（非设计器标签为 null）。</summary>
     private Design.DesignerView? _activeDesigner;
@@ -35,6 +69,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = new MainViewModel();
+
+        // R9.25：创建自研停靠外壳并恢复上次布局（工具窗口位置/显隐/活动页签/四侧尺寸）。
+        _dockModel = new DockLayout(DockDefinitions, SettingsService.Current.Settings.DockLayout);
+        _dock = new DockHost(_dockModel);
+        SetupDockShell();
 
         // 双击在隧道阶段拦截 PointerPressed(ClickCount=2)：窗体/设计器/源码行直接打开，
         // 不再传给 TreeViewItem 的默认双击展开。容器行继续用默认展开/折叠。
@@ -190,11 +229,23 @@ public partial class MainWindow : Window
         Pane.DesignerCodeNavigateRequested += OnDesignerCodeNavigate;
 
         // 右侧栏改为共享宿主：普通标签显示 IDE 属性/大纲，设计器标签切换为设计器检查器，
-        // 外层列宽、分隔条和主题外壳只有一份（不再隐藏列宽归零）。
+        // 外层列宽、分隔条和主题外壳只有一份（不再隐藏列宽归零）。R9.25 起由右侧停靠工具窗口承载。
         Pane.ActiveDesignerChanged += designer =>
         {
+            var hadDesigner = _activeDesigner != null;
             _activeDesigner = designer;
             ShowInspectorContent(designer);
+            UpdateToolboxHost(designer);
+            if (designer != null && !hadDesigner && _dockModel.IsVisible("toolbox") &&
+                _dockModel.ActiveItem(DockSide.Left)?.Id == "explorer")
+            {
+                _dockModel.Activate("toolbox");
+            }
+            else if (designer == null && hadDesigner && _dockModel.IsVisible("explorer") &&
+                     _dockModel.ActiveItem(DockSide.Left)?.Id == "toolbox")
+            {
+                _dockModel.Activate("explorer");
+            }
             ViewTabOrderItem.IsEnabled = designer != null;
             ViewTabOrderItem.IsChecked = designer?.IsTabOrderMode == true;
             if (_tabOrderDesigner != null && !ReferenceEquals(_tabOrderDesigner, designer))
@@ -308,12 +359,101 @@ public partial class MainWindow : Window
     }
 
     private void OnToggleExplorer(object? sender, RoutedEventArgs e)
+        => SetDockItemVisible("explorer", ViewExplorerItem.IsChecked == true);
+
+    private void OnToggleToolbox(object? sender, RoutedEventArgs e)
+        => SetDockItemVisible("toolbox", ViewToolboxItem.IsChecked == true);
+
+    private void OnResetDockLayout(object? sender, RoutedEventArgs e) => _dockModel.Reset();
+
+    private void SetDockItemVisible(string id, bool visible)
     {
-        var visible = ViewExplorerItem.IsChecked == true;
-        ExplorerPanel.IsVisible = visible;
-        ExplorerSplitter.IsVisible = visible;
-        MainContentGrid.ColumnDefinitions[0].Width = new GridLength(visible ? 280 : 0);
-        MainContentGrid.ColumnDefinitions[1].Width = new GridLength(visible ? 4 : 0);
+        if (_syncingDockMenu) return;
+        if (visible) _dockModel.Show(id);
+        else _dockModel.Hide(id);
+    }
+
+    /// <summary>R9.25：从 DockStash 移出 XAML 面板并注册为停靠工具窗口；中央 Pane 固定为文档区。</summary>
+    private void SetupDockShell()
+    {
+        DockStash.Children.Clear();
+
+        _toolboxPlaceholder = CreateToolboxPlaceholder();
+        _toolboxHost.Content = _toolboxPlaceholder;
+
+        _dock.Register("explorer", ExplorerPanel);
+        _dock.Register("toolbox", _toolboxHost);
+        _dock.Register("properties", PropertiesPanel);
+        _dock.Register("output", OutputPanel);
+        _dock.Register("errors", ErrorsPanel);
+        _dock.Register("locals", LocalsPanel);
+        _dock.Register("callstack", CallStackListBox);
+        _dock.Register("breakpoints", BreakpointsPanel);
+        _dock.Register("watch", WatchPanel);
+        _dock.Register("bookmarks", BookmarksPanel);
+        _dock.Register("search", SearchPanel);
+        _dock.Register("immediate", ImmediatePanel);
+        _dock.Register("todo", TodoPanel);
+        _dock.Center = Pane;
+        ShellHost.Children.Add(_dock);
+
+        _dockModel.Changed += OnDockLayoutChanged;
+        SyncDockMenuChecks();
+    }
+
+    private static Control CreateToolboxPlaceholder()
+    {
+        var text = new TextBlock
+        {
+            Text = "打开窗体设计器后，这里显示可添加的控件工具箱。\n也可以拖动“工具箱”页签停靠到其他侧，或关闭后从“视图”菜单重新打开。",
+            FontSize = IdeMetrics.BodyFontSize,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Avalonia.Thickness(12, 10),
+        };
+        ThemeBrushes.Bind(text, TextBlock.ForegroundProperty, "SubtleTextBrush");
+        return text;
+    }
+
+    private void UpdateToolboxHost(Design.DesignerView? designer)
+    {
+        if (designer != null)
+        {
+            if (!ReferenceEquals(_toolboxHost.Content, designer.Toolbox))
+                _toolboxHost.Content = designer.Toolbox;
+        }
+        else if (_toolboxPlaceholder != null && !ReferenceEquals(_toolboxHost.Content, _toolboxPlaceholder))
+        {
+            _toolboxHost.Content = _toolboxPlaceholder;
+        }
+    }
+
+    private void OnDockLayoutChanged()
+    {
+        SyncDockMenuChecks();
+        SaveDockLayout();
+    }
+
+    private void SyncDockMenuChecks()
+    {
+        _syncingDockMenu = true;
+        try
+        {
+            ViewExplorerItem.IsChecked = _dockModel.IsVisible("explorer");
+            ViewToolboxItem.IsChecked = _dockModel.IsVisible("toolbox");
+            ViewPropertiesItem.IsChecked = _dockModel.IsVisible("properties");
+            ViewOutputItem.IsChecked = _dockModel.IsVisible("output");
+            ViewErrorItem.IsChecked = _dockModel.IsVisible("errors");
+        }
+        finally
+        {
+            _syncingDockMenu = false;
+        }
+    }
+
+    private void SaveDockLayout()
+    {
+        SettingsService.Current.Settings.DockLayout = _dockModel.ToState();
+        SettingsService.Current.Save();
     }
 
     /// <summary>按活动标签切换共享右栏内容，保留外层面板列宽与显隐开关。</summary>
@@ -335,36 +475,13 @@ public partial class MainWindow : Window
     }
 
     private void OnToggleProperties(object? sender, RoutedEventArgs e)
-    {
-        var visible = ViewPropertiesItem.IsChecked == true;
-        if (!visible && MainContentGrid.ColumnDefinitions[4].Width.Value > 0)
-            _propertiesColumnWidth = MainContentGrid.ColumnDefinitions[4].Width;
-        PropertiesPanel.IsVisible = visible;
-        PropertiesSplitter.IsVisible = visible;
-        MainContentGrid.ColumnDefinitions[4].Width = visible
-            ? (_propertiesColumnWidth.Value > 0 ? _propertiesColumnWidth : new GridLength(300))
-            : new GridLength(0);
-        MainContentGrid.ColumnDefinitions[3].Width = new GridLength(visible ? 4 : 0);
-    }
+        => SetDockItemVisible("properties", ViewPropertiesItem.IsChecked == true);
 
     private void OnToggleErrors(object? sender, RoutedEventArgs e)
-    {
-        if (ViewErrorItem.IsChecked == true) BottomTabs.SelectedIndex = 1;
-        UpdateBottomVisibility();
-    }
+        => SetDockItemVisible("errors", ViewErrorItem.IsChecked == true);
 
     private void OnToggleOutput(object? sender, RoutedEventArgs e)
-    {
-        if (ViewOutputItem.IsChecked == true) BottomTabs.SelectedIndex = 0;
-        UpdateBottomVisibility();
-    }
-
-    private void UpdateBottomVisibility()
-    {
-        var visible = ViewErrorItem.IsChecked == true || ViewOutputItem.IsChecked == true;
-        BottomPanel.IsVisible = visible;
-        ShellGrid.RowDefinitions[1].Height = new GridLength(visible ? 180 : 0);
-    }
+        => SetDockItemVisible("output", ViewOutputItem.IsChecked == true);
 
     private async void OnProjectAddExistingFile(object? sender, RoutedEventArgs e)
     {
@@ -472,9 +589,8 @@ public partial class MainWindow : Window
 
     private void ShowBottomTab(int index)
     {
-        BottomPanel.IsVisible = true;
-        ShellGrid.RowDefinitions[1].Height = new GridLength(180);
-        BottomTabs.SelectedIndex = index;
+        if (index < 0 || index >= BottomDockIds.Length) return;
+        _dockModel.Show(BottomDockIds[index]);
     }
 
     private void OnShowBreakpointsPanel(object? sender, RoutedEventArgs e) => ShowBottomTab(4);
@@ -1907,6 +2023,7 @@ public partial class MainWindow : Window
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
+        SaveDockLayout();
         if (_closingConfirmed) return;
 
         // 覆盖所有窗口（主窗口 + 浮窗）的未保存标签：应用退出时浮窗 Closing 未必触发

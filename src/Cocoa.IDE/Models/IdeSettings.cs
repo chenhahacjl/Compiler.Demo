@@ -22,6 +22,9 @@ public sealed class IdeSettings
     public List<RecentEntry> RecentProjects { get; set; } = new();
 
     public List<RecentEntry> RecentFiles { get; set; } = new();
+
+    /// <summary>R9.25：自研停靠外壳布局（工具窗口所在侧/顺序/显隐/活动页签与四侧尺寸）。</summary>
+    public Docking.DockLayoutState DockLayout { get; set; } = new();
 }
 
 /// <summary>最近打开的解决方案/项目/文件（弹窗与「文件 → 最近」共用）。</summary>
