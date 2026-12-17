@@ -161,6 +161,7 @@ public sealed class DesignerView : UserControl
     private readonly HashSet<int> _tabOrderVisited = new();
     private int _tabOrderNext;
     private bool _tabOrderUndoPushed;
+    private Button? _smartTagButton;
     private readonly TextBlock _formTitle = new()
     {
         VerticalAlignment = VerticalAlignment.Center,
@@ -426,6 +427,30 @@ public sealed class DesignerView : UserControl
         _canvas.PointerMoved += OnCanvasPointerMoved;
         _canvas.PointerReleased += OnCanvasPointerReleased;
 
+        // R9.30：工具箱拖放到画布（整设计器作为放置目标，坐标换算到画布客户区）。
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnDesignerDragOver);
+        AddHandler(DragDrop.DropEvent, OnDesignerDrop);
+
+        // R9.30：智能标记按钮（选中控件右上角，打开停靠/锚定/居中/锁定/重置快捷菜单）。
+        _smartTagButton = new Button
+        {
+            Width = 18,
+            Height = 18,
+            MinHeight = 0,
+            Padding = new Thickness(0),
+            Content = "▾",
+            FontSize = 10,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(9),
+            Foreground = Brushes.White,
+            IsVisible = false,
+            Focusable = false,
+        };
+        ThemeBrushes.Bind(_smartTagButton, TemplatedControl.BackgroundProperty, "AccentBrush");
+        ToolTip.SetTip(_smartTagButton, "智能标记：停靠 / 锚定 / 居中 / 锁定 / 重置属性");
+        _smartTagButton.Click += (_, _) => ShowSmartTagMenu();
+
         // 画布列：顶部设计器工具栏，中间画布，底部缩放/状态条（不横跨工具箱与属性栏）。
         var center = new DockPanel();
 
@@ -512,6 +537,8 @@ public sealed class DesignerView : UserControl
         _propertyInspector.RefreshRequested += UpdatePropertyFields;
         _propertyInspector.PropertyTabRequested += SetPropertyTab;
         _propertyInspector.EventWizardRequested += OnInspectorEventWizardRequested;
+        _propertyInspector.ResetPropertyRequested += ResetSelectedProperty;
+        _propertyInspector.ResetAllRequested += ResetSelectedProperties;
         _outlineInspector.HierarchySelectionChanged += OnInspectorHierarchySelectionChanged;
         _outlineInspector.HierarchyContextRequested += OnInspectorHierarchyContextRequested;
 
@@ -857,14 +884,27 @@ public sealed class DesignerView : UserControl
         return panel;
     }
 
-    private void Add(DesignItemKind kind, string? customType = null)
+    private void Add(DesignItemKind kind, string? customType = null) => AddAt(kind, customType, null);
+
+    /// <summary>添加控件；dropPoint 非空时按落点决定父容器并居中放置（工具箱拖放）。</summary>
+    private void AddAt(DesignItemKind kind, string? customType, Point? dropPoint)
     {
         _history.Record(_doc);
         var hasTabOrder = _doc.HasExplicitTabOrder;
-        // 当前选中容器时新控件直接加入容器（VS 设计器行为）；否则放在窗体画布上。
-        var parent = _primary >= 0 && _primary < _doc.Count && _doc[_primary].IsContainer
-            ? _doc[_primary]
-            : null;
+        DesignItem? parent;
+        if (dropPoint is { } drop)
+        {
+            parent = DesignToolboxDrop.FindDropParent(_doc, drop.X, drop.Y,
+                c => IsItemVisibleInSelectedPage(c) && !DesignLayoutTools.SubtreeContainsLocked(_doc, c));
+        }
+        else
+        {
+            // 当前选中容器时新控件直接加入容器（VS 设计器行为）；否则放在窗体画布上。
+            parent = _primary >= 0 && _primary < _doc.Count && _doc[_primary].IsContainer
+                ? _doc[_primary]
+                : null;
+        }
+
         var item = _doc.AddItem(kind, parent, customType);
         if (parent is { Kind: DesignItemKind.TabControl })
             item.TabPageIndex = TabPageIndexFor(parent, parent.SelectedIndex);
@@ -873,10 +913,269 @@ public sealed class DesignerView : UserControl
             item.TabIndex = _doc.NextTabIndex();
             item.TabIndexSet = true;
         }
+        if (dropPoint is { } position)
+        {
+            var (left, top) = DesignToolboxDrop.ResolvePlacement(
+                _doc, parent, item.Width, item.Height, position.X, position.Y);
+            item.Left = left;
+            item.Top = top;
+        }
         _primary = _doc.IndexOf(item);
         _selection.Clear();
         _selection.Add(_primary);
+        _status.Text = dropPoint != null
+            ? $"已放置 {item.TypeName}（{item.Name}）"
+            : $"已添加 {item.TypeName}（{item.Name}）";
         Refresh();
+    }
+
+    // ─── R9.30：工具箱拖放 ───
+
+    private static bool TryGetToolboxDrag(IDataObject? data, out DesignItemKind kind, out string? customType)
+    {
+        kind = default;
+        customType = null;
+        if (data == null || !data.Contains(DataFormats.Text)) return false;
+        return DesignToolboxDrag.TryDecode(data.GetText(), out kind, out customType);
+    }
+
+    private void OnDesignerDragOver(object? sender, DragEventArgs e)
+    {
+        if (!TryGetToolboxDrag(e.Data, out _, out _))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        var p = e.GetPosition(_canvas);
+        if (p.X < 0 || p.Y < 0 || p.X > _doc.Width || p.Y > _doc.Height)
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+        e.DragEffects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void OnDesignerDrop(object? sender, DragEventArgs e)
+    {
+        if (!TryGetToolboxDrag(e.Data, out var kind, out var customType)) return;
+        var p = e.GetPosition(_canvas);
+        if (p.X < 0 || p.Y < 0 || p.X > _doc.Width || p.Y > _doc.Height) return;
+        AddAt(kind, customType, p);
+        e.Handled = true;
+    }
+
+    // ─── R9.30：智能标记 ───
+
+    /// <summary>把智能标记按钮定位到主选控件右上角（无选中/ Tab 顺序模式隐藏）。</summary>
+    private void PositionSmartTag()
+    {
+        if (_smartTagButton == null) return;
+        if (_tabOrderMode || _primary < 0 || _primary >= _doc.Count)
+        {
+            _smartTagButton.IsVisible = false;
+            return;
+        }
+        var rect = DisplayRect(_primary);
+        var x = Math.Clamp(rect.X + rect.W + 4, 0, Math.Max(0, _doc.Width - 20));
+        var y = Math.Clamp(rect.Y, 0, Math.Max(0, _doc.Height - 20));
+        Canvas.SetLeft(_smartTagButton, x);
+        Canvas.SetTop(_smartTagButton, y);
+        _smartTagButton.IsVisible = true;
+    }
+
+    private void ShowSmartTagMenu()
+    {
+        if (_primary < 0 || _primary >= _doc.Count || _smartTagButton == null) return;
+        var item = _doc[_primary];
+        var actions = DesignSmartTagCatalog.Build(item);
+        var menu = new ContextMenu();
+
+        var dockActions = actions.Where(a => a.Group == "Dock").ToList();
+        if (dockActions.Count > 0)
+        {
+            var dockMenu = new MenuItem { Header = "停靠 (Dock)" };
+            ToolTip.SetTip(dockMenu, "选择控件在父容器中的停靠方式");
+            foreach (var action in dockActions)
+            {
+                var captured = action;
+                var mi = new MenuItem { Header = (captured.IsChecked ? "✓ " : "") + captured.Label };
+                ToolTip.SetTip(mi, captured.Description);
+                mi.Click += (_, _) => ExecuteSmartTagAction(captured);
+                dockMenu.Items.Add(mi);
+            }
+            menu.Items.Add(dockMenu);
+        }
+
+        var anchorActions = actions.Where(a => a.Group == "Anchor").ToList();
+        if (anchorActions.Count > 0)
+        {
+            var anchorMenu = new MenuItem { Header = "锚定 (Anchor)" };
+            ToolTip.SetTip(anchorMenu, "选择容器尺寸变化时的锚定边");
+            foreach (var action in anchorActions)
+            {
+                var captured = action;
+                var mi = new MenuItem { Header = (captured.IsChecked ? "✓ " : "") + captured.Label };
+                ToolTip.SetTip(mi, captured.Description);
+                mi.Click += (_, _) => ExecuteSmartTagAction(captured);
+                anchorMenu.Items.Add(mi);
+            }
+            menu.Items.Add(anchorMenu);
+        }
+
+        string? lastGroup = null;
+        foreach (var action in actions.Where(a => a.Group is not ("Dock" or "Anchor")))
+        {
+            if (lastGroup != null && !string.Equals(lastGroup, action.Group, StringComparison.Ordinal))
+                menu.Items.Add(new Separator());
+            var captured = action;
+            var mi = new MenuItem { Header = (captured.IsChecked ? "✓ " : "") + captured.Label };
+            ToolTip.SetTip(mi, captured.Description);
+            mi.Click += (_, _) => ExecuteSmartTagAction(captured);
+            menu.Items.Add(mi);
+            lastGroup = captured.Group;
+        }
+
+        menu.Open(_smartTagButton);
+    }
+
+    private void ExecuteSmartTagAction(DesignSmartTagDescriptor action)
+    {
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        switch (action.Kind)
+        {
+            case DesignSmartTagActionKind.SetDock:
+                MutateSelectedItem(item => item.Dock = (DesignDockStyle)action.Value,
+                    $"已设置 Dock = {(DesignDockStyle)action.Value}");
+                break;
+            case DesignSmartTagActionKind.SetAnchor:
+                MutateSelectedItem(item => item.Anchor = action.Value, $"已设置 Anchor = {action.Value}");
+                break;
+            case DesignSmartTagActionKind.BringToFront:
+                MoveSelectionOrder(true);
+                break;
+            case DesignSmartTagActionKind.SendToBack:
+                MoveSelectionOrder(false);
+                break;
+            case DesignSmartTagActionKind.ToggleLock:
+                SetSelectionLocked(!_doc[_primary].IsLocked);
+                break;
+            case DesignSmartTagActionKind.CenterInParent:
+                CenterSelectedInParent();
+                break;
+            case DesignSmartTagActionKind.ResetLayout:
+                MutateSelectedItem(item => DesignPropertyReset.ResetLayoutProperties(_doc, item),
+                    "已重置布局属性");
+                break;
+            case DesignSmartTagActionKind.ResetAppearance:
+                MutateSelectedItem(item => DesignPropertyReset.ResetAppearanceProperties(_doc, item),
+                    "已重置外观属性");
+                break;
+            case DesignSmartTagActionKind.ResetAllProperties:
+                ResetSelectedProperties();
+                break;
+        }
+    }
+
+    private void MutateSelectedItem(Action<DesignItem> mutate, string statusText)
+    {
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        var before = _doc.Clone();
+        var item = _doc[_primary];
+        mutate(item);
+        if (CommitHistoryIfChanged(before))
+        {
+            _status.Text = statusText;
+            Refresh();
+        }
+        else
+        {
+            UpdatePropertyFields();
+        }
+    }
+
+    private void CenterSelectedInParent()
+    {
+        if (_primary < 0 || _primary >= _doc.Count) return;
+        var item = _doc[_primary];
+        if (item.IsLocked)
+        {
+            _status.Text = "控件已锁定，无法居中";
+            return;
+        }
+        var before = _doc.Clone();
+        double areaX = 0, areaY = 0, areaWidth = _doc.Width, areaHeight = _doc.Height;
+        if (item.Parent != null)
+        {
+            var origin = item.Parent.ContentOrigin;
+            areaX = origin.X;
+            areaY = origin.Y;
+            areaWidth = Math.Max(0, item.Parent.Width - (origin.X - item.Parent.Left));
+            areaHeight = Math.Max(0, item.Parent.Height - (origin.Y - item.Parent.Top));
+        }
+        else if (_doc.Padding > 0)
+        {
+            areaX = areaY = _doc.Padding;
+            areaWidth = Math.Max(0, _doc.Width - _doc.Padding * 2);
+            areaHeight = Math.Max(0, _doc.Height - _doc.Padding * 2);
+        }
+        var (x, y) = DesignSmartTagCatalog.CenterPosition(areaX, areaY, areaWidth, areaHeight, item.Width, item.Height);
+        item.Dock = DesignDockStyle.None;
+        item.Left = x;
+        item.Top = y;
+        if (CommitHistoryIfChanged(before))
+        {
+            _status.Text = "已在父容器中居中";
+            Refresh();
+        }
+        else
+        {
+            UpdatePropertyFields();
+        }
+    }
+
+    // ─── R9.30：属性重置 ───
+
+    private void ResetSelectedProperty(string propertyName)
+    {
+        var before = _doc.Clone();
+        var recognized = _primary >= 0 && _primary < _doc.Count
+            ? DesignPropertyReset.ResetItemProperty(_doc, _doc[_primary], propertyName)
+            : DesignPropertyReset.ResetFormProperty(_doc, propertyName);
+        if (!recognized)
+        {
+            _status.Text = $"属性 {propertyName} 不支持重置";
+            return;
+        }
+        if (CommitHistoryIfChanged(before))
+        {
+            _status.Text = $"已重置属性 {propertyName}";
+            Refresh();
+        }
+        else
+        {
+            UpdatePropertyFields();
+            _status.Text = $"{propertyName} 已是默认值";
+        }
+    }
+
+    private void ResetSelectedProperties()
+    {
+        var before = _doc.Clone();
+        if (_primary >= 0 && _primary < _doc.Count)
+            DesignPropertyReset.ResetAllItemProperties(_doc, _doc[_primary]);
+        else
+            DesignPropertyReset.ResetAllFormProperties(_doc);
+        if (CommitHistoryIfChanged(before))
+        {
+            _status.Text = "已重置全部属性";
+            Refresh();
+        }
+        else
+        {
+            UpdatePropertyFields();
+            _status.Text = "属性已是默认值";
+        }
     }
 
     private void DeleteSelected()
@@ -2302,6 +2601,12 @@ public sealed class DesignerView : UserControl
             _borders.Add(preview);
         }
 
+        if (_smartTagButton != null)
+        {
+            _canvas.Children.Add(_smartTagButton);
+            _smartTagButton.ZIndex = 1000;
+        }
+
         UpdateHandles();
 
         var rows = new List<DesignerOutlineRow>
@@ -2634,7 +2939,9 @@ public sealed class DesignerView : UserControl
                 : "窗体根节点：可直接改标题和客户区尺寸，拖四周白色手柄也可缩放窗体。";
         _propertyInspector.ShowContent(
             header,
-            rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
+            rows.Select(r => new DesignerInspectorRow(
+                r.Name, r.Editor, r.Description,
+                CanReset: r.Name is not ("(Name)" or "Parent"))).ToList(),
             description,
             "未找到匹配的属性；清空搜索框可恢复显示全部属性。",
             events: false);
@@ -2758,7 +3065,8 @@ public sealed class DesignerView : UserControl
 
         _propertyInspector.ShowContent(
             header,
-            rows.Select(r => new DesignerInspectorRow(r.Name, r.Editor, r.Description)).ToList(),
+            rows.Select(r => new DesignerInspectorRow(
+                r.Name, r.Editor, r.Description, CanReset: false)).ToList(),
             description,
             description,
             events: true);
@@ -3926,6 +4234,7 @@ public sealed class DesignerView : UserControl
                 _formSelectionRect.IsVisible = false;
             foreach (var handle in _formHandles)
                 handle.IsVisible = false;
+            PositionSmartTag();
             return;
         }
 
@@ -3951,6 +4260,7 @@ public sealed class DesignerView : UserControl
         }
 
         UpdateFormHandles();
+        PositionSmartTag();
     }
 
     private void PositionHandleSet(int index)

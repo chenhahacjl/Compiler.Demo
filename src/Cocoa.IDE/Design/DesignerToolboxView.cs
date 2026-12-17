@@ -29,6 +29,8 @@ public sealed class DesignerToolboxView : UserControl
     private readonly List<DesignToolboxEntry> _items = new();
     private List<DesignToolboxEntry> _filtered = new();
     private readonly HashSet<string> _collapsedCategories = new(StringComparer.Ordinal);
+    private DesignToolboxEntry? _dragEntry;
+    private Point _dragStart;
 
     /// <summary>双击/回车添加工具箱条目（分组标题由本视图忽略，不触发）。</summary>
     public event Action<DesignToolboxEntry>? AddRequested;
@@ -187,6 +189,34 @@ public sealed class DesignerToolboxView : UserControl
         ThemeBrushes.Bind(chinese, TextBlock.ForegroundProperty, "SubtleTextBrush");
         Grid.SetColumn(chinese, 2);
         grid.Children.Add(chinese);
+
+        // R9.30：拖拽工具箱项到设计器画布（文本前缀负载，由 DesignerView 的 Drop 处理）。
+        ToolTip.SetTip(grid, "双击添加，或拖到画布放置");
+        grid.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed)
+            {
+                _dragEntry = entry;
+                _dragStart = e.GetPosition(this);
+            }
+        };
+        grid.PointerMoved += (_, e) =>
+        {
+            if (_dragEntry == null) return;
+            var pos = e.GetPosition(this);
+            if (Math.Abs(pos.X - _dragStart.X) < 6 && Math.Abs(pos.Y - _dragStart.Y) < 6) return;
+            if (!e.GetCurrentPoint(grid).Properties.IsLeftButtonPressed)
+            {
+                _dragEntry = null;
+                return;
+            }
+            var dragged = _dragEntry;
+            _dragEntry = null;
+            var data = new DataObject();
+            data.Set(DataFormats.Text, DesignToolboxDrag.Encode(dragged.Kind, dragged.CustomType));
+            _ = DragDrop.DoDragDrop(e, data, DragDropEffects.Copy);
+        };
+        grid.PointerReleased += (_, _) => _dragEntry = null;
         return grid;
     }
 

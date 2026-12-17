@@ -9,8 +9,8 @@ using Cocoa.IDE;
 
 namespace Cocoa.IDE.Design;
 
-/// <summary>设计器属性/事件网格中的一行：名称 + 编辑器控件 + 悬停说明。</summary>
-public sealed record DesignerInspectorRow(string Name, Control Editor, string Description);
+/// <summary>设计器属性/事件网格中的一行：名称 + 编辑器控件 + 悬停说明（CanReset=false 时不显示重置按钮）。</summary>
+public sealed record DesignerInspectorRow(string Name, Control Editor, string Description, bool CanReset = true);
 
 /// <summary>
 /// 设计器“属性”工具窗口：属性/事件网格 + 搜索/排序/悬停说明。
@@ -33,6 +33,12 @@ public partial class DesignerPropertyView : UserControl
     /// <summary>点击“绑定向导…”按钮。</summary>
     public event Action? EventWizardRequested;
 
+    /// <summary>R9.30：点击属性行重置按钮（参数为属性名）。</summary>
+    public event Action<string>? ResetPropertyRequested;
+
+    /// <summary>R9.30：点击“重置全部属性”按钮。</summary>
+    public event Action? ResetAllRequested;
+
     public bool ShowEvents => _showEvents;
 
     public DesignPropertySortMode SortMode => _sortMode;
@@ -50,6 +56,7 @@ public partial class DesignerPropertyView : UserControl
             RenderRows();
         };
         RefreshButton.Click += (_, _) => RefreshRequested?.Invoke();
+        ResetAllButton.Click += (_, _) => ResetAllRequested?.Invoke();
         WizardButton.Click += (_, _) => EventWizardRequested?.Invoke();
 
         PropertiesTab.PointerPressed += (_, e) => RequestTab(false, e);
@@ -146,6 +153,7 @@ public partial class DesignerPropertyView : UserControl
             {
                 new ColumnDefinition(100, GridUnitType.Pixel),
                 new ColumnDefinition(1, GridUnitType.Star),
+                new ColumnDefinition(22, GridUnitType.Pixel),
             },
         };
 
@@ -155,6 +163,19 @@ public partial class DesignerPropertyView : UserControl
         row.Editor.MinHeight = 24;
         grid.Children.Add(label);
         grid.Children.Add(row.Editor);
+
+        var reset = new Button
+        {
+            Content = "↺",
+            IsVisible = row.CanReset && !_showEvents,
+            Focusable = false,
+        };
+        reset.Classes.Add("propReset");
+        ToolTip.SetTip(reset, "重置为默认值");
+        reset.SetValue(Grid.ColumnProperty, 2);
+        reset.Click += (_, _) => ResetPropertyRequested?.Invoke(row.Name);
+        grid.Children.Add(reset);
+
         border.Child = grid;
 
         border.PointerEntered += (_, _) => PropDescription.Text = row.Description;

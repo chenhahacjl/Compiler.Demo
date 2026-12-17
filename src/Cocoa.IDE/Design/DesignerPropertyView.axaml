@@ -77,6 +77,25 @@
         <Style Selector="Button.headerTool:pointerover">
             <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
         </Style>
+        <!-- 属性行重置按钮（R9.30） -->
+        <Style Selector="Button.propReset">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FocusAdorner" Value="{x:Null}" />
+        </Style>
+        <Style Selector="Button.propReset:pointerover">
+            <Setter Property="Background" Value="{DynamicResource InspectorRowHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
     </UserControl.Styles>
 
     <Border Background="{DynamicResource PanelBrush}"
@@ -104,6 +123,12 @@
                                        Foreground="{DynamicResource IdentifierBrush}"
                                        VerticalAlignment="Center" />
                         </Button>
+                        <Button x:Name="ResetAllButton"
+                                Classes="headerTool"
+                                Width="24"
+                                Content="↺"
+                                FontSize="13"
+                                ToolTip.Tip="重置全部属性为默认值" />
                         <Button x:Name="RefreshButton"
                                 Classes="headerTool"
                                 Width="24"
