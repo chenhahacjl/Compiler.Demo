@@ -1,0 +1,19 @@
+//  _______  __   __  ___  ___      _______           _______  _______ 
+// |    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|
+// |   |    |       ||   ||   |    |   |___          |   |__|||   |___ 
+// |   |    | || || ||   ||   |    |    ___|         |___    || __    |
+// |   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |
+// |_______||_|   |_||___||_______||_______||_______||_______||_______|
+
+using System
+using System.UI
+using System.UI.Controls
+
+// 窗口业务逻辑代码；界面布局在 MainWindow.Design.co 中由窗体设计器维护。
+public partial class MainWindow extends Window
+{
+    public constructor()
+    {
+        InitializeComponent()
+    }
+}

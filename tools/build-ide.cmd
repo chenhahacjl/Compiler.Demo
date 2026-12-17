@@ -26,6 +26,8 @@ REM 2) SDK: copy System*.coa into .\SDK (dotnet shared-framework layout)
 set "SDK=%OUT%\SDK"
 if not exist "%SDK%" mkdir "%SDK%"
 if exist "%SDK_SRC%" copy /y "%SDK_SRC%\*.coa" "%SDK%\" >nul
+if exist "%OUT%\System.UI.coa" copy /y "%OUT%\System.UI.coa" "%SDK%\" >nul
+if exist "%OUT%\System.UI.Skia.coa" copy /y "%OUT%\System.UI.Skia.coa" "%SDK%\" >nul
 
 echo.
 echo === IDE 发布完成: %OUT% ===

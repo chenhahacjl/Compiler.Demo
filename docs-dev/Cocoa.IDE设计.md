@@ -199,7 +199,7 @@ MainWindow 启动
 | **M1 IDE 骨架** | 五区布局主窗口；多标签编辑器（着色/行号/折叠/括号匹配/Ctrl+F）；打开 `.co/.cs/.coproj/.cosln` | `SyntaxTree.Parse` | ✅ 已落地（审计清单见 §5.4） |
 | **M1.1 编辑器接线** | EditorView 实际嵌入中央区；VM↔编辑器双向同步（Text/Caret）；标签点击激活+高亮+关闭按钮；状态栏 Ln/Col/Language 联动；B1-B5 修复 | AvaloniaEdit 事件桥接 | ✅ 已落地（B1-B5/D2-D4/D7 关闭） |
 | **M2 项目系统** | 解决方案树改走 `Cocoa.Build`（`CocoaSolutionFile`/`CocoaProjectFile`/`Glob`），删手写解析（D1） | `Cocoa.Build` | ✅ 已落地（D1 关闭） |
-| **M2b 新建项目向导** | **VS2022 两步式向导**（模板选择 → 名称/位置/解决方案名/目标框架）；统一生成 `.cosln` + 项目子目录；空白解决方案模板；位置自动创建 | `Cocoa.Build` + 模板 XML | ✅ 已落地（§8.1）；**M2c 升级为「类别 → 参数」多级**：第 1 步选类别（Console/Library/Cocoa Assembly/BlankSolution），第 2 步选语言（Cocoa/C#）、后端（托管/原生）及名称/位置/解决方案/目标框架 |
+| **M2b 新建项目向导** | **VS2022 两步式向导**（模板选择 → 名称/位置/解决方案名/目标框架）；统一生成 `.cosln` + 项目子目录；空白解决方案模板；位置自动创建 | `Cocoa.Build` + 模板 XML | ✅ 已落地（§8.1）；**M2c 升级为「类别 → 参数」多级**：第 1 步选类别（Console/UI/Library/Cocoa Assembly/BlankSolution；R9.34 增加 UI 界面应用模板），第 2 步选语言（Cocoa/C#）、后端（托管/原生）及名称/位置/解决方案/目标框架 |
 | **M3 实时诊断** | 防抖重解析管线；错误列表（过滤、双击定位，改 ObservableCollection + 全量筛选 D6）；编辑器波浪线 | `SemanticModel.GetDiagnostics` | ✅ 已落地（D6 关闭） |
 | **M4 构建运行** | F6 构建项目/解决方案；F5 运行产物；输出窗口；增量指示；清理 | `ProjectBuilder`/`SolutionBuilder`/`BuildCache` | ✅ 已落地（D5 关闭；A7 已修） |
 | **M5 语义服务** | Ctrl+Space 补全；Hover 显示签名；F12 跳转定义 | `SemanticModel`、`Compilation.GetSemanticModel`、`BoundScope` | ✅ 基础落地；**M5c 升级为 VS 式语境补全**（输入即触发 / 类型位置仅类型 / 成员-命名空间-声明名-语句表达式语境过滤 / 片段，提交 `M5c`）；**M5d 补全纳入形参与局部变量**；**M5e 按当前状态相关性排序**（局部/形参>成员>函数>类型>关键字，短名/大小写一致更优） |

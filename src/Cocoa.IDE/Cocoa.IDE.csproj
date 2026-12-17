@@ -4,4 +4,10 @@
 		<None Include="..\Cocoa.Cs\libs\System.Core.coa" Link="System.Core.coa" CopyToOutputDirectory="PreserveNewest" />
 		<None Include="..\Cocoa.Cs\libs\System.Collections.Immutable.coa" Link="System.Collections.Immutable.coa" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
+	<ItemGroup>
+		<!-- 界面项目模板：随 IDE 输出部署保留式 UI 库、Skia 垫片与 .coa 引用库。 -->
+		<None Include="..\Cocoa.UI.Skia\native\win-x64\libCocoaUISkia.dll" Link="libCocoaUISkia.dll" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\Cocoa.UI\bin\Debug\System.UI.coa" Link="System.UI.coa" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Cocoa.UI\bin\Debug\System.UI.coa')" />
+		<None Include="..\Cocoa.UI.Skia\bin\Debug\System.UI.Skia.coa" Link="System.UI.Skia.coa" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Cocoa.UI.Skia\bin\Debug\System.UI.Skia.coa')" />
+	</ItemGroup>
 </Project>

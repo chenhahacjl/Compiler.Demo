@@ -17,7 +17,7 @@ public sealed class NewProjectDialog : Window
         { "net48", "net9.0", "net8.0", "net6.0", "netcoreapp3.1" };
 
     private static readonly string[] CategoryOrder =
-        { "Console", "Library", "Cocoa Assembly", "Solution" };
+        { "Console", "UI", "Library", "Cocoa Assembly", "Solution" };
 
     private static readonly string[] BackendLabels = { "托管 (Managed)", "原生 (Native)" };
 

@@ -1,0 +1,41 @@
+//  _______  __   __  ___  ___      _______           _______  _______ 
+// |    ___||  |_|  ||   ||   |    |    ___|         |    __ ||    ___|
+// |   |    |       ||   ||   |    |   |___          |   |__|||   |___ 
+// |   |    | || || ||   ||   |    |    ___|         |___    || __    |
+// |   |___ | ||_|| ||   ||   |___ |   |___  _______  ___|   |||__|   |
+// |_______||_|   |_||___||_______||_______||_______||_______||_______|
+
+using System
+using System.UI
+using System.UI.Controls
+
+// 此文件由设计器生成；MainWindow.Design.co —— 勿手改，业务代码写入 MainWindow.co。
+
+public partial class MainWindow
+{
+    private field _titleText: TextBlock
+
+    private function InitializeComponent(): void
+    {
+        SuspendLayout()
+
+        Title = "{{Name}}"
+        Width = 800
+        Height = 600
+        Padding = f32(0.0)
+
+        var canvas = new Canvas()
+        Content = canvas
+
+        _titleText = new TextBlock()
+        _titleText.Name = "_titleText"
+        _titleText.Left = f32(24.0)
+        _titleText.Top = f32(24.0)
+        _titleText.Width = f32(360.0)
+        _titleText.Height = f32(24.0)
+        _titleText.Text = "Hello from {{Name}}!"
+        canvas.Children.Add(_titleText)
+
+        ResumeLayout()
+    }
+}

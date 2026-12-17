@@ -127,6 +127,8 @@ public static class NewProjectService
     private static void ApplyBackend(string projectPath, string? backend)
     {
         if (string.IsNullOrEmpty(backend)) return;
+        // "Managed" 是新建项目向导的默认托管选项：保持省略 <Backend>，由 TargetFramework 推断 managed-fx/managed-net。
+        if (string.Equals(backend, "Managed", StringComparison.OrdinalIgnoreCase)) return;
         ProjectFileService.UpdateProperties(
             projectPath,
             new Dictionary<string, string?> { ["Backend"] = backend },
@@ -157,21 +159,37 @@ public static class NewProjectService
         }
         else
         {
-            // 兜底：内嵌模板内容
-            var (coproj, sourceFileName, source) = BuildTemplateFallback(spec.Key, name, dotnetRuntime);
-            var projectPath = Path.Combine(targetDir, name + ".coproj");
-            if (!File.Exists(projectPath))
+            if (spec.Key == "ui")
             {
-                File.WriteAllText(projectPath, coproj);
-                created.Add(projectPath);
+                foreach (var (targetName, content) in BuildUiFallbackFiles(name, dotnetRuntime))
+                {
+                    var destPath = Path.Combine(targetDir, targetName);
+                    if (File.Exists(destPath)) continue;
+                    File.WriteAllText(destPath, content);
+                    created.Add(destPath);
+                }
             }
-            var sourcePath = Path.Combine(targetDir, sourceFileName);
-            if (!File.Exists(sourcePath))
+            else
             {
-                File.WriteAllText(sourcePath, source);
-                created.Add(sourcePath);
+                // 兜底：内嵌模板内容
+                var (coproj, sourceFileName, source) = BuildTemplateFallback(spec.Key, name, dotnetRuntime);
+                var projectPath = Path.Combine(targetDir, name + ".coproj");
+                if (!File.Exists(projectPath))
+                {
+                    File.WriteAllText(projectPath, coproj);
+                    created.Add(projectPath);
+                }
+                var sourcePath = Path.Combine(targetDir, sourceFileName);
+                if (!File.Exists(sourcePath))
+                {
+                    File.WriteAllText(sourcePath, source);
+                    created.Add(sourcePath);
+                }
             }
         }
+
+        if (spec.Key == "ui")
+            CopyUiRuntimeAssets(targetDir);
 
         return created;
     }
@@ -250,6 +268,13 @@ public static class NewProjectService
             new FileMapping("main.co", "main.co"),
             new FileMapping("Project.coproj", "{Name}.coproj"),
         }, Order: 2, Category: "Console", Language: "Cocoa"),
+        new TemplateSpec("ui", "UI Cocoa", "界面应用：保留式 UI（System.UI / System.UI.Skia），含 MainWindow 与设计器文件", null, new[]
+        {
+            new FileMapping("Program.co", "Program.co"),
+            new FileMapping("MainWindow.co", "MainWindow.co"),
+            new FileMapping("MainWindow.Design.co", "MainWindow.Design.co"),
+            new FileMapping("Project.coproj", "{Name}.coproj"),
+        }, Order: 4, Category: "UI", Language: "Cocoa"),
         new TemplateSpec("solution", "BlankSolution", "空白解决方案：仅创建 .cosln（无项目）", "Solution", Array.Empty<FileMapping>(), Order: 3, Category: "Solution", Language: "Any"),
         new TemplateSpec("cocoa", "Cocoa Assembly", "Cocoa 程序集库：.coa 输出、.co 源码", null, new[]
         {
@@ -340,6 +365,149 @@ namespace {name}
 }}
 "));
         }
+    }
+
+    private static IReadOnlyList<(string Target, string Content)> BuildUiFallbackFiles(
+        string name, string? dotnetRuntime)
+    {
+        var tfm = dotnetRuntime ?? "net48";
+        var program = WithHeader(
+            "using System\n" +
+            "using System.UI\n" +
+            "using System.UI.Skia\n" +
+            "\n" +
+            "// Cocoa UI 应用入口：Skia 后端启动保留式窗口（RetainedSkiaHost.Run）。\n" +
+            "function Main(): i32\n" +
+            "{\n" +
+            "    return RetainedSkiaHost.Run(new MainWindow())\n" +
+            "}\n");
+        var window = WithHeader(
+            "using System\n" +
+            "using System.UI\n" +
+            "using System.UI.Controls\n" +
+            "\n" +
+            "// 窗口业务逻辑代码；界面布局在 MainWindow.Design.co 中由窗体设计器维护。\n" +
+            "public partial class MainWindow extends Window\n" +
+            "{\n" +
+            "    public constructor()\n" +
+            "    {\n" +
+            "        InitializeComponent()\n" +
+            "    }\n" +
+            "}\n");
+        var design = WithHeader(
+            "using System\n" +
+            "using System.UI\n" +
+            "using System.UI.Controls\n" +
+            "\n" +
+            "// 此文件由设计器生成；MainWindow.Design.co —— 勿手改，业务代码写入 MainWindow.co。\n" +
+            "\n" +
+            "public partial class MainWindow\n" +
+            "{\n" +
+            "    private field _titleText: TextBlock\n" +
+            "\n" +
+            "    private function InitializeComponent(): void\n" +
+            "    {\n" +
+            "        SuspendLayout()\n" +
+            "\n" +
+            "        Title = \"" + name + "\"\n" +
+            "        Width = 800\n" +
+            "        Height = 600\n" +
+            "        Padding = f32(0.0)\n" +
+            "\n" +
+            "        var canvas = new Canvas()\n" +
+            "        Content = canvas\n" +
+            "\n" +
+            "        _titleText = new TextBlock()\n" +
+            "        _titleText.Name = \"_titleText\"\n" +
+            "        _titleText.Left = f32(24.0)\n" +
+            "        _titleText.Top = f32(24.0)\n" +
+            "        _titleText.Width = f32(360.0)\n" +
+            "        _titleText.Height = f32(24.0)\n" +
+            "        _titleText.Text = \"Hello from " + name + "!\"\n" +
+            "        canvas.Children.Add(_titleText)\n" +
+            "\n" +
+            "        ResumeLayout()\n" +
+            "    }\n" +
+            "}\n");
+        return new[]
+        {
+            ("Program.co", program),
+            ("MainWindow.co", window),
+            ("MainWindow.Design.co", design),
+            (name + ".coproj", BuildUiCoprojFallback(name, tfm)),
+        };
+    }
+
+    private static string BuildUiCoprojFallback(string name, string tfm)
+    {
+        return $@"<Project Version=""1"">
+  <PropertyGroup Label=""Language"">
+    <Language>Cocoa</Language>
+  </PropertyGroup>
+  <PropertyGroup Label=""Assembly"">
+    <AssemblyName>{name}</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Label=""Target"">
+    <Platform>anycpu</Platform>
+    <TargetFramework>{tfm}</TargetFramework>
+    <TargetOS>Windows</TargetOS>
+  </PropertyGroup>
+  <PropertyGroup Label=""Output"">
+    <OutputType>Executable</OutputType>
+    <Subsystem>Windows</Subsystem>
+  </PropertyGroup>
+  <PropertyGroup Label=""Build"">
+  </PropertyGroup>
+  <ItemGroup>
+    <Source Include=""*.co"" />
+    <Reference Include=""System.UI"" />
+    <Reference Include=""System.UI.Skia"" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include=""libCocoaUISkia.dll"" CopyToOutput=""true"" />
+    <Content Include=""libSkiaSharp.dll"" CopyToOutput=""true"" />
+  </ItemGroup>
+</Project>
+";
+    }
+
+    private static readonly string[] UiRuntimeAssets = { "libCocoaUISkia.dll", "libSkiaSharp.dll" };
+
+    private static void CopyUiRuntimeAssets(string targetDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var fileName in UiRuntimeAssets)
+            {
+                var dest = Path.Combine(targetDir, fileName);
+                if (File.Exists(dest)) continue;
+                var source = FindUiRuntimeAsset(fileName);
+                if (source != null)
+                    File.Copy(source, dest, overwrite: false);
+            }
+        }
+        catch
+        {
+            // 运行时文件复制失败不阻断项目创建；构建/部署时仍可按 SDK 位置补齐。
+        }
+    }
+
+    private static string? FindUiRuntimeAsset(string fileName)
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var candidates = new List<string>
+        {
+            Path.Combine(baseDir, fileName),
+            Path.Combine(baseDir, "runtimes", "win-x64", "native", fileName),
+            Path.Combine(baseDir, "SDK", fileName),
+        };
+        var current = new DirectoryInfo(baseDir);
+        for (var depth = 0; depth < 10 && current != null; depth++, current = current.Parent)
+            candidates.Add(Path.Combine(current.FullName, "src", "Cocoa.UI.Skia", "native", "win-x64", fileName));
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate)) return candidate;
+        return null;
     }
 
     private static string BuildCoprojFallback(string name, string outputType, string tfm)

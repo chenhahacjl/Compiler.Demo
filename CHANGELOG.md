@@ -10,6 +10,11 @@
 
 ## 未发布（2026-12-17）
 
+### IDE 新建项目新增界面（UI Cocoa）模板 🪟
+- **模板文件与注册**：`src\Cocoa.IDE\Templates\ui` 新增 `template.xml`（Key `ui`、Category `UI`、Label `UI Cocoa`）、`Project.coproj`（`OutputType=Executable`、`Subsystem=Windows`、`Platform=anycpu`、`TargetOS=Windows`，引用 `System.UI`/`System.UI.Skia`，Content 复制 `libCocoaUISkia.dll`/`libSkiaSharp.dll`）、`Program.co`（`RetainedSkiaHost.Run(new MainWindow())`）、`MainWindow.co` 与 `MainWindow.Design.co`（设计器可打开的初始窗体，含 COCOA 源码头）；`NewProjectService` 增加 `ui` 内嵌兜底并在创建 UI 项目时从 IDE/SDK 位置复制两个原生运行时 DLL。
+- **向导与输出**：`NewProjectDialog` 类别顺序加入 `UI`（位于 Console 与 Library 之间），`Icons.ForTemplate("ui")` 使用窗体图标；修复默认 `Managed` 后端被写成无效 `<Backend>Managed</Backend>` 的问题（托管保持按 TFM 推断，仅显式 Native 写入）。IDE 工程随带 `System.UI.coa`/`System.UI.Skia.coa` 与 `libCocoaUISkia.dll`（条件存在时复制），`tools\build-ide.cmd` 同步复制 UI `.coa` 到 `SDK`。
+- **验证**：新增 `RetainedR934IdeUiTemplateTests`（2/2 通过：模板选项包含 `ui`/`UI`；`CreateWithSolution("ui", ...)` 生成 `.cosln`、三类 `.co`、`.coproj` 与运行时 DLL，校验头部/引用/字段/项目解析且无无效 Backend）；用 C# CLI `build` 编译生成模板项目成功并产出 `MyUiApp.exe` + `.Managed.dll` + 运行时 DLL；IDE Debug 与 `Z:\Cocoa.Demos\ide` Release 自包含发布冒烟启动存活；发布目录包含 `Templates\ui`、`System.UI.coa`、`System.UI.Skia.coa`、`libCocoaUISkia.dll`、`libSkiaSharp.dll`。
+
 ### P1 首片：自举 BCL 文件系统/路径 + 自举 CLI new/list/clean/--help 🧰
 - **自举编译器 BCL facade**：`Binder.co` 补 `File.Exists`、`Directory.Exists/GetCurrentDirectory/GetFiles`、`Path.Combine/GetFullPath/GetFileName/GetDirectoryName/GetFileNameWithoutExtension/GetExtension` 返回类型推断；`IlDriver.co` 为 `File.Exists/Delete`（复用既有 File 父行 11）与 `Directory.*`/`Path.*`（动态 RequestBcl + `DirectoryInfo` 类型登记）补齐 MemberRef；`IlEmitter.co` 增加对应返回类型与静态返回调用的栈差 `bret - argCount`，并对返回 `DirectoryInfo` 的 `Directory.CreateDirectory` 显式 `Pop`。
 - **元数据行顺序修复**：`convertMemberRow` 改到 RequestBcl 合并之后再计算，消除新增 BCL 请求与 `Convert.ToString(object)` MemberRef 行/类 ctor/Func 行重叠导致的空 MemberRef 名/签名（自举编译 `InvalidProgramException` 根因）。

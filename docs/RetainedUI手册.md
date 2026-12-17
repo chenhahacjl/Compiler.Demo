@@ -425,6 +425,7 @@ namespace DesignerDemo
   ComboBox/ListBox 用 `';'` 分隔 Items、ScrollViewer 生成单个 TextBlock 内容（代码回读为行级受限子集）。
 - 已有：多选/框选、网格吸附、六向对齐、层级拖拽重排、属性面板、撤销/重做、微调/Apply。
 - Avalonia IDE（`src/Cocoa.IDE`）内置设计器（VS WinForms 风格）：
+  - 新建项目向导包含 **UI（UI Cocoa 界面应用）** 模板：生成 `Program.co`（`RetainedSkiaHost.Run(new MainWindow())`）、`MainWindow.co`、`MainWindow.Design.co` 与 `.coproj`，自动引用 `System.UI`/`System.UI.Skia` 并复制 `libCocoaUISkia.dll`/`libSkiaSharp.dll` 到项目目录；IDE 输出随带 `System.UI.coa`/`System.UI.Skia.coa` 与 `libCocoaUISkia.dll`。
   - 菜单「视图 > 窗体设计器…」或 `--designer` 启动；设计器以 IDE 标签页打开。
   - 设计器工具栏在画布列顶部（对齐/尺寸/间距/吸附/Tab 顺序），缩放与状态在画布列底部。
   - 右侧为属性/事件（下划线页签）+ 文档大纲；A-Z 排序/刷新在属性头右侧。
@@ -804,6 +805,7 @@ namespace DesignerDemo
     升级 `v2` 避免复用旧产物。回归：`CocoaBrandingArtifactTests`（Logo 格式/托管 PE/native PE/ELF/`.coa`）、
     `BrandingParityProbe`（C#/Co 字节一致）、`CoaWriterTests`/`ManagedPeWriterDifferentialTests`、
     CLI `--version`/`new` 模板头、设计器生成头回归。
+  - R9.34 IDE 新建项目新增界面项目模板：`Templates/ui`（`Program.co` + `MainWindow.co` + `MainWindow.Design.co` + `Project.coproj`，引用 `System.UI`/`System.UI.Skia`，`Subsystem=Windows`、`Platform=anycpu`），向导类别顺序加入 `UI`（`UI Cocoa`，窗体图标）；`NewProjectService` 含内嵌兜底并在创建时复制 `libCocoaUISkia.dll`/`libSkiaSharp.dll`，同时修复默认 `Managed` 后端不应写入无效 `<Backend>Managed</Backend>`。IDE Debug/Release 随带 UI `.coa` 库与 `libCocoaUISkia.dll`，发布到 `Z:\Cocoa.Demos\ide`。回归：`RetainedR934IdeUiTemplateTests`（模板列表、创建文件/头注释/项目字段/引用/后端校验与项目解析）。
   - C# 侧编解码与 Co 侧 `.Design.co` 格式互通（尚无 NativeControlHost 实时预览）。
 - 建窗参数：`FormBorderStyle/FormWindowState` 只在宿主建窗前（`Application.Run` 前）生效；
   运行中修改只更新属性并重画，不重建 HWND。`CreateParams` 每次读取按当前属性重新生成。

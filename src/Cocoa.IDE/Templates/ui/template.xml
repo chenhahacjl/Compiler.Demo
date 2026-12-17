@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Template Key="ui"
+          Label="UI Cocoa"
+          Description="界面应用：保留式 UI（System.UI / System.UI.Skia），含 MainWindow 与设计器文件"
+          Category="UI"
+          Language="Cocoa"
+          Order="4">
+  <File Source="Program.co"          Target="Program.co" />
+  <File Source="MainWindow.co"       Target="MainWindow.co" />
+  <File Source="MainWindow.Design.co" Target="MainWindow.Design.co" />
+  <File Source="Project.coproj"      Target="{Name}.coproj" />
+</Template>

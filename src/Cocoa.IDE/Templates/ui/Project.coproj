@@ -1,0 +1,28 @@
+<Project Version="1">
+  <PropertyGroup Label="Language">
+    <Language>Cocoa</Language>
+  </PropertyGroup>
+  <PropertyGroup Label="Assembly">
+    <AssemblyName>{{Name}}</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Label="Target">
+    <Platform>anycpu</Platform>
+    <TargetFramework>{{Tfm}}</TargetFramework>
+    <TargetOS>Windows</TargetOS>
+  </PropertyGroup>
+  <PropertyGroup Label="Output">
+    <OutputType>Executable</OutputType>
+    <Subsystem>Windows</Subsystem>
+  </PropertyGroup>
+  <PropertyGroup Label="Build">
+  </PropertyGroup>
+  <ItemGroup>
+    <Source Include="*.co" />
+    <Reference Include="System.UI" />
+    <Reference Include="System.UI.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="libCocoaUISkia.dll" CopyToOutput="true" />
+    <Content Include="libSkiaSharp.dll" CopyToOutput="true" />
+  </ItemGroup>
+</Project>

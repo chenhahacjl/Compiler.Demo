@@ -67,6 +67,7 @@ public static class Icons
     public static (Geometry Geometry, IBrush Brush) ForTemplate(string templateKey) => templateKey switch
     {
         "console" => (Get(Project), B("#4EC9B0", "#267F99")),
+        "ui" => (Get(Form), B("#4C9AFF", "#0066CC")),
         "library" => (Get(Project), B("#DCDCAA", "#8A6D1B")),
         "cocoa" => (Get(Project), B("#E37933", "#B85C00")),
         "solution" => (Get(Solution), B("#007ACC", "#007ACC")),
