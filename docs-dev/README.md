@@ -18,8 +18,9 @@
 
 | 文档 | 定位 |
 |------|------|
-| [plan/自举缺口分析.md](plan/自举缺口分析.md) | 阶段 7 前置盘点：语言面现状 / 标准库缺口分级 / 实施顺序（已定稿） |
-| [plan/自举实施计划.md](plan/自举实施计划.md) | 阶段 7 实施主线：管线增量分解 / 验收护栏（增量一~五 ✅ 全部完成；阶段 8 B1≡B2 fixpoint 达成，前置类里程碑 C-1~C-4 ✅） |
+| [plan/CSharp独立实施计划.md](plan/CSharp独立实施计划.md) | **当前主线目标**：脱离 C# 工具链（档 A：自举/CLI/SDK/测试/native；档 B：仓库零 C#）— 2026-12-17 重盘，A1～A7 验收与 P0～P4 路线 |
+| [plan/自举缺口分析.md](plan/自举缺口分析.md) | 阶段 7 前置盘点：语言面现状 / 标准库缺口分级 / 实施顺序（已定稿，历史） |
+| [plan/自举实施计划.md](plan/自举实施计划.md) | 阶段 7 实施主线：管线增量分解 / 验收护栏（增量一~五 ✅ 全部完成；阶段 8 历史 B1≡B2 fixpoint 达成；⚠️ 2026-12-17 复核 HEAD 自举门禁红，P0 修复见 CSharp独立实施计划） |
 | [plan/CSharp兼容性差距报告.md](plan/CSharp兼容性差距报告.md) | C# 兼容性差距总账（v1.1，2026-09-12；10 月特性批次后需重核） |
 | [plan/N3-glibc动态链接诊断.md](plan/N3-glibc动态链接诊断.md) | N3 glibc `.so` 动态链接实现记录（已打通）：PT_INTERP/PT_DYNAMIC + GLOB_DAT 等价 Windows IAT + 踩坑 checklist |
 | [plan/N4-linux-extern互操作面.md](plan/N4-linux-extern互操作面.md) | N4 extern 互操作面（已打通）：UTF-8 字符串编组 + f64 xmm ABI（SysV/Win64 同步）+ 样本实机验证 |
@@ -30,7 +31,7 @@
 | [plan/重构执行计划.md](plan/重构执行计划.md) | 重构步骤与进度表（⬜/🔄/✅/⏭️ 标记） |
 | [plan/优化方案.md](plan/优化方案.md) | Cocoa.Cs 五轴治理（架构/结构/命名/质量）方案与执行清单（2026-10-17 定稿，A/B/C 三阶段推进中） |
 | [plan/Cocoa.IDE设计.md](plan/Cocoa.IDE设计.md) | 类 Visual Studio 桌面 IDE：Avalonia 11 路线 + 功能矩阵 |
-| [plan/UI库规划.md](plan/UI库规划.md) | UI 生态系统：Handle 句柄类型 + System.UI 立即模式库（6e-M25；**阶段 1–5 已完成**：核心 + Win32 GDI 轮询后端 + 完整控件集/输入/滚动 + 主题/样式栈 + WinForms 命名 + native extern 编组 + 声明式语法糖/一控件一文件；示例 BasicUI/AdvancedUI/NativeUI/DeclarativeUI；实施记录见 §13–§17） |
+| [plan/UI库规划.md](plan/UI库规划.md) | UI 生态系统：Handle 句柄类型 + System.UI（6e-M25 历史规划：早期立即模式控件 API 已于 2026-12-09 删除；现行保留式控件树 R1～R9.32 见 [docs/RetainedUI手册.md](../docs/RetainedUI手册.md)，底层 ImGui/DrawList 保留为渲染设施） |
 | [plan/Stage5-语言特性补全路线图.md](plan/Stage5-语言特性补全路线图.md) | Stage 5 语言特性补全路线（Phase 1-5 + 模式匹配 + using 已实现；被后续阶段覆盖，历史参考） |
 | [plan/Stage6-Native后端对齐设计.md](plan/Stage6-Native后端对齐设计.md) | Native 后端对齐设计（N1-N3：lock/Index/Range/yield；N3 方案 B 定稿） |
 | [plan/产物元数据节设计.md](plan/产物元数据节设计.md) | native 产物内嵌 `.cocoa` 元数据节（`"COCOA"` 魔数 + 多流符号表，工具链/运行期自省）——📋 定稿，M1~M7 推进中 |
@@ -61,6 +62,7 @@
 
 | 决策 | 决策方/日期 | 落点 |
 |------|-------------|------|
+| 目标更新：脱离 C# 工具链（档 A 硬目标：编译器/CLI/SDK/测试/native 不再依赖 `Cocoa.Cs`；档 B 远期：仓库零 C#） | 用户，2026-12-17 | [plan/CSharp独立实施计划.md](plan/CSharp独立实施计划.md) |
 | delegate 真类型化（真 CLR 委托/多播/列表相等/泛型 in/out 型变）Q1-Q4 | 用户，2026-09-05 | [archive/委托与Lambda设计.md](archive/委托与Lambda设计.md) 头部 |
 | 标准库 API 形态 = 补齐 C# 形态；数字解析 Parse 抛异常 + TryParse(s,out) | — | [plan/自举缺口分析.md](plan/自举缺口分析.md) §4 |
 | 文件 IO 走 Runtime syscall 路线 | — | [plan/自举缺口分析.md](plan/自举缺口分析.md) §4.1 |

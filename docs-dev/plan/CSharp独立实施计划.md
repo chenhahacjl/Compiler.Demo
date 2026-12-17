@@ -1,0 +1,219 @@
+# C# 独立实施计划（脱离 Cocoa.Cs 路线图）
+
+> 规划标记：🧭 规划/待办（2026-12-17 建立；定位见 docs-dev/README）
+> 状态：🔄 进行中（P0 待启动；2026-12-17 实测 HEAD 自举门禁红）
+> 定位：把「Cocoa 编译器 / CLI / SDK / 测试 / 工具链不再依赖 C# 代码与 C# 构建」定为目标与可验收口径；档 A 为近期硬目标，档 B（仓库零 C#，含 IDE）单列远期。
+> 相关：[自举实施计划.md](自举实施计划.md) · [编译器功能迁移实施计划.md](编译器功能迁移实施计划.md) · [工具链路线与已知限制.md](工具链路线与已知限制.md) · [未完成盘点.md](未完成盘点.md) · [AGENT.md](../../AGENT.md)
+> 最后更新：2026-12-17
+
+---
+
+## 1. 目标口径
+
+### 档 A（近期硬目标）：编译器与工具链 C# 独立
+
+下列活动**不再需要 `src/Cocoa.Cs` 的源码、C# 项目构建或 C# CLI 产物**：
+
+- 自举构建自身（`tools\build-selfhost.cmd` 绿，B1/B2 字节级一致）
+- CLI 构建单个文件、`.coproj` / `.cosln` 项目、SDK、运行与清理等日常命令
+- 标准库（`System.Core` / `System.Collections` 等）的 `.coa` 构建与消费
+- 自举测试套件的编译与运行
+- native 后端自举（自举编译器能产出可运行的 native 程序，并最终自编译 native bootstrap）
+
+档 A 完成后，`src\Cocoa.Cs` 仅作为**开发期参考实现 / oracle（差分基准）**保留，可随时撤回，不参与发布与 CI 门禁。
+
+### 档 B（远期）：仓库零 C#
+
+在档 A 基础上继续：
+
+- `src\Cocoa.IDE`（97 个 `.cs` + 10 个 `.axaml`，Avalonia 宿主）重写为 Cocoa UI/Skia，或正式停止使用
+- `Cocoa.Engine`、`Cocoa.Build`、C# 测试/探针全部迁移或删除
+- 删除 `src\Cocoa.Cs`（当前 993 个 `.cs` 源文件：测试 371、核心/CodeGen/Hosting/Tools 622）
+
+档 B 是独立大工程（尤其 IDE 重写），不与档 A 混排期。
+
+### 非目标 / 边界
+
+- **不要求立即脱离 .NET 运行时**：档 A 允许自举产物是 net9.0 IL DLL（只需 .NET 9 运行时 + PowerShell 驱动自举构建）；彻底脱离 .NET 运行时属于 P3 的 native bootstrap 终态。
+- `src\Cocoa.SDK\**`、`src\Cocoa.UI\**`、`src\Cocoa.UI.Skia\**` 本身就是 Cocoa `.co` 源码（分别 68 / 99 / 6 个文件），不属于 C# 依赖。
+- Skia 原生 DLL / Win32 API 等第三方/系统原生资产不属于 C# 依赖。
+- 语言与运行时功能缺口（如接口 `is/as`、native `DateTime.UtcNow`、native 大输入内存失控）按原计划处理，其中阻塞档 A 验收的项并入本路线。
+
+---
+
+## 2. 当前现状（2026-12-17 重读项目 + 实测，HEAD `17312a9d`）
+
+### 2.1 已具备的资产
+
+- **自举编译器源码**：`src\Cocoa.Co\Cocoa.Compiler\` 共 120 个 `.co` 文件（约 1.37 MB），另有 `src\Cocoa.Co\Cli\Main.co`；全量拼接为 **121 个 `.co` 文件**。
+- **自举源码覆盖**：Syntax / Symbols / Binding / CodeGen 均已在 `.co` 树中，包含 `NativeEmitter.co`、`LirToAssembler.co`、`X64Assembler.co`、`Interpreter.co`、`InterpreterBackend.co`、`PeImage.co`、`ManagedPEWriter.co` 等。
+- **自举构建脚本**：`tools\build-selfhost.cmd` → `tools\build-selfhost.ps1`，将 `Cocoa.Compiler\**\*.co` 递归全量拼接（无排除列表）+ `Cli\Main.co`，用固化 bootstrap `tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 编译并检查 SHA256 相等；只需 .NET 9 运行时 + PowerShell。
+- **自举 CLI 入口**（`Cli\Main.co`）：默认 `<file.co>`（token/tree/symbols/bound dump）、`run <file.co>`（自举 Interpreter 执行）、`compile <file.co> [output.dll] [libSourceFiles]`（IL/PE 输出）。
+- **自举侧语言与发射能力**：2026-11-17～12-10 已交付接口分派、try/catch/finally、函数值最小形态、out/ref、is/as、属性元数据、facade 重定向、struct 值类型、泛型集合/接口、foreach/索引器、装箱/拆箱、集合表达式目标类型、nint/nuint、默认可见性、嵌套类型等（详见 `AGENT.md` 与各 B* 提交记录；其中 `B3x`～`B9` 主要在 C# 宿主探针下验证）。
+- **自举测试**：`src\Cocoa.Co\Cocoa.Tests\` 已有 17 个 `.co` 文件（含 `Main.co`/`TestRunner.co` 与 Lexer/Parser/Binder/IlEmitter/X64Assembler/Attribute 等用例）。
+- **运行时与 UI**：`System.UI`（保留式控件树）与 `System.UI.Skia` 已为 `.co` 源码；IDE 为 C# Avalonia。
+
+### 2.2 P0 阻断：当前 HEAD 自举门禁实测为红
+
+2026-12-17 在当前 HEAD 直接运行 `tools\build-selfhost.cmd`（未改任何源码）：
+
+| 项 | 实测结果 |
+|---|---|
+| 退出码 | **1**（`FIXPOINT FAILED: self-host output differs from bootstrap`） |
+| 仓库内 bootstrap | `tools\cocoa-co\bootstrap\Cocoa.Cli.dll` = **429,568 B**，最后更新 2026-11-25（`ba829cc5`） |
+| 本次自举产物 | `%TEMP%\cocoa-selfhost-out.dll` = **507,904 B**，SHA256 与 bootstrap 不相等 |
+| 用新产物再运行 | `dotnet <out.dll> compile <master> <out2.dll>` 抛出 `InvalidProgramException: Common Language Runtime detected an invalid IL program` |
+| 崩溃位置 | `IlMetadataBuilder.EmitTables(Boolean, Boolean)` ← `TablesHex` ← `BuildDllHex` ← `BuildDllHexWithLibrary` |
+
+原因判断（基于提交与文件时间线）：
+
+- bootstrap 固定在 2026-11-25（`ba829cc5` struct 值类型轮）；此后 `src\Cocoa.Co` 合入 **30+ 个提交**（`B3x`～`B9`、facade、泛型、可见性、嵌套类型、集合、UI 相关调用等），但 bootstrap 从未重新生成。
+- 旧 bootstrap 编译当前 121 文件源码虽能产出 DLL，但产出的 B1 自身 IL 存在 JIT 拒绝的方法（`IlMetadataBuilder.EmitTables`，疑似自举发射器局部签名/栈类型推断或新语法路径暴露的缺陷——需 P0 用探针定位，不能在文档里下最终结论）。
+- `build-selfhost.ps1` 按目录递归拼接全部 `.co`，**不存在“排除 5 个 native/interpreter 文件”的配置**；旧文档中“bootstrap 需排除 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend 5 文件”的说法已过时（这 5 个文件已包含在全量拼接中，缺的是 native 链路接入自举 CLI 的端到端验证）。
+
+### 2.3 仍有 C# 依赖的清单
+
+| 面 | 现状（证据） | 目标阶段 |
+|---|---|---|
+| 自举门禁 / bootstrap | HEAD 实测红；bootstrap 过期；无自动“bootstrap 与源码同步”门禁 | P0 |
+| C# CLI ↔ 自举 CLI | C# `Cocoa.Cli` 支持 `build/new/list/add reference/remove reference/run/clean/dump/inspect/-i` 及直接编译；自举 `Cli/Main.co` 只有 dump/run/compile 三种入口（项目系统、SDK 自动加载、`new` 等均缺） | P1 |
+| SDK 构建 | `tools\build-sdk.cmd` 显式 `dotnet build src\Cocoa.Cs\Tools\Cli\Cocoa.Cli` 后再用 C# CLI 构建 `System.Core.coa` 等 | P1 |
+| 自举 CLI 的 SDK 消费 | `IlDriver.BuildDllHexWithLibrary` + 可选 libSource 文件列表可注入源码；但自举 CLI 没有 SDK 自动发现 / `.coproj` 工程系统 | P1 |
+| `.coa` 跨库消费 | 泛型实例化仍主要走源码注入（`Binder.IncludeLibrarySource` / `BuildDllHexWithLibrary`）；`Cocoa.CoaFormat` 有独立 Text/Writer/Reader/SHA256，但“读取→注入桥接、body 内联”未接线 | P1 |
+| Native 自足 | `NativeEmitter`/`LirToAssembler`/`X64Assembler`/`PeImage` 已在全量语料中编译，但自举 CLI 未接入 native 输出；native 编译器大输入内存失控（1.22MB 语料峰值 1093MB，本机禁止直接试）；managed-fx/net `-b` 产物有已知加载问题；native `DateTime.UtcNow`、接口 `is/as` 等为已知边界 | P3 |
+| 测试 | `src\Cocoa.Cs\Tests` 有 371 个 `.cs` 源文件（5 个 csproj：CodeAnalysis/CodeGen/Engine/Integration/SelfHosting）；`Cocoa.Co\Cocoa.Tests` 仅 17 个 `.co` 文件；SelfHosting 中大量探针与差分仍由 C# 驱动；完整 `[Test]` 框架受函数类型参数完整形态阻塞 | P2 |
+| 工具脚本 | `tools\build-co.cmd` 仍用 C# 前端构建 native Co CLI（路线 B）；`tools\build-ide.cmd` 构建 C# Avalonia IDE | P1（构建脚本）/ P4（IDE） |
+| 运行时宿主 / IDE | `src\Cocoa.Cs\Hosting\Cocoa.Engine`（C# 宿主 API）、`src\Cocoa.IDE` 97 个 `.cs` + 10 个 `.axaml`；R9.x 系列 IDE 功能均在此 | P4（档 B） |
+
+### 2.4 文档基线口径纠正
+
+- `tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 的文件大小是 **429,568 B**（2026-11-25 提交版本），不是旧文档写的 501,760 B。
+- 历史记录中的 `B1 = B2 = 501760 B` / `SelfHosting 304 项 = 295 通过 / 9 跳过` 属于后续轮次的 **C# 轨 B1/B2 历史基线**，与 committed bootstrap 大小不是同一指标，不能混写成 `bootstrap = B1 = B2 = 501760 B`。
+- 由于 HEAD 自举门禁红、且全量 C# 套件未在 2026-12-17 重跑，这些历史计数只作为历史参考，**不代表当前 HEAD 已验证**；P0 完成后需重新统一登记实际数值。
+
+---
+
+## 3. 档 A 验收标准（Exit Criteria）
+
+完成以下全部条件，才可宣称“编译器与工具链已脱离 C# 代码”：
+
+- **A1（自举链）**：`tools\build-selfhost.cmd` 退出 0；新产物 == committed bootstrap（SHA256 相等）；用新产物再次编译全量源码得到字节一致 B2；bootstrap 过期自动检查生效。
+- **A2（CLI 工程面）**：自举 CLI 具备 C# CLI 的日常项目命令（至少 `build`/`run`/`new`/`list`/`add reference`/`remove reference`/`clean`/`dump`/`inspect` 与直接编译）；能构建真实 `.coproj`/`.cosln` 项目。
+- **A3（SDK）**：`tools\build-sdk.cmd` 不再构建/调用 `Cocoa.Cs` 的 CLI，改由自举 CLI 产出 `src\Cocoa.Cs\libs\*.coa`（或迁出 `libs` 路径）且 0 error / 0 warning。
+- **A4（`.coa` 库）**：`.coa` 读取→符号/体注入桥接与跨库体链接可用；自举 CLI 消费官方 SDK 与用户库不再需要 C# 编译器参与（源码注入可作为兼容路径，但执行者必须是 `.co` 自举编译器）。
+- **A5（测试与语言）**：完整函数类型参数（含 `(A,B)->R`、lambda/闭包回调）与完整 `[Test]` 框架打通；核心测试/差分/自举门禁由 `.co` 测试套件覆盖并全绿（C# 原件按用户要求保留作 oracle 直至档 B）。
+- **A6（Native 自足）**：自举编译器在 native 路径端到端编译并运行真实程序；Windows x64 自举 native bootstrap（自编译）闭环；x86/ELF 对齐；native 大输入内存失控在隔离环境定位并修复；native 已知边界有明确结论/修复。
+- **A7（文档）**：所有基线（bootstrap/B1/B2/测试计数/命令/限制）与脚本行为一致；`docs-dev/README.md`、根 `README.md`、`src\Cocoa.Co\README.md`、`工具链路线与已知限制.md` 不再含过时描述。
+
+---
+
+## 4. 分阶段路线
+
+> 估算单位是“集中迭代轮次”（非日历承诺）；按 2026-12 的提交节奏参考。每个阶段独立可回退提交，并保留 C# oracle 直到 P2 完成。
+
+### P0 — 先让自举门禁回到全绿（约 1～2 轮，当前最优先）
+
+**任务**
+1. 用可信 C# 轨（如 `RebuildB1Probe` / `tools\build-co.cmd` 的 C# 前端）重建 B1，确认当前源码的 B1 可加载运行。
+2. 定位旧 bootstrap 编译当前源码后 `IlMetadataBuilder.EmitTables` 的 `InvalidProgramException` 根因：
+   - 对比自举 `IlMetadataBuilder.co` 的局部签名/分支栈推理（历史 4 条 ilverify localSig 债务可能已扩大）；
+   - 检查 `B3x`～`B9` 与 `.co` 源码新增写法（facade/泛型/嵌套/可见性）是否暴露自举 Binder/IlEmitter 缺陷；
+   - 必要时用隔离最小源二分，不再直接运行可疑 native 大语料。
+3. 修复后用自举编译器重新生成 `tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 并提交；验证：
+   - 旧 B1 构建新源码产新 bootstrap；
+   - 新 bootstrap 再编译自身源码 → 与自身 SHA256 相等（B1 == B2）；
+   - 用新 bootstrap 运行 `compile` 实跑一个小程序通过；
+   - `tools\build-selfhost.cmd` 退出 0。
+4. 补“bootstrap 过期”检查（源码时间戳/哈希或构建脚本对比提示），避免再次出现源码前进 30+ 提交但 bootstrap 未刷新。
+5. 更新文档基线与限制描述（同步本计划 §2.2/§2.4、`工具链路线与已知限制.md`、`自举实施计划.md` 等）。
+
+**验收**
+- `tools\build-selfhost.cmd` 绿；`B1==B2` 字节一致；
+- `SelfHostSelfTestProbe` 与基础 differential 门禁恢复全绿（具体计数如实登记）；
+- 文档不再出现“bootstrap=501760”“排除 5 文件”“门禁全绿”等与当前事实不符的描述。
+
+**风险**
+- `InvalidProgramException` 可能根因在自举 emitter 的局部类型推断（历史技术债），若涉及面大，需要先做最小复现 + 差分再改，不可强行刷新 bootstrap 掩盖。
+
+### P1 — 自举 CLI + SDK + `.coa`（约 3～5 轮）
+
+**任务**
+- 自举 CLI 命令面补齐：`build`（`.coproj`/`.cosln`）、`run`、`new`、`list`、`add/remove reference`、`clean`、`dump`、`inspect`、直接编译；REPL 可后置但需在文档明确范围。
+- 自举侧项目系统：读取 `.coproj`/`.cosln`、SDK 自动发现、引用解析、缓存/增量、入口选择。
+- `tools\build-sdk.cmd` 改为调用自举编译器/CLI；`tools\build-co.cmd` 或 successor 不再依赖 `dotnet build Cocoa.Cli` 才能产出可信 CLI。
+- `.coa` 消费：`CoaFormat` 读取→符号注入桥接、跨库方法体链接；把当前源码注入路径收敛为兼容实现，并补齐所需泛型单态化。
+- 用自举 CLI 编译并运行 `Z:\Cocoa.Demos` 或仓库真实样例作为端到端验收。
+
+**验收**
+- 在不执行 `dotnet build src\Cocoa.Cs\Tools\Cli\...` 的前提下，构建 SDK 与真实项目并运行成功；
+- 自举 CLI 能独立完成 C# CLI 的常用命令，输出与行为差异有清单。
+
+### P2 — 自举测试套件 + 语言缺口（约 3～5 轮）
+
+**任务**
+- 完整函数类型参数：`(A,B)->R` 语法、void→Action、多参数、实例方法组、lambda 闭包、函数引用回调形参。
+- 完整 `[Test]` 框架与测试注册/发现/覆盖校验；把 `Cocoa.Tests.SelfHosting` 剩余探针/差分逐项迁成 `.co`（保留 C# 原件为 oracle，按用户 2026-11-17 定调不删原件）。
+- 语言/发射缺口：try/catch handler 内 return/DFA、`Leave` 限制、局部签名类型推断（历史 4 条 ilverify 债务清零）。
+- 全量 `.co` 测试套件在 Evaluator / IL / native 轨（按能力范围）全绿；C# 测试套件降为参考回归而非发布门禁。
+
+**验收**
+- `.co` 测试套件可独立构建并运行（exit 0，失败数为 0）；
+- 发布门禁不再依赖 C# 测试运行器；差分测试继续保留作 oracle。
+
+### P3 — Native 自足（约 3～6 轮，风险最高）
+
+**任务**
+- 将 `NativeEmitter` / `LirToAssembler` / `X64Assembler` / `PeImage` 接入自举 CLI 的 native 输出路径，打通 `.co` 编译器 → native 可执行文件端到端。
+- 自举编译器 native 自编译（先 Windows x64；再 x86 / Linux ELF 对齐）。
+- 在隔离环境（VM + 内存硬上限 / Windows Job Object）定位并修复 native 编译大输入内存失控；修复前禁止在本机直接喂多文件大语料。
+- 清理 native 硬边界：`DateTime.UtcNow` 时钟原语、接口 `is/as` 策略、BuiltinKind 覆盖、跨模块 vtable 等与自举验收相关的项。
+- 如要求脱离 .NET 运行时：把 native bootstrap 作为正式发布入口（自举脚本/CI 切换）。
+
+**验收**
+- 自举编译器产出可运行 native 程序（x64 先绿；x86/ELF 有明确结果）；
+- 自举 native bootstrap 可编译自身并保持行为/产出稳定；
+- native 大输入编译在受限环境中不再失控，有回归护栏。
+
+### P4 — 档 B：仓库零 C#（10+ 轮或独立项目）
+
+- `Cocoa.IDE`：97 个 `.cs` + 10 个 `.axaml` 的 Avalonia 宿主重写到 Cocoa UI/Skia，或正式停止使用；R9.x IDE 功能是否迁移需单独立项评估。
+- `Cocoa.Engine` / `Cocoa.Build` / 其余 C# 工具迁移或删除；C# 测试原件在 `.co` 等价覆盖稳定后删除。
+- 最后删除 `src\Cocoa.Cs` 并更新所有构建脚本/文档/CI。
+
+---
+
+## 5. 验证门禁（P0～P2 期间建议）
+
+```powershell
+# P0 首要门禁：自举构建与 fixpoint（不依赖 Cs / dotnet build）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-selfhost.ps1
+# 期望：BOOTSTRAP FIXPOINT ... sha256_equal=True；退出 0
+
+# 自举测试 / 探针（需先有可信 B1；命令按现有 csproj 路径）
+dotnet test src\Cocoa.Cs\Tests\Cocoa.Tests.SelfHosting\Cocoa.Tests.SelfHosting.csproj --filter "FullyQualifiedName~SelfHostSelfTestProbe"
+dotnet test src\Cocoa.Cs\Tests\Cocoa.Tests.SelfHosting\Cocoa.Tests.SelfHosting.csproj --filter "FullyQualifiedName~SelfHostCliProbe"
+dotnet test src\Cocoa.Cs\Tests\Cocoa.Tests.SelfHosting\Cocoa.Tests.SelfHosting.csproj --filter "FullyQualifiedName~DifferentialTests"
+
+# SDK 重建门禁（P1 前仍走 C# CLI；P1 后必须改由自举 CLI）
+tools\build-sdk.cmd
+```
+
+纪律提醒：
+
+- 一次只跑一个重任务，不并行叠加；子进程探针先 `ReadToEndAsync` 再 `WaitForExit` 并带硬超时/杀进程树（见 `AGENT.md` §执行纪律）。
+- native 编译器大输入内存失控只能在隔离环境验证，本机只允许 `build-co.cmd` 的小样例（<1KB 单文件）冒烟。
+- 每个阶段完成后同步更新本计划、`自举实施计划.md`、`工具链路线与已知限制.md`、`未完成盘点.md` 与相关 README，不保留与实测冲突的旧“全绿”描述。
+
+---
+
+## 6. 与其他路线的关系
+
+- **阶段 8 自举验证**（`自举实施计划.md`）：B1≡B2 fixpoint 历史已达成，但阶段 8 验收中的“native 自足 / B2 编译真实项目”尚未完成；本计划是阶段 8 收官的当前执行计划。
+- **编译器功能迁移**（`编译器功能迁移实施计划.md`）：按特性逐个迁移（接口/异常/属性/facade/泛型等）是 P1～P3 的功能底座；其“当前焦点”快照停留在 2026-11-17，后续以本计划与 `AGENT.md` 增量为准。
+- **R9.x 产品/IDE 轮次**：R9.23～R9.32 集中于 Avalonia IDE 与语言后置件（`params`/`out var` 等 C# 轨为主）；若目标是 C# 独立，应优先 P0～P3，IDE 功能开发属档 B 前置/并行线，不与 P0 抢发布门禁。
+
+---
+
+## 7. 变更记录
+
+- 2026-12-17：重读全仓源码/脚本/文档并实测 HEAD 自举门禁后建立本计划；记录 bootstrap 429568 B（2026-11-25）过期、`build-selfhost` 产出 507904 B 不一致与 B1 `InvalidProgramException@IlMetadataBuilder.EmitTables`；纠正“bootstrap=501760”“bootstrap 排除 5 文件”等历史文档偏差；定义档 A / 档 B 与 P0～P4 路线。

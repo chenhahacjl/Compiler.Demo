@@ -93,8 +93,9 @@ Lib.coa        ──► Lib.Native.dll            用户库（每 coa 一 DLL�
 阶段 8：Stage0（C# 编译器→B0）→ Stage1（B0 编源码→B1）→ Stage2（B1 编源码→B2）；验证 B1 ≡ B2
 ```
 
-- 自举源码树：`src/Cocoa.Co/`（增量一 Lexer ✅；增量二 Syntax/Parser ✅；增量三 Binder ✅；增量四 Lowering ✅；增量五 Emit ✅——Interpreter/IL 自研 ManagedPEWriter/Native LIR 全链；**阶段 8 进行中：B1 自举闭环 ✅、B1→B2 全量 543K 语料 ✅、B2==B1 fixpoint 字节级一致 ✅（2026-09-30）**）。
-- 前置清点与实施主线：[`docs-dev/plan/自举缺口分析.md`](../docs-dev/plan/自举缺口分析.md)、[`docs-dev/plan/自举实施计划.md`](../docs-dev/plan/自举实施计划.md)。
+- 自举源码树：`src/Cocoa.Co/`（增量一 Lexer ✅；增量二 Syntax/Parser ✅；增量三 Binder ✅；增量四 Lowering ✅；增量五 Emit ✅——Interpreter/IL 自研 ManagedPEWriter/Native LIR 全链；**阶段 8 历史成果：B1 自举闭环 ✅、B1→B2 全量 543K 语料 ✅、B2==B1 fixpoint 字节级一致 ✅（2026-09-30，2026-11-17 复验）**）。
+- **2026-12-17 复核（HEAD `17312a9d`）**：当前 HEAD 自举门禁实测为红——committed bootstrap 停留在 2026-11-25（`ba829cc5`，429,568 B），`tools\build-selfhost.ps1` 全量拼接 121 个 `.co`（含 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend，无排除）产出 507,904 B、SHA256 不相等；新产物 B1 运行报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。P0 修复与去 C# 路线（档 A 编译器/工具链独立；档 B 仓库零 C#）见 [`docs-dev/plan/CSharp独立实施计划.md`](../docs-dev/plan/CSharp独立实施计划.md)。
+- 前置清点与实施主线：[`docs-dev/plan/自举缺口分析.md`](../docs-dev/plan/自举缺口分析.md)、[`docs-dev/plan/自举实施计划.md`](../docs-dev/plan/自举实施计划.md)、[`docs-dev/plan/CSharp独立实施计划.md`](../docs-dev/plan/CSharp独立实施计划.md)。
 
 ## 八、Roslyn 形态与不变式（单语言）
 
@@ -126,5 +127,5 @@ Lib.coa        ──► Lib.Native.dll            用户库（每 coa 一 DLL�
 - 工程结构 / 命名映射 / 流程：[`CODING.md`](../CODING.md)
 - 分层细节与实施状态：[`docs-dev/plan/IR分层与格式设计.md`](../docs-dev/plan/IR分层与格式设计.md)
 - 目标属性设计定稿：[`docs-dev/plan/coproj目标属性设计.md`](../docs-dev/plan/coproj目标属性设计.md)
-- 自举缺口与实施主线：[`docs-dev/plan/自举缺口分析.md`](../docs-dev/plan/自举缺口分析.md) · [`docs-dev/plan/自举实施计划.md`](../docs-dev/plan/自举实施计划.md)
+- 自举缺口与实施主线：[`docs-dev/plan/自举缺口分析.md`](../docs-dev/plan/自举缺口分析.md) · [`docs-dev/plan/自举实施计划.md`](../docs-dev/plan/自举实施计划.md) · [`docs-dev/plan/CSharp独立实施计划.md`](../docs-dev/plan/CSharp独立实施计划.md)
 - 决策索引（ADR）：[`docs-dev/README.md`](../docs-dev/README.md) §4

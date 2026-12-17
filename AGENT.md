@@ -27,6 +27,21 @@ ImmutableArray\<T\>），已用去重 + targ守卫修复。
    （阶段 5）、重新生成可靠 B1（Func`2 TypeRef 修复后）、写脱离 Cs 前端的独立构建脚本。
    仍须遵守纪律 1-6（超时保护、单进程、回退优先）。阶段 1-4 已完成（见设计文档）。
 
+## 🎯 目标更新（2026-12-17：脱离 C# 工具链）
+
+- 用户原话（2026-12-17）：**"你可以重新读取整个项目文件，并更新文档和目标"**。
+- **硬目标（档 A）**：Cocoa 编译器 / CLI / SDK / 测试 / 工具链不再依赖 `src\Cocoa.Cs`（源码、`dotnet build`、C# CLI、C# 测试运行器）；`Cocoa.Cs` 仅保留作开发期 oracle。验收 A1～A7、当前门禁与 P0～P4 路线见 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)。
+- **远期（档 B）**：仓库零 C#（`Cocoa.IDE` 97 个 `.cs` + 10 个 `.axaml`、`Cocoa.Engine`、全部 C# 测试迁移或删除）；单独立项，不与档 A 混排。
+- **2026-12-17 重读实测（HEAD `17312a9d`，工作树干净）**：
+  - `tools\build-selfhost.cmd` **红**：committed bootstrap = **429,568 B**（2026-11-25 `ba829cc5`）；`build-selfhost.ps1` 全量拼接 121 个 `.co`（120 Compiler + `Cli/Main.co`，含 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend，**无排除列表**）产出 **507,904 B**、`sha256_equal=False`；
+  - 用新产物再运行 `dotnet <out.dll> compile <master> <out2.dll>` 抛 `InvalidProgramException: Common Language Runtime detected an invalid IL program`（`IlMetadataBuilder.EmitTables` ← `TablesHex` ← `BuildDllHex` ← `BuildDllHexWithLibrary`）；
+  - 原因：bootstrap 自 2026-11-25 后未随 `src\Cocoa.Co` 的 30+ 个提交（B3x～B9 等）刷新。**下一步 = P0：定位并修复该 InvalidProgram / 重建并刷新 bootstrap / 恢复自举门禁全绿**。
+- **源码规模基线（排除 bin/obj 生成物）**：`Cocoa.Co` Compiler 120 `.co` + `Cli/Main.co` = 121，Tests 17 `.co`；`Cocoa.Cs` 993 `.cs`（Tests 371），另有 `Cocoa.IDE` 97 `.cs` + 10 `.axaml`；SDK 68 `.co`；UI 99 `.co`；UI.Skia 6 `.co`。
+- **文档口径纪律**：旧文档 `bootstrap=501760` 是把 committed bootstrap（429,568 B）与历史 C# 轨 B1/B2（曾 501,760 B）混写；"bootstrap 排除 5 文件"已过时；2026-11-17 的 ilverify 0 / fixpoint 历史仅代表当次提交，不代表 HEAD 已验证。新文档必须如实标注日期与证据。
+- **历史流水说明**：本文件下方 2026-11-17～12-10 的记录保留作历史；其中的 bootstrap 字节数 / 全绿计数 / "门禁全绿" 不再作为当前门禁依据，以本节与 `CSharp独立实施计划.md` 为准。
+
+---
+
 ## ✅ 1:1 达成状态（2026-11-21）
 
 typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
@@ -69,6 +84,7 @@ typed bound tree 已 1:1 照搬 Cs 并成为**单一表示**：
 18. "要一对一搬 你记下来 不准违反"
 19. "没有的语法 你要先补全"
 20. "把我给你的要求都写上"
+21. "你可以重新读取整个项目文件，并更新文档和目标"（2026-12-17）
 
 ---
 
