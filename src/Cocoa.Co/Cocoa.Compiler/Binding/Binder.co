@@ -6067,6 +6067,8 @@ _localCount = 0
                 if m == "Split" { return "string[]" }
                 if m == "LastIndexOf" { return "i32" }
                 if m == "FromHexString" { return "u8[]" }
+                if m == "ReadAllText" { return "string" }
+                if m == "ReadAllBytes" { return "u8[]" }
                 // ��̬�෽����Parser.Create(...) / Cocoa.CodeGen.IlDriver.BuildDllHex(...)���������ͣ�Ŀ��Ϊ���� + ��ԱΪ��̬���� �� �䷵������
                 let tgt = node.Child(0)
                 var tgtName = ""

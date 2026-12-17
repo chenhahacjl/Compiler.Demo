@@ -1,7 +1,7 @@
 # C# 独立实施计划（脱离 Cocoa.Cs 路线图）
 
 > 规划标记：🧭 规划/待办（2026-12-17 建立；定位见 docs-dev/README）
-> 状态：🔄 进行中（P0 待启动；2026-12-17 实测 HEAD 自举门禁红）
+> 状态：🔄 进行中（2026-12-17：P0 自举门禁已修复并刷新 bootstrap；下一步 P1）
 > 定位：把「Cocoa 编译器 / CLI / SDK / 测试 / 工具链不再依赖 C# 代码与 C# 构建」定为目标与可验收口径；档 A 为近期硬目标，档 B（仓库零 C#，含 IDE）单列远期。
 > 相关：[自举实施计划.md](自举实施计划.md) · [编译器功能迁移实施计划.md](编译器功能迁移实施计划.md) · [工具链路线与已知限制.md](工具链路线与已知限制.md) · [未完成盘点.md](未完成盘点.md) · [AGENT.md](../../AGENT.md)
 > 最后更新：2026-12-17
@@ -53,9 +53,9 @@
 - **自举测试**：`src\Cocoa.Co\Cocoa.Tests\` 已有 17 个 `.co` 文件（含 `Main.co`/`TestRunner.co` 与 Lexer/Parser/Binder/IlEmitter/X64Assembler/Attribute 等用例）。
 - **运行时与 UI**：`System.UI`（保留式控件树）与 `System.UI.Skia` 已为 `.co` 源码；IDE 为 C# Avalonia。
 
-### 2.2 P0 阻断：当前 HEAD 自举门禁实测为红
+### 2.2 P0 阻断与修复（2026-12-17）
 
-2026-12-17 在当前 HEAD 直接运行 `tools\build-selfhost.cmd`（未改任何源码）：
+2026-12-17 P0 修复前，在当前 HEAD 直接运行 `tools\build-selfhost.cmd`（未改任何源码）：
 
 | 项 | 实测结果 |
 |---|---|
@@ -71,11 +71,16 @@
 - 旧 bootstrap 编译当前 121 文件源码虽能产出 DLL，但产出的 B1 自身 IL 存在 JIT 拒绝的方法（`IlMetadataBuilder.EmitTables`，疑似自举发射器局部签名/栈类型推断或新语法路径暴露的缺陷——需 P0 用探针定位，不能在文档里下最终结论）。
 - `build-selfhost.ps1` 按目录递归拼接全部 `.co`，**不存在“排除 5 个 native/interpreter 文件”的配置**；旧文档中“bootstrap 需排除 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend 5 文件”的说法已过时（这 5 个文件已包含在全量拼接中，缺的是 native 链路接入自举 CLI 的端到端验证）。
 
+**P0 修复结果（2026-12-17 同日完成）**：
+- **根因**：① committed bootstrap（2026-11-25）早于 B3o `.Length` 局部推断等修复，编译当前源码时把 `IlMetadataBuilder.EmitTables` 的 `methodImplCount = _methodImplClass.Length` 等局部退化成 `object`，导致 ilverify/JIT `InvalidProgramException`；② `.co` Binder 缺 `File.ReadAllText`/`ReadAllBytes` 返回类型推断，自举 CLI `Main.co` 的 `src`/`source` 局部退化为 `object`（3 条 ilverify 错误）。
+- **修复**：`Binder.co` `InferTypeOfExpression` 补 `ReadAllText -> string`、`ReadAllBytes -> u8[]`（`SdkInjectionProbe` 新增 `file-readalltext-infer` 回归）；用 C# 轨 `RebuildB1Probe` 重建 B1，再经 `SelfHostCliProbe` 重建 CLI 并复制为 `tools\cocoa-co\bootstrap\Cocoa.Cli.dll`。
+- **验证**：`RebuildB1Probe` 产 B1 = **502,784 B**（ilverify 0 errors）；CLI/bootstrap = **505,344 B**（ilverify 0 errors）；`FixpointProbe` B2==B1 通过；`SelfHostCliProbe` cli==cli2 通过；`SelfHostSelfTestProbe` 通过（FAIL: 0）；`SdkInjectionProbe` 2/2 通过；`tools\build-selfhost.ps1`：bootstrap=out=505,344 B、`sha256_equal=True`、退出 0。
+
 ### 2.3 仍有 C# 依赖的清单
 
 | 面 | 现状（证据） | 目标阶段 |
 |---|---|---|
-| 自举门禁 / bootstrap | HEAD 实测红；bootstrap 过期；无自动“bootstrap 与源码同步”门禁 | P0 |
+| 自举门禁 / bootstrap | ✅ 2026-12-17 P0 后绿（bootstrap=out=505,344 B，SHA256 相等，B1=B2=502,784 B，ilverify 0）；仍无自动“bootstrap 与源码同步”门禁 | ✅ P0 完成 |
 | C# CLI ↔ 自举 CLI | C# `Cocoa.Cli` 支持 `build/new/list/add reference/remove reference/run/clean/dump/inspect/-i` 及直接编译；自举 `Cli/Main.co` 只有 dump/run/compile 三种入口（项目系统、SDK 自动加载、`new` 等均缺） | P1 |
 | SDK 构建 | `tools\build-sdk.cmd` 显式 `dotnet build src\Cocoa.Cs\Tools\Cli\Cocoa.Cli` 后再用 C# CLI 构建 `System.Core.coa` 等 | P1 |
 | 自举 CLI 的 SDK 消费 | `IlDriver.BuildDllHexWithLibrary` + 可选 libSource 文件列表可注入源码；但自举 CLI 没有 SDK 自动发现 / `.coproj` 工程系统 | P1 |
@@ -87,9 +92,9 @@
 
 ### 2.4 文档基线口径纠正
 
-- `tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 的文件大小是 **429,568 B**（2026-11-25 提交版本），不是旧文档写的 501,760 B。
-- 历史记录中的 `B1 = B2 = 501760 B` / `SelfHosting 304 项 = 295 通过 / 9 跳过` 属于后续轮次的 **C# 轨 B1/B2 历史基线**，与 committed bootstrap 大小不是同一指标，不能混写成 `bootstrap = B1 = B2 = 501760 B`。
-- 由于 HEAD 自举门禁红、且全量 C# 套件未在 2026-12-17 重跑，这些历史计数只作为历史参考，**不代表当前 HEAD 已验证**；P0 完成后需重新统一登记实际数值。
+- **最新基线（2026-12-17 P0 修复后）**：committed bootstrap = **505,344 B**（ilverify 0 errors）；`RebuildB1Probe` 产 B1 = **502,784 B**（`FixpointProbe` B2==B1，ilverify 0 errors）。
+- 旧基线（已过时）：committed bootstrap 曾为 **429,568 B**（2026-11-25 提交版本）；历史记录中的 `B1 = B2 = 501760 B` / `SelfHosting 304 项 = 295 通过 / 9 跳过` 是更早轮次的 C# 轨基线，不能与 committed bootstrap 混写成同一指标。
+- 全量 C# 套件本轮未全量重跑（仅跑 P0 相关门禁与回归），最新测试计数以重跑结果为准；已确认的 P0 门禁结果见 §2.2。
 
 ---
 
@@ -111,7 +116,7 @@
 
 > 估算单位是“集中迭代轮次”（非日历承诺）；按 2026-12 的提交节奏参考。每个阶段独立可回退提交，并保留 C# oracle 直到 P2 完成。
 
-### P0 — 先让自举门禁回到全绿（约 1～2 轮，当前最优先）
+### P0 — 先让自举门禁回到全绿 ✅（已完成，2026-12-17）
 
 **任务**
 1. 用可信 C# 轨（如 `RebuildB1Probe` / `tools\build-co.cmd` 的 C# 前端）重建 B1，确认当前源码的 B1 可加载运行。
@@ -217,3 +222,4 @@ tools\build-sdk.cmd
 ## 7. 变更记录
 
 - 2026-12-17：重读全仓源码/脚本/文档并实测 HEAD 自举门禁后建立本计划；记录 bootstrap 429568 B（2026-11-25）过期、`build-selfhost` 产出 507904 B 不一致与 B1 `InvalidProgramException@IlMetadataBuilder.EmitTables`；纠正“bootstrap=501760”“bootstrap 排除 5 文件”等历史文档偏差；定义档 A / 档 B 与 P0～P4 路线。
+- 2026-12-17 P0 完成：修复 `.co` Binder `ReadAllText`/`ReadAllBytes` 返回类型推断 + 重建 B1/CLI/bootstrap（505,344 B）；`build-selfhost`、`FixpointProbe`、`SelfHostCliProbe`、`SelfHostSelfTestProbe`、`SdkInjectionProbe` 全绿；B1 与 CLI ilverify 0 errors。

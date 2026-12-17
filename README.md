@@ -2,7 +2,7 @@
 
 Cocoa 是对齐 C# 语义的 C 系方言编译器，具备 **Native 代码生成**（x86 / x64，零依赖、纯自研 PE/ELF 输出）与 **IL 代码生成**（ECMA-335）两条后端路径。当前处于双轨过渡期：C# 参考实现（`src\Cocoa.Cs`）仍承载开发期测试与 Avalonia IDE；Cocoa 语言自举实现（`src\Cocoa.Co`）是脱离 C# 的发布目标。
 
-> **当前目标（2026-12-17 更新）**：阶段 8 收尾 + **C# 独立**（档 A：编译器/CLI/SDK/测试/native 脱离 `Cocoa.Cs`；档 B：仓库零 C# 远期）。⚠️ 2026-12-17 实测 HEAD 自举门禁为红：committed bootstrap 停留在 2026-11-25（429,568 B），`tools\build-selfhost.cmd` 全量 121 个 `.co` 产出 507,904 B、SHA256 不等；新产物 B1 运行报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。先做 P0 修复再推进 P1～P3；完整现状/验收/路线见 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)。
+> **当前目标（2026-12-17 更新）**：阶段 8 收尾 + **C# 独立**（档 A：编译器/CLI/SDK/测试/native 脱离 `Cocoa.Cs`；档 B：仓库零 C# 远期）。✅ **P0 已完成**：`.co` Binder 补 `ReadAllText`/`ReadAllBytes` 返回类型推断，bootstrap 刷新为 505,344 B（bootstrap=out，SHA256 相等），B1=B2=502,784 B、ilverify 0，自举门禁全绿；下一步 P1 自举 CLI/SDK/`.coa`。完整现状/验收/路线见 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)。
 > 历史进度：阶段 7（用 Cocoa 重写编译器）已收官——增量一~五全部完成——Lexer/Parser/Binder/Lowering 逐单元差分对齐，自举 Emit 全链（Interpreter + IL 自研 ManagedPEWriter + Native LIR）落地（见 [`docs-dev/plan/自举实施计划.md`](docs-dev/plan/自举实施计划.md)）；B1 自举闭环/B1→B2/B2 == B1 fixpoint 曾达成（2026-09-30，2026-11-17 复验）。**并行跨平台线：Linux native 后端（T0-T3 + N3/N4，2026-10-16）**——TargetTriple/ABI 去平台化、最小可执行 ELF、裸 syscall 运行时、`cocoa build --os linux` + ELF 内嵌元数据节、glibc `.so` 动态链接（DT_NEEDED + GLOB_DAT）、extern UTF-8 字符串 + f64 xmm ABI（见 [`docs-dev/plan/N4-linux-extern互操作面.md`](docs-dev/plan/N4-linux-extern互操作面.md)）。近期流水见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 路线图（摘要）
@@ -15,14 +15,14 @@ Cocoa 是对齐 C# 语义的 C 系方言编译器，具备 **Native 代码生成
 | 5 | IL 路径自研（移除 Mono.Cecil），零第三方依赖 | ✅ |
 | 6 | 语言扩展 + 互操作（native DLL/.NET DLL/.coa）+ 输出格式（exe/dll/coa）+ 项目系统 | ✅ |
 | 7 | 编译器用 Cocoa 语言重写（自举） | ✅ |
-| 8 | 自举验证（B1 ≡ B2）+ 脱离 C# 工具链 | 🔄 历史 B1≡B2 fixpoint 已达成；2026-12-17 实测自举门禁红（bootstrap 过期），当前主线 P0～P3 见 [CSharp独立实施计划](docs-dev/plan/CSharp独立实施计划.md) |
+| 8 | 自举验证（B1 ≡ B2）+ 脱离 C# 工具链 | 🔄 2026-12-17 P0 已完成：bootstrap=out=505,344 B、B1=B2=502,784 B、ilverify 0；当前主线 P1～P3 见 [CSharp独立实施计划](docs-dev/plan/CSharp独立实施计划.md) |
 | 9 | （可选）Native 路径的 .NET CLR Hosting 互操作 | 🧭 |
 
 **当前阶段拆分（2026-12-17）**：档 A（近期硬目标）= P0 自举门禁修复 → P1 自举 CLI/SDK/`.coa` → P2 自举测试/语言缺口 → P3 Native 自足；档 B（远期）= 仓库零 C#（IDE/Engine/全部 C# 测试迁移或删除）。详见 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)。
 
 ## 快速开始
 
-> 当前自举/去 C# 门禁与路线见上文 `CSharp独立实施计划`（2026-12-17 实测自举门禁红，P0 修复中）；下方为当前 C# 轨开发流程。
+> 当前自举/去 C# 门禁与路线见上文 `CSharp独立实施计划`（2026-12-17 P0 已完成，自举门禁绿；下一步 P1）；下方为当前 C# 轨开发流程。
 
 ```bash
 # 构建（编译器 + 标准库：cod 产物收集至 src\Cocoa.Cs\libs\，构建时自动分发到各 bin）

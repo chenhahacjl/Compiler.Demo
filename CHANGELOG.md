@@ -10,6 +10,11 @@
 
 ## 未发布（2026-12-17）
 
+### P0：修复自举门禁并刷新 bootstrap ✅
+- 根因：① committed bootstrap（2026-11-25，429,568 B）早于 B3o `.Length` 局部推断等修复，编译当前源码时把 `IlMetadataBuilder.EmitTables` 的局部退化为 `object`，导致 ilverify/JIT `InvalidProgramException`；② `.co` Binder 缺 `File.ReadAllText`/`File.ReadAllBytes` 返回类型推断，自举 CLI `Main.co` 的 `src`/`source` 局部退化为 `object`（3 条 ilverify 错误）。
+- 修复：`Binder.co` `InferTypeOfExpression` 补 `ReadAllText -> string`、`ReadAllBytes -> u8[]`；`SdkInjectionProbe` 新增 `file-readalltext-infer` 回归；用 C# 轨 `RebuildB1Probe` 重建 B1，再经 `SelfHostCliProbe` 重建 CLI 并刷新 `tools\cocoa-co\bootstrap\Cocoa.Cli.dll`。
+- 验证：B1 = 502,784 B（ilverify 0）；bootstrap = 505,344 B（ilverify 0）；`FixpointProbe` B2==B1、`SelfHostCliProbe` cli==cli2、`SelfHostSelfTestProbe`（FAIL: 0）、`SdkInjectionProbe` 2/2、`tools\build-selfhost.cmd`（bootstrap=out=505,344 B，`sha256_equal=True`，退出 0）全部通过。同步更新各文档基线口径。
+
 ### 文档与目标重盘：C# 独立路线图 + 自举现状校正 🧭
 - 新增 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)：定义档 A（编译器/CLI/SDK/测试/native 脱离 `Cocoa.Cs`）与档 B（仓库零 C#，含 Avalonia IDE/Engine），给出 A1～A7 验收与 P0～P4 路线（P0 自举门禁修复 → P1 自举 CLI/SDK/`.coa` → P2 自举测试/语言 → P3 Native 自足 → P4 仓库零 C#）。
 - 2026-12-17 重读全仓并实测 HEAD `17312a9d`：committed bootstrap 429,568 B（2026-11-25 `ba829cc5`）已过期；`tools\build-selfhost.cmd` 全量 121 个 `.co` 产出 507,904 B、SHA256 不一致，新产物 B1 运行报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。纠正旧文档 `bootstrap=501760` 与“bootstrap 排除 5 文件”的混淆；`build-selfhost.ps1` 实际递归拼接全部 `.co`（含 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend）。

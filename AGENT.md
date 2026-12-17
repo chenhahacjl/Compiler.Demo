@@ -33,11 +33,10 @@ ImmutableArray\<T\>），已用去重 + targ守卫修复。
 - **硬目标（档 A）**：Cocoa 编译器 / CLI / SDK / 测试 / 工具链不再依赖 `src\Cocoa.Cs`（源码、`dotnet build`、C# CLI、C# 测试运行器）；`Cocoa.Cs` 仅保留作开发期 oracle。验收 A1～A7、当前门禁与 P0～P4 路线见 [`docs-dev/plan/CSharp独立实施计划.md`](docs-dev/plan/CSharp独立实施计划.md)。
 - **远期（档 B）**：仓库零 C#（`Cocoa.IDE` 97 个 `.cs` + 10 个 `.axaml`、`Cocoa.Engine`、全部 C# 测试迁移或删除）；单独立项，不与档 A 混排。
 - **2026-12-17 重读实测（HEAD `17312a9d`，工作树干净）**：
-  - `tools\build-selfhost.cmd` **红**：committed bootstrap = **429,568 B**（2026-11-25 `ba829cc5`）；`build-selfhost.ps1` 全量拼接 121 个 `.co`（120 Compiler + `Cli/Main.co`，含 NativeEmitter/LirToAssembler/X64Assembler/Interpreter/InterpreterBackend，**无排除列表**）产出 **507,904 B**、`sha256_equal=False`；
-  - 用新产物再运行 `dotnet <out.dll> compile <master> <out2.dll>` 抛 `InvalidProgramException: Common Language Runtime detected an invalid IL program`（`IlMetadataBuilder.EmitTables` ← `TablesHex` ← `BuildDllHex` ← `BuildDllHexWithLibrary`）；
-  - 原因：bootstrap 自 2026-11-25 后未随 `src\Cocoa.Co` 的 30+ 个提交（B3x～B9 等）刷新。**下一步 = P0：定位并修复该 InvalidProgram / 重建并刷新 bootstrap / 恢复自举门禁全绿**。
+  - 初始状态 **红**（已修复，见下）：committed bootstrap = 429,568 B（2026-11-25 `ba829cc5`）过期；`build-selfhost.ps1` 全量拼接 121 个 `.co` 产出 507,904 B、`sha256_equal=False`；新产物 B1 运行报 `InvalidProgramException@IlMetadataBuilder.EmitTables`。原因：旧 bootstrap 缺 B3o `.Length` 推断等；`.co` Binder 另缺 `File.ReadAllText` 返回类型推断（CLI Main 3 条 ilverify 错误）。
+  - ✅ **P0 已完成（2026-12-17）**：`Binder.co` `InferTypeOfExpression` 补 `ReadAllText -> string` / `ReadAllBytes -> u8[]`；`SdkInjectionProbe` 新增 `file-readalltext-infer` 回归。重建 B1 = **502,784 B**（ilverify 0）、CLI/bootstrap = **505,344 B**（ilverify 0）；`FixpointProbe` B2==B1、`SelfHostCliProbe` cli==cli2、`SelfHostSelfTestProbe`（FAIL:0）、`SdkInjectionProbe` 2/2、`tools\build-selfhost.ps1`（bootstrap=out=505,344 B，sha256_equal=True）全绿。
 - **源码规模基线（排除 bin/obj 生成物）**：`Cocoa.Co` Compiler 120 `.co` + `Cli/Main.co` = 121，Tests 17 `.co`；`Cocoa.Cs` 993 `.cs`（Tests 371），另有 `Cocoa.IDE` 97 `.cs` + 10 `.axaml`；SDK 68 `.co`；UI 99 `.co`；UI.Skia 6 `.co`。
-- **文档口径纪律**：旧文档 `bootstrap=501760` 是把 committed bootstrap（429,568 B）与历史 C# 轨 B1/B2（曾 501,760 B）混写；"bootstrap 排除 5 文件"已过时；2026-11-17 的 ilverify 0 / fixpoint 历史仅代表当次提交，不代表 HEAD 已验证。新文档必须如实标注日期与证据。
+- **文档口径纪律**：旧文档 `bootstrap=501760` 是把 committed bootstrap（曾 429,568 B）与历史 C# 轨 B1/B2（曾 501,760 B）混写；"bootstrap 排除 5 文件"已过时；2026-11-17 的 ilverify 0 / fixpoint 历史仅代表当次提交。当前基线以 P0 后实测为准（bootstrap 505,344 B / B1 502,784 B）。新文档必须如实标注日期与证据。
 - **历史流水说明**：本文件下方 2026-11-17～12-10 的记录保留作历史；其中的 bootstrap 字节数 / 全绿计数 / "门禁全绿" 不再作为当前门禁依据，以本节与 `CSharp独立实施计划.md` 为准。
 
 ---
