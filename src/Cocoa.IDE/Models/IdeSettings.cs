@@ -34,6 +34,9 @@ public sealed class IdeSettings
 
     /// <summary>R9.28：上次编辑器会话（解决方案路径、标签组/标签顺序、预览状态与光标位置）。</summary>
     public EditorSessionState EditorSession { get; set; } = new();
+
+    /// <summary>R9.29：全局查找/替换历史（最近 20 条）。</summary>
+    public SearchHistory SearchHistory { get; set; } = new();
 }
 
 /// <summary>最近打开的解决方案/项目/文件（弹窗与「文件 → 最近」共用）。</summary>

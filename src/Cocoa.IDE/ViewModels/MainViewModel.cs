@@ -9,6 +9,7 @@ using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.CodeAnalysis.Extensions;
 using Cocoa.CodeGen.Interpreter;
 using Cocoa.IDE.LanguageServices;
+using Cocoa.IDE.Models;
 using Cocoa.IDE.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -104,6 +105,7 @@ public partial class MainViewModel : ObservableObject
     public MainViewModel()
     {
         Shared = this;
+        Search.History = SettingsService.Current.Settings.SearchHistory ??= new SearchHistory();
         _buildConfiguration = string.Equals(SettingsService.Current.Settings.BuildConfiguration, "Release", StringComparison.OrdinalIgnoreCase)
             ? "Release"
             : "Debug";
@@ -1427,7 +1429,16 @@ public partial class MainViewModel : ObservableObject
 
         var fileCount = matches.Select(m => m.FilePath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         Search.SetResults(matches, $"共 {matches.Count} 个匹配，{fileCount} 个文件");
+        Search.RecordSearch();
+        SaveSearchHistory();
         StatusBar.StatusText = Search.StatusText;
+    }
+
+    /// <summary>保存全局查找/替换历史到 settings.json。</summary>
+    public void SaveSearchHistory()
+    {
+        SettingsService.Current.Settings.SearchHistory = Search.History ?? new SearchHistory();
+        SettingsService.Current.Save();
     }
 
     /// <summary>把「查找所有引用」结果展示到查找结果面板（同时同步查询词以便替换/再次查找）。</summary>
@@ -1462,6 +1473,9 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrEmpty(Search.SearchText))
             return (0, 0, "请输入查找内容");
 
+        Search.RecordSearch();
+        Search.RecordReplacement();
+        SaveSearchHistory();
         var files = CollectSearchFiles();
         var total = 0;
         var changedFiles = 0;
@@ -1506,6 +1520,8 @@ public partial class MainViewModel : ObservableObject
         var writeError = ApplyContentToPath(item.FilePath, result.Text);
         if (writeError != null) return (false, writeError);
 
+        Search.RecordReplacement();
+        SaveSearchHistory();
         RunGlobalSearch();
         return (true, null);
     }

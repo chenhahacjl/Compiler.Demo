@@ -103,7 +103,10 @@ public partial class MainWindow : Window
         Pane.SearchResultsUpdated += () =>
         {
             ShowBottomTab(7);
-            if (ViewModel.Search.Results.Count > 0)
+            var firstMatch = ViewModel.Search.Rows.FirstOrDefault(r => r.IsMatch);
+            if (firstMatch != null)
+                SearchResultsListBox.SelectedItem = firstMatch;
+            else if (ViewModel.Search.Rows.Count > 0)
                 SearchResultsListBox.SelectedIndex = 0;
         };
 
@@ -267,8 +270,8 @@ public partial class MainWindow : Window
             }
         };
 
-        // 输出自动滚动到底部
-        ViewModel.Output.Lines.CollectionChanged += (_, _) =>
+        // 输出自动滚动到底部（按过滤后的可见行）
+        ViewModel.Output.FilteredLines.CollectionChanged += (_, _) =>
         {
             if (ViewModel.Output.IsAutoScroll && OutputList.ItemCount > 0)
                 OutputList.ScrollIntoView(OutputList.ItemCount - 1);
@@ -542,7 +545,7 @@ public partial class MainWindow : Window
 
     private void OnErrorSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (ErrorListBox.SelectedItem is ErrorItemViewModel item)
+        if (ErrorListBox.SelectedItem is ErrorListRowViewModel { Item: { } item })
             ViewModel.Properties.ShowError(item);
     }
 
@@ -902,7 +905,13 @@ public partial class MainWindow : Window
 
     private void NavigateSelectedSearchResult()
     {
-        if (SearchResultsListBox.SelectedItem is SearchResultItemViewModel item)
+        if (SearchResultsListBox.SelectedItem is not SearchResultRowViewModel row) return;
+        if (row.IsGroupHeader)
+        {
+            ViewModel.Search.ToggleGroup(row.FilePath);
+            return;
+        }
+        if (row.Match is { } item)
             ViewModel.NavigateToLocation(item.FilePath, item.Line, item.Column);
     }
 
@@ -911,7 +920,7 @@ public partial class MainWindow : Window
 
     private async Task ReplaceSelectedSearchResultAsync()
     {
-        if (SearchResultsListBox.SelectedItem is not SearchResultItemViewModel item)
+        if (SearchResultsListBox.SelectedItem is not SearchResultRowViewModel { Match: { } item })
         {
             await ShowMessageAsync("替换选中", "请先在查找结果列表中选择一条匹配");
             return;
@@ -2037,11 +2046,85 @@ public partial class MainWindow : Window
 
     private void OnErrorDoubleTapped(object? sender, RoutedEventArgs e)
     {
-        if (sender is ListBox listBox && listBox.SelectedItem is ErrorItemViewModel item)
+        if (sender is ListBox listBox && listBox.SelectedItem is ErrorListRowViewModel row)
         {
-            ViewModel.ErrorList.ActivateCommand.Execute(item);
-            e.Handled = true;
+            if (row.IsGroupHeader)
+            {
+                ViewModel.ErrorList.ToggleGroup(row.FilePath);
+                e.Handled = true;
+                return;
+            }
+            if (row.Item != null)
+            {
+                ViewModel.ErrorList.ActivateCommand.Execute(row.Item);
+                e.Handled = true;
+            }
         }
+    }
+
+    /// <summary>R9.29：全局查找历史菜单（最近查找/最近替换/清除历史）。</summary>
+    private void OnGlobalSearchHistoryClick(object? sender, RoutedEventArgs e)
+    {
+        var history = ViewModel.Search.History;
+        var menu = new ContextMenu();
+
+        if (history.Searches.Count > 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "最近查找", IsEnabled = false });
+            foreach (var term in history.Searches)
+            {
+                var captured = term;
+                var item = new MenuItem { Header = captured };
+                item.Click += (_, _) =>
+                {
+                    ViewModel.Search.SearchText = captured;
+                    ViewModel.RunGlobalSearch();
+                    ShowBottomTab(7);
+                    SelectFirstGlobalSearchMatch();
+                };
+                menu.Items.Add(item);
+            }
+        }
+        else
+        {
+            menu.Items.Add(new MenuItem { Header = "暂无查找历史", IsEnabled = false });
+        }
+
+        if (history.Replacements.Count > 0)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "最近替换", IsEnabled = false });
+            foreach (var term in history.Replacements)
+            {
+                var captured = term;
+                var item = new MenuItem { Header = captured };
+                item.Click += (_, _) => ViewModel.Search.ReplaceText = captured;
+                menu.Items.Add(item);
+            }
+        }
+
+        if (history.Searches.Count > 0 || history.Replacements.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            var clear = new MenuItem { Header = "清除历史" };
+            clear.Click += (_, _) =>
+            {
+                history.Clear();
+                ViewModel.SaveSearchHistory();
+            };
+            menu.Items.Add(clear);
+        }
+
+        menu.Open(GlobalSearchHistoryButton);
+    }
+
+    private void SelectFirstGlobalSearchMatch()
+    {
+        var firstMatch = ViewModel.Search.Rows.FirstOrDefault(r => r.IsMatch);
+        if (firstMatch != null)
+            SearchResultsListBox.SelectedItem = firstMatch;
+        else if (ViewModel.Search.Rows.Count > 0)
+            SearchResultsListBox.SelectedIndex = 0;
     }
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)

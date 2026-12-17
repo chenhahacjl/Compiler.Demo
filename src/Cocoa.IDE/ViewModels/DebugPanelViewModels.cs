@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Cocoa.CodeGen.Interpreter;
+using Cocoa.IDE.Models;
 using Cocoa.IDE.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -154,11 +155,50 @@ public sealed class SearchResultItemViewModel
     }
 }
 
+/// <summary>R9.29：查找结果列表行（文件分组头或匹配项），供分组/折叠/筛选后的列表绑定。</summary>
+public sealed class SearchResultRowViewModel
+{
+    public bool IsGroupHeader { get; }
+    public bool IsMatch => !IsGroupHeader;
+    public string FilePath { get; }
+    public string HeaderText { get; }
+    public int Count { get; }
+    public bool IsCollapsed { get; }
+    public string GroupGlyph => IsCollapsed ? "▸" : "▾";
+    public string GroupHeaderDisplay => IsGroupHeader ? $"{GroupGlyph} {HeaderText} ({Count})" : "";
+    public SearchResultItemViewModel? Match { get; }
+    public string Location => Match?.Location ?? "";
+    public string LineText => Match?.LineText ?? "";
+
+    private SearchResultRowViewModel(bool isGroupHeader, string filePath, string headerText, int count,
+        bool isCollapsed, SearchResultItemViewModel? match)
+    {
+        IsGroupHeader = isGroupHeader;
+        FilePath = filePath;
+        HeaderText = headerText;
+        Count = count;
+        IsCollapsed = isCollapsed;
+        Match = match;
+    }
+
+    public static SearchResultRowViewModel Header(string filePath, string headerText, int count, bool collapsed)
+        => new(true, filePath, headerText, count, collapsed, null);
+
+    public static SearchResultRowViewModel MatchRow(SearchResultItemViewModel match)
+        => new(false, match.FilePath, "", 0, false, match);
+}
+
 public partial class GlobalSearchViewModel : ObservableObject
 {
     public ObservableCollection<SearchResultItemViewModel> Results { get; } = new();
 
+    /// <summary>R9.29：分组/筛选/折叠后的显示行（文件头 + 匹配项）。</summary>
+    public ObservableCollection<SearchResultRowViewModel> Rows { get; } = new();
+
     public IReadOnlyList<string> Scopes { get; } = new[] { "当前文件", "当前项目", "解决方案" };
+
+    /// <summary>R9.29：最近查找/替换历史（由 MainViewModel 接入 IdeSettings.SearchHistory）。</summary>
+    public SearchHistory History { get; set; } = new();
 
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private string _replaceText = "";
@@ -168,6 +208,15 @@ public partial class GlobalSearchViewModel : ObservableObject
     [ObservableProperty] private string _scopeLabel = "解决方案";
     [ObservableProperty] private string _statusText = "";
     [ObservableProperty] private SearchResultItemViewModel? _selectedResult;
+    [ObservableProperty] private string _resultFilter = "";
+    [ObservableProperty] private bool _groupByFile = true;
+
+    private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
+
+    public GlobalSearchViewModel()
+    {
+        Results.CollectionChanged += (_, _) => RefreshRows();
+    }
 
     public SearchScope Scope => ScopeLabel switch
     {
@@ -183,17 +232,86 @@ public partial class GlobalSearchViewModel : ObservableObject
         UseRegex = UseRegex,
     };
 
+    partial void OnResultFilterChanged(string value) => RefreshRows();
+
+    partial void OnGroupByFileChanged(bool value) => RefreshRows();
+
     public void SetResults(IEnumerable<SearchMatch> matches, string status)
     {
+        _collapsedGroups.Clear();
         Results.Clear();
         foreach (var match in matches)
             Results.Add(new SearchResultItemViewModel(match));
         StatusText = status;
+        RefreshRows();
     }
 
     public void ClearResults()
     {
+        _collapsedGroups.Clear();
         Results.Clear();
         StatusText = "";
+        RefreshRows();
     }
+
+    public void RecordSearch() => History.AddSearch(SearchText);
+
+    public void RecordReplacement() => History.AddReplacement(ReplaceText);
+
+    /// <summary>折叠/展开某个文件分组。</summary>
+    public void ToggleGroup(string? filePath)
+    {
+        if (string.IsNullOrEmpty(filePath)) return;
+        if (!_collapsedGroups.Remove(filePath))
+            _collapsedGroups.Add(filePath);
+        RefreshRows();
+    }
+
+    public bool IsGroupCollapsed(string filePath) => _collapsedGroups.Contains(filePath);
+
+    /// <summary>按筛选文本/分组开关/折叠状态重建 Rows（筛选匹配文件路径、位置、行文本或命中文本）。</summary>
+    public void RefreshRows()
+    {
+        var query = (ResultFilter ?? "").Trim();
+        var filtered = Results.Where(m => query.Length == 0 ||
+            Contains(m.FilePath, query) ||
+            Contains(m.Location, query) ||
+            Contains(m.LineText, query) ||
+            Contains(m.MatchedText, query)).ToList();
+
+        Rows.Clear();
+        if (GroupByFile)
+        {
+            var groups = filtered
+                .GroupBy(m => m.FilePath ?? "", StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
+            foreach (var group in groups)
+            {
+                var ordered = group
+                    .OrderBy(m => m.Line)
+                    .ThenBy(m => m.Column)
+                    .ThenBy(m => m.Offset)
+                    .ToList();
+                var collapsed = _collapsedGroups.Contains(group.Key);
+                var headerText = string.IsNullOrWhiteSpace(group.Key) ? "(无文件)" : group.Key;
+                Rows.Add(SearchResultRowViewModel.Header(group.Key, headerText, ordered.Count, collapsed));
+                if (collapsed) continue;
+                foreach (var match in ordered)
+                    Rows.Add(SearchResultRowViewModel.MatchRow(match));
+            }
+            return;
+        }
+
+        foreach (var match in filtered
+                     .OrderBy(m => m.FilePath ?? "", StringComparer.OrdinalIgnoreCase)
+                     .ThenBy(m => m.Line)
+                     .ThenBy(m => m.Column)
+                     .ThenBy(m => m.Offset))
+        {
+            Rows.Add(SearchResultRowViewModel.MatchRow(match));
+        }
+    }
+
+    private static bool Contains(string? source, string query)
+        => !string.IsNullOrEmpty(source) && source.Contains(query, StringComparison.OrdinalIgnoreCase);
 }

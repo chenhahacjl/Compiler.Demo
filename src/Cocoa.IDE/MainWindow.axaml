@@ -327,15 +327,27 @@
                                     BorderBrush="{DynamicResource SeparatorBrush}"
                                     BorderThickness="0,0,0,1"
                                     Padding="6,3">
-                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                                    <Button Content="复制" FontSize="12" Padding="10,3"
-                                            Command="{Binding Output.CopyCommand}" />
-                                    <Button Content="清空" FontSize="12" Padding="10,3"
-                                            Command="{Binding Output.ClearOutputCommand}" />
-                                </StackPanel>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4">
+                                        <Button Content="复制" FontSize="12" Padding="10,3"
+                                                Command="{Binding Output.CopyCommand}" />
+                                        <Button Content="清空" FontSize="12" Padding="10,3"
+                                                Command="{Binding Output.ClearOutputCommand}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <CheckBox Content="错误" FontSize="12" IsChecked="{Binding Output.ShowErrors}" />
+                                        <CheckBox Content="警告" FontSize="12" IsChecked="{Binding Output.ShowWarnings}" />
+                                        <CheckBox Content="常规" FontSize="12" IsChecked="{Binding Output.ShowNormal}" />
+                                        <TextBox Width="160" FontSize="12"
+                                                 Watermark="筛选输出…"
+                                                 Text="{Binding Output.FilterText, Mode=TwoWay}" />
+                                        <TextBlock Text="{Binding Output.CountsText}" FontSize="12"
+                                                   Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
                             <ListBox x:Name="OutputList"
-                                     ItemsSource="{Binding Output.Lines}"
+                                     ItemsSource="{Binding Output.FilteredLines}"
                                      Background="Transparent"
                                      Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0">
@@ -356,13 +368,21 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <CheckBox Content="错误" FontSize="12" IsChecked="{Binding ErrorList.ShowErrors}" />
                                     <CheckBox Content="警告" FontSize="12" IsChecked="{Binding ErrorList.ShowWarnings}" />
-                                    <TextBox Width="210" FontSize="12"
+                                    <TextBox Width="160" FontSize="12"
                                              Watermark="筛选消息 / 文件…"
                                              Text="{Binding ErrorList.FilterText}" />
+                                    <TextBlock Text="排序:" FontSize="12" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding ErrorList.SortModes}"
+                                              SelectedItem="{Binding ErrorList.SortModeLabel, Mode=TwoWay}"
+                                              Width="118" FontSize="12" />
+                                    <CheckBox Content="按文件分组" FontSize="12"
+                                              IsChecked="{Binding ErrorList.GroupByFile}" />
+                                    <TextBlock Text="{Binding ErrorList.SummaryText}" FontSize="12"
+                                               Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="ErrorListBox"
-                                     ItemsSource="{Binding ErrorList.FilteredItems}"
+                                     ItemsSource="{Binding ErrorList.FilteredRows}"
                                      Background="Transparent"
                                      Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0"
@@ -370,12 +390,20 @@
                                      SelectionChanged="OnErrorSelectionChanged">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid ColumnDefinitions="24,*,110">
-                                            <TextBlock Grid.Column="0" Text="{Binding SeverityIcon}"
-                                                        Foreground="{DynamicResource ErrorBrush}" FontSize="12" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="12" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Location}" FontSize="12"
-                                                       Foreground="{DynamicResource SubtleTextBrush}" />
+                                        <Grid>
+                                            <Border IsVisible="{Binding IsGroupHeader}"
+                                                    Background="{DynamicResource PanelHeaderBrush}"
+                                                    Padding="4,1">
+                                                <TextBlock Text="{Binding GroupHeaderDisplay}" FontSize="12"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                            </Border>
+                                            <Grid IsVisible="{Binding IsMatch}" ColumnDefinitions="24,*,110">
+                                                <TextBlock Grid.Column="0" Text="{Binding SeverityIcon}"
+                                                            Foreground="{DynamicResource ErrorBrush}" FontSize="12" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="12" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Location}" FontSize="12"
+                                                           Foreground="{DynamicResource SubtleTextBrush}" />
+                                            </Grid>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -552,6 +580,8 @@
                                         <TextBox x:Name="GlobalSearchBox" Width="190" FontSize="12"
                                                  Text="{Binding Search.SearchText, Mode=TwoWay}"
                                                  Watermark="查找内容" />
+                                        <Button x:Name="GlobalSearchHistoryButton" Content="历史 ▾" FontSize="12"
+                                                Padding="8,2" Click="OnGlobalSearchHistoryClick" />
                                         <TextBlock Text="替换:" FontSize="12" VerticalAlignment="Center" />
                                         <TextBox x:Name="GlobalReplaceBox" Width="190" FontSize="12"
                                                  Text="{Binding Search.ReplaceText, Mode=TwoWay}"
@@ -572,10 +602,19 @@
                                         <TextBlock Text="{Binding Search.StatusText}" FontSize="12"
                                                    Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="结果筛选:" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBox Width="170" FontSize="12"
+                                                 Text="{Binding Search.ResultFilter, Mode=TwoWay}"
+                                                 Watermark="文件 / 行文本 / 命中…" />
+                                        <CheckBox Content="按文件分组" FontSize="12" IsChecked="{Binding Search.GroupByFile, Mode=TwoWay}" />
+                                        <TextBlock Text="双击文件头可折叠/展开" FontSize="12"
+                                                   Foreground="{DynamicResource SubtleTextBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                             <ListBox x:Name="SearchResultsListBox"
-                                     ItemsSource="{Binding Search.Results}"
+                                     ItemsSource="{Binding Search.Rows}"
                                      Background="Transparent" Foreground="{DynamicResource TextBrush}"
                                      BorderThickness="0"
                                      PointerPressed="OnPanelListPointerPressed"
@@ -588,11 +627,19 @@
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid ColumnDefinitions="220,*">
-                                            <TextBlock Grid.Column="0" Text="{Binding Location}" FontSize="12"
-                                                       Foreground="{DynamicResource IdentifierBrush}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding LineText}" FontSize="12"
-                                                       TextTrimming="CharacterEllipsis" />
+                                        <Grid>
+                                            <Border IsVisible="{Binding IsGroupHeader}"
+                                                    Background="{DynamicResource PanelHeaderBrush}"
+                                                    Padding="4,1">
+                                                <TextBlock Text="{Binding GroupHeaderDisplay}" FontSize="12"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                                            </Border>
+                                            <Grid IsVisible="{Binding IsMatch}" ColumnDefinitions="220,*">
+                                                <TextBlock Grid.Column="0" Text="{Binding Location}" FontSize="12"
+                                                           Foreground="{DynamicResource IdentifierBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding LineText}" FontSize="12"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
