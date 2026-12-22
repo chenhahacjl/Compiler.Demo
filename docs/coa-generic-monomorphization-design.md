@@ -42,7 +42,7 @@ Cs 的做法是符号级：实例是 `NamedTypeSymbol`，成员由 `TypeSubstitu
 | `BoundTreeSubstituter` | bound-body 按定义→实例映射改写（类型/变量/字段/方法） | 无（emit 直接吃 AST Node） | **新建**（阶段 3） |
 | `Monomorphizer.Expand` | 收集活实例化 + BFS 闭包 + 方法体重绑 + 发射清单 | `PrepareGenericClasses`（文本克隆） | **重写**（阶段 3/4） |
 | `RegisterCoaGenericDefinitionsForSeed` | 把 coa 泛型定义注册成种子 | 无 | **新建**（阶段 4） |
-| coa 泛型定义读取（gcls + bodies） | 从 .coa 重建泛型定义符号+开放体 | `Cocoa.CoaFormat` 最小 reader（仅 fn/glb） | **扩展**（阶段 4） |
+| coa 泛型定义读取（gcls + bodies） | 从 .coa 重建泛型定义符号+开放体 | `Cocoa.Compiler.Format` 最小 reader（仅 fn/glb） | **扩展**（阶段 4） |
 | emitter mangled 三表 | ctor/字段/方法表按 mangled 名登记 | 仅当前源码类 | **扩展**（阶段 5） |
 
 ---
@@ -135,7 +135,7 @@ _items=!T[] / _count=i32 正确还原（30s 硬超时）。
 **目标**：从 `.coa` 读 gcls（泛型定义：类型参数/字段/方法签名）+ 开放 bound body，
 注册成实例化的定义符号（对齐 `RegisterCoaGenericDefinitionsForSeed`）。
 
-- 扩展 `Cocoa.CoaFormat/CoaReader.co`：读 gcls 条目（前面 dump 已见 `(gcls ... tparams:1)`
+- 扩展 `Cocoa.Compiler.Format/CoaReader.co`：读 gcls 条目（前面 dump 已见 `(gcls ... tparams:1)`
   + `(fld ...)` + `(fn ...)` + `(par ...)`），重建为定义符号 + 开放体。
 - 注入点：`BuildDllHex(source)` 需增加"库定义"入参（或全局注册 API），
   由驱动（Cs 侧 probe / Cli）把 `System.Collections.Immutable.coa` 的定义读进来注册。

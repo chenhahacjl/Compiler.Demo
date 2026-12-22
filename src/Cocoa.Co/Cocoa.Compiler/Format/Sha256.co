@@ -96,24 +96,29 @@ namespace Cocoa.CoaFormat
             h[6] = 528734635
             h[7] = 1541459225
 
-            // 填充：n 字节 + 0x80 + 零 + 8 字节大端长度 → 64 字节块
-            let n = text.Length
-            let numBlocks = ((n + 9) / 64) + 1
+            // 填充：UTF-8 字节 n + 0x80 + 零 + 8 字节大端位长 → 64 字节整数倍块。
+            let bytes = Utf8Bytes(text)
+            let n = bytes.Length
+            let numBlocks = ((n + 8) / 64) + 1
             let total = numBlocks * 64
             var data = new i64[total]
             var bi = 0
             while bi < n
             {
-                data[bi] = i32(text[bi]) & 255
+                data[bi] = i64(bytes[bi]) & 255
                 bi = bi + 1
             }
 
             data[n] = 128
-            let bitLen = n * 8
-            data[total - 1] = bitLen & 255
-            data[total - 2] = (bitLen >> 8) & 255
-            data[total - 3] = (bitLen >> 16) & 255
+            let bitLen = i64(n) * 8
+            data[total - 8] = (bitLen >> 56) & 255
+            data[total - 7] = (bitLen >> 48) & 255
+            data[total - 6] = (bitLen >> 40) & 255
+            data[total - 5] = (bitLen >> 32) & 255
             data[total - 4] = (bitLen >> 24) & 255
+            data[total - 3] = (bitLen >> 16) & 255
+            data[total - 2] = (bitLen >> 8) & 255
+            data[total - 1] = bitLen & 255
 
             // 逐块压缩
             var blk = 0
@@ -189,6 +194,104 @@ namespace Cocoa.CoaFormat
             }
 
             return sb
+        }
+
+        private static function Utf8Bytes(text: string): i32[]
+        {
+            var count = 0
+            var i = 0
+            while i < text.Length
+            {
+                var cp = i32(text[i])
+                var adv = 1
+                if cp >= 55296 && cp <= 56319 && i + 1 < text.Length
+                {
+                    let lo = i32(text[i + 1])
+                    if lo >= 56320 && lo <= 57343
+                    {
+                        cp = 65536 + ((cp - 55296) << 10) + (lo - 56320)
+                        adv = 2
+                    }
+                }
+
+                if cp >= 55296 && cp <= 57343
+                {
+                    cp = 65533
+                }
+
+                if cp <= 127
+                {
+                    count = count + 1
+                }
+                else if cp <= 2047
+                {
+                    count = count + 2
+                }
+                else if cp <= 65535
+                {
+                    count = count + 3
+                }
+                else
+                {
+                    count = count + 4
+                }
+
+                i = i + adv
+            }
+
+            var result = new i32[count]
+            var o = 0
+            i = 0
+            while i < text.Length
+            {
+                var cp = i32(text[i])
+                var adv = 1
+                if cp >= 55296 && cp <= 56319 && i + 1 < text.Length
+                {
+                    let lo = i32(text[i + 1])
+                    if lo >= 56320 && lo <= 57343
+                    {
+                        cp = 65536 + ((cp - 55296) << 10) + (lo - 56320)
+                        adv = 2
+                    }
+                }
+
+                if cp >= 55296 && cp <= 57343
+                {
+                    cp = 65533
+                }
+
+                if cp <= 127
+                {
+                    result[o] = cp
+                    o = o + 1
+                }
+                else if cp <= 2047
+                {
+                    result[o] = 192 | (cp >> 6)
+                    result[o + 1] = 128 | (cp & 63)
+                    o = o + 2
+                }
+                else if cp <= 65535
+                {
+                    result[o] = 224 | (cp >> 12)
+                    result[o + 1] = 128 | ((cp >> 6) & 63)
+                    result[o + 2] = 128 | (cp & 63)
+                    o = o + 3
+                }
+                else
+                {
+                    result[o] = 240 | (cp >> 18)
+                    result[o + 1] = 128 | ((cp >> 12) & 63)
+                    result[o + 2] = 128 | ((cp >> 6) & 63)
+                    result[o + 3] = 128 | (cp & 63)
+                    o = o + 4
+                }
+
+                i = i + adv
+            }
+
+            return result
         }
 
         private static function Hex8(v: i64): string

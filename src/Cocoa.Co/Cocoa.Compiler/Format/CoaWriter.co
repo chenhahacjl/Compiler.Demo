@@ -8,6 +8,12 @@ namespace Cocoa.CoaFormat
         /// <summary>写出完整 .coa 文本（不含 checksum 行）。binder 为 Cocoa.CodeAnalysis.Binding.Binder。</summary>
         public static function WriteSymbols(binder: Cocoa.CodeAnalysis.Binding.Binder, module: string): string
         {
+            return WriteSymbolsWithSource(binder, module, "")
+        }
+
+        /// <summary>写出完整 .coa 文本并嵌入顶层 `(source ...)` 原始源码负载（自产 .coa 用）。</summary>
+        public static function WriteSymbolsWithSource(binder: Cocoa.CodeAnalysis.Binding.Binder, module: string, source: string): string
+        {
             var sb = ""
             sb = sb + "(coa COCOA 1\n"
             sb = sb + "  (symbols\n"
@@ -34,6 +40,12 @@ namespace Cocoa.CoaFormat
             sb = sb + CoaWriterBodies.WriteBodies(binder, module)
             sb = sb + "  (manifest (requires any))\n"
             sb = sb + "  (branding " + CoaText.Escape(CoaBranding.Logo()) + ")\n"
+            // 自产 .coa：把源码原文作为顶层负载嵌入（C# ReadProgram 容忍未知顶层 (source ...)）。
+            if source.Length > 0
+            {
+                sb = sb + "  (source " + CoaText.Escape(source) + ")\n"
+            }
+
             sb = sb + ")\n"
 
             // 自产 checksum：对 payload（含末尾换行）取 SHA256 小写 hex（对齐 C# CoaText）。

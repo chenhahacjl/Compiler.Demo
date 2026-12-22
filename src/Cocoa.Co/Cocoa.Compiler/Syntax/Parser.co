@@ -568,11 +568,37 @@ namespace Cocoa.CodeAnalysis.Syntax
                 }
 
                 c.Add(Match("CloseParenthesisToken"))
-                if KindName() == "OpenBraceToken"
+                // Constructor initializer: `: base(...)` / `extends base(...)` / `: this(...)`.
+                // Mirrors Cs: the prefix token (ColonToken/ExtendsKeyword) is consumed without
+                // being added to children; the base/this keyword + argument list are recorded,
+                // then the body is always parsed.
+                if KindName() == "ColonToken" || KindName() == "ExtendsKeyword"
                 {
-                    c.Add(ParseBlockStatement())
+                    Advance()
+                    if KindName() == "BaseKeyword" || KindName() == "ThisKeyword"
+                    {
+                        c.Add(Match(KindName()))
+                        c.Add(Match("OpenParenthesisToken"))
+                        if KindName() != "CloseParenthesisToken"
+                        {
+                            c.Add(ParseArgument())
+                            while KindName() == "CommaToken"
+                            {
+                                c.Add(Match("CommaToken"))
+                                c.Add(ParseArgument())
+                            }
+                        }
+
+                        c.Add(Match("CloseParenthesisToken"))
+                    }
+                    else
+                    {
+                        ReportError("error: L" + string(_cur.Line()) + ":C" + string(_cur.Column()) +
+                            " expected BaseKeyword, found " + KindName() + " \"" + _cur.Text() + "\"")
+                    }
                 }
 
+                c.Add(ParseBlockStatement())
                 return c
             }
 
@@ -819,7 +845,8 @@ namespace Cocoa.CodeAnalysis.Syntax
         private function ParseParameter(): Node
         {
             let p = Node.MakeCompound("Parameter")
-            if KindName() == "OutKeyword" || KindName() == "RefKeyword" || KindName() == "ParamsKeyword"
+            if KindName() == "OutKeyword" || KindName() == "RefKeyword" || KindName() == "ParamsKeyword" ||
+               KindName() == "InKeyword" || KindName() == "ThisKeyword"
             {
                 p.Add(Match(KindName()))
             }
@@ -828,6 +855,13 @@ namespace Cocoa.CodeAnalysis.Syntax
             if KindName() == "ColonToken"
             {
                 p.Add(ParseTypeClause())
+            }
+
+            // Optional default value `name: type = expr`.
+            if KindName() == "EqualsToken"
+            {
+                p.Add(Match("EqualsToken"))
+                p.Add(ParseExpression())
             }
 
             return p
@@ -2069,11 +2103,12 @@ namespace Cocoa.CodeAnalysis.Syntax
             node.Add(Match("OpenParenthesisToken"))
             if KindName() != "CloseParenthesisToken"
             {
-                node.Add(ParseExpression())
+                // Use ParseArgument so named/out/ref args in `new T(...)` are kept (Cs ParseArgumentList).
+                node.Add(ParseArgument())
                 while KindName() == "CommaToken"
                 {
                     node.Add(Match("CommaToken"))
-                    node.Add(ParseExpression())
+                    node.Add(ParseArgument())
                 }
             }
 

@@ -1,0 +1,367 @@
+// CoaFormat v1 文本编解码纯函数（对齐 C# 轨 CoaText/CoaTypeCodec）。
+// 独立目录 Cocoa.Compiler/Format，随自举语料一起编译。
+
+namespace Cocoa.CoaFormat
+{
+    class CoaText
+    {
+        /// <summary>字符串转义（对齐 C# CoaText.Escape）。</summary>
+        public static function Escape(text: string): string
+        {
+            var sb = ""
+            var i = 0
+            while i < text.Length
+            {
+                let c = text[i]
+                let code = i32(c)
+                if code == 92
+                {
+                    sb = sb + "\\\\"
+                }
+                else if code == 32
+                {
+                    sb = sb + "\\s"
+                }
+                else if code == 40
+                {
+                    sb = sb + "\\("
+                }
+                else if code == 41
+                {
+                    sb = sb + "\\)"
+                }
+                else if code == 10
+                {
+                    sb = sb + "\\n"
+                }
+                else if code == 9
+                {
+                    sb = sb + "\\t"
+                }
+                else if code == 13
+                {
+                    sb = sb + "\\r"
+                }
+                else if code == 0
+                {
+                    sb = sb + "\\0"
+                }
+                else if code < 32 || (code >= 127 && code <= 159)
+                {
+                    sb = sb + "\\u" + Hex4(code)
+                }
+                else
+                {
+                    sb = sb + string(c)
+                }
+
+                i = i + 1
+            }
+
+            return sb
+        }
+
+        /// <summary>反转义（对齐 C# CoaText.Unescape）。</summary>
+        public static function Unescape(text: string): string
+        {
+            var sb = ""
+            var i = 0
+            while i < text.Length
+            {
+                // 用 substring 取单字符串而非 string[char]：本编译器 string(char) 语义为
+                // 十进制码串（非字符本身），string(string) 才是恒等，故 char 拼串必须走 substring。
+                let c = text.substring(i, 1)
+                if c != "\\"
+                {
+                    sb = sb + c
+                    i = i + 1
+                }
+                else
+                {
+                    if i + 1 >= text.Length
+                    {
+                        sb = sb + "\\"
+                        i = i + 1
+                    }
+                    else
+                    {
+                        let e = text.substring(i + 1, 1)
+                        if e == "\\"
+                        {
+                            sb = sb + "\\"
+                            i = i + 2
+                        }
+                        else if e == "s"
+                        {
+                            sb = sb + " "
+                            i = i + 2
+                        }
+                        else if e == "("
+                        {
+                            sb = sb + "("
+                            i = i + 2
+                        }
+                        else if e == ")"
+                        {
+                            sb = sb + ")"
+                            i = i + 2
+                        }
+                        else if e == "n"
+                        {
+                            sb = sb + "\n"
+                            i = i + 2
+                        }
+                        else if e == "t"
+                        {
+                            sb = sb + "\t"
+                            i = i + 2
+                        }
+                        else if e == "r"
+                        {
+                            sb = sb + "\r"
+                            i = i + 2
+                        }
+                        else if e == "0"
+                        {
+                            sb = sb + string(char(0))
+                            i = i + 2
+                        }
+                        else if e == "u" && i + 5 < text.Length
+                        {
+                            var v = 0
+                            var ok = true
+                            var j = 0
+                            while j < 4
+                            {
+                                let h = HexVal(text[i + 2 + j])
+                                if h < 0
+                                {
+                                    ok = false
+                                }
+                                else
+                                {
+                                    v = v * 16 + h
+                                }
+
+                                j = j + 1
+                            }
+
+                            if ok
+                            {
+                                sb = sb + string(char(v))
+                                i = i + 6
+                            }
+                            else
+                            {
+                                sb = sb + "u"
+                                i = i + 2
+                            }
+                        }
+                        else
+                        {
+                            sb = sb + e
+                            i = i + 2
+                        }
+                    }
+                }
+            }
+
+            return sb
+        }
+
+        /// <summary>.coa 字符串字段：已转义文本，不加引号（对齐 C# CoaText.Str）。</summary>
+        public static function Str(text: string): string
+        {
+            return Escape(text)
+        }
+
+        public static function BoolWord(value: bool): string
+        {
+            return value ? "true" : "false"
+        }
+
+        /// <summary>类型名 → .coa TypeRef（基元前缀 @，数组加 []，运行时泛型编码）。</summary>
+        public static function TypeRef(name: string): string
+        {
+            if name == "?" || name.Length == 0
+            {
+                return "@?"
+            }
+
+            if name.Length > 2
+            {
+                if name.substring(name.Length - 2, 2) == "[]"
+                {
+                    return TypeRef(name.substring(0, name.Length - 2)) + "[]"
+                }
+            }
+
+            if name == "i32" || name == "i64" || name == "i16" || name == "i8" ||
+               name == "u8" || name == "u16" || name == "u32" || name == "u64" ||
+               name == "f16" || name == "f32" || name == "f64" || name == "bool" || name == "char" ||
+               name == "string" || name == "decimal" || name == "object" || name == "void" ||
+               name == "nint" || name == "nuint"
+            {
+                return "@" + name
+            }
+
+            return name
+        }
+
+        public static function EncodeInt(value: i32): string
+        {
+            return "i:" + string(value)
+        }
+
+        public static function EncodeLong(value: i64): string
+        {
+            return "l:" + string(value)
+        }
+
+        public static function EncodeULong(value: u64): string
+        {
+            return "U:" + string(value)
+        }
+
+        public static function EncodeUInt(value: u32): string
+        {
+            return "v:" + string(value)
+        }
+
+        public static function EncodeBool(value: bool): string
+        {
+            return "b:" + BoolWord(value)
+        }
+
+        public static function EncodeChar(value: char): string
+        {
+            return "c:" + string(i32(value))
+        }
+
+        public static function EncodeByte(value: u8): string
+        {
+            return "u:" + string(i32(value))
+        }
+
+        public static function EncodeFloat(value: f32): string
+        {
+            return "f:" + string(value)
+        }
+
+        public static function EncodeDouble(value: f64): string
+        {
+            return "d:" + string(value)
+        }
+
+        public static function EncodeString(value: string): string
+        {
+            return "s:" + Escape(value)
+        }
+
+        public static function DecodeInt(token: string): i32
+        {
+            return ParseInt(token, 2)
+        }
+
+        public static function DecodeLong(token: string): i64
+        {
+            return ParseLong(token, 2)
+        }
+
+        public static function DecodeBool(token: string): bool
+        {
+            return token == "b:true"
+        }
+
+        public static function DecodeString(token: string): string
+        {
+            if token.Length >= 2
+            {
+                return Unescape(token.substring(2, token.Length - 2))
+            }
+
+            return ""
+        }
+
+        public static function ParseInt(token: string, start: i32): i32
+        {
+            var value = 0
+            var neg = false
+            var i = start
+            if i < token.Length && token[i] == '-'
+            {
+                neg = true
+                i = i + 1
+            }
+
+            while i < token.Length
+            {
+                let code = i32(token[i])
+                if code >= 48 && code <= 57
+                {
+                    value = value * 10 + (code - 48)
+                }
+
+                i = i + 1
+            }
+
+            return neg ? (0 - value) : value
+        }
+
+        private static function ParseLong(token: string, start: i32): i64
+        {
+            var value: i64 = 0
+            var neg = false
+            var i = start
+            if i < token.Length && token[i] == '-'
+            {
+                neg = true
+                i = i + 1
+            }
+
+            while i < token.Length
+            {
+                let code = i32(token[i])
+                if code >= 48 && code <= 57
+                {
+                    value = value * 10 + i64(code - 48)
+                }
+
+                i = i + 1
+            }
+
+            return neg ? (0 - value) : value
+        }
+
+        private static function Hex4(value: i32): string
+        {
+            var sb = ""
+            var shift = 12
+            while shift >= 0
+            {
+                let nib = (value >> shift) & 15
+                if nib < 10
+                {
+                    sb = sb + string(char(48 + nib))
+                }
+                else
+                {
+                    sb = sb + string(char(55 + nib))
+                }
+
+                shift = shift - 4
+            }
+
+            return sb
+        }
+
+        private static function HexVal(c: char): i32
+        {
+            let code = i32(c)
+            if code >= 48 && code <= 57 { return code - 48 }
+            if code >= 65 && code <= 70 { return code - 55 }
+            if code >= 97 && code <= 102 { return code - 87 }
+            return -1
+        }
+    }
+}

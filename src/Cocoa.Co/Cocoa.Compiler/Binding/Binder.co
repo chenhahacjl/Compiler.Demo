@@ -49,6 +49,14 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _loopBreakLabels: string[]
         private field _loopContinueLabels: string[]
         private field _loopDepth: i32
+        // 显式 ctor 链（`extends base(...)` / `: this(...)`）元数据：per-function kind + 扁平化的
+        // 已绑定实参（offset/count 定位）。IlDriver 用它替换隐式的 base 调用前缀。
+        private field _ctorChainKinds: string[]
+        private field _ctorChainArgCount: i32[]
+        private field _ctorChainArgOffsets: i32[]
+        private field _ctorChainArgNodes: Node[]
+        private field _ctorChainArgTypes: string[]
+        private field _ctorChainArgTotal: i32
         // ����Ԫ���ݣ��� IlDriver д PropertyMap/Property/MethodSemantics ������
         private field _propNames: string[]
         private field _propTypes: string[]
@@ -258,6 +266,15 @@ namespace Cocoa.CodeAnalysis.Binding
             b._loopBreakLabels = new string[8]
             b._loopContinueLabels = new string[8]
             b._loopDepth = 0
+            b._ctorChainKinds = new string[8]
+            b._ctorChainArgCount = new i32[8]
+            b._ctorChainArgOffsets = new i32[8]
+            b._ctorChainArgNodes = new Node[8]
+            b._ctorChainArgTypes = new string[8]
+            b._ctorChainArgTotal = 0
+            // P1: surface parser diagnostics as binder diagnostics (self-host parity with Cs).
+            // Must run after _diags/_diagCodes are initialized.
+            b.SinkParserDiagnostics(parser)
             return b
         }
 
@@ -271,6 +288,7 @@ namespace Cocoa.CodeAnalysis.Binding
         {
             let parser = Parser.Create(libSource)
             let libRoot = parser.ParseCompilationUnit()
+            SinkParserDiagnostics(parser)
             var i = 0
             while i < libRoot.ChildCount()
             {
@@ -292,6 +310,20 @@ namespace Cocoa.CodeAnalysis.Binding
         /// <summary>����ʽ�󶨣���һ������ȫ��������ţ�ǰ��ɼ������� C# ȫ�����������壩��
         /// �ڶ���������/������/��ʼ������ʽ���</summary>
         /// <summary>����ʵ�����?worklist + ׷�ӵ������嵥��</summary>
+        /// <summary>
+        /// Sink parser diagnostics into the binder's diagnostic list so self-host
+        /// consumers see parser failures the same way as the C# frontend.
+        /// </summary>
+        private function SinkParserDiagnostics(parser: Parser): void
+        {
+            var i = 0
+            while i < parser.DiagnosticCount()
+            {
+                ReportError(parser.DiagnosticAt(i))
+                i = i + 1
+            }
+        }
+
         private function BindGenericInstances(): void
         {
             var processed = 0
@@ -2347,9 +2379,18 @@ namespace Cocoa.CodeAnalysis.Binding
             while pi < _functions[defIdx].ParamCount
             {
                 let ptype = SubstituteType(_functions[defIdx].ParamType(pi))
-                newFn.AddParameterByRef(_functions[defIdx].ParamName(pi), ptype, false, false)
+                newFn.AddParameterInThis(_functions[defIdx].ParamName(pi), ptype,
+                    _functions[defIdx].ParamIsOut(pi), _functions[defIdx].ParamIsRef(pi),
+                    _functions[defIdx].ParamIsIn(pi), _functions[defIdx].ParamIsThis(pi))
+                if _functions[defIdx].ParamHasDefault(pi)
+                {
+                    newFn.SetParameterDefault(pi, _functions[defIdx].ParamDefaultKind(pi), _functions[defIdx].ParamDefaultValue(pi))
+                }
+
                 pi = pi + 1
             }
+
+            newFn.SetRequiredParamCount(_functions[defIdx].RequiredParamCount)
 
             _substCount = savedCount
 
@@ -3938,12 +3979,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
-                        ParamIsOutModifier(child), ParamIsRefModifier(child))
+                    BindParameterInto(fn, child, fn.ParamCount)
                 }
 
                 i = i + 1
             }
+
+            ApplyRequiredParamCount(fn, node)
 
             let methodIndex = _functionCount
             // �״�Ϊ����ǼǷ���ʱ����ʵ��д��λ�ù̶��䷽�������
@@ -4030,12 +4072,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
-                        ParamIsOutModifier(child), ParamIsRefModifier(child))
+                    BindParameterInto(fn, child, fn.ParamCount)
                 }
 
                 i = i + 1
             }
+
+            ApplyRequiredParamCount(fn, node)
 
             let methodIndex = _functionCount
             // �״�Ϊ����ǼǷ���ʱ����ʵ��д��λ�ù̶��䷽�������
@@ -4281,12 +4324,13 @@ namespace Cocoa.CodeAnalysis.Binding
                 let child = node.Child(i)
                 if child.Kind() == "Parameter"
                 {
-                    fn.AddParameterByRef(ParameterName(child), ParameterType(child),
-                        ParamIsOutModifier(child), ParamIsRefModifier(child))
+                    BindParameterInto(fn, child, fn.ParamCount)
                 }
 
                 i = i + 1
             }
+
+            ApplyRequiredParamCount(fn, node)
 
             AddFunction(fn, name)
             let fidx = _functionCount - 1
@@ -4568,6 +4612,12 @@ namespace Cocoa.CodeAnalysis.Binding
             }
 
             _currentFunction = fn
+            // Bind an explicit ctor initializer (`base(...)`/`this(...)`) here where the
+            // parameter/local scope is available; IlDriver later emits it as the call prefix.
+            if fn.Name == ".ctor"
+            {
+                BindCtorChain(node, index)
+            }
 _localCount = 0
             _scopeDepth = 0
             _labelCount = 0
@@ -5614,6 +5664,41 @@ _localCount = 0
                 return "?"
             }
 
+            if k == "ThisExpression"
+            {
+                // `var result = this`：当前类自身的类型名。Child(0) 是 `this` 关键字 token，
+                // 不是类型——必须用 _currentClass（facade 类退到其 BCL 基元，如 String→string）。
+                if _currentClass.Length > 0
+                {
+                    // facade 类（如 String/NativeInt32）的 this 实际是底层 BCL 基元
+                    // （string/nint 等），按 BCL 目标名映射到 .co 基元类型。
+                    let tci = ClassIndexByName(_currentClass)
+                    if tci >= 0 && IsFacadeClass(tci)
+                    {
+                        let ftgt = GetClassFacadeTarget(tci)
+                        if ftgt == "System.String" { return "string" }
+                        if ftgt == "System.IntPtr" { return "nint" }
+                        if ftgt == "System.UIntPtr" { return "nuint" }
+                        if ftgt == "System.Int32" { return "i32" }
+                        if ftgt == "System.UInt32" { return "u32" }
+                        if ftgt == "System.Int64" { return "i64" }
+                        if ftgt == "System.UInt64" { return "u64" }
+                        if ftgt == "System.Single" { return "f32" }
+                        if ftgt == "System.Double" { return "f64" }
+                        if ftgt == "System.Boolean" { return "bool" }
+                        if ftgt == "System.Char" { return "char" }
+                        if ftgt == "System.Byte" { return "u8" }
+                        if ftgt == "System.SByte" { return "i8" }
+                        if ftgt == "System.Int16" { return "i16" }
+                        if ftgt == "System.UInt16" { return "u16" }
+                    }
+
+                    return _currentClass
+                }
+
+                return "?"
+            }
+
             if k == "ObjectCreationExpression"
             {
                 // (NewKeyword IdentifierToken ( args )) �� ����
@@ -5870,6 +5955,11 @@ _localCount = 0
                             {
                                 return pSelf
                             }
+
+                            if fname == "Length"
+                            {
+                                return "i32"
+                            }
                         }
                         else
                         {
@@ -6014,6 +6104,11 @@ _localCount = 0
                     {
                         let tn = node.Child(0).ChildCount() > 0 ? node.Child(0).Child(0).Text() : node.Child(0).Text()
                         at = LocalTypeOrParamOf(tn)
+                        if at.Length == 0
+                        {
+                            // 复合目标（如 path.ToCharArray()[i]）：递归推断其数组类型。
+                            at = InferTypeOfExpression(node.Child(0))
+                        }
                     }
                     if at.Length > 2 && at.IndexOf("[]") == at.Length - 2
                     {
@@ -6065,6 +6160,7 @@ _localCount = 0
 
                 // CLI toolchain BCL return types (align with Cs BuiltinKind)
                 if m == "Split" { return "string[]" }
+                if m == "ToCharArray" { return "char[]" }
                 if m == "LastIndexOf" { return "i32" }
                 if m == "FromHexString" { return "u8[]" }
                 if m == "ReadAllText" { return "string" }
@@ -6523,6 +6619,224 @@ _localCount = 0
             return node.ChildCount() > 0 && node.Child(0).Kind() == "ParamsKeyword"
         }
 
+        /// <summary>Parameter 是否为 in 修饰。</summary>
+        private function ParamIsInModifier(node: Node): bool
+        {
+            return node.ChildCount() > 0 && node.Child(0).Kind() == "InKeyword"
+        }
+
+        /// <summary>Parameter 是否为 this 修饰。</summary>
+        private function ParamIsThisModifier(node: Node): bool
+        {
+            return node.ChildCount() > 0 && node.Child(0).Kind() == "ThisKeyword"
+        }
+
+        /// <summary>Parameter 的默认值表达式节点（无则 null）。</summary>
+        private function ParamDefaultExpression(node: Node): Node
+        {
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c.Kind() == "EqualsToken" && i + 1 < node.ChildCount()
+                {
+                    return node.Child(i + 1)
+                }
+
+                i = i + 1
+            }
+
+            return null
+        }
+
+        /// <summary>默认值表达式的首 token 种类（无则 ""）。</summary>
+        private function ParamDefaultKindOf(def: Node): string
+        {
+            if def != null && def.ChildCount() > 0
+            {
+                return def.Child(0).Kind()
+            }
+
+            return ""
+        }
+
+        /// <summary>默认值表达式的首 token 文本（无则 ""）。</summary>
+        private function ParamDefaultTextOf(def: Node): string
+        {
+            if def != null && def.ChildCount() > 0
+            {
+                return def.Child(0).Text()
+            }
+
+            return ""
+        }
+
+        /// <summary>为 fn 计算必需参数数（最前无默认值的参数数）并写入 RequiredParamCount。</summary>
+        private function ApplyRequiredParamCount(fn: FunctionSymbol, node: Node): void
+        {
+            var tail = 0
+            var i = fn.ParamCount - 1
+            while i >= 0
+            {
+                if fn.ParamHasDefault(i)
+                {
+                    tail = tail + 1
+                }
+                else
+                {
+                    break
+                }
+
+                i = i - 1
+            }
+
+            fn.SetRequiredParamCount(fn.ParamCount - tail)
+        }
+
+        /// <summary>Bind an explicit ctor initializer (`extends base(...)` / `: this(...)`) for `index`.
+        /// Args are bound here (params/locals are in scope) and stored for IlDriver to emit as the call prefix.</summary>
+        /// <summary>确保 per-function ctor-chain 元数据数组容纳 `index`（.ctor 经
+        /// BindClassConstructor 注册，绕过 AddFunction 的自动扩容，此处兜底扩容）。</summary>
+        private function EnsureCtorChainCapacity(index: i32): void
+        {
+            if index < _ctorChainKinds.Length
+            {
+                return
+            }
+
+            var cap = _ctorChainKinds.Length * 2
+            while cap <= index
+            {
+                cap = cap * 2
+            }
+
+            var ck = new string[cap]
+            var cn = new i32[cap]
+            var co = new i32[cap]
+            var g = 0
+            while g < _ctorChainKinds.Length
+            {
+                ck[g] = _ctorChainKinds[g]
+                cn[g] = _ctorChainArgCount[g]
+                co[g] = _ctorChainArgOffsets[g]
+                g = g + 1
+            }
+
+            _ctorChainKinds = ck
+            _ctorChainArgCount = cn
+            _ctorChainArgOffsets = co
+        }
+
+        private function BindCtorChain(node: Node, index: i32): void
+        {
+            EnsureCtorChainCapacity(index)
+            var kind = ""
+            var baseIdx = -1
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c.Kind() == "BaseKeyword" || c.Kind() == "ThisKeyword"
+                {
+                    kind = c.Kind() == "ThisKeyword" ? "this" : "base"
+                    baseIdx = i
+                    break
+                }
+
+                i = i + 1
+            }
+
+            _ctorChainKinds[index] = kind
+            _ctorChainArgCount[index] = 0
+            _ctorChainArgOffsets[index] = _ctorChainArgTotal
+            if baseIdx < 0
+            {
+                return
+            }
+
+            var j = baseIdx + 1
+            while j < node.ChildCount()
+            {
+                let d = node.Child(j)
+                let dk = d.Kind()
+                if dk == "CloseParenthesisToken"
+                {
+                    // 初始值参数表结束；后续是 ctor 体，不属于链实参。
+                    break
+                }
+
+                if dk == "OpenParenthesisToken" || dk == "CommaToken"
+                {
+                    j = j + 1
+                    continue
+                }
+
+                CheckNode(d)
+                let built = BuildBound(d)
+                let ty = InferTypeOfExpression(d)
+                if _ctorChainArgTotal >= _ctorChainArgNodes.Length
+                {
+                    var bn = new Node[_ctorChainArgNodes.Length * 2]
+                    var bt = new string[_ctorChainArgTypes.Length * 2]
+                    var q = 0
+                    while q < _ctorChainArgTotal
+                    {
+                        bn[q] = _ctorChainArgNodes[q]
+                        bt[q] = _ctorChainArgTypes[q]
+                        q = q + 1
+                    }
+
+                    _ctorChainArgNodes = bn
+                    _ctorChainArgTypes = bt
+                }
+
+                _ctorChainArgNodes[_ctorChainArgTotal] = built
+                _ctorChainArgTypes[_ctorChainArgTotal] = ty
+                _ctorChainArgTotal = _ctorChainArgTotal + 1
+                _ctorChainArgCount[index] = _ctorChainArgCount[index] + 1
+                j = j + 1
+            }
+        }
+
+        /// <summary>Explicit ctor initializer kind for `index` ("base"/"this"/"" for implicit).</summary>
+        public function CtorChainKind(index: i32): string
+        {
+            return index >= 0 && index < _ctorChainKinds.Length ? _ctorChainKinds[index] : ""
+        }
+
+        /// <summary>Explicit ctor initializer argument count for `index`.</summary>
+        public function CtorChainArgCount(index: i32): i32
+        {
+            return index >= 0 && index < _ctorChainArgCount.Length ? _ctorChainArgCount[index] : 0
+        }
+
+        /// <summary>Bound explicit ctor initializer argument `i` for `index`.</summary>
+        public function CtorChainArg(index: i32, i: i32): Node
+        {
+            var off = index >= 0 && index < _ctorChainArgOffsets.Length ? _ctorChainArgOffsets[index] : 0
+            return off + i < _ctorChainArgTotal ? _ctorChainArgNodes[off + i] : null
+        }
+
+        /// <summary>Inferred type of explicit ctor initializer argument `i` for `index`.</summary>
+        public function CtorChainArgType(index: i32, i: i32): string
+        {
+            var off = index >= 0 && index < _ctorChainArgOffsets.Length ? _ctorChainArgOffsets[index] : 0
+            return off + i < _ctorChainArgTotal ? _ctorChainArgTypes[off + i] : ""
+        }
+
+        /// <summary>登记 Parameter 节点的修饰/默认值到 FunctionSymbol 形参（index 含 this）。</summary>
+        private function BindParameterInto(fn: FunctionSymbol, param: Node, index: i32): void
+        {
+            fn.AddParameterInThis(ParameterName(param), ParameterType(param),
+                ParamIsOutModifier(param), ParamIsRefModifier(param),
+                ParamIsInModifier(param), ParamIsThisModifier(param))
+            let def = ParamDefaultExpression(param)
+            if def != null
+            {
+                fn.SetParameterDefault(index, ParamDefaultKindOf(def), ParamDefaultTextOf(def))
+            }
+        }
+
         /// <summary>ByRefArgument �ڵ���Ϊ `out/ref var r` �������������ر����������� ""��</summary>
         private function ByRefDeclName(node: Node): string
         {
@@ -6849,6 +7163,29 @@ _localCount = 0
                 _templateConstraint = gc
                 _instanceArgType = gv
             }
+            // Grow per-function ctor-chain metadata arrays too (parallel to _functions).
+            while _functionCount > _ctorChainKinds.Length
+            {
+                var ck = new string[_ctorChainKinds.Length * 2]
+                var cn = new i32[_ctorChainArgCount.Length * 2]
+                var co = new i32[_ctorChainArgOffsets.Length * 2]
+                var g2 = 0
+                while g2 < _ctorChainKinds.Length
+                {
+                    ck[g2] = _ctorChainKinds[g2]
+                    cn[g2] = _ctorChainArgCount[g2]
+                    co[g2] = _ctorChainArgOffsets[g2]
+                    g2 = g2 + 1
+                }
+
+                _ctorChainKinds = ck
+                _ctorChainArgCount = cn
+                _ctorChainArgOffsets = co
+            }
+
+            _ctorChainKinds[_functionCount - 1] = ""
+            _ctorChainArgCount[_functionCount - 1] = 0
+            _ctorChainArgOffsets[_functionCount - 1] = _ctorChainArgTotal
             if name == "Main" && _mainName == "<none>"
             {
                 _mainName = "Main"
@@ -7238,12 +7575,12 @@ _localCount = 0
         }
 
         public function GetEnumCount(): i32 { return _enumCount }
-        public function GetEnumName(i: i32): string { return _enumNames[i] }
-        public function IsFacadeEnum(i: i32): bool { return _enumIsFacade[i] }
-        public function GetEnumFacadeTarget(i: i32): string { return _enumFacadeTargets[i] }
-        public function GetEnumMemberCount(i: i32): i32 { return _enumCounts[i] }
-        public function GetEnumMemberName(i: i32, j: i32): string { return _enumMemberNames[_enumOffsets[i] + j] }
-        public function GetEnumMemberValue(i: i32, j: i32): i32 { return _enumMemberValues[_enumOffsets[i] + j] }
+        public function GetEnumName(i: i32): string { return i >= 0 && i < _enumNames.Length ? _enumNames[i] : "" }
+        public function IsFacadeEnum(i: i32): bool { return i >= 0 && i < _enumIsFacade.Length ? _enumIsFacade[i] : false }
+        public function GetEnumFacadeTarget(i: i32): string { return i >= 0 && i < _enumFacadeTargets.Length ? _enumFacadeTargets[i] : "" }
+        public function GetEnumMemberCount(i: i32): i32 { return i >= 0 && i < _enumCounts.Length ? _enumCounts[i] : 0 }
+        public function GetEnumMemberName(i: i32, j: i32): string { return i >= 0 && i < _enumOffsets.Length ? (_enumOffsets[i] + j < _enumMemberNames.Length ? _enumMemberNames[_enumOffsets[i] + j] : "") : "" }
+        public function GetEnumMemberValue(i: i32, j: i32): i32 { return i >= 0 && i < _enumOffsets.Length ? (_enumOffsets[i] + j < _enumMemberValues.Length ? _enumMemberValues[_enumOffsets[i] + j] : 0) : 0 }
 
         public function GetPropertyCount(): i32 { return _propCount }
         public function GetPropertyName(i: i32): string { return _propNames[i] }
@@ -8149,6 +8486,150 @@ _localCount = 0
         /// <summary>����ʵ�����ţ��� CallExpression/MemberCallExpression ��ʵ�ΰ����������β�����λ��
         /// λ��ʵ�ΰ�����˳������δ������ʵ��ռ�õĲۣ�����ʵ������ͬ���ββۡ�
         /// fnIdx &lt; 0��δ������������ʱ�˻�Ϊԭ˳�򡣷��ذ󶨺��ʵ�νڵ�����д��?outArgs��</summary>
+        /// <summary>Count raw (non-token, non-TypeArgumentList) children from `startIndex`.</summary>
+        private function BuildRawArgCount(node: Node, startIndex: i32): i32
+        {
+            var n = 0
+            var i = startIndex
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? !c.IsToken() : false
+                {
+                    if c.Kind() != "TypeArgumentList"
+                    {
+                        n = n + 1
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return n
+        }
+
+        /// <summary>Find the class `.ctor` function index whose arity (incl. default fill) matches `argc`.</summary>
+        private function FindCtorFnIndex(className: string, argc: i32): i32
+        {
+            var best = -1
+            var ci = 0
+            while ci < _classCount
+            {
+                if _classNames[ci] == className
+                {
+                    var mi = 0
+                    while mi < _classMethodCounts[ci]
+                    {
+                        let midx = _classMethodOffsets[ci] + mi
+                        if _classMethodNames[midx] == ".ctor"
+                        {
+                            let fidx = _classMethodIndexes[midx]
+                            let fn = _functions[fidx]
+                            let full = fn.ParamCount - 1
+                            if full == argc
+                            {
+                                return fidx
+                            }
+
+                            var req = fn.RequiredParamCount
+                            if req > 0 && fn.ParamName(0) == "this"
+                            {
+                                req = req - 1
+                            }
+
+                            if argc >= req && argc <= full
+                            {
+                                if best < 0
+                                {
+                                    best = fidx
+                                }
+                            }
+                        }
+
+                        mi = mi + 1
+                    }
+                }
+
+                ci = ci + 1
+            }
+
+            return best
+        }
+
+        /// <summary>True if the class declares at least one explicit `.ctor` (not the implicit default).</summary>
+        private function ClassDeclaresExplicitCtor(classIndex: i32): bool
+        {
+            if classIndex < 0 || classIndex >= _classCount
+            {
+                return false
+            }
+
+            var mi = 0
+            while mi < _classMethodCounts[classIndex]
+            {
+                let midx = _classMethodOffsets[classIndex] + mi
+                if _classMethodNames[midx] == ".ctor"
+                {
+                    return true
+                }
+
+                mi = mi + 1
+            }
+
+            return false
+        }
+
+        /// <summary>Append trailing default-value arguments when fewer args were supplied.</summary>
+        private function FillDefaultArgs(fnIdx: i32, paramBase: i32, outArgs: Node[], count: i32): i32
+        {
+            if fnIdx < 0
+            {
+                return count
+            }
+
+            let fn = _functions[fnIdx]
+            if fn.HasParams
+            {
+                return count
+            }
+
+            var result = count
+            var p = paramBase + result
+            while p < fn.ParamCount
+            {
+                if fn.ParamHasDefault(p)
+                {
+                    let def = MakeDefaultArgNode(fn.ParamDefaultKind(p), fn.ParamDefaultValue(p))
+                    if def != null
+                    {
+                        outArgs[result] = def
+                        result = result + 1
+                    }
+                    else
+                    {
+                        break
+                    }
+                }
+                else
+                {
+                    break
+                }
+
+                p = p + 1
+            }
+
+            return result
+        }
+
+        /// <summary>Build a synthetic literal node for a recorded default value.</summary>
+        private function MakeDefaultArgNode(kind: string, text: string): Node
+        {
+            let lit = new BoundLiteralExpression(null, text, kind, "")
+            lit.InitCompound("LiteralExpression")
+            lit.Add(Node.MakeToken(kind, text))
+            return lit
+        }
+
         private function BuildCallArgs(node: Node, startIndex: i32, fnIdx: i32, paramBase: i32, outArgs: Node[]): i32
         {
             var count = 0
@@ -8248,6 +8729,7 @@ _localCount = 0
                 q = q + 1
             }
 
+            count = FillDefaultArgs(fnIdx, paramBase, outArgs, count)
             return PackParamsTail(fnIdx, paramBase, outArgs, count)
         }
 
@@ -9978,12 +10460,39 @@ let k = node.Kind()
                         expected = expected - 1
                     }
 
-                    let hasParams = _functions[fi].HasParams
+                                        let hasParams = _functions[fi].HasParams
+                    // Default-value params widen the accepted arity to [RequiredParamCount, ParamCount].
+                    var fnsig0 = _functions[fi]
+                    var hasDefaults = false
+                    var pi0 = 0
+                    while pi0 < fnsig0.ParamCount
+                    {
+                        if fnsig0.ParamHasDefault(pi0)
+                        {
+                            hasDefaults = true
+                        }
+
+                        pi0 = pi0 + 1
+                    }
+
+                    var minExpected = expected
+                    if hasDefaults
+                    {
+                        minExpected = fnsig0.RequiredParamCount
+                        if minExpected > 0 && fnsig0.ParamName(0) == "this"
+                        {
+                            minExpected = minExpected - 1
+                        }
+                    }
+
                     var arityOk = false
                     if hasParams
                     {
-                        // params ĩ�β����� 0..N ��ʵ�Σ�ʵ�θ��� >= �̶��β��� - 1��
                         arityOk = args >= expected - 1
+                    }
+                    else if hasDefaults
+                    {
+                        arityOk = args >= minExpected && args <= expected
                     }
                     else
                     {
@@ -10339,6 +10848,21 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 if ctorVis.Length > 0
                 {
                     CheckMemberAccess(ctorVis, ctorOwner, ctorOwner)
+                }
+
+                // Validate that a matching ctor (incl. default fill) exists.
+                // 仅当类是用户显式声明构造器的非合成类时才报缺失——隐式默认构造器
+                // （类未声明 .ctor）与合成泛型实例（如 ValueTuple<,> 的拷贝）不校验：
+                // 前者由发射器合成，后者拷贝的 .ctor 元数据可能不全。
+                let coArgc = BuildRawArgCount(node, node.ChildCount() > 2 && node.Child(2).Kind() == "TypeArgumentList" ? 4 : 3)
+                let coCtorIdx = FindCtorFnIndex(ctorOwner, coArgc)
+                if coCtorIdx < 0
+                {
+                    let cci = ClassIndexByName(ctorOwner)
+                    if cci >= 0 && !IsSynthDone(ctorOwner) && ClassDeclaresExplicitCtor(cci)
+                    {
+                        ReportError("There is no constructor of '" + ctorOwner + "' that matches " + string(coArgc) + " argument(s).")
+                    }
                 }
             }
 

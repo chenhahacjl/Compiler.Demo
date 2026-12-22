@@ -22,6 +22,15 @@ namespace Cocoa.CodeAnalysis.Symbols
         private field _IsAbstract: bool
         private field _ContainingType: string
         private field _HasParams: bool
+        // Default-value params (parallel arrays).
+        private field _paramHasDefault: bool[]
+        private field _paramDefaultKind: string[]
+        private field _paramDefaultValue: string[]
+        // in / this param flags.
+        private field _paramIsIn: bool[]
+        private field _paramIsThis: bool[]
+        // Required (non-default) param count: number of leading params without defaults.
+        private field _RequiredParamCount: i32
 
         public static function Create(name: string, returnType: string): FunctionSymbol
         {
@@ -42,6 +51,12 @@ namespace Cocoa.CodeAnalysis.Symbols
             f._IsAbstract = false
             f._ContainingType = ""
             f._HasParams = false
+            f._paramHasDefault = new bool[8]
+            f._paramDefaultKind = new string[8]
+            f._paramDefaultValue = new string[8]
+            f._paramIsIn = new bool[8]
+            f._paramIsThis = new bool[8]
+            f._RequiredParamCount = 0
             return f
         }
 
@@ -64,6 +79,11 @@ namespace Cocoa.CodeAnalysis.Symbols
                 var biggerTypes = new string[_paramTypes.Length * 2]
                 var biggerOut = new bool[_paramIsOut.Length * 2]
                 var biggerRef = new bool[_paramIsRef.Length * 2]
+                var biggerDef = new bool[_paramHasDefault.Length * 2]
+                var biggerDefK = new string[_paramDefaultKind.Length * 2]
+                var biggerDefV = new string[_paramDefaultValue.Length * 2]
+                var biggerIn = new bool[_paramIsIn.Length * 2]
+                var biggerThis = new bool[_paramIsThis.Length * 2]
                 var i = 0
                 while i < _ParamCount
                 {
@@ -71,6 +91,11 @@ namespace Cocoa.CodeAnalysis.Symbols
                     biggerTypes[i] = _paramTypes[i]
                     biggerOut[i] = _paramIsOut[i]
                     biggerRef[i] = _paramIsRef[i]
+                    biggerDef[i] = _paramHasDefault[i]
+                    biggerDefK[i] = _paramDefaultKind[i]
+                    biggerDefV[i] = _paramDefaultValue[i]
+                    biggerIn[i] = _paramIsIn[i]
+                    biggerThis[i] = _paramIsThis[i]
                     i = i + 1
                 }
 
@@ -78,12 +103,22 @@ namespace Cocoa.CodeAnalysis.Symbols
                 _paramTypes = biggerTypes
                 _paramIsOut = biggerOut
                 _paramIsRef = biggerRef
+                _paramHasDefault = biggerDef
+                _paramDefaultKind = biggerDefK
+                _paramDefaultValue = biggerDefV
+                _paramIsIn = biggerIn
+                _paramIsThis = biggerThis
             }
 
             _paramNames[_ParamCount] = name
             _paramTypes[_ParamCount] = type
             _paramIsOut[_ParamCount] = false
             _paramIsRef[_ParamCount] = false
+            _paramHasDefault[_ParamCount] = false
+            _paramDefaultKind[_ParamCount] = ""
+            _paramDefaultValue[_ParamCount] = ""
+            _paramIsIn[_ParamCount] = false
+            _paramIsThis[_ParamCount] = false
             _ParamCount = _ParamCount + 1
         }
 
@@ -94,6 +129,51 @@ namespace Cocoa.CodeAnalysis.Symbols
             _paramIsOut[_ParamCount - 1] = isOut
             _paramIsRef[_ParamCount - 1] = isRef
         }
+
+        /// <summary>Register out/ref/in/this params.</summary>
+        public function AddParameterInThis(name: string, type: string, isOut: bool, isRef: bool, isIn: bool, isThis: bool): void
+        {
+            AddParameterByRef(name, type, isOut, isRef)
+            _paramIsIn[_ParamCount - 1] = isIn
+            _paramIsThis[_ParamCount - 1] = isThis
+        }
+
+        /// <summary>Register a default value for a parameter (kind/text = token kind/text).</summary>
+        public function SetParameterDefault(index: i32, kind: string, text: string): void
+        {
+            _paramHasDefault[index] = true
+            _paramDefaultKind[index] = kind
+            _paramDefaultValue[index] = text
+        }
+
+        public function ParamHasDefault(index: i32): bool
+        {
+            return index >= 0 && index < _ParamCount ? _paramHasDefault[index] : false
+        }
+
+        public function ParamDefaultKind(index: i32): string
+        {
+            return _paramDefaultKind[index]
+        }
+
+        public function ParamDefaultValue(index: i32): string
+        {
+            return _paramDefaultValue[index]
+        }
+
+        public function ParamIsIn(index: i32): bool
+        {
+            return index >= 0 && index < _ParamCount ? _paramIsIn[index] : false
+        }
+
+        public function ParamIsThis(index: i32): bool
+        {
+            return index >= 0 && index < _ParamCount ? _paramIsThis[index] : false
+        }
+
+        public function SetRequiredParamCount(value: i32): void { _RequiredParamCount = value }
+
+        public property RequiredParamCount: i32 { get }
 
         public function ParamIsOut(index: i32): bool
         {

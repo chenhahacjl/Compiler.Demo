@@ -1,4 +1,4 @@
-﻿// M5-a5 批 2→BCL/字符串扩展 + C-2 类支持：自举 IL → 物理 .dll 端到端驱动。
+// M5-a5 批 2→BCL/字符串扩展 + C-2 类支持：自举 IL → 物理 .dll 端到端驱动。
 // 绑定 → 逐函数 IlEmitter/IlAssembler（方法体 hex + maxStack + 局部签名）→ 元数据计划（签名/RVA/flags/token）→
 // IlMetadataBuilder（六流 hex + FieldDef + 用户 TypeDef）→ ManagedPeWriter（PE 字节）→ 返回 PE 字节 hex 或 "ERR:…"。
 // 支持：多顶层函数、参数、内部调用（0x06…）、局部变量（StandAloneSig）、控制流（if/while）、
@@ -123,7 +123,8 @@ namespace Cocoa.CodeGen
             // B3b：facade TypeDef 整体跳过（对齐 Cs classes 过滤）。TypeDef 行 = 序号 + 3；
             // typeDefRowOf[ci] = 0 表示该 binder 类不进 TypeDef 表。
             _facadeTypeRowOf = new i32[classCount]
-            _facadeEnumRowOf = new i32[binder.GetEnumCount()]
+            let facadeEnumPreCount = binder.GetEnumCount()
+            _facadeEnumRowOf = new i32[facadeEnumPreCount]
             var typeDefRowOf = new i32[classCount]
             var emittedClassCount = 0
             fci = 0
@@ -570,41 +571,11 @@ namespace Cocoa.CodeGen
             }
 
             // B3d: facade enums also occupy dyn TypeRef rows (valuetype; underlying i32).
-            var facadeEnumRow = new i32[binder.GetEnumCount()]
-            var fei = 0
-            while fei < binder.GetEnumCount()
-            {
-                if binder.IsFacadeEnum(fei)
-                {
-                    let fetgt = binder.GetEnumFacadeTarget(fei)
-                    let fens = FullTypeNs(fetgt)
-                    let fenm = FullTypeName(fetgt)
-                    var fefound = -1
-                    var fedq = 0
-                    while fedq < dynTypeCount
-                    {
-                        if dynTypeNs[fedq] == fens && dynTypeNames[fedq] == fenm
-                        {
-                            fefound = fedq
-                        }
-
-                        fedq = fedq + 1
-                    }
-
-                    if fefound < 0
-                    {
-                        fefound = dynTypeCount
-                        dynTypeNs[fefound] = fens
-                        dynTypeNames[fefound] = fenm
-                        dynTypeValueType[fefound] = true
-                        dynTypeCount = dynTypeCount + 1
-                    }
-
-                    facadeEnumRow[fei] = dynTypeBase + fefound + 1
-                }
-
-                fei = fei + 1
-            }
+            // 提取为 RegisterFacadeEnumRows，防止 BuildDllHex 过大触达 JIT 方法复杂度上限。
+            var dynTypeCountBox = new i32[1]
+            dynTypeCountBox[0] = dynTypeCount
+            var facadeEnumRow = RegisterFacadeEnumRows(binder, dynTypeNs, dynTypeNames, dynTypeValueType, dynTypeCountBox, dynTypeBase)
+            dynTypeCount = dynTypeCountBox[0]
 
             _facadeEnumRowOf = facadeEnumRow
             _facadeTypeRowOf = facadeTypeRow
@@ -1801,25 +1772,73 @@ namespace Cocoa.CodeGen
                         else
                         {
                         rvaState[0] = mRvas[r]
-                        let baseAsm = new IlAssembler()
-                        baseAsm.EmitOperand("Ldarg", 12, 0, -1)
-                        // 继承：派生类 ctor 调基类 ctor（否则基类字段不初始化）；无基类则调 Object::.ctor。
+                        let prefixAsm = new IlAssembler()
+                        prefixAsm.EmitOperand("Ldarg", 12, 0, -1)
+                        // 显式链（`base(...)`/`this(...)`）或隐式链（基类 ctor，无则 Object::.ctor）。
+                        let chainKind = binder.CtorChainKind(fidx)
                         var ctorTok = objectCtorToken
-                        let bcn = binder.GetBaseClassName(ci)
-                        if bcn.Length > 0
+                        let chainCount = binder.CtorChainArgCount(fidx)
+                        if chainKind == "this"
                         {
-                            let bi = ClassIndexByName(binder, bcn, classCount)
-                            if bi >= 0 && bi != ci && !isRedirectFacade[bi]
+                            // this(...)：调同类 ctor；目标 ctor 自身再链基类，此处不再发基类前缀。
+                            ctorTok = CtorTokenByKey(ctorOvKeys, ctorOvTokens, ctorOvCount, binder.GetClassName(ci) + "#" + string(chainCount))
+                            if ctorTok < 0
                             {
-                                ctorTok = classCtorTokens[bi]
+                                ctorTok = classCtorTokens[ci]
+                            }
+                        }
+                        else if chainKind == "base"
+                        {
+                            // base(...)：调基类匹配 arity 的 ctor（默认参数经 BuildCallArgs 已填充）。
+                            let bcn = binder.GetBaseClassName(ci)
+                            if bcn.Length > 0
+                            {
+                                ctorTok = CtorTokenByKey(ctorOvKeys, ctorOvTokens, ctorOvCount, bcn + "#" + string(chainCount))
+                                if ctorTok < 0
+                                {
+                                    let bi = ClassIndexByName(binder, bcn, classCount)
+                                    if bi >= 0 && bi != ci && !isRedirectFacade[bi]
+                                    {
+                                        ctorTok = classCtorTokens[bi]
+                                    }
+                                }
+                            }
+                        }
+                        else
+                        {
+                            // 隐式：派生类 ctor 调基类 ctor（否则基类字段不初始化）；无基类则调 Object::.ctor。
+                            let bcn = binder.GetBaseClassName(ci)
+                            if bcn.Length > 0
+                            {
+                                let bi = ClassIndexByName(binder, bcn, classCount)
+                                if bi >= 0 && bi != ci && !isRedirectFacade[bi]
+                                {
+                                    ctorTok = classCtorTokens[bi]
+                                }
                             }
                         }
 
-                        let baseCall = baseAsm.EmitOperand("Call", 7, ctorTok, -1)
-                        baseAsm.SetCallDelta(baseCall, 0 - 1)
-                        mBodies[r] = baseAsm.Assemble() + mBodies[r]
-                        // base 前缀自身峰值 1（ldarg.0），其后紧接原体 → 峰值取二者较大
-                        let baseMax = baseAsm.ComputeMaxStack()
+                        // 显式链实参（bound args + target types）在 Call 前压栈。
+                        if chainCount > 0
+                        {
+                            var cargs = new Node[chainCount]
+                            var ctypes = new string[chainCount]
+                            var cai = 0
+                            while cai < chainCount
+                            {
+                                cargs[cai] = binder.CtorChainArg(fidx, cai)
+                                ctypes[cai] = binder.CtorChainArgType(fidx, cai)
+                                cai = cai + 1
+                            }
+
+                            emitter.EmitChainArgExpressions(prefixAsm, cargs, ctypes, chainCount)
+                        }
+
+                        let ctorCall = prefixAsm.EmitOperand("Call", 7, ctorTok, -1)
+                        prefixAsm.SetCallDelta(ctorCall, 0 - (1 + chainCount))
+                        mBodies[r] = prefixAsm.Assemble() + mBodies[r]
+                        // base 前缀自身峰值 1（ldarg.0）+ 实参，其后紧接原体 → 峰值取二者较大
+                        let baseMax = prefixAsm.ComputeMaxStack()
                         if baseMax > mMaxStacks[r] { mMaxStacks[r] = baseMax }
                         rvaState[0] = rvaState[0] + Align4(12 + mBodies[r].Length / 2)
                         }
@@ -3837,6 +3856,23 @@ namespace Cocoa.CodeGen
             return -1
         }
 
+        /// <summary>按 key（`Owner#arity` / `Owner(sig)`）查 ctor token；无则 -1。</summary>
+        private static function CtorTokenByKey(keys: string[], tokens: i32[], count: i32, key: string): i32
+        {
+            var i = 0
+            while i < count
+            {
+                if keys[i] == key
+                {
+                    return tokens[i]
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
         private static function ClassCtorMethodIndex(binder: Binder, classIndex: i32): i32
         {
             var mi = 0
@@ -4145,6 +4181,54 @@ namespace Cocoa.CodeGen
         {
             let last = full.LastIndexOf(".")
             return full.substring(last + 1, full.Length - last - 1)
+        }
+
+        /// <summary>B3d：facade 枚举也在 dyn TypeRef 表中占一行（valuetype；底层 i32）。
+        /// 提取为独立方法，避免 BuildDllHex 过大触达 JIT 方法复杂度上限（会导致 stfld 重排/
+        /// 误报 IndexOutOfRange）。dynTypeCountBox[0] 为 dyn 表的写入下标（出参）。</summary>
+        private static function RegisterFacadeEnumRows(binder: Binder, dynTypeNs: string[], dynTypeNames: string[], dynTypeValueType: bool[], dynTypeCountBox: i32[], dynTypeBase: i32): i32[]
+        {
+            // 注意：数组尺寸不能直接写 `new i32[binder.GetEnumCount()]`——自托管编译器把
+            // 「方法调用作数组长度」误编译成 0（循环条件里同一调用却返回正确值），facade 枚举
+            // 写入时会 IndexOutOfRange。先取到局部变量再分配。
+            let enumCount = binder.GetEnumCount()
+            var facadeEnumRow = new i32[enumCount]
+            var fei = 0
+            while fei < enumCount
+            {
+                if binder.IsFacadeEnum(fei)
+                {
+                    let fetgt = binder.GetEnumFacadeTarget(fei)
+                    let fens = FullTypeNs(fetgt)
+                    let fenm = FullTypeName(fetgt)
+                    var fefound = -1
+                    var fedq = 0
+                    while fedq < dynTypeCountBox[0]
+                    {
+                        if dynTypeNs[fedq] == fens && dynTypeNames[fedq] == fenm
+                        {
+                            fefound = fedq
+                        }
+
+                        fedq = fedq + 1
+                    }
+
+                    if fefound < 0
+                    {
+                        fefound = dynTypeCountBox[0]
+                        dynTypeNs[fefound] = fens
+                        dynTypeNames[fefound] = fenm
+                        dynTypeValueType[fefound] = true
+                        dynTypeCountBox[0] = dynTypeCountBox[0] + 1
+                    }
+
+                    facadeEnumRow[fei] = dynTypeBase + fefound + 1
+                }
+
+                fei = fei + 1
+            }
+
+            return facadeEnumRow
         }
 
         /// <summary>第 mi 个 class method 相对 classStartRow 的行偏移。

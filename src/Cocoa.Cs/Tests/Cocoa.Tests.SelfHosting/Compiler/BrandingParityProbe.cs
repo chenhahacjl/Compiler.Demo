@@ -21,7 +21,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var files = new[]
             {
                 Path.Combine(root, "src", "Cocoa.Co", "Cocoa.Compiler", "CodeGen", "CocoaBranding.co"),
-                Path.Combine(root, "src", "Cocoa.Co", "Cocoa.CoaFormat", "CoaBranding.co"),
+                Path.Combine(root, "src", "Cocoa.Co", "Cocoa.Compiler", "Format", "CoaBranding.co"),
             };
 
             var driver =

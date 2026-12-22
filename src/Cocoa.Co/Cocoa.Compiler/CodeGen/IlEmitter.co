@@ -2287,6 +2287,23 @@ private field _pendingCount: i32
             }
         }
 
+        /// <summary>Emit a ctor initializer argument list into `assembler` (bound args + target types).
+        /// Called by IlDriver after EmitBody to build the `base(...)`/`this(...)` call prefix.</summary>
+        public function EmitChainArgExpressions(assembler: IlAssembler, args: Node[], types: string[], count: i32): void
+        {
+            _assembler = assembler
+            var i = 0
+            while i < count
+            {
+                if args[i] != null
+                {
+                    EmitExpressionAs(args[i], types[i])
+                }
+
+                i = i + 1
+            }
+        }
+
         private function TailEndsWithReturn(stmt: Node): bool
         {
             let k = stmt.Kind()

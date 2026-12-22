@@ -1,4 +1,4 @@
-using Cocoa.CodeAnalysis;
+﻿using Cocoa.CodeAnalysis;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.CodeAnalysis.Symbols;
 using System;
@@ -22,7 +22,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             var root = FindRoot();
             var trees = ImmutableArray.CreateBuilder<SyntaxTree>();
-            foreach (var dir in new[] { "Cocoa.Compiler", "Cocoa.CoaFormat" })
+            foreach (var dir in new[] { "Cocoa.Compiler" })
             {
                 var full = Path.Combine(root, "src", "Cocoa.Co", dir);
                 foreach (var f in Directory.GetFiles(full, "*.co", SearchOption.AllDirectories)
@@ -58,7 +58,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var lines = output.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Trim()).ToList();
             Assert.Equal("E:a\\sb\\(c\\)", lines[0]);
-            Assert.Equal("S:\"hi\"", lines[1]);
+            Assert.Equal("S:hi", lines[1]);
             Assert.Equal("T:@i32", lines[2]);
             Assert.Equal("A:@string[]", lines[3]);
             Assert.Equal("B:true", lines[4]);

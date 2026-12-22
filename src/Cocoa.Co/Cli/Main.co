@@ -1329,7 +1329,7 @@ function CliCopyFileBytes(source: string, dest: string): void
     File.WriteAllBytes(dest, bytes)
 }
 
-function CliRelativeUnder(root: string, file: string): string
+function CliRelativeUnder(root: string, filePath: string): string
 {
     var rf = CliToSlash(Path.GetFullPath(root))
     while rf.Length > 1 && rf[rf.Length - 1] == '/'
@@ -1337,7 +1337,7 @@ function CliRelativeUnder(root: string, file: string): string
         rf = rf.substring(0, rf.Length - 1)
     }
 
-    let ff = CliToSlash(Path.GetFullPath(file))
+    let ff = CliToSlash(Path.GetFullPath(filePath))
     if ff.Length > rf.Length
     {
         let prefix = ff.substring(0, rf.Length)
@@ -1348,7 +1348,7 @@ function CliRelativeUnder(root: string, file: string): string
         }
     }
 
-    return Path.GetFileName(file)
+    return Path.GetFileName(filePath)
 }
 
 function CliLineContentCopy(line: string): string
@@ -1695,9 +1695,15 @@ function CliSdkAddFile(list: CliBuildStringList, path: string): void
 /// <summary>
 /// SDK 源码按需加载：按用户源码实际引用的集合/泛型类别挑选 SDK 定义文件，
 /// 避免把整个 SDK 全部注入导致自举发射器超时或遇到无关 SDK 方法。
+/// skipLibs：已被 .coa 负载覆盖的库基名（如 "System.Core"），这些库不再注入源码。
 /// </summary>
-function CliCollectSdkSources(sdkSourceDir: string, source: string, list: CliBuildStringList): void
+function CliCollectSdkSources(sdkSourceDir: string, source: string, list: CliBuildStringList, skipLibs: CliBuildStringList): void
 {
+    if CliLibSkipped(skipLibs, "System.Core")
+    {
+        return
+    }
+
     let core = Path.Combine(sdkSourceDir, "System.Core")
     let coll = Path.Combine(core, "Collections")
     var needCollections = false
@@ -1749,10 +1755,27 @@ function CliCollectSdkSources(sdkSourceDir: string, source: string, list: CliBui
         CliSdkAddFile(list, Path.Combine(coll, "Enumerable.co"))
     }
 
-    if source.IndexOf("ImmutableArray<") >= 0
+    if source.IndexOf("ImmutableArray<") >= 0 && !CliLibSkipped(skipLibs, "System.Collections.Immutable")
     {
         CliSdkAddFile(list, Path.Combine(Path.Combine(sdkSourceDir, "System.Collections.Immutable"), "ImmutableArray.co"))
     }
+}
+
+/// <summary>skipLibs 是否包含 libName（.coa 负载已覆盖该库 → 跳过 SDK 源码注入）。</summary>
+function CliLibSkipped(skipLibs: CliBuildStringList, libName: string): bool
+{
+    var i = 0
+    while i < skipLibs.GetCount()
+    {
+        if skipLibs.At(i) == libName
+        {
+            return true
+        }
+
+        i = i + 1
+    }
+
+    return false
 }
 
 function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox): void
@@ -1771,21 +1794,14 @@ function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox)
     }
 }
 
-function CliWarnUnloadedCoa(reference: string, fullPath: string): void
-{
-    let baseName = Path.GetFileNameWithoutExtension(fullPath)
-    if !baseName.StartsWith("System.")
-    {
-        Console.WriteLine("warning: .coa reference '" + reference + "' is validated but semantic loading is not implemented in self-host build yet")
-    }
-}
-
 function CliHandleReference(
     reference: string,
     projectDir: string,
     sdkDir: string,
+    sdkSourceDir: string,
     dllRefs: CliBuildStringList,
-    libBox: CliBuildStringBox): bool
+    libBox: CliBuildStringBox,
+    loadedLibs: CliBuildStringList): bool
 {
     let normalized = CliToSlash(reference)
     let lower = normalized.ToLower()
@@ -1825,7 +1841,7 @@ function CliHandleReference(
             return false
         }
 
-        CliWarnUnloadedCoa(reference, full)
+        CliLoadCoaReference(full, sdkSourceDir, libBox, loadedLibs)
         return true
     }
 
@@ -1857,13 +1873,129 @@ function CliHandleReference(
         let cand2 = Path.Combine(sdkDir, Path.GetFileName(fileName))
         if File.Exists(cand2)
         {
-            CliWarnUnloadedCoa(reference, cand2)
+            CliLoadCoaReference(cand2, sdkSourceDir, libBox, loadedLibs)
+            return true
+        }
+    }
+
+    // 裸库名（如 <Reference Include="System.Core" />）：没有对应 .coa 但有 SDK 源码树目录时，
+    // 该库已由 CliCollectSdkSources 按需注入（或 .coa 负载已覆盖），视为满足，不再注入以免重复定义。
+    if sdkSourceDir.Length > 0
+    {
+        let libSrc = Path.Combine(sdkSourceDir, Path.GetFileName(reference))
+        if Directory.Exists(libSrc)
+        {
             return true
         }
     }
 
     Console.WriteLine("error: file '" + full + "' doesn't exist!")
     return false
+}
+
+/// <summary>语义加载一个 .coa：带顶层 (source ...) 负载则注入源码（自产）；否则回退到 SDK 源码树。</summary>
+function CliLoadCoaReference(full: string, sdkSourceDir: string, libBox: CliBuildStringBox, loadedLibs: CliBuildStringList): void
+{
+    let coaText = File.ReadAllText(full)
+    let payload = Cocoa.CoaFormat.CoaReader.ExtractSource(coaText)
+    let baseName = Path.GetFileNameWithoutExtension(full)
+    if payload.Length > 0
+    {
+        libBox.BoxText = libBox.BoxText + payload + "\n"
+        loadedLibs.AddUnique(baseName)
+    }
+    else if sdkSourceDir.Length > 0
+    {
+        let libSrc = Path.Combine(sdkSourceDir, baseName)
+        if Directory.Exists(libSrc)
+        {
+            CliLoadSdkLibSources(libSrc, libBox)
+            loadedLibs.AddUnique(baseName)
+        }
+    }
+}
+
+/// <summary>把 libSrc 目录下全部 `**\*.co` 追加到 libBox（SDK 源码回退路径）。</summary>
+function CliLoadSdkLibSources(libSrc: string, libBox: CliBuildStringBox): void
+{
+    let files = new CliBuildStringList()
+    CliExpandPatternList(libSrc, "**/*.co", "source", files)
+    files.SortOrdinal()
+    var i = 0
+    while i < files.GetCount()
+    {
+        libBox.BoxText = libBox.BoxText + File.ReadAllText(files.At(i)) + "\n"
+        i = i + 1
+    }
+}
+
+/// <summary>预扫 Reference 文本：把带 (source ...) 负载的 .coa 库基名记入 loadedLibs（SDK 源码去重）。</summary>
+function CliScanCoaPayloadLibs(refsText: string, projectDir: string, sdkDir: string, loadedLibs: CliBuildStringList): void
+{
+    var rest = refsText
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var refv = rest
+        if nl >= 0
+        {
+            refv = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+
+        if refv.Length > 0
+        {
+            CliScanCoaPayloadLib(refv, projectDir, sdkDir, loadedLibs)
+        }
+    }
+}
+
+/// <summary>单条引用预扫：.coa 有负载 → 记录库基名。</summary>
+function CliScanCoaPayloadLib(reference: string, projectDir: string, sdkDir: string, loadedLibs: CliBuildStringList): void
+{
+    let normalized = CliToSlash(reference)
+    let lower = normalized.ToLower()
+    var full = reference
+    if !CliIsAbsolutePath(reference)
+    {
+        full = Path.Combine(projectDir, reference)
+    }
+
+    full = Path.GetFullPath(full)
+    var coaPath = full
+    if !lower.EndsWith(".coa")
+    {
+        if !File.Exists(full)
+        {
+            coaPath = full + ".coa"
+        }
+        else
+        {
+            return
+        }
+    }
+
+    if !File.Exists(coaPath) && sdkDir.Length > 0
+    {
+        let cand = Path.Combine(sdkDir, Path.GetFileName(coaPath))
+        if File.Exists(cand)
+        {
+            coaPath = cand
+        }
+    }
+
+    if File.Exists(coaPath)
+    {
+        let payload = Cocoa.CoaFormat.CoaReader.ExtractSource(File.ReadAllText(coaPath))
+        if payload.Length > 0
+        {
+            loadedLibs.AddUnique(Path.GetFileNameWithoutExtension(coaPath))
+        }
+    }
 }
 
 function CliCopyContentToOutput(text: string, projectDir: string, outputDir: string): void
@@ -2326,8 +2458,7 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
 
     if outLower == "cocoa"
     {
-        Console.WriteLine("error: OutputType 'Cocoa' (.coa emission) is not supported by the self-host CLI yet")
-        return 1
+        return CliBuildCocoa(projectPath, opts)
     }
 
     var tfm = opts.Tfm
@@ -2429,11 +2560,22 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
 
     let sdkDir = CliResolveCoaSdkDir(projectDir)
     let sdkSourceDir = CliResolveSdkSourceDir(projectDir, opts)
+    let loadedLibs = new CliBuildStringList()
+    // 预扫：带 .coa 负载的库已覆盖 SDK 源码，SDK 特征注入时跳过这些库（去重）。
+    let refsText = CliGetAttrValues(text, "Reference", "Include")
+    CliScanCoaPayloadLibs(refsText, projectDir, sdkDir, loadedLibs)
+    var oi = 0
+    while oi < opts.References.GetCount()
+    {
+        CliScanCoaPayloadLib(opts.References.At(oi), projectDir, sdkDir, loadedLibs)
+        oi = oi + 1
+    }
+
     var librarySource = ""
     if sdkSourceDir.Length > 0
     {
         let sdkFiles = new CliBuildStringList()
-        CliCollectSdkSources(sdkSourceDir, source, sdkFiles)
+        CliCollectSdkSources(sdkSourceDir, source, sdkFiles, loadedLibs)
         sdkFiles.SortOrdinal()
         var sfi = 0
         while sfi < sdkFiles.GetCount()
@@ -2446,7 +2588,6 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
     let libBox = new CliBuildStringBox()
     libBox.BoxText = librarySource
     let dllRefs = new CliBuildStringList()
-    let refsText = CliGetAttrValues(text, "Reference", "Include")
     var refRest = refsText
     while refRest.Length > 0
     {
@@ -2464,17 +2605,17 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
 
         if refv.Length > 0
         {
-            if !CliHandleReference(refv, projectDir, sdkDir, dllRefs, libBox)
+            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
             {
                 return 1
             }
         }
     }
 
-    var oi = 0
+    oi = 0
     while oi < opts.References.GetCount()
     {
-        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, dllRefs, libBox)
+        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
         {
             return 1
         }
@@ -2523,6 +2664,130 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
         di = di + 1
     }
 
+    Console.WriteLine(outputFile)
+    return 0
+}
+
+/// <summary>OutputType=Cocoa：语义层 .coa 自产（含顶层 `(source ...)` 负载）。
+/// 独立函数：引用（.coa 负载 / SDK 源码回退）供给符号，不做 SDK 特征注入（对齐 C# EmitCoa，
+/// 避免构建 SDK 自身时把其自有 *.co 再次注入造成重复定义）。</summary>
+function CliBuildCocoa(projectPath: string, opts: CliBuildOptions): i32
+{
+    let fullProject = Path.GetFullPath(projectPath)
+    let projectDir = Path.GetDirectoryName(fullProject)
+    let text = File.ReadAllText(fullProject)
+    let projectName = Path.GetFileNameWithoutExtension(fullProject)
+    var assemblyName = CliTagValue(text, "AssemblyName")
+    if assemblyName.Length == 0
+    {
+        assemblyName = projectName
+    }
+
+    var config = opts.Config
+    if config.Length == 0
+    {
+        config = CliTagValue(text, "Configuration")
+    }
+
+    if config.Length == 0
+    {
+        config = "Debug"
+    }
+
+    // .coa 输出：bin/<config>/<assemblyName>.coa（无 TFM/PE 布局）。
+    let bin = Path.Combine(projectDir, "bin")
+    let outDir = Path.Combine(bin, config)
+    let outputFile = Path.Combine(outDir, assemblyName + ".coa")
+    let outputDir = Path.GetDirectoryName(outputFile)
+
+    let sourceFiles = new CliBuildStringList()
+    let sourcePatterns = CliGetAttrValues(text, "Source", "Include")
+    CliExpandPatternList(projectDir, sourcePatterns, "source", sourceFiles)
+    if sourceFiles.GetCount() == 0
+    {
+        Console.WriteLine("error: no source files found")
+        return 1
+    }
+
+    sourceFiles.SortOrdinal()
+    var source = ""
+    var si = 0
+    while si < sourceFiles.GetCount()
+    {
+        source = source + File.ReadAllText(sourceFiles.At(si)) + "\n"
+        si = si + 1
+    }
+
+    let sdkDir = CliResolveCoaSdkDir(projectDir)
+    let sdkSourceDir = CliResolveSdkSourceDir(projectDir, opts)
+    let loadedLibs = new CliBuildStringList()
+    let libBox = new CliBuildStringBox()
+    let dllRefs = new CliBuildStringList()
+    let refsText = CliGetAttrValues(text, "Reference", "Include")
+    var refRest = refsText
+    while refRest.Length > 0
+    {
+        let nl = refRest.IndexOf("\n")
+        var refv = refRest
+        if nl >= 0
+        {
+            refv = refRest.substring(0, nl)
+            refRest = refRest.substring(nl + 1, refRest.Length - nl - 1)
+        }
+        else
+        {
+            refRest = ""
+        }
+
+        if refv.Length > 0
+        {
+            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+            {
+                return 1
+            }
+        }
+    }
+
+    var oi = 0
+    while oi < opts.References.GetCount()
+    {
+        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+        {
+            return 1
+        }
+
+        oi = oi + 1
+    }
+
+    Directory.CreateDirectory(outputDir)
+    let binder = Cocoa.CodeAnalysis.Binding.Binder.Create(source + "\n" + libBox.BoxText)
+    binder.BindCompilationUnit()
+    if binder.DiagnosticCount() > 0
+    {
+        var di = 0
+        while di < binder.DiagnosticCount()
+        {
+            Console.WriteLine(binder.DiagnosticAt(di))
+            di = di + 1
+        }
+
+        return 1
+    }
+
+    if binder.WarningCount() > 0
+    {
+        var wi = 0
+        while wi < binder.WarningCount()
+        {
+            Console.WriteLine(binder.WarningAt(wi))
+            wi = wi + 1
+        }
+
+        return 1
+    }
+
+    let coaText = Cocoa.CoaFormat.CoaWriter.WriteSymbolsWithSource(binder, assemblyName, source)
+    File.WriteAllText(outputFile, coaText)
     Console.WriteLine(outputFile)
     return 0
 }

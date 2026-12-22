@@ -1,4 +1,4 @@
-using Cocoa.CodeAnalysis;
+﻿using Cocoa.CodeAnalysis;
 using Cocoa.CodeAnalysis.Syntax;
 using Cocoa.CodeAnalysis.Symbols;
 using Cocoa.CodeAnalysis.Serialization;
@@ -32,7 +32,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
         {
             var root = FindRoot();
             var trees = ImmutableArray.CreateBuilder<SyntaxTree>();
-            foreach (var dir in new[] { "Cocoa.Compiler", "Cocoa.CoaFormat" })
+            foreach (var dir in new[] { "Cocoa.Compiler" })
             {
                 var full = Path.Combine(root, "src", "Cocoa.Co", dir);
                 foreach (var f in Directory.GetFiles(full, "*.co", SearchOption.AllDirectories)

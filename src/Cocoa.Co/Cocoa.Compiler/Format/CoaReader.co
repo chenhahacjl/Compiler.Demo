@@ -74,7 +74,7 @@ namespace Cocoa.CoaFormat
             var i = 0
             while i < reader._pos
             {
-                let tok = reader._tokens[i]
+                let tok: string = reader._tokens[i]
                 if tok == "fn" || tok == "glb"
                 {
                     sb = sb + tok + ":"
@@ -87,7 +87,7 @@ namespace Cocoa.CoaFormat
                     var j = i + 2
                     while j < reader._pos && reader._tokens[j] != ")"
                     {
-                        let f = reader._tokens[j]
+                        let f: string = reader._tokens[j]
                         if f.StartsWith("name:") || f.StartsWith("ret:")
                         {
                             sb = sb + f + " "
@@ -109,6 +109,54 @@ namespace Cocoa.CoaFormat
             }
 
             return sb
+        }
+
+        /// <summary>提取顶层 `(source <escaped>)` 负载并反转义；无则返回 ""。
+        /// 用线性扫描 + 深度跟踪（不依赖固定 1024 token 数组，完整源码负载可远超）。</summary>
+        public static function ExtractSource(text: string): string
+        {
+            var depth = 0
+            var i = 0
+            while i < text.Length
+            {
+                let c = text[i]
+                if c == '('
+                {
+                    if depth == 1 && i + 8 <= text.Length && text.substring(i, 8) == "(source "
+                    {
+                        var j = i + 8
+                        var sb = ""
+                        // 负载以 `)` 终止（非转义），扫描到行尾后剥掉该终结符。
+                        while j < text.Length && text[j] != '\n' && text[j] != '\r'
+                        {
+                            sb = sb + text.substring(j, 1)
+                            j = j + 1
+                        }
+
+                        if sb.Length > 0 && sb.substring(sb.Length - 1, 1) == ")"
+                        {
+                            sb = sb.substring(0, sb.Length - 1)
+                        }
+
+                        return CoaText.Unescape(sb)
+                    }
+
+                    depth = depth + 1
+                    i = i + 1
+                }
+                else if c == ')'
+                {
+                    depth = depth - 1
+                    if depth < 0 { depth = 0 }
+                    i = i + 1
+                }
+                else
+                {
+                    i = i + 1
+                }
+            }
+
+            return ""
         }
     }
 }

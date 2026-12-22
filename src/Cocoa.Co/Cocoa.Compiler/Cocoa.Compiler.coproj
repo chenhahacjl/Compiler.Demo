@@ -20,5 +20,6 @@
     <Source Include="Symbols\*.co" />
     <Source Include="Binding\**\*.co" />
     <Source Include="CodeGen\*.co" />
+    <Source Include="Format\*.co" />
   </ItemGroup>
 </Project>

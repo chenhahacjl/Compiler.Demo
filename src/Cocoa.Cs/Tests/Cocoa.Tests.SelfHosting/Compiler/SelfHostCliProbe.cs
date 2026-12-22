@@ -322,14 +322,62 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var badRefRes = RunCli(cliDll, work, "build", badRefProj);
             Assert.Equal(1, badRefRes.ExitCode);
             Assert.Contains("doesn't exist", badRefRes.StdOut);
+            // P1 slice-3: OutputType=Cocoa 自产 .coa（含顶层 (source ...) 负载 + checksum）。
             var cocoaOutTypeProj = Path.Combine(badRefDir, "CocoaOut.coproj");
             File.WriteAllText(cocoaOutTypeProj,
                 "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>CocoaOut</AssemblyName>\n  </PropertyGroup>\n" +
                 "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
                 "  <ItemGroup>\n    <Source Include=\"main.co\" />\n  </ItemGroup>\n</Project>\n");
             var cocoaOutRes = RunCli(cliDll, work, "build", cocoaOutTypeProj);
-            Assert.Equal(1, cocoaOutRes.ExitCode);
-            Assert.Contains(".coa emission", cocoaOutRes.StdOut);
+            Assert.True(cocoaOutRes.ExitCode == 0, "build cocoa failed: " + cocoaOutRes.StdOut + cocoaOutRes.StdErr);
+            var cocoaOutCoa = Path.Combine(badRefDir, "bin", "Debug", "CocoaOut.coa");
+            Assert.True(File.Exists(cocoaOutCoa), "cocoa output missing: " + cocoaOutRes.StdOut);
+            Assert.Equal(cocoaOutCoa, cocoaOutRes.StdOut.Trim());
+            var cocoaOutText = File.ReadAllText(cocoaOutCoa);
+            Assert.Contains("(source function\\sMain", cocoaOutText);
+            Assert.Contains("(checksum sha256:", cocoaOutText);
+
+            // A4: cross-library body linking — a Cocoa library .coa (payload) consumed by an executable
+            // via <Reference>; the .co body source is injected into the consumer's library box.
+            var libaDir = Path.Combine(work, "liba");
+            Directory.CreateDirectory(libaDir);
+            File.WriteAllText(Path.Combine(libaDir, "liba.co"),
+                "namespace LibA\n{\n    public static class Calc\n    {\n" +
+                "        public static function Add(a: i32, b: i32): i32 { return a + b }\n" +
+                "        public static function Triple(a: i32): i32 { return a * 3 }\n" +
+                "    }\n}\n");
+            var libaProj = Path.Combine(libaDir, "liba.coproj");
+            File.WriteAllText(libaProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>liba</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"liba.co\" />\n  </ItemGroup>\n</Project>\n");
+            var libaRes = RunCli(cliDll, work, "build", libaProj);
+            Assert.True(libaRes.ExitCode == 0, "build liba failed: " + libaRes.StdOut + libaRes.StdErr);
+            var libaCoa = Path.Combine(libaDir, "bin", "Debug", "liba.coa");
+            Assert.True(File.Exists(libaCoa), "liba.coa missing: " + libaRes.StdOut);
+            Assert.Contains("(source namespace\\sLibA", File.ReadAllText(libaCoa));
+
+            var consumerDir = Path.Combine(work, "consumer");
+            Directory.CreateDirectory(consumerDir);
+            File.WriteAllText(Path.Combine(consumerDir, "main.co"),
+                "using System\nusing LibA\nfunction Main(): i32\n{\n" +
+                "    let r = Calc.Add(20, 22)\n" +
+                "    Console.WriteLine(\"r=\" + r.ToString())\n" +
+                "    return 0\n}\n");
+            var consumerProj = Path.Combine(consumerDir, "consumer.coproj");
+            File.WriteAllText(consumerProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>consumer</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <Platform>anycpu</Platform>\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n    <Reference Include=\"..\\liba\\bin\\Debug\\liba.coa\" />\n    <Reference Include=\"System.Core\" />\n  </ItemGroup>\n</Project>\n");
+            var consumerRes = RunCli(cliDll, work, "build", "-p", consumerProj, "--sdk", sdkRoot);
+            Assert.True(consumerRes.ExitCode == 0, "build consumer failed: " + consumerRes.StdOut + consumerRes.StdErr);
+            var consumerExe = Path.Combine(consumerDir, "bin", "Debug", "managed", "net9.0", "consumer.exe");
+            Assert.True(File.Exists(consumerExe), "consumer.exe missing: " + consumerRes.StdOut);
+            var consumerRun = RunDotnet(work, consumerExe);
+            Assert.Equal(0, consumerRun.ExitCode);
+            Assert.Contains("r=42", consumerRun.StdOut);
+
             var noProjRes = RunCli(cliDll, work, "build");
             Assert.Equal(1, noProjRes.ExitCode);
             Assert.Contains("need a project file", noProjRes.StdOut);
