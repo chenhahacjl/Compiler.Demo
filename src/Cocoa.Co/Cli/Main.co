@@ -47,6 +47,21 @@ function Main(args: string[]): i32
         return CliRunClean(args, 1)
     }
 
+    if args[0] == "add"
+    {
+        return CliRunAdd(args, 1)
+    }
+
+    if args[0] == "remove"
+    {
+        return CliRunRemove(args, 1)
+    }
+
+    if args[0] == "inspect"
+    {
+        return CliRunInspect(args, 1)
+    }
+
     if args[0] == "build"
     {
         return CliRunBuild(args, 1)
@@ -227,6 +242,9 @@ function CliPrintHelp(): void
     Console.WriteLine("  list <templates|projects|references> [-p <path>]")
     Console.WriteLine("  clean [-p <project-or-solution>]")
     Console.WriteLine("  build <project-or-solution> [options]  Build a .coproj or .cosln project")
+    Console.WriteLine("  add reference [-p <project>] <path>    Add a reference to a project")
+    Console.WriteLine("  remove reference [-p <project>] <path>  Remove a reference from a project")
+    Console.WriteLine("  inspect <file.coa>                   Inspect a .coa assembly")
     Console.WriteLine("  run <file.co>                       Run a .co script")
     Console.WriteLine("  compile <file.co> [output.dll] [lib1.co,...]  Compile to IL/PE DLL")
     Console.WriteLine("  <file.co>                           Dump tokens/tree/symbols/bound")
@@ -637,6 +655,586 @@ function CliResolveProjectPath(): string
         return projs[0]
     }
     return ""
+}
+
+function CliRunAdd(args: string[], start: i32): i32
+{
+    return CliRunReference(args, start, true)
+}
+
+function CliRunRemove(args: string[], start: i32): i32
+{
+    return CliRunReference(args, start, false)
+}
+
+/// <summary>add/remove reference 共用的解析与执行体（对齐 C# ReferenceCommand 行为）。</summary>
+function CliRunReference(args: string[], start: i32, add: bool): i32
+{
+    var projectPath = ""
+    var hasProject = false
+    var help = false
+    var verb = ""
+    var refValue = ""
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-p" || opt == "--path"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                projectPath = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+                projectPath = args[i]
+            }
+            hasProject = true
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if verb.Length == 0
+            {
+                verb = arg
+            }
+            else if refValue.Length == 0
+            {
+                refValue = arg
+            }
+            else
+            {
+                Console.WriteLine("error: expected exactly one reference path")
+                return 1
+            }
+        }
+        i = i + 1
+    }
+
+    if help
+    {
+        CliPrintReferenceHelp(add)
+        return 0
+    }
+
+    if verb != "reference"
+    {
+        let verbWord = add ? "add" : "remove"
+        Console.WriteLine("error: unknown command. usage: cocoa " + verbWord + " reference [-p <project>] <path>")
+        return 1
+    }
+
+    if refValue.Length == 0
+    {
+        Console.WriteLine("error: expected exactly one reference path")
+        return 1
+    }
+
+    if !hasProject
+    {
+        projectPath = CliResolveCoprojPath()
+        if projectPath.Length == 0
+        {
+            Console.WriteLine("error: no project file found in the current directory (use -p)")
+            return 1
+        }
+    }
+
+    projectPath = Path.GetFullPath(projectPath)
+    if !File.Exists(projectPath)
+    {
+        Console.WriteLine("error: file '" + projectPath + "' doesn't exist!")
+        return 1
+    }
+
+    if !projectPath.ToLower().EndsWith(".coproj")
+    {
+        Console.WriteLine("error: '" + projectPath + "' is not a .coproj file")
+        return 1
+    }
+
+    let dir = Path.GetDirectoryName(projectPath)
+    let stored: string = CliReferenceValue(dir, refValue)
+    let text: string = File.ReadAllText(projectPath)
+    if add
+    {
+        if CliHasReference(text, stored)
+        {
+            Console.WriteLine("Reference '" + stored + "' is already present")
+            return 0
+        }
+
+        File.WriteAllText(projectPath, CliInsertReference(text, stored))
+        Console.WriteLine("Added reference '" + stored + "' to " + Path.GetFileName(projectPath))
+        return 0
+    }
+
+    let removed: string = CliRemoveReferenceLines(text, stored)
+    if removed == text
+    {
+        Console.WriteLine("error: reference '" + stored + "' was not found")
+        return 1
+    }
+
+    File.WriteAllText(projectPath, removed)
+    Console.WriteLine("Removed reference '" + stored + "' from " + Path.GetFileName(projectPath))
+    return 0
+}
+
+/// <summary>当前目录唯一 .coproj（add/remove reference 默认目标；不取 .cosln）。</summary>
+function CliResolveCoprojPath(): string
+{
+    let cwd = Directory.GetCurrentDirectory()
+    let projs = Directory.GetFiles(cwd, "*.coproj")
+    if projs.Length == 1
+    {
+        return projs[0]
+    }
+    return ""
+}
+
+/// <summary>把引用解析为相对项目目录的规范化（\→/）存储值（对齐 C# ToRelative+Normalize）。</summary>
+function CliReferenceValue(dir: string, reference: string): string
+{
+    var full = ""
+    if CliIsAbsolutePath(reference)
+    {
+        full = Path.GetFullPath(reference)
+    }
+    else
+    {
+        full = Path.GetFullPath(Path.Combine(dir, reference))
+    }
+    let rel: string = CliRelativePath(dir, full)
+    if rel.Length == 0
+    {
+        return CliToSlash(Path.GetFileName(full))
+    }
+    return rel
+}
+
+/// <summary>完整相对路径（含 ../ 段；不同盘符返回绝对路径）。</summary>
+function CliRelativePath(fromDir: string, toPath: string): string
+{
+    let fromSeg: string = CliToSlash(Path.GetFullPath(fromDir))
+    let toSeg: string = CliToSlash(Path.GetFullPath(toPath))
+    if fromSeg.Length >= 2 && toSeg.Length >= 2 && fromSeg[1] == ':' && toSeg[1] == ':' &&
+        fromSeg[0] != toSeg[0]
+    {
+        return toSeg
+    }
+
+    let fs: string = CliPathSegments(fromSeg)
+    let ts: string = CliPathSegments(toSeg)
+    var common = 0
+    while true
+    {
+        let fa: string = CliSegAt(fs, common)
+        let ta: string = CliSegAt(ts, common)
+        if fa.Length == 0 || ta.Length == 0
+        {
+            break
+        }
+        if fa != ta
+        {
+            break
+        }
+        common = common + 1
+    }
+
+    let fc: i32 = CliSegCount(fs)
+    let tc: i32 = CliSegCount(ts)
+    var result = ""
+    var u = common
+    while u < fc
+    {
+        result = result + "../"
+        u = u + 1
+    }
+    var t = common
+    while t < tc
+    {
+        result = result + CliSegAt(ts, t)
+        if t + 1 < tc
+        {
+            result = result + "/"
+        }
+        t = t + 1
+    }
+    if result.Length == 0
+    {
+        return "."
+    }
+    return result
+}
+
+/// <summary>按 '/' 切分为 \n 分隔段（跳过空段）。</summary>
+function CliPathSegments(path: string): string
+{
+    var segs = ""
+    var cur = ""
+    var i = 0
+    while i < path.Length
+    {
+        let c = path[i]
+        if c == '/'
+        {
+            if cur.Length > 0
+            {
+                segs = segs + cur + "\n"
+                cur = ""
+            }
+        }
+        else
+        {
+            cur = cur + path.substring(i, 1)
+        }
+        i = i + 1
+    }
+    if cur.Length > 0
+    {
+        segs = segs + cur + "\n"
+    }
+    return segs
+}
+
+function CliSegCount(segs: string): i32
+{
+    var count = 0
+    var i = 0
+    while i < segs.Length
+    {
+        if segs[i] == '\n'
+        {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+function CliSegAt(segs: string, idx: i32): string
+{
+    var cur = 0
+    var start = -1
+    var i = 0
+    while i < segs.Length
+    {
+        if segs[i] == '\n'
+        {
+            if cur == idx && start >= 0
+            {
+                return segs.substring(start, i - start)
+            }
+            cur = cur + 1
+            start = -1
+        }
+        else if start < 0
+        {
+            start = i
+        }
+        i = i + 1
+    }
+    if cur == idx && start >= 0
+    {
+        return segs.substring(start, segs.Length - start)
+    }
+    return ""
+}
+
+/// <summary>.coproj 中是否已含该引用（CliLineAttr 提取 Include 精确匹配）。</summary>
+function CliHasReference(text: string, stored: string): bool
+{
+    let values = CliGetAttrValues(text, "Reference", "Include")
+    var rest = values
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var v = rest
+        if nl >= 0
+        {
+            v = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+        if v == stored
+        {
+            return true
+        }
+    }
+    return false
+}
+
+/// <summary>把 <Reference Include="stored" /> 插到首个 <ItemGroup>（非自闭合）；无则新增 ItemGroup。</summary>
+function CliInsertReference(text: string, stored: string): string
+{
+    var result = ""
+    var inserted = false
+    var line = ""
+    var i = 0
+    while i < text.Length
+    {
+        let c = text[i]
+        if c == '\n'
+        {
+            if !inserted && line.IndexOf("<ItemGroup") >= 0 && line.IndexOf("/>") < 0
+            {
+                result = result + line + "\n"
+                result = result + "    <Reference Include=\"" + stored + "\" />\n"
+                inserted = true
+            }
+            else
+            {
+                result = result + line + "\n"
+            }
+            line = ""
+        }
+        else if c != '\r'
+        {
+            line = line + text.substring(i, 1)
+        }
+        i = i + 1
+    }
+    if line.Length > 0
+    {
+        if !inserted && line.IndexOf("<ItemGroup") >= 0 && line.IndexOf("/>") < 0
+        {
+            result = result + line + "\n"
+            result = result + "    <Reference Include=\"" + stored + "\" />\n"
+            inserted = true
+        }
+        else
+        {
+            result = result + line
+        }
+    }
+    if !inserted
+    {
+        result = CliAppendItemGroup(result, stored)
+    }
+    return result
+}
+
+function CliAppendItemGroup(text: string, stored: string): string
+{
+    let closeIdx = text.LastIndexOf("</Project>")
+    let block = "  <ItemGroup>\n    <Reference Include=\"" + stored + "\" />\n  </ItemGroup>\n"
+    if closeIdx >= 0
+    {
+        return text.substring(0, closeIdx) + block + text.substring(closeIdx, text.Length - closeIdx)
+    }
+    return text + block
+}
+
+/// <summary>移除所有 <Reference Include="stored" /> 行；无匹配返回原文本。</summary>
+function CliRemoveReferenceLines(text: string, stored: string): string
+{
+    var result = ""
+    var removed = false
+    var line = ""
+    var i = 0
+    while i < text.Length
+    {
+        let c = text[i]
+        if c == '\n'
+        {
+            if CliIsReferenceLine(line, stored)
+            {
+                removed = true
+            }
+            else
+            {
+                result = result + line + "\n"
+            }
+            line = ""
+        }
+        else if c != '\r'
+        {
+            line = line + text.substring(i, 1)
+        }
+        i = i + 1
+    }
+    if line.Length > 0
+    {
+        if CliIsReferenceLine(line, stored)
+        {
+            removed = true
+        }
+        else
+        {
+            result = result + line
+        }
+    }
+    if !removed
+    {
+        return text
+    }
+    return result
+}
+
+function CliIsReferenceLine(line: string, stored: string): bool
+{
+    if line.IndexOf("<Reference") < 0
+    {
+        return false
+    }
+    return CliLineAttr(line, "Reference", "Include") == stored
+}
+
+/// <summary>inspect <file.coa>：校验 .coa 头并打印顶层节汇总 + 符号签名 dump。</summary>
+function CliRunInspect(args: string[], start: i32): i32
+{
+    var path = ""
+    var help = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if path.Length > 0
+            {
+                Console.WriteLine("error: need exactly one file")
+                return 1
+            }
+            path = arg
+        }
+        i = i + 1
+    }
+
+    if help
+    {
+        CliPrintInspectHelp()
+        return 0
+    }
+
+    if path.Length == 0
+    {
+        Console.WriteLine("error: need a .coa file (usage: cocoa inspect <file.coa>)")
+        return 1
+    }
+
+    if !File.Exists(path)
+    {
+        Console.WriteLine("error: file '" + path + "' doesn't exist!")
+        return 1
+    }
+
+    let text: string = File.ReadAllText(path)
+    if !CliIsCoaAssembly(text)
+    {
+        Console.WriteLine("error: '" + path + "' is not a .coa assembly (missing '(coa COCOA 1' header)")
+        return 1
+    }
+
+    Console.WriteLine("// cocoa inspect")
+    Console.WriteLine("file      : " + path)
+    Console.WriteLine("magic     : COCOA (.coa assembly)")
+    let sym = text.IndexOf("(symbols") >= 0 ? "yes" : "no"
+    let bod = text.IndexOf("(bodies") >= 0 ? "yes" : "no"
+    let man = text.IndexOf("(manifest") >= 0 ? "yes" : "no"
+    let brd = text.IndexOf("(branding") >= 0 ? "yes" : "no"
+    Console.WriteLine("symbols   : " + sym)
+    Console.WriteLine("bodies    : " + bod)
+    Console.WriteLine("manifest  : " + man)
+    Console.WriteLine("branding  : " + brd)
+    let src: string = Cocoa.CoaFormat.CoaReader.ExtractSource(text)
+    Console.WriteLine("source    : " + string(src.Length) + " bytes")
+    let cs: string = CliChecksumValue(text)
+    if cs.Length > 0
+    {
+        Console.WriteLine("checksum  : sha256:" + cs)
+    }
+    else
+    {
+        Console.WriteLine("checksum  : (none)")
+    }
+
+    let dump: string = Cocoa.CoaFormat.CoaReader.CanonicalDump(text)
+    if dump.Length > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== symbol signatures ==")
+        Console.WriteLine(dump)
+    }
+    return 0
+}
+
+function CliIsCoaAssembly(text: string): bool
+{
+    return text.IndexOf("(coa COCOA 1") >= 0 || text.IndexOf("(coa ") == 0
+}
+
+function CliChecksumValue(text: string): string
+{
+    // 字面量上直接取 .Length 会触发 EmitExpression null（codegen 缺口），先缓存到局部。
+    let magic = "(checksum sha256:"
+    let p = text.IndexOf(magic)
+    if p < 0
+    {
+        return ""
+    }
+    let start = p + magic.Length
+    var end = start
+    while end < text.Length && text[end] != ')'
+    {
+        end = end + 1
+    }
+    if end <= start
+    {
+        return ""
+    }
+    return text.substring(start, end - start)
+}
+
+function CliPrintReferenceHelp(add: bool): void
+{
+    let verbWord = add ? "add" : "remove"
+    Console.WriteLine("usage: cocoa " + verbWord + " reference [-p <project>] <path>")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -p <path>          The .coproj project file (default: the single project in the current directory)")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+}
+
+function CliPrintInspectHelp(): void
+{
+    Console.WriteLine("usage: cocoa inspect <file.coa>")
+    Console.WriteLine("")
+    Console.WriteLine("Prints a summary of a .coa assembly: top-level sections (symbols/bodies/manifest/")
+    Console.WriteLine("branding/source/checksum) and the canonical symbol-signature dump.")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -?, -h, --help     Prints help")
 }
 
 function CliResolveSingleEntry(path: string, hasPath: bool): string

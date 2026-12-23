@@ -456,6 +456,117 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("copy=ok", bclRun.StdOut);
             Assert.Contains("bytes=6", bclRun.StdOut);
             Assert.Contains("env=ok", bclRun.StdOut);
+
+            // P1 slice-4: add/remove reference (line-based .coproj edit) + inspect (.coa structure dump).
+            var refHelp = RunCli(cliDll, work, "add", "reference", "--help");
+            Assert.Equal(0, refHelp.ExitCode);
+            Assert.Contains("usage: cocoa add reference", refHelp.StdOut);
+            Assert.Contains("usage: cocoa remove reference", RunCli(cliDll, work, "remove", "reference", "--help").StdOut);
+            Assert.Contains("usage: cocoa inspect <file.coa>", RunCli(cliDll, work, "inspect", "--help").StdOut);
+
+            // refcase: app (console) + lib (library) sibling; add/remove reference with relative normalization + dedup.
+            var refCase = Path.Combine(work, "refcase");
+            var refCaseApp = Path.Combine(refCase, "app");
+            Directory.CreateDirectory(refCaseApp);
+            Directory.CreateDirectory(Path.Combine(refCase, "lib"));
+            File.WriteAllText(Path.Combine(refCaseApp, "main.co"), "function Main(): i32 { return 0 }\n");
+            File.WriteAllText(Path.Combine(refCase, "lib", "lib.co"), "function LibFn(): i32 { return 1 }\n");
+            var refAppProj = Path.Combine(refCaseApp, "app.coproj");
+            File.WriteAllText(refAppProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>app</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n</Project>\n");
+            var refLibProj = Path.Combine(refCase, "lib", "lib.coproj");
+            File.WriteAllText(refLibProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>lib</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Library</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n</Project>\n");
+
+            // default resolution: run in app dir (single .coproj) with a sibling-relative path.
+            var addDefault = RunCli(cliDll, refCaseApp, "add", "reference", "../lib/lib.coproj");
+            Assert.Equal(0, addDefault.ExitCode);
+            Assert.Contains("Added reference '../lib/lib.coproj'", addDefault.StdOut);
+            var refAppText = File.ReadAllText(refAppProj);
+            Assert.Contains("<Reference Include=\"../lib/lib.coproj\" />", refAppText);
+            Assert.Contains("<Source Include=\"*.co\" />", refAppText); // formatting preserved
+
+            // dedup: same normalized value via absolute path.
+            var addDup = RunCli(cliDll, refCase, "add", "reference", "-p", refAppProj, refLibProj);
+            Assert.Equal(0, addDup.ExitCode);
+            Assert.Contains("already present", addDup.StdOut);
+
+            // bare-name add.
+            var addBare = RunCli(cliDll, refCase, "add", "reference", "-p", refAppProj, "SiblingLib");
+            Assert.Equal(0, addBare.ExitCode);
+            Assert.Contains("Added reference 'SiblingLib'", addBare.StdOut);
+            Assert.Contains("<Reference Include=\"SiblingLib\" />", File.ReadAllText(refAppProj));
+
+            // remove the bare + the lib reference.
+            var removeBare = RunCli(cliDll, refCase, "remove", "reference", "-p", refAppProj, "SiblingLib");
+            Assert.Equal(0, removeBare.ExitCode);
+            Assert.Contains("Removed reference 'SiblingLib'", removeBare.StdOut);
+            Assert.DoesNotContain("SiblingLib", File.ReadAllText(refAppProj));
+            var removeLib = RunCli(cliDll, refCase, "remove", "reference", "-p", refAppProj, refLibProj);
+            Assert.Equal(0, removeLib.ExitCode);
+            Assert.Contains("Removed reference '../lib/lib.coproj'", removeLib.StdOut);
+            Assert.DoesNotContain("<Reference", File.ReadAllText(refAppProj));
+
+            // error branches.
+            var removeMissing = RunCli(cliDll, refCase, "remove", "reference", "-p", refAppProj, "NoSuch");
+            Assert.Equal(1, removeMissing.ExitCode);
+            Assert.Contains("was not found", removeMissing.StdOut);
+            var refBadVerb = RunCli(cliDll, refCase, "add", "foo");
+            Assert.Equal(1, refBadVerb.ExitCode);
+            Assert.Contains("unknown command", refBadVerb.StdOut);
+            var refMissingProj = RunCli(cliDll, refCase, "add", "reference", "-p", "NoSuch.coproj", "X");
+            Assert.Equal(1, refMissingProj.ExitCode);
+            Assert.Contains("doesn't exist", refMissingProj.StdOut);
+            var refBadExt = RunCli(cliDll, refCase, "add", "reference", "-p", Path.Combine(refCaseApp, "main.co"), "X");
+            Assert.Equal(1, refBadExt.ExitCode);
+            Assert.Contains("is not a .coproj file", refBadExt.StdOut);
+            var refNoProj = RunCli(cliDll, work, "add", "reference", "X");
+            Assert.Equal(1, refNoProj.ExitCode);
+            Assert.Contains("no project file found", refNoProj.StdOut);
+
+            // inspect: build a cocoa .coa and dump structure.
+            var inspectDir = Path.Combine(refCase, "cocoalib");
+            Directory.CreateDirectory(inspectDir);
+            File.WriteAllText(Path.Combine(inspectDir, "cocoalib.co"),
+                "namespace CocoLib\n{\n    function Twice(x: i32): i32 { return x * 2 }\n}\n");
+            var inspectProj = Path.Combine(inspectDir, "cocoalib.coproj");
+            File.WriteAllText(inspectProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>cocoalib</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Cocoa</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n</Project>\n");
+            var inspectBuild = RunCli(cliDll, work, "build", inspectProj);
+            Assert.True(inspectBuild.ExitCode == 0, "inspect build failed: " + inspectBuild.StdOut + inspectBuild.StdErr);
+            var inspectCoa = Path.Combine(inspectDir, "bin", "Debug", "cocoalib.coa");
+            Assert.True(File.Exists(inspectCoa), "inspect .coa missing: " + inspectBuild.StdOut);
+            var inspectRes = RunCli(cliDll, work, "inspect", inspectCoa);
+            Assert.Equal(0, inspectRes.ExitCode);
+            Assert.Contains("// cocoa inspect", inspectRes.StdOut);
+            Assert.Contains("magic     : COCOA", inspectRes.StdOut);
+            Assert.Contains("symbols   : yes", inspectRes.StdOut);
+            Assert.Contains("bodies    : yes", inspectRes.StdOut);
+            Assert.Contains("manifest  : yes", inspectRes.StdOut);
+            Assert.Contains("branding  : yes", inspectRes.StdOut);
+            Assert.Contains("source    : ", inspectRes.StdOut);
+            Assert.Contains("checksum  : sha256:", inspectRes.StdOut);
+            Assert.Contains("== symbol signatures ==", inspectRes.StdOut);
+            Assert.Contains("fn:cocoalib!Twice", inspectRes.StdOut);
+
+            // inspect error branches.
+            var inspectNoArg = RunCli(cliDll, work, "inspect");
+            Assert.Equal(1, inspectNoArg.ExitCode);
+            Assert.Contains("need a .coa file", inspectNoArg.StdOut);
+            var inspectMissing = RunCli(cliDll, work, "inspect", "NoSuch.coa");
+            Assert.Equal(1, inspectMissing.ExitCode);
+            Assert.Contains("doesn't exist", inspectMissing.StdOut);
+            var notCoa = Path.Combine(refCase, "notcoa.txt");
+            File.WriteAllText(notCoa, "not a coa\n");
+            var notCoaRes = RunCli(cliDll, work, "inspect", notCoa);
+            Assert.Equal(1, notCoaRes.ExitCode);
+            Assert.Contains("is not a .coa assembly", notCoaRes.StdOut);
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

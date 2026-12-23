@@ -149,6 +149,10 @@
 
 **进展（2026-12-17 第二片）**：自举 BCL 补 `Directory.GetDirectories`/`File.Copy`/`File.ReadAllBytes`/`Environment.GetEnvironmentVariable` 并修复 `.ToString()` Convert token；自举 CLI 新增 `build`（managed `.coproj`/`.cosln`、递归源码 glob、`Content CopyToOutput`、输出布局与 net5+ runtimeconfig、引用校验/`.dll` 复制/裸 `System.*` `.coa` 解析、SDK 集合源码按需加载、库工程无 Main 合成重试、cocoa/native 明确报错）；`SelfHostCliProbe` 扩展构建/模板/解决方案/SDK/错误分支与 BCL 回归；B1=510,464 B、bootstrap=556,032 B（ilverify 0），`build-selfhost` 122 文件/1,447,546 B、SHA256 相等。
 
+**进展（2026-12-17 第三片）**：`Cocoa.CoaFormat` 整体迁入 `src\Cocoa.Co\Cocoa.Compiler\Format`（`CoaText`/`CoaReader`/`CoaWriter`/`CoaWriterBodies`/`CoaBranding`/`Sha256`），库统一由 `Cocoa.Compiler.coproj` 承载；`CoaReader.ExtractSource` 线性扫描定位顶层 `(source` + `CoaText.Unescape` 改 substring 取字符（本编译器 `string(char)` 是十进制码语义）；`OutputType=Cocoa` 自产 `.coa`（`(coa COCOA 1` 头 → `(symbols)`/`(bodies)`/`(manifest (requires any))`/`(branding ...)`/顶层 `(source <escaped>)` 负载 → `)` → `(checksum sha256:...)`）；`tools\build-sdk.cmd` 纯 ASCII 注释并委托新增 `tools\build-sdk.ps1`，全程自举 CLI（`Cocoa.Cli` 既不构建也不调用）；`Binder.co`/`IlDriver.co` 自举修复（ctor 链扩容、`IsFacadeClass` 统一、边界安全枚举访问器、`RegisterFacadeEnumRows` 局部缓存绕行数组长度 codegen 缺口）；跨库 `.coa` 负载符号/体注入与体链接打通。产物 `System.Core.coa` 284,736 B、`System.Collections.Immutable.coa` 3,211 B；`SelfHostCliProbe` 全绿（CLI 588,288 B、fixpoint cli==cli2）。
+
+**进展（2026-12-17 第四片）**：自举 CLI 补 `add reference`/`remove reference`（行式 `.coproj` 编辑保留原排版，非 XML DOM；相对路径自实现 `CliRelativePath` 支持 `../` 与不同盘符回退、`CliPathSegments`/`CliSegAt` 分段，因自举 BCL 无 `Path.GetRelativePath`/`string.Replace`/`string.Split`）与 `inspect <file.coa>`（顶层节汇总 + 源码负载字节数 + `CoaReader.CanonicalDump` 符号签名视图）；行为差异清单（`.coa` 而非 native 元数据、错误走 stdout、行式编辑 vs DOM、ordinal vs 大小写不敏感）入 CHANGELOG；发现并绕行两个 codegen 缺口（字符串字面量上取 `.Length` 触发 `EmitExpression null`；自举产 `.coa` checksum 非 64 位 hex，`inspect` 如实暴露），均登记不掩盖。`SelfHostCliProbe` 全绿（CLI 597,504 B、fixpoint cli==cli2）。
+
 **任务**
 - 自举 CLI 命令面补齐：`build`（`.coproj`/`.cosln`）、`run`、`new`、`list`、`add/remove reference`、`clean`、`dump`、`inspect`、直接编译；REPL 可后置但需在文档明确范围。
 - 自举侧项目系统：读取 `.coproj`/`.cosln`、SDK 自动发现、引用解析、缓存/增量、入口选择。
