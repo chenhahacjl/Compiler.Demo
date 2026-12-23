@@ -8,6 +8,17 @@
 
 ---
 
+## 未发布（2026-12-24）
+
+### P2 第七片：方法体内裸读实例属性缺口 + `Console.WriteLine` 重载 + 跨类静态字段访问 ✅
+- **缺口（本轮主目标）**：自举编译器方法体内"裸读/裸写实例属性"（C# 隐式 `this.Prop`）无法绑定与发射——`Binder.IsKnownName` 只认实例字段不认实例属性、`EmitExpression` 的 `VariableExpression`/`AssignmentExpression` 分支只发字段。修复：`Binder` 新增 `ClassPropertyOwner`（沿基类链镜像 `ClassFieldOwner`）与 `ClassPropertyTypeOf` 重构，`IsKnownName`/`InferTypeOfExpression` 认属性；`IlEmitter` 新增 `CurClassPropertyType`、`ExprTypeOf` 两分支认属性、`VariableExpression` 发 `ldarg.0 + callvirt/call get_X`、`AssignmentExpression` 发 `set_X`（void 不留值）、`ProducesValue` 对裸属性写返回 false（与字段一致，避免 void setter 后 `Pop` 下溢）。验证：`P.Bump`（`Age = Age + 2; return Age`）IL 正确（`ldarg.0; callvirt get_Age; ldc.i4.1; add; ret`，无 `pop`）。
+- **根因①（预先存在、阻塞一切类样例）**：`Console.WriteLine`/`Write` 实参为非字面量（变量/成员访问/方法调用）时，static `IlDriver.FirstArgType` 无 binder 表、保守回退 `string` → MemberRef sig 写成 `void WriteLine(string)`，但压栈的是 i32 → CLR 校验 `InvalidProgramException`（此前误判为属性元数据损坏）。修复：收集期（IlDriver）把 `WriteLine`/`Write` 的 `i32`/`string` 两种重载都注册（`EnsureBcl`），发射期（IlEmitter 新增 `FirstArgTypeForBcl`）按 binder `ExprTypeOf` 解析实参真实类型选对应 sig；空类型回退 `FirstArgType`。`arg`/`var`/`field`/`inside` 复现全部跑通（打印 4/4/7/2）。
+- **根因②（同阻塞链）**：跨类属性访问 `p.Age` 的 `ExprTypeOf(MemberAccessExpression)` 未查属性 getter 返回类型 → 类型推断为空 → WriteLine 重载退化为 string。修复：`ExprTypeOf` 成员访问分支补 `ClassMethodType(owner + ".get_" + name)`。`p.Age` 复现打印 10。
+- **根因③（同阻塞链）**：跨类静态字段访问 `Person.Count` 发射为 `ldfld`/`stfld`（无接收者 → 栈失衡），应为 `ldsfld`/`stsfld`。修复：`IlDriver` 构建 `fieldStaticsX`（沿基类链镜像 `fieldKeysX`），`SetClassFields` 增加 `isStatic` 表；`IlEmitter` 新增 `ClassFieldIsStatic`，成员访问读写路径对 static 字段发 `Ldsfld`/`Stsfld`（不发射接收者）。`CSharpClass` 端到端由 `InvalidProgramException` 变为可运行。
+- **端到端**：真实样例 `samples\Classes\CSharpClass\main.co` 经自举 CLI `compile` 产出 DLL，独立运行输出 `Bob`/`18`/`19`/`Hello, Alice`/`1`/`1`（属性、构造、字符串拼接、方法调用、静态字段访问全通）。
+- **已知限制（登记不掩盖）**：static 字段初始化器仍在 `.ctor` 内以 `stsfld` 发射（未合成 `.cctor`），每次构造把 `Count` 重置为 0，故 `Person.Count` 两处打印均为 `1`（正确应 `1`/`2`，待 `.cctor` 支持后收紧）；括号成员访问 `(expr).ToString()` 仍不支持（此前已登记）。
+- **验证**：`SelfHostCliProbe` 扩展裸属性读写/跨类属性访问/WriteLine 非字面量/跨类静态字段回归用例，通过；`SelfHostSelfTestProbe`、`RebuildB1Probe`（B1 = **540,160 B**）、`FixpointProbe` 通过；`tools\build-selfhost.ps1` 128 个 `.co`/1,587,997 B，bootstrap=out=**615,936 B**、`sha256_equal=True`。本轮未触碰运行时/IDE/`Z:\Cocoa.Demos`。
+
 ## 未发布（2026-12-17）
 
 ### P1 第五片：修复自举 `.coa` checksum（`string(x)` 装箱 + `Sha256` 位长）✅

@@ -93,6 +93,7 @@ private field _pendingCount: i32
         private field _classStaticCount: i32
         private field _classFieldKeys: string[]
         private field _classFieldTokens: i32[]
+        private field _classFieldIsStatic: bool[]
         private field _classCtorNames: string[]
         private field _classCtorTokens: i32[]
         private field _ctorOvKeys: string[]
@@ -209,6 +210,7 @@ private field _pendingCount: i32
             _boxBoolToken = -1
             _classFieldKeys = new string[0]
             _classFieldTokens = new i32[0]
+            _classFieldIsStatic = new bool[0]
             _classCtorNames = new string[0]
             _classCtorTokens = new i32[0]
             _ctorOvKeys = new string[0]
@@ -309,11 +311,30 @@ private field _pendingCount: i32
             _classEntriesCount = count
         }
 
-        /// <summary>类实例字段表：键 `类名.字段` → FieldDef token（ldfld/stfld 用）。</summary>
-        public function SetClassFields(keys: string[], tokens: i32[], count: i32): void
+        /// <summary>类字段表：键 `类名.字段` → FieldDef token（ldfld/stfld 用）+ 是否 static
+        /// （跨类静态访问 Person.Count 需 ldsfld/stsfld，且不带接收者）。</summary>
+        public function SetClassFields(keys: string[], tokens: i32[], isStatic: bool[], count: i32): void
         {
             _classFieldKeys = keys
             _classFieldTokens = tokens
+            _classFieldIsStatic = isStatic
+        }
+
+        /// <summary>跨类字段是否 static（键 `类名.字段`）。用于 Person.Count 式静态字段访问选 ldsfld/stsfld。</summary>
+        private function ClassFieldIsStatic(key: string): bool
+        {
+            var i = 0
+            while i < _classFieldKeys.Length
+            {
+                if _classFieldKeys[i] == key
+                {
+                    return i < _classFieldIsStatic.Length ? _classFieldIsStatic[i] : false
+                }
+
+                i = i + 1
+            }
+
+            return false
         }
 
         /// <summary>类构造器表：键 `类名` → ctor MethodDef token（newobj 用）。</summary>
@@ -1096,6 +1117,23 @@ private field _pendingCount: i32
             return -1
         }
 
+        /// <summary>当前类属性类型（key = `get_<name>` 的返回类型）：方法体内裸用实例属性的类型与赋值 coercion 用。</summary>
+        private function CurClassPropertyType(name: string): string
+        {
+            let gi = CurClassMethodIndex("get_" + name)
+            if gi < 0
+            {
+                return ""
+            }
+
+            if _curClassReturnTypes == null || gi >= _curClassReturnTypes.Length
+            {
+                return ""
+            }
+
+            return _curClassReturnTypes[gi]
+        }
+
         private function ClassStaticToken(key: string): i32
         {
             var i = 0
@@ -1429,6 +1467,36 @@ private field _pendingCount: i32
             return BoundNodeFactory.Variable(expr).VariableName
         }
 
+        /// <summary>Console.WriteLine/Write 实参真实类型（binder 的 ExprTypeOf，可识别变量/成员访问/
+        /// 方法调用/属性），供收集期注册的 i32/string 双重载中选正确 sig；仅当 binder 推不出类型
+        /// （空串）时回退到 static FirstArgType 的保守结果。</summary>
+        private function FirstArgTypeForBcl(node: Node): string
+        {
+            var a = 4
+            while a < node.ChildCount() - 1
+            {
+                if !node.Child(a).IsToken()
+                {
+                    let t = ExprTypeOf(node.Child(a))
+                    if t == "i32"
+                    {
+                        return "i32"
+                    }
+
+                    if t.Length > 0
+                    {
+                        return "string"
+                    }
+
+                    return IlDriver.FirstArgType(node)
+                }
+
+                a = a + 1
+            }
+
+            return IlDriver.FirstArgType(node)
+        }
+
         private function ExprTypeOf(expr: Node): string
         {
             if expr == null
@@ -1460,6 +1528,13 @@ private field _pendingCount: i32
                 if ft.Length > 0
                 {
                     return ft
+                }
+
+                // 方法体内裸读实例属性：当前类属性 getter 返回类型。
+                let cpt = CurClassPropertyType(vn)
+                if cpt.Length > 0
+                {
+                    return cpt
                 }
 
                 // 全局类字段兜底（当前类字段表可能不完整：key = "类.字段" 后缀匹配）
@@ -1501,6 +1576,13 @@ private field _pendingCount: i32
                 if nft.Length > 0
                 {
                     return nft
+                }
+
+                // 方法体内裸读实例属性：当前类属性 getter 返回类型。
+                let npt = CurClassPropertyType(vn)
+                if npt.Length > 0
+                {
+                    return npt
                 }
 
                 if UserTypeDefToken(vn) >= 0
@@ -1549,6 +1631,15 @@ private field _pendingCount: i32
                         if srt.Length > 0
                         {
                             return srt
+                        }
+
+                        // 实例属性访问 p.Prop：属性 getter 返回类型（键 "类.get_Prop"，与类方法表一致）。
+                        // 缺此分支时 p.Prop 类型推断为空 → Console.WriteLine 重载/数值提升退化为 string，
+                        // 跨类型属性访问会因签名失配抛 InvalidProgramException。
+                        let prt = ClassMethodType(ownerType + ".get_" + expr.Child(2).Text())
+                        if prt.Length > 0
+                        {
+                            return prt
                         }
 
                         return ""
@@ -2147,6 +2238,12 @@ private field _pendingCount: i32
                 let tgta = expr.Child(0)
                 let tname = tgta.ChildCount() > 0 ? tgta.Child(0).Text() : tgta.Text()
                 if tname.Length > 0 && CurFieldIndex(tname) >= 0
+                {
+                    return false
+                }
+
+                // 裸写实例属性（set_<name>）：同字段，void setter 不留栈值 → 语句级不弹栈。
+                if tname.Length > 0 && CurClassMethodIndex("set_" + tname) >= 0
                 {
                     return false
                 }
@@ -3676,6 +3773,21 @@ private field _pendingCount: i32
                                 _assembler.EmitOperand("Ldfld", 9, _curFieldTokens[fldIdx], -1)
                             }
                         }
+                        else if CurClassMethodIndex("get_" + name) >= 0
+                        {
+                            // 方法体内裸读实例属性（C# 隐式 this.Prop）：ldarg.0 + callvirt get_<name>。
+                            // 属性 getter 在 _curClassKeys 里（SetCurrentClassMethods 沿基类链，裸方法名含 get_）。
+                            let gIdx = CurClassMethodIndex("get_" + name)
+                            let gInst = _curClassInstance[gIdx]
+                            if gInst
+                            {
+                                _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                            }
+                            let gOp = gInst ? (IsValueTypeName(_curClassName) ? "Call" : "Callvirt") : "Call"
+                            let gCall = _assembler.EmitOperand(gOp, 7, _curClassTokens[gIdx], -1)
+                            let gRet = _curClassReturns[gIdx] ? 1 : 0
+                            _assembler.SetCallDelta(gCall, gRet - (gInst ? 1 : 0))
+                        }
                         else
                         {
                             // 方法组赋值：let f = Add → ldftn Add; newobj Func`2::.ctor
@@ -3821,6 +3933,21 @@ private field _pendingCount: i32
                         EmitExpressionAs(expr.Child(1), _curFieldTypes[fldIdx2])
                         _assembler.EmitOperand("Stfld", 9, _curFieldTokens[fldIdx2], -1)
                     }
+                }
+                else if tgtName2.Length > 0 && CurClassMethodIndex("set_" + tgtName2) >= 0
+                {
+                    // 方法体内裸写实例属性（C# 隐式 this.Prop = v）：接收者 + 值 + callvirt set_<name>（void，不留值）。
+                    // IsKnownName 放宽后裸属性可绑定，若此处不发射写，赋值会落到 Stloc/不发射 → 静默坏 IL。
+                    let setIdx = CurClassMethodIndex("set_" + tgtName2)
+                    let setInst = _curClassInstance[setIdx]
+                    if setInst
+                    {
+                        _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                    }
+                    EmitExpressionAs(expr.Child(1), CurClassPropertyType(tgtName2))
+                    let setOp = setInst ? (IsValueTypeName(_curClassName) ? "Call" : "Callvirt") : "Call"
+                    let setCall = _assembler.EmitOperand(setOp, 7, _curClassTokens[setIdx], -1)
+                    _assembler.SetCallDelta(setCall, 0 - (setInst ? 2 : 1))
                 }
                 else
                 {
@@ -4724,7 +4851,7 @@ private field _pendingCount: i32
                     var bclName = fullName
                     if fullName == "Console.WriteLine" || fullName == "Console.Write"
                     {
-                        bclName = fullName + "(" + IlDriver.FirstArgType(expr) + ")"
+                        bclName = fullName + "(" + FirstArgTypeForBcl(expr) + ")"
                     }
 
                     let token = BclToken(bclName)
@@ -5076,6 +5203,14 @@ private field _pendingCount: i32
                         return
                     }
 
+                    // 静态字段读（Person.Count）：ldsfld，不带接收者。
+                    // 缺此分支时发「接收者 + ldfld」→ static 字段用 ldfld → CLR 校验 InvalidProgram。
+                    if ClassFieldIsStatic(owner + "." + name)
+                    {
+                        _assembler.EmitOperand("Ldsfld", 9, token, -1)
+                        return
+                    }
+
                     if IsValueTypeName(owner)
                     {
                         // struct 字段读：接收者取址（this=ldarg.0 / 参数=ldarga / 局部=ldloca）+ ldfld
@@ -5260,6 +5395,25 @@ private field _pendingCount: i32
                     return
                 }
 
+                var ftype5 = ""
+                if owner5 == _curClassName
+                {
+                    ftype5 = CurFieldTypeOf(fname)
+                }
+                else
+                {
+                    ftype5 = GlobalFieldTypeOf(owner5 + "." + fname)
+                }
+
+                // 静态字段写（this.Count = 0 / Person.Count = n）：值 + stsfld，不带接收者。
+                // 缺此分支时发「this + 值 + stfld」→ static 字段用 stfld → CLR 校验 InvalidProgram。
+                if ClassFieldIsStatic(owner5 + "." + fname)
+                {
+                    EmitExpressionAs(expr.Child(2), ftype5)
+                    _assembler.EmitOperand("Stsfld", 9, ftoken, -1)
+                    return
+                }
+
                 if IsValueTypeName(owner5)
                 {
                     // struct 字段写：接收者取址 + 值 + stfld
@@ -5271,16 +5425,6 @@ private field _pendingCount: i32
                 else
                 {
                     EmitExpression(expr.Child(0))
-                }
-
-                var ftype5 = ""
-                if owner5 == _curClassName
-                {
-                    ftype5 = CurFieldTypeOf(fname)
-                }
-                else
-                {
-                    ftype5 = GlobalFieldTypeOf(owner5 + "." + fname)
                 }
 
                 EmitExpressionAs(expr.Child(2), ftype5)

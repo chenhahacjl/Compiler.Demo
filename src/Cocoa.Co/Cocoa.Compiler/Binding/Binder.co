@@ -5315,31 +5315,62 @@ _localCount = 0
             }
 
             let getterName = "get_" + propName
-            var ci = 0
-            while ci < _classCount
+            // 沿基类链解析（对齐 ClassFieldOwner：派生类方法体内可裸用/经 this. 读基类属性）。
+            let owner = ClassPropertyOwner(className, propName)
+            if owner >= 0
             {
-                if _classNames[ci] == className
+                var mi = 0
+                while mi < _classMethodCounts[owner]
                 {
-                    var mi = 0
-                    while mi < _classMethodCounts[ci]
+                    let off = _classMethodOffsets[owner] + mi
+                    if _classMethodNames[off] == getterName
                     {
-                        let off = _classMethodOffsets[ci] + mi
-                        if _classMethodNames[off] == getterName
-                        {
-                            return _functions[_classMethodIndexes[off]].ReturnType
-                        }
-
-                        mi = mi + 1
+                        return _functions[_classMethodIndexes[off]].ReturnType
                     }
 
-                    let ifaceProp = InterfaceMethodReturnType(className, getterName)
-                    return ifaceProp
+                    mi = mi + 1
                 }
-
-                ci = ci + 1
             }
 
-            return ""
+            return InterfaceMethodReturnType(className, getterName)
+        }
+
+        /// <summary>属性所属类索引（沿基类链，最多 64 层），无 → -1；属性以 `get_<name>` 方法存在为据（对齐 IlEmitter 的 getter 探测）。</summary>
+        private function ClassPropertyOwner(className: string, propName: string): i32
+        {
+            if className == "" || propName == ""
+            {
+                return -1
+            }
+
+            let getterName = "get_" + propName
+            var ci = ClassIndexByName(className)
+            var guard = 0
+            while ci >= 0 && guard < 64
+            {
+                var mi = 0
+                while mi < _classMethodCounts[ci]
+                {
+                    let off = _classMethodOffsets[ci] + mi
+                    if _classMethodNames[off] == getterName
+                    {
+                        return ci
+                    }
+
+                    mi = mi + 1
+                }
+
+                let baseName = _classBaseNames[ci]
+                if baseName == ""
+                {
+                    return -1
+                }
+
+                ci = ClassIndexByName(baseName)
+                guard = guard + 1
+            }
+
+            return -1
         }
 
         /// <summary>B3x: return type of a method declared on an inherited interface (BFS over extends).</summary>
@@ -5830,6 +5861,16 @@ _localCount = 0
                     }
 
                     fci2 = fci2 + 1
+                }
+
+                // 方法体内裸读实例属性（C# 隐式 this.Prop）：字段未命中时按当前类属性 getter 返回类型。
+                if _currentClass != ""
+                {
+                    let pty2 = ClassPropertyTypeOf(_currentClass, vn)
+                    if pty2.Length > 0
+                    {
+                        return pty2
+                    }
                 }
 
                 // ����ֵ�����ʶ�����к�����?�� ���� fn:<ret>:<param...> ���ͱ��?
@@ -11156,6 +11197,12 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
             if _currentClass != ""
             {
                 if ClassFieldOwner(_currentClass, name) >= 0
+                {
+                    return true
+                }
+
+                // 方法体内裸读实例属性（C# 隐式 this.Prop）：字段未命中时按当前类属性判定。
+                if ClassPropertyOwner(_currentClass, name) >= 0
                 {
                     return true
                 }

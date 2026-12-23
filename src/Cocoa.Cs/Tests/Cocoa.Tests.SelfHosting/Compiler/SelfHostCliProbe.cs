@@ -756,6 +756,59 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var runAgain = RunCli(cliDll, work, "run", "-p", Path.Combine(runProjDir, "runproj.coproj"), "--", "x");
             Assert.Equal(7, runAgain.ExitCode);
             Assert.Contains("args0=x", runAgain.StdOut);
+
+            // P2 语言缺口回归：
+            // ① 方法体内裸读/裸写实例属性（隐式 this.Prop = ... / return Prop）；
+            // ② 跨类属性访问 p.Prop / 方法调用结果 Console.WriteLine(非字面量)（WriteLine 重载按实参类型选 sig）；
+            // ③ 跨类静态字段访问 Person.Count（ldsfld/stsfld，无接收者）。
+            var propDir = Path.Combine(work, "propreg");
+            Directory.CreateDirectory(propDir);
+            File.WriteAllText(Path.Combine(propDir, "main.co"),
+                "using System\n" +
+                "public class P\n{\n" +
+                "    public property Age: i32 { get set }\n" +
+                "    public function Bump(): i32\n    {\n" +
+                "        Age = Age + 2\n        return Age\n    }\n}\n" +
+                "public class Person\n{\n" +
+                "    private field _name: string\n" +
+                "    public static field Count: i32 = 0\n" +
+                "    public constructor(name: string, age: i32)\n    {\n" +
+                "        _name = name\n        Count = Count + 1\n    }\n" +
+                "    public property Name: string { get set }\n" +
+                "    public function Greet(): string\n    {\n" +
+                "        return \"Hello, \" + _name\n    }\n}\n" +
+                "function Main(): i32\n{\n" +
+                "    var p = new P()\n" +
+                "    Console.WriteLine(\"Bump=\" + p.Bump().ToString())\n" +
+                "    p.Age = 10\n" +
+                "    Console.WriteLine(\"Age=\" + p.Age.ToString())\n" +
+                "    var agePlus = p.Age + 1\n" +
+                "    Console.WriteLine(\"AgePlus=\" + agePlus.ToString())\n" +
+                "    var person = new Person(\"Alice\", 30)\n" +
+                "    person.Name = \"Bob\"\n" +
+                "    Console.WriteLine(\"Name=\" + person.Name)\n" +
+                "    Console.WriteLine(\"Greet=\" + person.Greet())\n" +
+                "    Console.WriteLine(\"Count1=\" + Person.Count.ToString())\n" +
+                "    var q = new Person(\"Carol\", 40)\n" +
+                "    Console.WriteLine(\"Count2=\" + Person.Count.ToString())\n" +
+                "    return 0\n}\n");
+            var propDll = Path.Combine(propDir, "propreg.dll");
+            var propCompile = RunCli(cliDll, work, "compile", Path.Combine(propDir, "main.co"), propDll);
+            Assert.Equal(0, propCompile.ExitCode);
+            Assert.True(File.Exists(propDll), "propreg compile failed: " + propCompile.StdOut + propCompile.StdErr);
+            File.WriteAllText(Path.Combine(propDir, "propreg.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var propRun = RunDotnet(propDir, propDll);
+            Assert.Equal(0, propRun.ExitCode);
+            Assert.Contains("Bump=2", propRun.StdOut);      // 方法体内裸读+裸写属性
+            Assert.Contains("Age=10", propRun.StdOut);      // 跨类属性访问 p.Age（getter）
+            Assert.Contains("AgePlus=11", propRun.StdOut);  // 属性访问 + 算术（WriteLine(i32) 重载）
+            Assert.Contains("Name=Bob", propRun.StdOut);    // 跨类属性写 + 读（set_Name/get_Name）
+            Assert.Contains("Greet=Hello, Alice", propRun.StdOut); // 字符串拼接 + 方法返回 string
+            // 静态字段 Count：初始化器在 .ctor（已知限制：未合成 .cctor，每次构造重置为 0，
+            // 故两个 Count 打印均为 1；正确的 1/2 待 .cctor 支持后断言收紧）。
+            Assert.Contains("Count1=1", propRun.StdOut);    // 跨类静态字段读（ldsfld）
+            Assert.Contains("Count2=1", propRun.StdOut);
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

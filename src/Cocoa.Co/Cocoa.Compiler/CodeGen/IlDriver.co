@@ -691,6 +691,7 @@ namespace Cocoa.CodeGen
             var fieldKeys = new string[totalFields]
             var fieldTokens = new i32[totalFields]
             var fieldTypes = new string[totalFields]
+            var fieldStatics = new bool[totalFields]
             var userTypeNames = new string[classCount]
             var userTypeFieldLists = new i32[classCount]
             var userTypeMethodLists = new i32[classCount]
@@ -782,6 +783,7 @@ namespace Cocoa.CodeGen
                     fieldKeys[fr] = className + "." + fieldNames[fr]
                     fieldTokens[fr] = 0x04000001 + fr
                     fieldTypes[fr] = binder.GetClassFieldType(ci, fi)
+                    fieldStatics[fr] = binder.GetClassFieldIsStatic(ci, fi)
                     fi = fi + 1
                 }
 
@@ -959,6 +961,7 @@ namespace Cocoa.CodeGen
             var fieldKeysX = new string[totalFields * 4 + 8]
             var fieldTokensX = new i32[totalFields * 4 + 8]
             var fieldTypesX = new string[totalFields * 4 + 8]
+            var fieldStaticsX = new bool[totalFields * 4 + 8]
             var fx = 0
             var fi0 = 0
             while fi0 < totalFields
@@ -966,6 +969,7 @@ namespace Cocoa.CodeGen
                 fieldKeysX[fx] = fieldKeys[fi0]
                 fieldTokensX[fx] = fieldTokens[fi0]
                 fieldTypesX[fx] = fieldTypes[fi0]
+                fieldStaticsX[fx] = fieldStatics[fi0]
                 fx = fx + 1
                 fi0 = fi0 + 1
             }
@@ -992,6 +996,7 @@ namespace Cocoa.CodeGen
                             fieldKeysX[fx] = derivedName + "." + bn
                             fieldTokensX[fx] = fieldTokens[fieldStart[bi] + bfi]
                             fieldTypesX[fx] = binder.GetClassFieldType(bi, bfi)
+                            fieldStaticsX[fx] = binder.GetClassFieldIsStatic(bi, bfi)
                             fx = fx + 1
                             bfi = bfi + 1
                         }
@@ -1477,7 +1482,7 @@ namespace Cocoa.CodeGen
 
             if fx > 0
             {
-                emitter.SetClassFields(fieldKeysX, fieldTokensX, fx)
+                emitter.SetClassFields(fieldKeysX, fieldTokensX, fieldStaticsX, fx)
                 emitter.SetGlobalFieldTypes(fieldKeysX, fieldTypesX, fx)
             }
 
@@ -3280,14 +3285,24 @@ namespace Cocoa.CodeGen
                 }
                 else if targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")
                 {
-                    let argType = FirstArgType(node)
-                    let argParams = new string[1]
-                    argParams[0] = argType
                     // key 带实参类型：同一程序内 WriteLine(i32) 与 WriteLine(string) 需各自 MemberRef sig，
                     // 否则按方法名去重会让两个调用点共用一个 sig → CLR 校验 InvalidProgram。
-                    EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
-                        "Console." + methodName + "(" + argType + ")", 3, methodName,
-                        MetadataEncode.EncodeMethodSignatureHex("void", argParams, 1, true))
+                    // 本收集期是 static、无 binder 表，无法判定实参真实类型（FirstArgType 对
+                    // 非字面量保守回退 string），故把 i32/string 两种重载都注册；发射期
+                    // （IlEmitter.FirstArgTypeForBcl，走 binder 的 ExprTypeOf）按实参真实类型取对应 sig。
+                    let wtOverloads = new string[2]
+                    wtOverloads[0] = "i32"
+                    wtOverloads[1] = "string"
+                    var wi = 0
+                    while wi < 2
+                    {
+                        let wtParams = new string[1]
+                        wtParams[0] = wtOverloads[wi]
+                        EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
+                            "Console." + methodName + "(" + wtOverloads[wi] + ")", 3, methodName,
+                            MetadataEncode.EncodeMethodSignatureHex("void", wtParams, 1, true))
+                        wi = wi + 1
+                    }
                 }
                 else if methodName == "UtcNowTicks"
                 {
