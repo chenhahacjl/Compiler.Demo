@@ -20,7 +20,7 @@
 |------|------|
 | [plan/CSharp独立实施计划.md](plan/CSharp独立实施计划.md) | **当前主线目标**：脱离 C# 工具链（档 A：自举/CLI/SDK/测试/native；档 B：仓库零 C#）— 2026-12-17 重盘，A1～A7 验收与 P0～P4 路线 |
 | [plan/自举缺口分析.md](plan/自举缺口分析.md) | 阶段 7 前置盘点：语言面现状 / 标准库缺口分级 / 实施顺序（已定稿，历史） |
-| [plan/自举实施计划.md](plan/自举实施计划.md) | 阶段 7 实施主线：管线增量分解 / 验收护栏（增量一~五 ✅ 全部完成；阶段 8 B1≡B2 fixpoint 达成；2026-12-17 P0 完成 + P1 第二片：自举门禁绿（bootstrap=out=556,032 B，B1=B2=510,464 B，ilverify 0；自举 CLI 支持 `--help/new/list/clean/build` 与 SDK 集合按需加载）） |
+| [plan/自举实施计划.md](plan/自举实施计划.md) | 阶段 7 实施主线：管线增量分解 / 验收护栏（增量一~五 ✅ 全部完成；阶段 8 B1≡B2 fixpoint 达成；2026-12-23 P1 第四片后：自举门禁绿（bootstrap=out=597,504 B，B1=B2=540,160 B；自举 CLI 支持 `--help/new/list/clean/build/add reference/remove reference/inspect`、`.coa` 语义加载/`OutputType=Cocoa` 与 SDK 集合按需加载）） |
 | [plan/CSharp兼容性差距报告.md](plan/CSharp兼容性差距报告.md) | C# 兼容性差距总账（v1.1，2026-09-12；10 月特性批次后需重核） |
 | [plan/N3-glibc动态链接诊断.md](plan/N3-glibc动态链接诊断.md) | N3 glibc `.so` 动态链接实现记录（已打通）：PT_INTERP/PT_DYNAMIC + GLOB_DAT 等价 Windows IAT + 踩坑 checklist |
 | [plan/N4-linux-extern互操作面.md](plan/N4-linux-extern互操作面.md) | N4 extern 互操作面（已打通）：UTF-8 字符串编组 + f64 xmm ABI（SysV/Win64 同步）+ 样本实机验证 |

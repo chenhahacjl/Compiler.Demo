@@ -10,6 +10,11 @@
 
 ## 未发布（2026-12-17）
 
+### P1 第四片补充：bootstrap 刷新至 597,504 B（解除占锁阻塞）🔓
+- **解除占锁**：僵尸 dotnet 进程（PID 21628）仍拒绝 `taskkill`，但其句柄允许重命名（`Move-Item` 成功）：先把被锁的 `tools\cocoa-co\bootstrap\Cocoa.Cli.dll`（556,032 B）移入 `.git` 内备份（不进入工作树/版本库），再把第四片 fixpoint 产物写入原路径（**597,504 B**，SHA256 `5957F5FF975D315D…`）。
+- **验证**：`tools\build-selfhost.ps1` 退出 0 —— 128 个 `.co` / 1,545,617 B，`bootstrap=out=597,504 B`、`sha256_equal=True`；`SelfHostCliProbe`、`SelfHostSelfTestProbe` 复跑 2/2 通过；`RebuildB1Probe` 产 B1 = **540,160 B**、`FixpointProbe` `B2==B1`（540,160 B，`FIXPOINT OK`）。
+- **基线刷新**：committed bootstrap 556,032 → **597,504 B**；B1 基线 510,464 → **540,160 B**（P1 第三片新增 `CoaFormat` 6 文件与 Binder/IlDriver 修复后的实测值，此前多份文档仍沿用第二片数字）。
+
 ### P1 第四片：自举 CLI `add/remove reference` + `inspect` 命令面 🧰
 - **`add`/`remove reference`**：`Cli/Main.co` 新增 `CliRunAdd`/`CliRunRemove`/`CliRunReference`（共用解析与执行体），支持 `-p/--path <项目>`（含 `--path=<值>` 内联）与 `reference` 子动词、`--help`；缺省用当前目录唯一 `.coproj`（`CliResolveCoprojPath`，不取 `.cosln`）；`-p` 目标校验存在性与 `.coproj` 扩展名；引用值以 `CliReferenceValue` 规范化（相对项目目录、`\`→`/`，对齐 C# `ToRelative`+`Normalize`），去重时输出 `Reference '<x>' is already present`（退出 0）。
 - **相对路径自实现**：自举 BCL 无 `Path.GetRelativePath`/`string.Replace`/`string.Split`，故新增 `CliRelativePath`（按 `/` 求公共前缀、生成 `../` 段、不同盘符回退绝对路径）与 `CliPathSegments`/`CliSegCount`/`CliSegAt`（以 `\n` 承载段序列），`../lib/lib.coproj` 与绝对路径可归一到同一存储值。
@@ -19,7 +24,7 @@
 - **已知问题（登记不掩盖）**：① 字符串字面量上直接取 `.Length`（如 `"(checksum sha256:".Length`）触发 codegen 的 `EmitExpression null`（全库首次触达该模式），本切片先缓存到局部（`let magic = "..."` + `magic.Length`）绕行，未改 codegen；② 自举产 `.coa` 的 checksum 经与 `.NET SHA256` 比对确认**不是正确的小写 hex**（C# 侧与 `build-sdk` 产出的 `.coa` 均为 64 位 hex，`cocoa build` 产出的却是 139 位纯数字），定位到 `Cocoa.CoaFormat.Sha256`（第二片的数组长度 codegen 缺口同类症状），本切片不改 codegen，仅由 `inspect` 如实暴露。
 - **回归测试**：`SelfHostCliProbe` 扩展覆盖 `add/remove reference --help`、默认目录解析 + `../lib/lib.coproj` 相对值与排版保留、绝对路径去重、裸名增删、`remove` 未找到、unknown verb、缺文件、非 `.coproj`、无项目；`inspect` 覆盖节汇总 + 符号签名 + 缺参/缺文件/非 `.coa` 错误分支。
 - **验证**：`SelfHostCliProbe` 全绿（CLI = **597,504 B**，自举 fixpoint `cli == cli2`）；冻结 bootstrap（556,032 B）直接编译当前源码产出同尺寸 fixpoint CLI，`wt-cli.dll`/`wt-cli2.dll` 597,504 B 一致。
-- **待办（环境阻塞）**：`tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 仍被本机无法终止的僵尸 dotnet 进程占锁（第三片登记的同一进程），本轮无法写入新 fixpoint **597,504 B**，**故本次提交未改动该文件**（仍为 556,032 B，且它仍能直接编译当前源码，故本切片验证不受影响）；锁释放后重跑 `tools\build-selfhost.ps1` 即可刷新 fixpoint 并重跑其断言。
+- **待办（环境阻塞，2026-12-23 已解除：见上方「P1 第四片补充」，bootstrap 已刷新为 597,504 B）**：`tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 仍被本机无法终止的僵尸 dotnet 进程占锁（第三片登记的同一进程），本轮无法写入新 fixpoint **597,504 B**，**故本次提交未改动该文件**（仍为 556,032 B，且它仍能直接编译当前源码，故本切片验证不受影响）；锁释放后重跑 `tools\build-selfhost.ps1` 即可刷新 fixpoint 并重跑其断言。
 
 ### P1 第三片：`.coa` 语义加载 + `OutputType=Cocoa` `.coa` 发射 + `build-sdk` 切自举 CLI 🚀
 - **`.coa` 模块迁入**：`Cocoa.CoaFormat` 整体并入 `src\Cocoa.Co\Cocoa.Compiler\Format`（`CoaText`/`CoaReader`/`CoaWriter`/`CoaWriterBodies`/`CoaBranding`/`Sha256`），删除独立的 `Cocoa.CoaFormat.coproj`，自举管线库统一由 `Cocoa.Compiler.coproj` 承载；`.coa` 布局（`(coa COCOA 1` → `(symbols)` → `(bodies)` → `(manifest (requires any))` → `(branding ...)` → `(source <escaped>)` → `)` → `(checksum sha256:...)`）不变。
@@ -28,7 +33,7 @@
 - **自举修复**：`Binder.co` 补 `EnsureCtorChainCapacity`（`BindCtorChain` 扩容）、`IsClassFacade`→`IsFacadeClass` 统一、边界安全的枚举访问器；`IlDriver.co` 两处 `new i32[binder.GetEnumCount()]` 改为先把计数缓存到局部再分配（配 `RegisterFacadeEnumRows` 辅助提取），`System.Core\IO\Enums.co` 不再崩溃；`FunctionSymbol.co`/`Parser.co`/`IlEmitter.co`/`CoaWriter.co`/`Sha256.co` 配套。
 - **已知问题（登记不掩盖）**：① 数组长度用裸方法调用 `new i32[c.Get()]` 发射 `ldc.i4.s 0`（HEAD 冻结 bootstrap 下 `run-exit=2`、期望 3 亦如此，确认为预存；裸调用被丢弃、内嵌算术或经局部则正常），本切片以局部缓存计数绕行，未改核心 codegen；② `file` 是 C# 词法器关键字（`CliRelativeUnder(root: string, file: string)` 已改名 `filePath`，C# 前端现可解析 `Main.co`），但 C# 前端构建 `Cocoa.Co.cosln` 仍在 SDK `Path` 绑定处失败，故 B0/B1（`BootstrapperInterpreterTests` 及其兄弟用例）为预存失败（HEAD 即因 `file` 解析而失败）。
 - **验证**：`tools\build-sdk.cmd` 退出 0、SDK 0 error / 0 warning，`System.Core.coa` = **284,736 B**、`System.Collections.Immutable.coa` = **3,211 B**；`SelfHostCliProbe` 全绿（CLI = **588,288 B**，自举 fixpoint `cli == cli2`；facade 枚举 SdkCase、跨库消费者三例 + 顶层函数 `r=42`、BCL IO）；Coa 套件（reader/writer/bodies/oracle/resolve + `FixpointProbe`/`RebuildB1Probe`/`BuildWithLibraryProbe`/`SdkInjectionProbe`/`BrandingParityProbe`/`SelfHostSelfTestProbe`）294 passed / 9 skipped / 2 预存失败（B0/B1 如上）；`SelfHostSelfTestProbe` 以冻结 bootstrap 编译当前源码仍产出有效 dll。
-- **待办（环境阻塞）**：`tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 被本机一个无法终止的 dotnet 进程占锁（非提权，`taskkill`/`wmic terminate`/`wmic process call terminate` 均拒绝，`tasklist /m` 显示无进程加载该 dll，判定为孤儿僵尸句柄，重启后释放），本轮无法写入 **588,288 B** 新 fixpoint，**故本次提交未改动该文件**（仍为 P1 第二片的 556,032 B，且它仍能直接编译当前源码，故 A3/A4 均不受影响）；锁释放后重跑 `tools\build-selfhost.ps1` 即可刷新 fixpoint 并重跑其断言。
+- **待办（环境阻塞，2026-12-23 已解除：见上方「P1 第四片补充」）**：`tools\cocoa-co\bootstrap\Cocoa.Cli.dll` 被本机一个无法终止的 dotnet 进程占锁（非提权，`taskkill`/`wmic terminate`/`wmic process call terminate` 均拒绝，`tasklist /m` 显示无进程加载该 dll，判定为孤儿僵尸句柄，重启后释放），本轮无法写入 **588,288 B** 新 fixpoint，**故本次提交未改动该文件**（仍为 P1 第二片的 556,032 B，且它仍能直接编译当前源码，故 A3/A4 均不受影响）；锁释放后重跑 `tools\build-selfhost.ps1` 即可刷新 fixpoint 并重跑其断言。
 
 ### P1 第二片：自举 CLI `build`（`.coproj`/`.cosln`）+ SDK 按需加载 + BCL 补齐 🛠️
 - **自举 BCL 补齐**：`Binder.co` 补 `Directory.GetDirectories`、`Environment.GetEnvironmentVariable` 返回类型推断；`IlDriver.co` 新增 `Directory.GetDirectories`、`File.Copy`、`File.ReadAllBytes`、`Environment.GetEnvironmentVariable` RequestBcl/EnsureBcl（含 `szarray:u8` 签名与 `IlEmitter.co` 返回栈差 `bret`）；修复 `.ToString()` 实体调用未登记 `usesConvert` 导致 `Convert.ToString(object)` MemberRef token 为 0（运行时报 `BadImageFormatException: Bad method token`）的问题，生成的控制台模板项目现可经自举 CLI 构建并运行。

@@ -1,7 +1,7 @@
 # C# 独立实施计划（脱离 Cocoa.Cs 路线图）
 
 > 规划标记：🧭 规划/待办（2026-12-17 建立；定位见 docs-dev/README）
-> 状态：🔄 进行中（2026-12-17：P0 自举门禁已修复并刷新 bootstrap；P1 首片落地自举 BCL File/Directory/Path 与 CLI `--help/new/list/clean`；P1 第二片落地自举 CLI `build`（`.coproj`/`.cosln`）、SDK 集合按需加载与 BCL 补齐；当前基线 bootstrap=556,032 B / B1=510,464 B；P1 继续）
+> 状态：🔄 进行中（2026-12-23：P0 自举门禁已修复并刷新 bootstrap；P1 首片落地自举 BCL File/Directory/Path 与 CLI `--help/new/list/clean`；P1 第二片落地自举 CLI `build`（`.coproj`/`.cosln`）、SDK 集合按需加载与 BCL 补齐；P1 第三片落地 `.coa` 语义加载、`OutputType=Cocoa` 发射与 `build-sdk` 切自举 CLI；P1 第四片补齐 `add/remove reference` 与 `inspect`；当前基线 bootstrap=597,504 B（fixpoint sha 相等）/ B1=B2=540,160 B；P1 继续）
 > 定位：把「Cocoa 编译器 / CLI / SDK / 测试 / 工具链不再依赖 C# 代码与 C# 构建」定为目标与可验收口径；档 A 为近期硬目标，档 B（仓库零 C#，含 IDE）单列远期。
 > 相关：[自举实施计划.md](自举实施计划.md) · [编译器功能迁移实施计划.md](编译器功能迁移实施计划.md) · [工具链路线与已知限制.md](工具链路线与已知限制.md) · [未完成盘点.md](未完成盘点.md) · [AGENT.md](../../AGENT.md)
 > 最后更新：2026-12-17
@@ -78,16 +78,17 @@
 - **2026-12-17 COCOA 品牌轮后刷新**：Logo 嵌入 Co `CocoaBranding`/`ManagedPeWriter`/`CoaWriter`/CLI 后重新走 C# 轨 `RebuildB1Probe` 与 `SelfHostCliProbe`：B1 = **505,856 B**（ilverify 0 errors）、CLI/bootstrap = **508,416 B**（ilverify 0 errors）；`FixpointProbe`、`SelfHostCliProbe`、`SelfHostSelfTestProbe`、`SdkInjectionProbe` 复验通过；`tools\build-selfhost.ps1`：bootstrap=out=508,416 B、`sha256_equal=True`、退出 0。
 - **2026-12-17 P1 首片**：自举编译器新增 File/Directory/Path BCL facade（`File.Exists/Delete`、`Directory.Exists/CreateDirectory/GetCurrentDirectory/GetFiles/Delete`、`Path.Combine/GetFullPath/GetFileName/GetDirectoryName/GetFileNameWithoutExtension/GetExtension`）并修复 RequestBcl 合并与 `convertMemberRow` 行顺序；自举 CLI 增加 `--help`、`new`、`list`、`clean`。`RebuildB1Probe` 产 B1 = **509,440 B**（ilverify 0 errors）、CLI/bootstrap = **532,992 B**（ilverify 0 errors）；`FixpointProbe`、`SelfHostCliProbe`（扩展 new/list/clean/BCL 回归）、`SelfHostSelfTestProbe`、`SdkInjectionProbe` 通过；`tools\build-selfhost.ps1`：122 文件/1,408,233 B，bootstrap=out=532,992 B、`sha256_equal=True`、退出 0。
 - **2026-12-17 P1 第二片**：自举 BCL 新增 `Directory.GetDirectories`、`File.Copy`、`File.ReadAllBytes`、`Environment.GetEnvironmentVariable`，并修复 `.ToString()` 未登记 `usesConvert` 导致 `Convert.ToString(object)` MemberRef token=0（`BadImageFormatException: Bad method token`）；自举 CLI `build` 支持 `.coproj`/`.cosln`、`-o/-f/-r/-b/--dotnet-runtime/--debug/--release/--sdk/--platform/--no-incremental`、递归 `**` glob、`Content CopyToOutput`、runtimeconfig、库工程合成空 Main 重试、引用校验/`.dll` 复制/裸 `System.*` `.coa` 解析、SDK 集合源码按需注入（List/Dictionary/HashSet/Queue/Stack/NonGeneric/Enumerable/ImmutableArray）；`SelfHostCliProbe` 扩展 build 与 BCL 探针回归。`RebuildB1Probe` 产 B1 = **510,464 B**（ilverify 0 errors）、CLI/bootstrap = **556,032 B**（ilverify 0 errors）；`FixpointProbe`、`SelfHostCliProbe`、`SelfHostSelfTestProbe`、`SdkInjectionProbe`（2/2）通过；`tools\build-selfhost.ps1`：122 文件/1,447,546 B，bootstrap=out=556,032 B、`sha256_equal=True`、退出 0。
+- **2026-12-23 P1 第三/四片后刷新**：自举 CLI 完成 `.coa` 语义加载、`OutputType=Cocoa` 发射、`build-sdk` 切自举 CLI，以及 `add/remove reference` + `inspect`；通过重命名替换解除僵尸 dotnet 占锁并写入 fixpoint bootstrap = **597,504 B**（SHA256 `5957F5FF975D315D…`）；`tools\build-selfhost.ps1`：128 个 `.co`/1,545,617 B，bootstrap=out=597,504 B、`sha256_equal=True`；`RebuildB1Probe` B1 = **540,160 B**、`FixpointProbe` `B2==B1`；`SelfHostCliProbe` 与 `SelfHostSelfTestProbe` 复跑 2/2 通过。
 
 ### 2.3 仍有 C# 依赖的清单
 
 | 面 | 现状（证据） | 目标阶段 |
 |---|---|---|
-| 自举门禁 / bootstrap | ✅ 2026-12-17 P0 后绿，P1 第二片后刷新（bootstrap=out=556,032 B，SHA256 相等，B1=B2=510,464 B，ilverify 0）；仍无自动“bootstrap 与源码同步”门禁 | ✅ P0 完成 |
-| C# CLI ↔ 自举 CLI | C# `Cocoa.Cli` 支持 `build/new/list/add reference/remove reference/run/clean/dump/inspect/-i` 及直接编译；自举 `Cli/Main.co` 已补 dump/run/compile + `--help`/`new`/`list`/`clean`/`build`（`.coproj`/`.cosln` managed、源码 glob/Content/引用校验/SDK 集合按需注入），仍缺 `add/remove reference`、`inspect`、增量缓存、`OutputType=Cocoa` 发射、native 输出等 | P1（进行中） |
-| SDK 构建 | `tools\build-sdk.cmd` 显式 `dotnet build src\Cocoa.Cs\Tools\Cli\Cocoa.Cli` 后再用 C# CLI 构建 `System.Core.coa` 等 | P1 |
-| 自举 CLI 的 SDK 消费 | 自举 `build` 已自动发现 `COCOA_SDK`/`COCOA_STDLIB`/`lib` 等 `.coa` 目录解析裸引用，并按需注入 List/Dictionary 等 SDK 源码；完整 SDK/`.coa` 语义加载（读取 `.coa` 符号与体）未接线 | P1 |
-| `.coa` 跨库消费 | 泛型实例化仍主要走源码注入（`Binder.IncludeLibrarySource` / `BuildDllHexWithLibrary`）；`Cocoa.CoaFormat` 有独立 Text/Writer/Reader/SHA256，但“读取→注入桥接、body 内联”未接线；自举 `build` 对 `.coa` 仅校验存在性（非 System 库给 warning），`OutputType=Cocoa` 尚未支持 | P1 |
+| 自举门禁 / bootstrap | ✅ 2026-12-23 P1 第四片后刷新（bootstrap=out=597,504 B，SHA256 相等，B1=B2=540,160 B；`tools\build-selfhost.ps1` 128 个 `.co`/1,545,617 B）；仍无自动“bootstrap 与源码同步”门禁 | ✅ P0 完成 |
+| C# CLI ↔ 自举 CLI | C# `Cocoa.Cli` 支持 `build/new/list/add reference/remove reference/run/clean/dump/inspect/-i` 及直接编译；自举 `Cli/Main.co` 已补 dump/run/compile + `--help`/`new`/`list`/`clean`/`build`（`.coproj`/`.cosln` managed、源码 glob/Content/引用校验/SDK 集合按需注入）、`add/remove reference`（行式编辑 `.coproj`）与 `inspect <file.coa>`（顶层节 + 符号签名；行为差异见 CHANGELOG）；仍缺增量缓存、native 输出（P3）与 REPL（可后置）等 | P1（进行中） |
+| SDK 构建 | ✅ P1 第三片：`tools\build-sdk.cmd` → `tools\build-sdk.ps1` 全程自举 CLI（冻结 bootstrap 编译 master.co 得新 cli.dll → 构建 SDK；C# `Cocoa.Cli` 既不构建也不调用），产物 `tools\cocoa-sdk`（gitignore） | ✅ P1 第三片完成 |
+| 自举 CLI 的 SDK 消费 | ✅ 自举 `build` 自动发现 `COCOA_SDK`/`COCOA_STDLIB`/`lib` 等 `.coa` 目录解析裸引用，SDK 集合源码按需注入；P1 第三片已完成 `.coa` 语义读取/符号与体注入桥接及跨库体链接 | ✅ P1 第三片完成 |
+| `.coa` 跨库消费 | ✅ P1 第三片：`Cocoa.CoaFormat` 迁入 `Cocoa.Compiler\Format`（`CoaText`/`CoaReader`/`CoaWriter`/`CoaWriterBodies`/`CoaBranding`/`Sha256`），跨库 `.coa` 负载符号/体注入与体链接打通，`OutputType=Cocoa` 自产 `.coa`；已知问题：自举 `cocoa build` 产 `.coa` 的 checksum 目前非 64 位 hex（`Cocoa.CoaFormat.Sha256` 待修，`inspect` 如实暴露） | ✅ P1 第三片完成（checksum 待修） |
 | Native 自足 | `NativeEmitter`/`LirToAssembler`/`X64Assembler`/`PeImage` 已在全量语料中编译，但自举 CLI 未接入 native 输出；native 编译器大输入内存失控（1.22MB 语料峰值 1093MB，本机禁止直接试）；managed-fx/net `-b` 产物有已知加载问题；native `DateTime.UtcNow`、接口 `is/as` 等为已知边界 | P3 |
 | 测试 | `src\Cocoa.Cs\Tests` 有 371 个 `.cs` 源文件（5 个 csproj：CodeAnalysis/CodeGen/Engine/Integration/SelfHosting）；`Cocoa.Co\Cocoa.Tests` 仅 17 个 `.co` 文件；SelfHosting 中大量探针与差分仍由 C# 驱动；完整 `[Test]` 框架受函数类型参数完整形态阻塞 | P2 |
 | 工具脚本 | `tools\build-co.cmd` 仍用 C# 前端构建 native Co CLI（路线 B）；`tools\build-ide.cmd` 构建 C# Avalonia IDE | P1（构建脚本）/ P4（IDE） |
@@ -95,7 +96,7 @@
 
 ### 2.4 文档基线口径纠正
 
-- **最新基线（2026-12-17 P1 第二片后）**：committed bootstrap = **556,032 B**（ilverify 0 errors）；`RebuildB1Probe` 产 B1 = **510,464 B**（`FixpointProbe` B2==B1，ilverify 0 errors）；P1 首片后为 532,992 B / 509,440 B，COCOA 品牌轮后为 508,416 B / 505,856 B，P0 提交时为 505,344 B / 502,784 B。
+- **最新基线（2026-12-23 P1 第四片后刷新）**：committed bootstrap = **597,504 B**（`build-selfhost` 128 个 `.co`/1,545,617 B，bootstrap=out、sha256_equal=True）；`RebuildB1Probe` 产 B1 = **540,160 B**（`FixpointProbe` B2==B1）；P1 第二片后为 556,032 B / 510,464 B，P1 首片后为 532,992 B / 509,440 B，COCOA 品牌轮后为 508,416 B / 505,856 B，P0 提交时为 505,344 B / 502,784 B。
 - 旧基线（已过时）：committed bootstrap 曾为 **429,568 B**（2026-11-25 提交版本）；历史记录中的 `B1 = B2 = 501760 B` / `SelfHosting 304 项 = 295 通过 / 9 跳过` 是更早轮次的 C# 轨基线，不能与 committed bootstrap 混写成同一指标。
 - 全量 C# 套件本轮未全量重跑（仅跑 P0 相关门禁与回归），最新测试计数以重跑结果为准；已确认的 P0 门禁结果见 §2.2。
 
@@ -151,7 +152,7 @@
 
 **进展（2026-12-17 第三片）**：`Cocoa.CoaFormat` 整体迁入 `src\Cocoa.Co\Cocoa.Compiler\Format`（`CoaText`/`CoaReader`/`CoaWriter`/`CoaWriterBodies`/`CoaBranding`/`Sha256`），库统一由 `Cocoa.Compiler.coproj` 承载；`CoaReader.ExtractSource` 线性扫描定位顶层 `(source` + `CoaText.Unescape` 改 substring 取字符（本编译器 `string(char)` 是十进制码语义）；`OutputType=Cocoa` 自产 `.coa`（`(coa COCOA 1` 头 → `(symbols)`/`(bodies)`/`(manifest (requires any))`/`(branding ...)`/顶层 `(source <escaped>)` 负载 → `)` → `(checksum sha256:...)`）；`tools\build-sdk.cmd` 纯 ASCII 注释并委托新增 `tools\build-sdk.ps1`，全程自举 CLI（`Cocoa.Cli` 既不构建也不调用）；`Binder.co`/`IlDriver.co` 自举修复（ctor 链扩容、`IsFacadeClass` 统一、边界安全枚举访问器、`RegisterFacadeEnumRows` 局部缓存绕行数组长度 codegen 缺口）；跨库 `.coa` 负载符号/体注入与体链接打通。产物 `System.Core.coa` 284,736 B、`System.Collections.Immutable.coa` 3,211 B；`SelfHostCliProbe` 全绿（CLI 588,288 B、fixpoint cli==cli2）。
 
-**进展（2026-12-17 第四片）**：自举 CLI 补 `add reference`/`remove reference`（行式 `.coproj` 编辑保留原排版，非 XML DOM；相对路径自实现 `CliRelativePath` 支持 `../` 与不同盘符回退、`CliPathSegments`/`CliSegAt` 分段，因自举 BCL 无 `Path.GetRelativePath`/`string.Replace`/`string.Split`）与 `inspect <file.coa>`（顶层节汇总 + 源码负载字节数 + `CoaReader.CanonicalDump` 符号签名视图）；行为差异清单（`.coa` 而非 native 元数据、错误走 stdout、行式编辑 vs DOM、ordinal vs 大小写不敏感）入 CHANGELOG；发现并绕行两个 codegen 缺口（字符串字面量上取 `.Length` 触发 `EmitExpression null`；自举产 `.coa` checksum 非 64 位 hex，`inspect` 如实暴露），均登记不掩盖。`SelfHostCliProbe` 全绿（CLI 597,504 B、fixpoint cli==cli2）。
+**进展（2026-12-17 第四片）**：自举 CLI 补 `add reference`/`remove reference`（行式 `.coproj` 编辑保留原排版，非 XML DOM；相对路径自实现 `CliRelativePath` 支持 `../` 与不同盘符回退、`CliPathSegments`/`CliSegAt` 分段，因自举 BCL 无 `Path.GetRelativePath`/`string.Replace`/`string.Split`）与 `inspect <file.coa>`（顶层节汇总 + 源码负载字节数 + `CoaReader.CanonicalDump` 符号签名视图）；行为差异清单（`.coa` 而非 native 元数据、错误走 stdout、行式编辑 vs DOM、ordinal vs 大小写不敏感）入 CHANGELOG；发现并绕行两个 codegen 缺口（字符串字面量上取 `.Length` 触发 `EmitExpression null`；自举产 `.coa` checksum 非 64 位 hex，`inspect` 如实暴露），均登记不掩盖。`SelfHostCliProbe` 全绿（CLI 597,504 B、fixpoint cli==cli2）。2026-12-23 刷新 bootstrap 至 **597,504 B**（`build-selfhost` 128 文件/1,545,617 B，sha256_equal=True）、B1=B2=**540,160 B**（`RebuildB1Probe`/`FixpointProbe`），`SelfHostCliProbe`/`SelfHostSelfTestProbe` 复跑通过；此前僵尸进程占锁通过重命名替换解除（旧文件移至 `.git` 内保留）。
 
 **任务**
 - 自举 CLI 命令面补齐：`build`（`.coproj`/`.cosln`）、`run`、`new`、`list`、`add/remove reference`、`clean`、`dump`、`inspect`、直接编译；REPL 可后置但需在文档明确范围。
@@ -237,3 +238,4 @@ tools\build-sdk.cmd
 - 2026-12-17 COCOA 品牌轮：Logo 嵌入产物/模板/CLI/IDE 后刷新 B1 = 505,856 B、bootstrap = 508,416 B（ilverify 0），`build-selfhost`/`FixpointProbe`/`SelfHostCliProbe`/`SelfHostSelfTestProbe`/`SdkInjectionProbe` 全绿。
 - 2026-12-17 P1 首片：自举 BCL File/Directory/Path + 自举 CLI `--help/new/list/clean`；刷新 B1 = 509,440 B、bootstrap = 532,992 B（ilverify 0），`build-selfhost`（122 文件/1,408,233 B，sha256_equal=True）与全套自举门禁通过；`SelfHostCliProbe` 扩展命令与 BCL 回归。
 - 2026-12-17 P1 第二片：自举 CLI `build`（`.coproj`/`.cosln`/递归 glob/Content/引用校验/SDK 集合按需加载/库工程重试）+ BCL `GetDirectories/File.Copy/ReadAllBytes/GetEnvironmentVariable` + `.ToString()` Convert token 修复；刷新 B1 = 510,464 B、bootstrap = 556,032 B（ilverify 0），`build-selfhost`（122 文件/1,447,546 B，sha256_equal=True）与自举门禁全绿；`SelfHostCliProbe` 扩展构建与 BCL 回归。
+- 2026-12-23 P1 第三/四片后刷新：自举 CLI 完成 `.coa` 语义加载、`OutputType=Cocoa` 发射、`build-sdk` 切自举 CLI，以及 `add/remove reference` + `inspect`；通过重命名替换解除僵尸 dotnet 占锁并写入 fixpoint bootstrap = **597,504 B**（`build-selfhost` 128 个 `.co`/1,545,617 B，sha256_equal=True）、B1 = B2 = **540,160 B**（`RebuildB1Probe`/`FixpointProbe`）；`SelfHostCliProbe`、`SelfHostSelfTestProbe` 复跑 2/2 通过；全量 Coa/probe 批（第四片后）294 passed / 9 skipped / 2 预存失败（B0/B1 `BootstrapperInterpreterTests`）。
