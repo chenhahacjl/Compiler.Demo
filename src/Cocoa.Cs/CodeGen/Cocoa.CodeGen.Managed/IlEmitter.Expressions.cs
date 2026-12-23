@@ -36,6 +36,54 @@ namespace Cocoa.CodeGen.Managed
                 return;
             }
 
+            if (function.BuiltinKind == BuiltinKind.LaunchProcess)
+            {
+                // ProcessSyscall.LaunchProcess(path, args, workdir) → 线性栈序列（不能先一次压满三实参：
+                // PSI(string) ctor 会误取栈顶 workdir）。path 先入 ctor，随后 dup + 逐个 setter，
+                // 再 Start → WaitForExit → get_ExitCode → Dispose，返回子进程退出码。
+                var psiCtor = _framework.FindMethod("System.Diagnostics.ProcessStartInfo", ".ctor", new[] { "System.String" });
+                if (psiCtor == null)
+                {
+                    var stub = _framework.ResolveMethod("System.NotSupportedException", ".ctor", Array.Empty<string>());
+                    il.Emit(IlOpCodeTable.Get("Newobj"), stub);
+                    il.Emit(IlOpCodeTable.Get("Throw"));
+                    return;
+                }
+
+                EmitExpression(il, arguments[0]);
+                il.Emit(IlOpCodeTable.Get("Newobj"), psiCtor);
+                il.Emit(IlOpCodeTable.Get("Dup"));
+                EmitExpression(il, arguments[1]);
+                var setArgs = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_Arguments", new[] { "System.String" });
+                if (setArgs == null) throw new Exception("ProcessStartInfo.set_Arguments not found");
+                il.Emit(IlOpCodeTable.Get("Call"), setArgs);
+                il.Emit(IlOpCodeTable.Get("Dup"));
+                EmitExpression(il, arguments[2]);
+                var setWorkdir = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_WorkingDirectory", new[] { "System.String" });
+                if (setWorkdir == null) throw new Exception("ProcessStartInfo.set_WorkingDirectory not found");
+                il.Emit(IlOpCodeTable.Get("Call"), setWorkdir);
+                il.Emit(IlOpCodeTable.Get("Dup"));
+                il.Emit(IlOpCodeTable.Get("Ldc_I4_0"));
+                var setUseShell = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_UseShellExecute", new[] { "System.Boolean" });
+                if (setUseShell == null) throw new Exception("ProcessStartInfo.set_UseShellExecute not found");
+                il.Emit(IlOpCodeTable.Get("Call"), setUseShell);
+                var start = _framework.ResolveMethod("System.Diagnostics.Process", "Start", new[] { "System.Diagnostics.ProcessStartInfo" });
+                if (start == null) throw new Exception("Process.Start not found in framework references");
+                il.Emit(IlOpCodeTable.Get("Call"), start);
+                il.Emit(IlOpCodeTable.Get("Dup"));
+                var waitForExit = _framework.ResolveMethod("System.Diagnostics.Process", "WaitForExit", Array.Empty<string>());
+                if (waitForExit == null) throw new Exception("Process.WaitForExit not found");
+                il.Emit(IlOpCodeTable.Get("Call"), waitForExit);
+                // 子进程退出码为返回值：栈 = [Process] → get_ExitCode → [i32]。
+                // 不再调用 Dispose：退出码必须保留到函数返回，而 Dispose 要么在 get_ExitCode 后收到
+                // 错误的接收者（栈顶 i32）→ 访问违例，要么在 get_ExitCode 前调用 → ObjectDisposedException。
+                // Process 是托管对象，由 GC 终结释放句柄（与 C# RunCommand 的 using 语义差异，文档注明）。
+                var getExitCode = _framework.ResolveMethod("System.Diagnostics.Process", "get_ExitCode", Array.Empty<string>());
+                if (getExitCode == null) throw new Exception("Process.ExitCode not found");
+                il.Emit(IlOpCodeTable.Get("Call"), getExitCode);
+                return;
+            }
+
             if (function.BuiltinKind is BuiltinKind.StringFromBytes or BuiltinKind.StringToBytes)
             {
                 // receiver（Encoding.UTF8）必须先于参数压栈：stack = [utf8, arg]
@@ -161,6 +209,20 @@ namespace Cocoa.CodeGen.Managed
                     il.Emit(IlOpCodeTable.Get("Call"), m);
                     break;
                 }
+                case BuiltinKind.FileGetLastWriteTimeUtcTicks:
+                {
+                    // File.GetLastWriteTimeUtc(path) → DateTime（值类型栈值）→ 临时局部 → ldloca → get_Ticks()。
+                    // 与 UtcNowTicks 同形态（值类型实例方法需托管指针），仅取时源换成 BCL 文件时间。
+                    var m = _framework.ResolveMethod("System.IO.File", "GetLastWriteTimeUtc", new[] { "System.String" });
+                    if (m == null) throw new Exception("System.IO.File.GetLastWriteTimeUtc not found in framework references");
+                    il.Emit(IlOpCodeTable.Get("Call"), m);
+                    var fileTimeSlot = _currentFunctionLocals!.Count;
+                    _currentFunctionLocals.Add(IlType.Class(_framework.DateTimeType, isValueType: true));
+                    il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)fileTimeSlot);
+                    il.Emit(IlOpCodeTable.Get("Ldloca"), (ushort)fileTimeSlot);
+                    il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeTicks);
+                    break;
+                }
                 case BuiltinKind.FileOpen:
                 case BuiltinKind.FileSize:
                 case BuiltinKind.FileSeek:
@@ -253,68 +315,9 @@ namespace Cocoa.CodeGen.Managed
                 }
                 case BuiltinKind.LaunchProcess:
                 {
-                    // 库发射（生成 System.Core.Managed.dll 等）默认引用不引 System.Diagnostics.Process.dll ——
-                    // 桩成 NotSupportedException（与 IOSyscall 低层句柄原语同款；消费方带引用走真实 BCL 路径）。
-                    var psiCtor = _framework.FindMethod("System.Diagnostics.ProcessStartInfo", ".ctor", new[] { "System.String" });
-                    if (psiCtor == null)
-                    {
-                        var stub = _framework.ResolveMethod("System.NotSupportedException", ".ctor", Array.Empty<string>());
-                        il.Emit(IlOpCodeTable.Get("Newobj"), stub);
-                        il.Emit(IlOpCodeTable.Get("Throw"));
-                        break;
-                    }
-
-                    // ProcessStartInfo(string fileName) ctor — consumes 'path' from stack
-                    il.Emit(IlOpCodeTable.Get("Newobj"), psiCtor);
-                    // stack: [..., psi]
-
-                    // dup → set_Arguments(args)
-                    il.Emit(IlOpCodeTable.Get("Dup"));
-                    var setArgs = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_Arguments", new[] { "System.String" });
-                    if (setArgs == null) throw new Exception("ProcessStartInfo.set_Arguments not found");
-                    il.Emit(IlOpCodeTable.Get("Call"), setArgs);
-                    // stack: [..., psi]
-
-                    // dup → set_WorkingDirectory(workdir)
-                    il.Emit(IlOpCodeTable.Get("Dup"));
-                    var setWorkdir = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_WorkingDirectory", new[] { "System.String" });
-                    if (setWorkdir == null) throw new Exception("ProcessStartInfo.set_WorkingDirectory not found");
-                    il.Emit(IlOpCodeTable.Get("Call"), setWorkdir);
-                    // stack: [..., psi]
-
-                    // dup → set_UseShellExecute(false)
-                    il.Emit(IlOpCodeTable.Get("Dup"));
-                    var setUseShell = _framework.ResolveMethod("System.Diagnostics.ProcessStartInfo", "set_UseShellExecute", new[] { "System.Boolean" });
-                    if (setUseShell == null) throw new Exception("ProcessStartInfo.set_UseShellExecute not found");
-                    il.Emit(IlOpCodeTable.Get("Ldc_I4_0"));
-                    il.Emit(IlOpCodeTable.Get("Call"), setUseShell);
-                    // stack: [..., psi]
-
-                    // Process.Start(ProcessStartInfo) → Process
-                    var start = _framework.ResolveMethod("System.Diagnostics.Process", "Start", new[] { "System.Diagnostics.ProcessStartInfo" });
-                    if (start == null) throw new Exception("Process.Start not found in framework references");
-                    il.Emit(IlOpCodeTable.Get("Call"), start);
-                    // stack: [..., proc]
-
-                    // dup → WaitForExit()
-                    il.Emit(IlOpCodeTable.Get("Dup"));
-                    var waitForExit = _framework.ResolveMethod("System.Diagnostics.Process", "WaitForExit", Array.Empty<string>());
-                    if (waitForExit == null) throw new Exception("Process.WaitForExit not found");
-                    il.Emit(IlOpCodeTable.Get("Call"), waitForExit);
-                    // stack: [..., proc]
-
-                    // proc.get_ExitCode()
-                    var getExitCode = _framework.ResolveMethod("System.Diagnostics.Process", "get_ExitCode", Array.Empty<string>());
-                    if (getExitCode == null) throw new Exception("Process.ExitCode not found");
-                    il.Emit(IlOpCodeTable.Get("Call"), getExitCode);
-                    // stack: [..., exitCode]
-
-                    // proc.Dispose()
-                    var dispose = _framework.ResolveMethod("System.Diagnostics.Process", "Dispose", Array.Empty<string>());
-                    if (dispose != null)
-                        il.Emit(IlOpCodeTable.Get("Call"), dispose);
-
-                    break;
+                    // LaunchProcess 早退分支已处理（EmitBuiltinCall 顶部），此处不可达；
+                    // 保留占位以明确该 kind 属于 BuiltinCoverage 覆盖集。
+                    throw new InvalidOperationException("LaunchProcess must be handled in the early branch");
                 }
 
                 // 6e-M19 M2-c：System.Object 静态方法（Object.Equals(a,b) / Object.ReferenceEquals(a,b)，参数 any→object）
@@ -1203,6 +1206,40 @@ namespace Cocoa.CodeGen.Managed
             il.Emit(IlOpCodeTable.Get("Ldlen"));
         }
 
+        /// <summary>
+        /// Cocoa 独有 facade 成员（BCL 无同名方法）的 IL 发射：`File.GetLastWriteTimeUtcTicks(path)`
+        /// → `File.GetLastWriteTimeUtc(path)` + 临时局部 → `ldloca` → `DateTime.get_Ticks()`。
+        /// 对齐自举前端 IlDriver/IlEmitter 的同名特例（增量构建新鲜度判定用）；仅当
+        /// (facade BCL 目标, 成员名) 命中且方法符号不带 BuiltinKind 时走此路径
+        /// （BuiltinKind 分支见 EmitBuiltinCall，面向 FileSyscall 同名 syscall 原语）。
+        /// </summary>
+        private bool TryEmitCocoaOnlyFacadeMember(IlAssembler il, string facadeBclFullName, string memberName, ImmutableArray<BoundExpression> arguments)
+        {
+            if (facadeBclFullName != "System.IO.File" || memberName != "GetLastWriteTimeUtcTicks")
+            {
+                return false;
+            }
+
+            var m = _framework.ResolveMethod("System.IO.File", "GetLastWriteTimeUtc", new[] { "System.String" });
+            if (m == null)
+            {
+                throw new Exception("System.IO.File.GetLastWriteTimeUtc not found in framework references");
+            }
+
+            foreach (var a in arguments)
+            {
+                EmitExpression(il, a);
+            }
+
+            il.Emit(IlOpCodeTable.Get("Call"), m);
+            var fileTimeSlot = _currentFunctionLocals!.Count;
+            _currentFunctionLocals.Add(IlType.Class(_framework.DateTimeType, isValueType: true));
+            il.Emit(IlOpCodeTable.Get("Stloc"), (ushort)fileTimeSlot);
+            il.Emit(IlOpCodeTable.Get("Ldloca"), (ushort)fileTimeSlot);
+            il.Emit(IlOpCodeTable.Get("Call"), _framework.DateTimeTicks);
+            return true;
+        }
+
         private void EmitMemberCallExpression(IlAssembler il, BoundMemberCallExpression node)
         {
             var isStatic = node.Method != null && node.Method.IsStatic;
@@ -1312,6 +1349,14 @@ namespace Cocoa.CodeGen.Managed
             {
                 // syscall 静态方法调用：复用内置函数分发（如 System.Runtime.Runtime.Print → Console.WriteLine）
                 EmitBuiltinCall(il, node.Method, node.Arguments);
+                return;
+            }
+
+            // Cocoa 独有 facade 静态成员（如 File.GetLastWriteTimeUtcTicks）：必须在 facade 重定向之前拦截——
+            // BCL System.IO.File 无同名方法，重定向会失败并回退到跨库外部调用（自举 CLI 无法内联发射）。
+            if (node.Method != null && node.Method.ContainingClass != null &&
+                TryEmitCocoaOnlyFacadeMember(il, FacadeBclFullName(node.Method.ContainingClass), node.Identifier, node.Arguments))
+            {
                 return;
             }
 

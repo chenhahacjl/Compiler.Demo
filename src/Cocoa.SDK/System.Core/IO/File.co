@@ -41,5 +41,11 @@ namespace System.IO
         {
             FileSyscall.WriteAllBytes(path, data)
         }
+
+        /// <summary>文件上次写入时间（UTC tick 数，i64）。增量构建新鲜度判定用（对齐 BCL File.GetLastWriteTimeUtc().Ticks）。</summary>
+        public static function GetLastWriteTimeUtcTicks(path: string): i64
+        {
+            return FileSyscall.GetLastWriteTimeUtcTicks(path)
+        }
     }
 }

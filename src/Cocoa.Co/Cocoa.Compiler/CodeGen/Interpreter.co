@@ -304,6 +304,14 @@ namespace Cocoa.CodeGen
                 return Value.Null()
             }
 
+            // 字符串字面量：按 token 种类识别（StringToken 等），用与发射端同口径的解码
+            // （去引号 + 转义）产出字符串值。此前缺此分支会落到 ParseInt → 0。
+            let tk = tok.Kind()
+            if tk == "StringToken" || tk == "VerbatimStringToken" || tk == "RawStringToken" || tk == "InterpolatedStringToken"
+            {
+                return Value.Str(IlDriver.StringLiteralValue(text))
+            }
+
             if EvaluatorRuntime.HasDot(text)
             {
                 return Value.Double(EvaluatorRuntime.ParseDouble(text))

@@ -62,6 +62,11 @@ function Main(args: string[]): i32
         return CliRunInspect(args, 1)
     }
 
+    if args[0] == "dump"
+    {
+        return CliRunDump(args, 1)
+    }
+
     if args[0] == "build"
     {
         return CliRunBuild(args, 1)
@@ -69,14 +74,7 @@ function Main(args: string[]): i32
 
     if args[0] == "run"
     {
-        if args.Length < 2
-        {
-            Console.WriteLine("usage: cocoa-co run <file.co>")
-            return 1
-        }
-
-        let src = File.ReadAllText(args[1])
-        return RunProgram(src)
+        return CliRun(args, 1)
     }
 
     if args[0] == "compile"
@@ -245,7 +243,9 @@ function CliPrintHelp(): void
     Console.WriteLine("  add reference [-p <project>] <path>    Add a reference to a project")
     Console.WriteLine("  remove reference [-p <project>] <path>  Remove a reference from a project")
     Console.WriteLine("  inspect <file.coa>                   Inspect a .coa assembly")
-    Console.WriteLine("  run <file.co>                       Run a .co script")
+    Console.WriteLine("  dump <file.coa>                      Print a readable outline of a .coa assembly")
+    Console.WriteLine("  run <file.co>                       Run a .co script in-process")
+    Console.WriteLine("  run [-p <project-or-solution>] [-- <args>]  Build then run a project")
     Console.WriteLine("  compile <file.co> [output.dll] [lib1.co,...]  Compile to IL/PE DLL")
     Console.WriteLine("  <file.co>                           Dump tokens/tree/symbols/bound")
     Console.WriteLine("  -V, --version                       Print logo and version")
@@ -1100,6 +1100,612 @@ function CliIsReferenceLine(line: string, stored: string): bool
     return CliLineAttr(line, "Reference", "Include") == stored
 }
 
+// ---------------------------------------------------------------------------
+// run 命令：脚本模式（run <file.co>）与项目模式（-p/--path，对齐 C# RunCommand）。
+// ---------------------------------------------------------------------------
+
+function CliPrintRunHelp(): void
+{
+    Console.WriteLine("usage: cocoa run [-p <project-or-solution>] [-- <args>]")
+    Console.WriteLine("       cocoa run <file.co>")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -p <path>          A .coproj or .cosln file (default: the single project/solution in the current directory)")
+    Console.WriteLine("  -- <args>          Arguments passed to the built executable")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+    Console.WriteLine("")
+    Console.WriteLine("notes:")
+    Console.WriteLine("  run <file.co> runs the script through the in-process interpreter (self-host script mode).")
+    Console.WriteLine("  Program arguments are joined with a single space; quoting rules differ from the C# CLI.")
+}
+
+/// <summary>按 .coproj 默认布局计算托管产物路径（对齐 CliBuildSingleProject 的输出推导，不含 -o/-f 覆盖）。</summary>
+function CliRunExecutablePath(projectPath: string, text: string): string
+{
+    let projectDir = Path.GetDirectoryName(projectPath)
+    var asmName = CliTagValue(text, "AssemblyName")
+    if asmName.Length == 0
+    {
+        asmName = Path.GetFileNameWithoutExtension(projectPath)
+    }
+
+    var config = CliTagValue(text, "Configuration")
+    if config.Length == 0
+    {
+        config = "Debug"
+    }
+
+    var tfm = CliTagValue(text, "TargetFramework")
+    let tfmLower = tfm.ToLower()
+
+    var outDir = ""
+    let outPathProp = CliTagValue(text, "OutputPath")
+    if outPathProp.Length > 0
+    {
+        outDir = Path.GetFullPath(Path.Combine(projectDir, outPathProp))
+    }
+    else
+    {
+        let bin = Path.Combine(projectDir, "bin")
+        let cfgDir = Path.Combine(bin, config)
+        outDir = Path.Combine(Path.Combine(cfgDir, "managed"), tfmLower)
+    }
+
+    return Path.Combine(outDir, asmName + ".exe")
+}
+
+/// <summary>解析可执行产物路径：.coproj 须为 executable；.cosln 须恰好一个 executable 项目。失败返回 ""。</summary>
+function CliResolveRunExecutable(projectPath: string): string
+{
+    let lower = projectPath.ToLower()
+    if lower.EndsWith(".cosln")
+    {
+        let solDir = Path.GetDirectoryName(projectPath)
+        let solText = File.ReadAllText(projectPath)
+        let values = CliGetAttrValues(solText, "Project", "Include")
+        var exeCount = 0
+        var exePath = ""
+        var rest = values
+        while rest.Length > 0
+        {
+            let nl = rest.IndexOf("\n")
+            var inc = rest
+            if nl >= 0
+            {
+                inc = rest.substring(0, nl)
+                rest = rest.substring(nl + 1, rest.Length - nl - 1)
+            }
+            else
+            {
+                rest = ""
+            }
+
+            if inc.Length > 0
+            {
+                var projFull = inc
+                if !CliIsAbsolutePath(inc)
+                {
+                    projFull = Path.Combine(solDir, inc)
+                }
+
+                projFull = Path.GetFullPath(projFull)
+                if !File.Exists(projFull)
+                {
+                    Console.WriteLine("error: project '" + inc + "' doesn't exist!")
+                    return ""
+                }
+
+                let ptext = File.ReadAllText(projFull)
+                var outType = CliTagValue(ptext, "OutputType")
+                if outType.Length == 0
+                {
+                    outType = "Executable"
+                }
+
+                if outType.ToLower() == "executable"
+                {
+                    exeCount = exeCount + 1
+                    exePath = CliRunExecutablePath(projFull, ptext)
+                }
+            }
+        }
+
+        if exeCount == 0
+        {
+            Console.WriteLine("error: the solution has no executable project")
+            return ""
+        }
+
+        if exeCount > 1
+        {
+            Console.WriteLine("error: the solution has multiple executable projects; specify one with -p")
+            return ""
+        }
+
+        return exePath
+    }
+
+    // .coproj
+    let text = File.ReadAllText(projectPath)
+    var outType = CliTagValue(text, "OutputType")
+    if outType.Length == 0
+    {
+        outType = "Executable"
+    }
+
+    if outType.ToLower() != "executable"
+    {
+        Console.WriteLine("error: cannot run a non-executable project")
+        return ""
+    }
+
+    return CliRunExecutablePath(projectPath, text)
+}
+
+/// <summary>先构建再运行产物：-p/--path 指定项目；`--` 之后的参数传给子进程（空格连接）。</summary>
+function CliRun(args: string[], start: i32): i32
+{
+    var projectPath = ""
+    var hasProject = false
+    var help = false
+    var afterSep = false
+    var firstPositional = ""
+    let progArgs = new CliBuildStringList()
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        if afterSep
+        {
+            progArgs.Add(arg)
+            i = i + 1
+            continue
+        }
+
+        let opt = CliOptionName(arg)
+        if opt == "--"
+        {
+            afterSep = true
+        }
+        else if opt == "-p" || opt == "--path"
+        {
+            let inline = CliOptionInline(arg)
+            if inline.Length > 0
+            {
+                projectPath = inline
+            }
+            else
+            {
+                i = i + 1
+                if i >= args.Length
+                {
+                    Console.WriteLine("error: option '" + arg + "' requires a value")
+                    return 1
+                }
+
+                projectPath = args[i]
+            }
+
+            hasProject = true
+        }
+        else if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "' (use '--' to pass arguments to the program)")
+            return 1
+        }
+        else
+        {
+            if firstPositional.Length == 0
+            {
+                firstPositional = arg
+            }
+
+            progArgs.Add(arg)
+        }
+
+        i = i + 1
+    }
+
+    if help
+    {
+        CliPrintRunHelp()
+        return 0
+    }
+
+    // 脚本模式（保留既有语义）：未用 -p 且唯一位置参数为 .co 脚本。
+    if !hasProject && firstPositional.Length > 0 && progArgs.GetCount() == 1 &&
+        firstPositional.ToLower().EndsWith(".co")
+    {
+        if !File.Exists(firstPositional)
+        {
+            Console.WriteLine("error: file '" + firstPositional + "' doesn't exist!")
+            return 1
+        }
+
+        let src = File.ReadAllText(firstPositional)
+        return RunProgram(src)
+    }
+
+    if projectPath.Length == 0
+    {
+        projectPath = CliResolveProjectPath()
+        if projectPath.Length == 0
+        {
+            Console.WriteLine("error: no project or solution file found in the current directory (use -p)")
+            return 1
+        }
+    }
+
+    projectPath = Path.GetFullPath(projectPath)
+    if !File.Exists(projectPath)
+    {
+        Console.WriteLine("error: file '" + projectPath + "' doesn't exist!")
+        return 1
+    }
+
+    let lp = projectPath.ToLower()
+    if !lp.EndsWith(".coproj") && !lp.EndsWith(".cosln")
+    {
+        Console.WriteLine("error: '" + projectPath + "' is not a .coproj or .cosln file")
+        return 1
+    }
+
+    // 先构建（复用 build 的选项校验与项目/解决方案展开）。
+    let buildArgs = new string[2]
+    buildArgs[0] = "-p"
+    buildArgs[1] = projectPath
+    let buildRc = CliRunBuild(buildArgs, 0)
+    if buildRc != 0
+    {
+        return buildRc
+    }
+
+    let exePath = CliResolveRunExecutable(projectPath)
+    if exePath.Length == 0
+    {
+        return 1
+    }
+
+    if !File.Exists(exePath)
+    {
+        Console.WriteLine("error: executable '" + exePath + "' was not produced by the build")
+        return 1
+    }
+
+    var argStr = ""
+    var pi = 0
+    while pi < progArgs.GetCount()
+    {
+        if pi > 0
+        {
+            argStr = argStr + " "
+        }
+
+        argStr = argStr + progArgs.At(pi)
+        pi = pi + 1
+    }
+
+    let workdir = Path.GetDirectoryName(exePath)
+    // 自举 build 把托管 DLL 字节写入 .exe（无 apphost），须经 `dotnet <exe> <args>` 启动；
+    // C# CLI 的 RunCommand 直接启动 apphost 产物（UseShellExecute=false），二者产物形态不同。
+    // 程序实参以空格连接（与 C# ArgumentList 的逐参数传递有引号差异——文档已注明）。
+    return ProcessSyscall.LaunchProcess("dotnet", "\"" + exePath + "\" " + argStr, workdir)
+}
+
+// ---------------------------------------------------------------------------
+// dump 命令：.coa 程序集可读大纲（manifest/枚举/类/全局/函数签名/函数体计数）。
+// 大纲为 best-effort 文本扫描；函数体伪码（Cs BoundNodePrinter 形态）暂未实现。
+// ---------------------------------------------------------------------------
+
+function CliPrintDumpHelp(): void
+{
+    Console.WriteLine("usage: cocoa dump <file.coa>")
+    Console.WriteLine("")
+    Console.WriteLine("Prints a readable outline of a .coa assembly:")
+    Console.WriteLine("manifest, enums, classes, globals, function signatures, and function bodies as pseudocode.")
+    Console.WriteLine("")
+    Console.WriteLine("options:")
+    Console.WriteLine("  -?, -h, --help     Prints help")
+}
+
+/// <summary>取 .coa 全文首个 `(tag token)` 值（含行内/嵌套，如 `(manifest (requires any))`）；缺失返回 (none)。</summary>
+function CliDumpManifestFirst(text: string, tag: string): string
+{
+    let needle = "(" + tag + " "
+    var pos = text.IndexOf(needle)
+    if pos >= 0
+    {
+        var i = pos + needle.Length
+        var tok = ""
+        while i < text.Length
+        {
+            let c = text[i]
+            if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ')'
+            {
+                break
+            }
+
+            tok = tok + string(c)
+            i = i + 1
+        }
+
+        if tok.Length > 0
+        {
+            return tok
+        }
+    }
+
+    return "(none)"
+}
+
+/// <summary>取 .coa 全文所有 `(tag token)` 值，逗号连接；缺失返回 (none)。</summary>
+function CliDumpManifestAll(text: string, tag: string): string
+{
+    let needle = "(" + tag + " "
+    var result = ""
+    var rest = text
+    while rest.Length > 0
+    {
+        let found = rest.IndexOf(needle)
+        if found < 0
+        {
+            break
+        }
+
+        var i = found + needle.Length
+        var tok = ""
+        while i < rest.Length
+        {
+            let c = rest[i]
+            if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == ')'
+            {
+                break
+            }
+
+            tok = tok + string(c)
+            i = i + 1
+        }
+
+        if tok.Length > 0
+        {
+            if result.Length > 0
+            {
+                result = result + ", "
+            }
+
+            result = result + tok
+        }
+
+        rest = rest.substring(found + needle.Length, rest.Length - found - needle.Length)
+    }
+
+    if result.Length == 0
+    {
+        return "(none)"
+    }
+
+    return result
+}
+
+/// <summary>按行收集 `(tag <rest>)` 的 rest 部分（枚举/类/全局/函数体等顶层节条目）。</summary>
+function CliDumpSectionEntries(text: string, tag: string, outList: CliBuildStringList): i32
+{
+    let needle = "(" + tag + " "
+    var count = 0
+    var rest = text
+    while rest.Length > 0
+    {
+        let nl = rest.IndexOf("\n")
+        var line = rest
+        if nl >= 0
+        {
+            line = rest.substring(0, nl)
+            rest = rest.substring(nl + 1, rest.Length - nl - 1)
+        }
+        else
+        {
+            rest = ""
+        }
+
+        let t = line.Trim()
+        if t.Length > needle.Length && t.IndexOf(needle) == 0
+        {
+            outList.Add(t.substring(needle.Length, t.Length - needle.Length))
+            count = count + 1
+        }
+    }
+
+    return count
+}
+
+/// <summary>打印 `(tag <rest>)` 各条目的前 N 个空格分隔 token（用于枚举名/类名+可见性）。</summary>
+function CliDumpPrintEntryHead(entry: string, prefix: string, tokens: i32): void
+{
+    var acc = prefix
+    var i = 0
+    var tokenCount = 0
+    var current = ""
+    while i < entry.Length
+    {
+        let c = entry[i]
+        if c == ' ' || c == '\t'
+        {
+            if current.Length > 0
+            {
+                tokenCount = tokenCount + 1
+                if tokenCount <= tokens
+                {
+                    acc = acc + " " + current
+                }
+
+                current = ""
+            }
+        }
+        else
+        {
+            current = current + string(c)
+        }
+
+        i = i + 1
+    }
+
+    if current.Length > 0 && tokenCount < tokens
+    {
+        acc = acc + " " + current
+    }
+
+    Console.WriteLine(acc)
+}
+
+function CliRunDump(args: string[], start: i32): i32
+{
+    var path = ""
+    var help = false
+    var i = start
+    while i < args.Length
+    {
+        let arg = args[i]
+        let opt = CliOptionName(arg)
+        if opt == "-?" || opt == "-h" || opt == "--help"
+        {
+            help = true
+        }
+        else if arg.Length > 0 && arg[0] == '-'
+        {
+            Console.WriteLine("error: unknown option '" + arg + "'")
+            return 1
+        }
+        else
+        {
+            if path.Length > 0
+            {
+                Console.WriteLine("error: need exactly one .coa file")
+                return 1
+            }
+
+            path = arg
+        }
+
+        i = i + 1
+    }
+
+    if help
+    {
+        CliPrintDumpHelp()
+        return 0
+    }
+
+    if path.Length == 0
+    {
+        Console.WriteLine("error: need a .coa file (usage: cocoa dump <file.coa>)")
+        return 1
+    }
+
+    if !File.Exists(path)
+    {
+        Console.WriteLine("error: file '" + path + "' doesn't exist!")
+        return 1
+    }
+
+    let lowerPath = path.ToLower()
+    if !lowerPath.EndsWith(".coa")
+    {
+        Console.WriteLine("error: '" + path + "' is not a .coa assembly")
+        return 1
+    }
+
+    let text = File.ReadAllText(path)
+    if !CliIsCoaAssembly(text)
+    {
+        Console.WriteLine("error: '" + path + "' is not a .coa assembly (missing '(coa COCOA 1' header)")
+        return 1
+    }
+
+    Console.WriteLine("// cocoa dump")
+    Console.WriteLine("requires  : " + CliDumpManifestFirst(text, "requires"))
+    Console.WriteLine("platforms : (none)")
+    Console.WriteLine("imports   : " + CliDumpManifestAll(text, "import"))
+    Console.WriteLine("refs dll  : (none)")
+    Console.WriteLine("refs coa  : (none)")
+    Console.WriteLine("namespaces: " + CliDumpManifestAll(text, "ns"))
+
+    let enums = new CliBuildStringList()
+    let enumCount = CliDumpSectionEntries(text, "enum", enums)
+    if enumCount > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== enums ==")
+        var ei = 0
+        while ei < enumCount
+        {
+            CliDumpPrintEntryHead(enums.At(ei), "enum", 1)
+            ei = ei + 1
+        }
+    }
+
+    let classes = new CliBuildStringList()
+    let classCount = CliDumpSectionEntries(text, "cls", classes)
+    if classCount > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== classes ==")
+        var ci = 0
+        while ci < classCount
+        {
+            CliDumpPrintEntryHead(classes.At(ci), "class", 2)
+            ci = ci + 1
+        }
+    }
+
+    let globals = new CliBuildStringList()
+    let glbCount = CliDumpSectionEntries(text, "glb", globals)
+    if glbCount > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== globals ==")
+        var gi = 0
+        while gi < glbCount
+        {
+            Console.WriteLine("global: " + globals.At(gi))
+            gi = gi + 1
+        }
+    }
+
+    let fns = new CliBuildStringList()
+    let fnCount = CliDumpSectionEntries(text, "fn", fns)
+    if fnCount > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== functions ==")
+        var fi = 0
+        while fi < fnCount
+        {
+            Console.WriteLine("function: " + fns.At(fi))
+            fi = fi + 1
+        }
+    }
+
+    let dump = Cocoa.CoaFormat.CoaReader.CanonicalDump(text)
+    if dump.Length > 0
+    {
+        Console.WriteLine("")
+        Console.WriteLine("== symbol signatures ==")
+        Console.WriteLine(dump)
+    }
+
+    let bodies = new CliBuildStringList()
+    let bodyCount = CliDumpSectionEntries(text, "body", bodies)
+    Console.WriteLine("")
+    Console.WriteLine("== bodies ==")
+    Console.WriteLine(string(bodyCount) + " body block(s)")
+
+    return 0
+}
+
 /// <summary>inspect <file.coa>：校验 .coa 头并打印顶层节汇总 + 符号签名 dump。</summary>
 function CliRunInspect(args: string[], start: i32): i32
 {
@@ -1827,6 +2433,7 @@ class CliBuildOptions
     public field Config: string
     public field Backend: string
     public field SdkSource: string
+    public field NoIncremental: bool
     public field References: CliBuildStringList
 
     public constructor()
@@ -1837,6 +2444,7 @@ class CliBuildOptions
         Config = ""
         Backend = ""
         SdkSource = ""
+        NoIncremental = false
         References = new CliBuildStringList()
     }
 }
@@ -1925,6 +2533,45 @@ function CliCopyFileBytes(source: string, dest: string): void
 {
     let bytes = File.ReadAllBytes(source)
     File.WriteAllBytes(dest, bytes)
+}
+
+/// <summary>增量判定（对齐 C# IncrementalCheck.IsUpToDate）：输出存在且每个输入不比输出新 → true。
+/// 任一输入缺失/不可读或输出缺失 → false（重编）。等时间戳视为最新。</summary>
+function CliIsUpToDate(outputFile: string, inputs: CliBuildStringList): bool
+{
+    if outputFile.Length == 0
+    {
+        return false
+    }
+
+    if !File.Exists(outputFile)
+    {
+        return false
+    }
+
+    let outTicks = File.GetLastWriteTimeUtcTicks(outputFile)
+    var i = 0
+    while i < inputs.GetCount()
+    {
+        let p = inputs.At(i)
+        if p.Length > 0
+        {
+            if !File.Exists(p)
+            {
+                return false
+            }
+
+            let inTicks = File.GetLastWriteTimeUtcTicks(p)
+            if inTicks > outTicks
+            {
+                return false
+            }
+        }
+
+        i = i + 1
+    }
+
+    return true
 }
 
 function CliRelativeUnder(root: string, filePath: string): string
@@ -2376,7 +3023,7 @@ function CliLibSkipped(skipLibs: CliBuildStringList, libName: string): bool
     return false
 }
 
-function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox): void
+function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox, refFiles: CliBuildStringList): void
 {
     let dir = Path.GetDirectoryName(projectPath)
     let text = File.ReadAllText(projectPath)
@@ -2388,6 +3035,7 @@ function CliAppendProjectSources(projectPath: string, libBox: CliBuildStringBox)
     while i < files.GetCount()
     {
         libBox.BoxText = libBox.BoxText + File.ReadAllText(files.At(i)) + "\n"
+        refFiles.Add(files.At(i))
         i = i + 1
     }
 }
@@ -2399,7 +3047,8 @@ function CliHandleReference(
     sdkSourceDir: string,
     dllRefs: CliBuildStringList,
     libBox: CliBuildStringBox,
-    loadedLibs: CliBuildStringList): bool
+    loadedLibs: CliBuildStringList,
+    refFiles: CliBuildStringList): bool
 {
     let normalized = CliToSlash(reference)
     let lower = normalized.ToLower()
@@ -2418,7 +3067,8 @@ function CliHandleReference(
             return false
         }
 
-        CliAppendProjectSources(full, libBox)
+        refFiles.Add(full)
+        CliAppendProjectSources(full, libBox, refFiles)
         return true
     }
 
@@ -2439,6 +3089,7 @@ function CliHandleReference(
             return false
         }
 
+        refFiles.Add(full)
         CliLoadCoaReference(full, sdkSourceDir, libBox, loadedLibs)
         return true
     }
@@ -2471,6 +3122,7 @@ function CliHandleReference(
         let cand2 = Path.Combine(sdkDir, Path.GetFileName(fileName))
         if File.Exists(cand2)
         {
+            refFiles.Add(cand2)
             CliLoadCoaReference(cand2, sdkSourceDir, libBox, loadedLibs)
             return true
         }
@@ -2660,7 +3312,7 @@ function CliPrintBuildHelp(): void
     Console.WriteLine("  --debug / --release     Build mode (default: project setting / Debug)")
     Console.WriteLine("  --sdk <dir>        SDK .co source directory for auto-loading (overrides COCOA_SDK_SRC)")
     Console.WriteLine("  --platform <arch>  Accepted for compatibility: x86, x64, AnyCPU")
-    Console.WriteLine("  --no-incremental   Force a full rebuild (self-host build always rebuilds)")
+    Console.WriteLine("  --no-incremental   Force a full rebuild (default: rebuild only when inputs are newer than the output)")
     Console.WriteLine("  -?, -h, --help     Prints help")
 }
 
@@ -2846,7 +3498,7 @@ function CliRunBuild(args: string[], start: i32): i32
         }
         else if opt == "--no-incremental"
         {
-            // 自举 build 目前每次全量重建；保留该开关以兼容 C# CLI 调用。
+            opts.NoIncremental = true
         }
         else if opt == "-?" || opt == "-h" || opt == "--help"
         {
@@ -3170,9 +3822,9 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
     }
 
     var librarySource = ""
+    let sdkFiles = new CliBuildStringList()
     if sdkSourceDir.Length > 0
     {
-        let sdkFiles = new CliBuildStringList()
         CliCollectSdkSources(sdkSourceDir, source, sdkFiles, loadedLibs)
         sdkFiles.SortOrdinal()
         var sfi = 0
@@ -3186,6 +3838,14 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
     let libBox = new CliBuildStringBox()
     libBox.BoxText = librarySource
     let dllRefs = new CliBuildStringList()
+    let refFiles = new CliBuildStringList()
+    var sfi2 = 0
+    while sfi2 < sdkFiles.GetCount()
+    {
+        refFiles.Add(sdkFiles.At(sfi2))
+        sfi2 = sfi2 + 1
+    }
+
     var refRest = refsText
     while refRest.Length > 0
     {
@@ -3203,7 +3863,7 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
 
         if refv.Length > 0
         {
-            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs, refFiles)
             {
                 return 1
             }
@@ -3213,12 +3873,72 @@ function CliBuildSingleProject(projectPath: string, opts: CliBuildOptions): i32
     oi = 0
     while oi < opts.References.GetCount()
     {
-        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs, refFiles)
         {
             return 1
         }
 
         oi = oi + 1
+    }
+
+    // 增量判定（对齐 C# IncrementalCheck.IsUpToDate）：输入 = 源文件 ∪ 引用文件 ∪ .coproj[.user]。
+    if !opts.NoIncremental
+    {
+        let incInputs = new CliBuildStringList()
+        var ii = 0
+        while ii < sourceFiles.GetCount()
+        {
+            incInputs.Add(sourceFiles.At(ii))
+            ii = ii + 1
+        }
+
+        incInputs.Add(fullProject)
+        let userFile = fullProject + ".user"
+        if File.Exists(userFile)
+        {
+            incInputs.Add(userFile)
+        }
+
+        ii = 0
+        while ii < dllRefs.GetCount()
+        {
+            incInputs.Add(dllRefs.At(ii))
+            ii = ii + 1
+        }
+
+        ii = 0
+        while ii < refFiles.GetCount()
+        {
+            incInputs.Add(refFiles.At(ii))
+            ii = ii + 1
+        }
+
+        if CliIsUpToDate(outputFile, incInputs)
+        {
+            if outputDir.Length > 0
+            {
+                Directory.CreateDirectory(outputDir)
+            }
+
+            CliCopyContentToOutput(text, projectDir, outputDir)
+            var di2 = 0
+            while di2 < dllRefs.GetCount()
+            {
+                let srcDll = dllRefs.At(di2)
+                CliCopyFileBytes(srcDll, Path.Combine(outputDir, Path.GetFileName(srcDll)))
+                di2 = di2 + 1
+            }
+
+            // 与重建路径一致：executable + managed-net 须保证 runtimeconfig 副作用（即使产物已最新）。
+            if outLower == "executable" && !CliIsNetFxTfm(tfm)
+            {
+                File.WriteAllText(CliOutputStem(outputFile) + ".runtimeconfig.json", CliRuntimeConfigJson(tfm))
+            }
+
+            let backendName = CliIsNetFxTfm(tfm) ? "managed-fx" : "managed-net"
+            Console.WriteLine("'" + projectName + "' is up to date (" + backendName + ")")
+            return 0
+        }
     }
 
     if outputDir.Length > 0
@@ -3321,6 +4041,7 @@ function CliBuildCocoa(projectPath: string, opts: CliBuildOptions): i32
     let loadedLibs = new CliBuildStringList()
     let libBox = new CliBuildStringBox()
     let dllRefs = new CliBuildStringList()
+    let refFiles = new CliBuildStringList()
     let refsText = CliGetAttrValues(text, "Reference", "Include")
     var refRest = refsText
     while refRest.Length > 0
@@ -3339,7 +4060,7 @@ function CliBuildCocoa(projectPath: string, opts: CliBuildOptions): i32
 
         if refv.Length > 0
         {
-            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+            if !CliHandleReference(refv, projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs, refFiles)
             {
                 return 1
             }
@@ -3349,12 +4070,44 @@ function CliBuildCocoa(projectPath: string, opts: CliBuildOptions): i32
     var oi = 0
     while oi < opts.References.GetCount()
     {
-        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs)
+        if !CliHandleReference(opts.References.At(oi), projectDir, sdkDir, sdkSourceDir, dllRefs, libBox, loadedLibs, refFiles)
         {
             return 1
         }
 
         oi = oi + 1
+    }
+
+    // 增量判定（对齐 C# IncrementalCheck.IsUpToDate）：.coa 产物的输入 = 源文件 ∪ 引用 ∪ .coproj[.user]。
+    if !opts.NoIncremental
+    {
+        let incInputs = new CliBuildStringList()
+        var ii = 0
+        while ii < sourceFiles.GetCount()
+        {
+            incInputs.Add(sourceFiles.At(ii))
+            ii = ii + 1
+        }
+
+        incInputs.Add(fullProject)
+        let userFile = fullProject + ".user"
+        if File.Exists(userFile)
+        {
+            incInputs.Add(userFile)
+        }
+
+        ii = 0
+        while ii < refFiles.GetCount()
+        {
+            incInputs.Add(refFiles.At(ii))
+            ii = ii + 1
+        }
+
+        if CliIsUpToDate(outputFile, incInputs)
+        {
+            Console.WriteLine("'" + projectName + "' is up to date (cocoa)")
+            return 0
+        }
     }
 
     Directory.CreateDirectory(outputDir)

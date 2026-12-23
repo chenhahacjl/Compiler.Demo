@@ -35,6 +35,8 @@ namespace Cocoa.CodeAnalysis.Symbols
         FileWriteAllText,
         FileReadAllBytes,
         FileWriteAllBytes,
+        /// <summary>文件上次写入时间（UTC，100ns tick 数，i64）：`File.GetLastWriteTimeUtcTicks(path)` → `File.GetLastWriteTimeUtc(path).Ticks`。</summary>
+        FileGetLastWriteTimeUtcTicks,
         FileOpen,
         FileSize,
         FileSeek,

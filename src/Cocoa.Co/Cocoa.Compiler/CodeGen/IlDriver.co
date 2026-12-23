@@ -1852,7 +1852,22 @@ namespace Cocoa.CodeGen
 
             // ---- 元数据计划 ----
             // AssemblyRef：System.Private.CoreLib（行 1）+ [System.Console（行 2，Console 成员用）]
-            var asmRefCount = hasConsole ? 2 : 1
+            //           + [System.Diagnostics.Process（行 3，run 启动进程用）]
+            // Process/ProcessStartInfo 位于 System.Diagnostics.Process.dll（非 CoreLib）；
+            // 其 TypeRef 必须指向该 AssemblyRef，否则 CLR 加载类型抛 TypeLoadException。
+            var hasProcessRef = false
+            var hpr = 0
+            while hpr < dynTypeCount
+            {
+                if dynTypeNs[hpr] == "System.Diagnostics" && (dynTypeNames[hpr] == "Process" || dynTypeNames[hpr] == "ProcessStartInfo")
+                {
+                    hasProcessRef = true
+                }
+
+                hpr = hpr + 1
+            }
+
+            var asmRefCount = (hasConsole ? 2 : 1) + (hasProcessRef ? 1 : 0)
             var asmRefNames = new string[asmRefCount]
             var asmRefMajor = new i32[asmRefCount]
             var asmRefMinor = new i32[asmRefCount]
@@ -1879,6 +1894,18 @@ namespace Cocoa.CodeGen
                 asmRefFlags[1] = 0
                 asmRefPk[1] = "7cec85d7bea7798e"
                 asmRefCulture[1] = ""
+            }
+            if hasProcessRef
+            {
+                let prow = hasConsole ? 2 : 1
+                asmRefNames[prow] = "System.Diagnostics.Process"
+                asmRefMajor[prow] = 9
+                asmRefMinor[prow] = 0
+                asmRefBuild[prow] = 0
+                asmRefRev[prow] = 0
+                asmRefFlags[prow] = 0
+                asmRefPk[prow] = "7cec85d7bea7798e"
+                asmRefCulture[prow] = ""
             }
 
             // TypeRef：System.Object（1）+ DebuggableAttribute（2）+ [Console（3）] + [String] + [Int32]
@@ -2020,11 +2047,22 @@ namespace Cocoa.CodeGen
             }
 
             // ---- B2：延迟请求的 BCL 类型 TypeRef（追加在额外元素之后）----
+            // Process/ProcessStartInfo → System.Diagnostics.Process AssemblyRef（行 2 或 3），其余 → CoreLib（行 1）。
+            let procScope = hasProcessRef ? (hasConsole ? 3 : 2) : 1
             var dte = 0
             while dte < dynTypeCount
             {
                 let drow = dynTypeBase + dte
-                typeRefScope[drow] = 1
+                if hasProcessRef && dynTypeNs[dte] == "System.Diagnostics" &&
+                    (dynTypeNames[dte] == "Process" || dynTypeNames[dte] == "ProcessStartInfo")
+                {
+                    typeRefScope[drow] = procScope
+                }
+                else
+                {
+                    typeRefScope[drow] = 1
+                }
+
                 typeRefNs[drow] = dynTypeNs[dte]
                 typeRefName[drow] = dynTypeNames[dte]
                 dte = dte + 1
@@ -3146,6 +3184,7 @@ namespace Cocoa.CodeGen
                 let facadeCi = FacadeClassIndexByName(binder, targetName)
                 if facadeCi >= 0 && !(targetName == "Console" && (methodName == "WriteLine" || methodName == "Write")) &&
                     !(targetName == "File" && (methodName == "ReadAllText" || methodName == "ReadAllBytes" || methodName == "WriteAllText" || methodName == "WriteAllBytes")) &&
+                    !(targetName == "File" && methodName == "GetLastWriteTimeUtcTicks") &&
                     !(targetName == "Convert" && methodName == "FromHexString") &&
                     !(targetName == "Char" && (methodName == "IsLetter" || methodName == "IsDigit" || methodName == "IsLetterOrDigit")) &&
                     methodName != "UtcNowTicks" && methodName != "LocalNowTicks"
@@ -3314,6 +3353,39 @@ namespace Cocoa.CodeGen
                     EnsureBcl(bclKeys, bclTokens, bclParents, bclSigs, bclNames, bclCount,
                         "File.Exists", 11, "Exists",
                         MetadataEncode.EncodeMethodSignatureHex("bool", fe, 1, true))
+                }
+                else if targetName == "File" && methodName == "GetLastWriteTimeUtcTicks"
+                {
+                    // 文件时间戳原语（SDK File.GetLastWriteTimeUtcTicks）→ File.GetLastWriteTimeUtc + DateTime.get_Ticks。
+                    // 与时钟原语（UtcNowTicks）同构：值类型 DateTime 需临时局部 + ldloca + get_Ticks。
+                    // 返回类型 System.DateTime 为 BCL 值类型 → 必须走 RequestBcl 延迟解析（ReqTypeDesc），
+                    // 不可用 EnsureBcl 急切编码（EncodeTypeHex 无法解析名字形式 class:System.DateTime）。
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "File.GetLastWriteTimeUtc", "System.IO", "File", false, "GetLastWriteTimeUtc", "class:System.DateTime", "string", true)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "DateTime.get_Ticks0", "System", "DateTime", true, "get_Ticks", "i64", "", false)
+                }
+                else if targetName == "ProcessSyscall" && methodName == "LaunchProcess"
+                {
+                    // 进程启动原语（SDK ProcessSyscall.LaunchProcess）→ ProcessStartInfo 构造 + 三 setter →
+                    // Process.Start → WaitForExit → get_ExitCode（对齐 Cs BuiltinKind.LaunchProcess）。
+                    // 不调用 Dispose：退出码须保留到返回，Dispose 在 get_ExitCode 后收到错误接收者（栈顶 i32）
+                    // → 访问违例；在 get_ExitCode 前 → ObjectDisposedException。Process 由 GC 终结释放句柄。
+                    // 实参就地线性压栈，发射端与收集端共用同一批 key。
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "ProcessStartInfo..ctor", "System.Diagnostics", "ProcessStartInfo", false, ".ctor", "void", "string", false)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "ProcessStartInfo.set_Arguments", "System.Diagnostics", "ProcessStartInfo", false, "set_Arguments", "void", "string", false)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "ProcessStartInfo.set_WorkingDirectory", "System.Diagnostics", "ProcessStartInfo", false, "set_WorkingDirectory", "void", "string", false)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "ProcessStartInfo.set_UseShellExecute", "System.Diagnostics", "ProcessStartInfo", false, "set_UseShellExecute", "void", "bool", false)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Process.Start", "System.Diagnostics", "Process", false, "Start", "class:System.Diagnostics.Process", "class:System.Diagnostics.ProcessStartInfo", true)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Process.WaitForExit", "System.Diagnostics", "Process", false, "WaitForExit", "void", "", false)
+                    RequestBcl(reqKeys, reqTypeNs, reqTypeNames, reqTypeValueType, reqMemberNames, reqRetTypes, reqParamTypes, reqStatic, reqCount,
+                        "Process.get_ExitCode", "System.Diagnostics", "Process", false, "get_ExitCode", "i32", "", false)
                 }
                 else if targetName == "File" && methodName == "Delete"
                 {

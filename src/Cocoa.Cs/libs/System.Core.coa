@@ -173,7 +173,7 @@
       (prop Parent System.IO.DirectoryInfo true false public false)
       (prop Exists @bool true false public false)
     )
-    (cls System.IO.File public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.File base:- methods:7 ReadAllText[-@string] WriteAllText[-@string,-@string] Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
+    (cls System.IO.File public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.File base:- methods:8 ReadAllText[-@string] WriteAllText[-@string,-@string] Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] GetLastWriteTimeUtcTicks[-@string] fields:0 events:0 props:0)
     (cls System.IO.FileInfo public iface:false ifaces:0 struct:false abs:false bclTarget:System.IO.FileInfo base:- methods:0 fields:1
       (fld _path @string private false false) events:0 props:5
       (prop Name @string true false public false)
@@ -415,7 +415,7 @@
     (cls System.Syscall.ClockSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:2 UtcNowTicks LocalNowTicks fields:0 events:0 props:0)
     (cls System.Syscall.ConsoleSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:8 WriteLine[-@object] Write[-@object] ReadLine ReadKey[-@bool] Sleep[-@i32] TickCount Exit[-@i32] Beep[-@i32,-@i32] fields:0 events:0 props:0)
     (cls System.Syscall.EnvironmentSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 GetEnvironmentVariable[-@string] GetCurrentDirectory SetCurrentDirectory[-@string] GetExecutablePath fields:0 events:0 props:0)
-    (cls System.Syscall.FileSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:5 Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] fields:0 events:0 props:0)
+    (cls System.Syscall.FileSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:6 Exists[-@string] Copy[-@string,-@string] Delete[-@string] ReadAllBytes[-@string] WriteAllBytes[-@string,-@u8[]] GetLastWriteTimeUtcTicks[-@string] fields:0 events:0 props:0)
     (cls System.Syscall.IOSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:10 FileOpen[-@string,-System.IO.FileMode,-System.IO.FileAccess,-System.IO.FileShare] FileSize[-@i64] FileSeek[-@i64,-@i64,-@i32] FileTell[-@i64] FileRead[-@i64,-@u8[],-@i32,-@i32] FileWrite[-@i64,-@u8[],-@i32,-@i32] FileClose[-@i64] DirectoryExists[-@string] CreateDirectory[-@string] DeleteDirectory[-@string] fields:0 events:0 props:0)
     (cls System.Syscall.MathSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:4 Random[-@i32] Sqrt[-@f64] DoubleToString[-@f64] Sha256Hash[-@u8[]] fields:0 events:0 props:0)
     (cls System.Syscall.ProcessSyscall internal iface:false ifaces:0 struct:false abs:false bclTarget:- base:- methods:1 LaunchProcess[-@string,-@string,-@string] fields:0 events:0 props:0)
@@ -1648,6 +1648,9 @@
       (par System.Core!System.IO.File.WriteAllBytes[-@string,-@u8[]]/path path @string 0 - -)
       (par System.Core!System.IO.File.WriteAllBytes[-@string,-@u8[]]/data data @u8[] 1 - -)
     )
+    (fn System.Core!System.IO.File.GetLastWriteTimeUtcTicks[-@string] name:GetLastWriteTimeUtcTicks tps:0 ret:@i64 ns:- owner:System.IO.File extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.IO.File.GetLastWriteTimeUtcTicks[-@string]/path path @string 0 - -)
+    )
     (fn System.Core!System.IO.FileInfo.FileInfo[-@string] name:FileInfo tps:0 ret:@void ns:- owner:System.IO.FileInfo extern:false dll:- cc:winapi builtin:- entry:- charset:- attrs:- static:false ctor:true acc:false virt:false abs:false ovr:false seal:false params:1
       (par System.Core!System.IO.FileInfo.FileInfo[-@string]/path path @string 0 - -)
     )
@@ -2168,6 +2171,9 @@
     (fn System.Core!System.Syscall.FileSyscall.WriteAllBytes[-@string,-@u8[]] name:WriteAllBytes tps:0 ret:@void ns:- owner:System.Syscall.FileSyscall extern:false dll:- cc:winapi builtin:FileWriteAllBytes entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:2
       (par System.Core!System.Syscall.FileSyscall.WriteAllBytes[-@string,-@u8[]]/path path @string 0 - -)
       (par System.Core!System.Syscall.FileSyscall.WriteAllBytes[-@string,-@u8[]]/data data @u8[] 1 - -)
+    )
+    (fn System.Core!System.Syscall.FileSyscall.GetLastWriteTimeUtcTicks[-@string] name:GetLastWriteTimeUtcTicks tps:0 ret:@i64 ns:- owner:System.Syscall.FileSyscall extern:false dll:- cc:winapi builtin:FileGetLastWriteTimeUtcTicks entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:1
+      (par System.Core!System.Syscall.FileSyscall.GetLastWriteTimeUtcTicks[-@string]/path path @string 0 - -)
     )
     (fn System.Core!System.Syscall.IOSyscall.FileOpen[-@string,-System.IO.FileMode,-System.IO.FileAccess,-System.IO.FileShare] name:FileOpen tps:0 ret:@i64 ns:- owner:System.Syscall.IOSyscall extern:false dll:- cc:winapi builtin:FileOpen entry:- charset:- attrs:- static:true ctor:false acc:false virt:false abs:false ovr:false seal:false params:4
       (par System.Core!System.Syscall.IOSyscall.FileOpen[-@string,-System.IO.FileMode,-System.IO.FileAccess,-System.IO.FileShare]/path path @string 0 - -)
@@ -13819,6 +13825,16 @@
         )
       )
     )
+    (body System.Core!System.IO.File.GetLastWriteTimeUtcTicks[-@string]
+      (block 1
+        (return
+          (membercall @i64 GetLastWriteTimeUtcTicks System.Core!System.Syscall.FileSyscall.GetLastWriteTimeUtcTicks[-@string] 1
+            (statictype System.Syscall.FileSyscall)
+            (var System.Core!System.IO.File.GetLastWriteTimeUtcTicks[-@string]/path)
+          )
+        )
+      )
+    )
     (body System.Core!System.IO.FileInfo.FileInfo[-@string]
       (block 1
         (exprstmt
@@ -22894,6 +22910,7 @@
     (doc M:System.DateTime.ToUniversalTime <summary>把本地值转换为\sUTC（按当前本地偏移）。</summary>)
     (doc M:System.DateTime.Today <summary>今天（本地时间\s00:00:00）。</summary>)
     (doc M:System.DateTime.UtcNow <summary>\n当前\sUTC\s时间（等价\sBCL\s`DateTime.UtcNow`）。Cocoa\s暂不支持静态属性，\n故以静态函数形式提供：`DateTime.UtcNow\(\)`；时钟由\s`ClockSyscall.UtcNowTicks\(\)`\s提供。\n</summary>)
+    (doc M:System.IO.File.GetLastWriteTimeUtcTicks\(System.String\) <summary>文件上次写入时间（UTC\stick\s数，i64）。增量构建新鲜度判定用（对齐\sBCL\sFile.GetLastWriteTimeUtc\(\).Ticks）。</summary>)
     (doc M:System.Int32.CompareTo\(System.Int32,System.Int32\) <summary>Compares\sthis\sinteger\sto\sanother\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>A\svalue\sindicating\sthe\srelative\sorder\s\(-1,\s0,\sor\s1\).</returns>)
     (doc M:System.Int32.Equals\(System.Int32,System.Int32\) <summary>Determines\swhether\sthis\sinteger\sequals\sthe\sspecified\sinteger.</summary>\n<param\sname="value">The\sinteger\sto\scompare\sto.</param>\n<returns>true\sif\svalue\sequals\sthis\sinteger;\sotherwise,\sfalse.</returns>)
     (doc M:System.Int32.GetHashCode\(System.Int32\) <summary>Returns\sthe\shash\scode\sfor\sthis\sinteger.</summary>\n<returns>A\s32-bit\ssigned\sinteger\shash\scode.</returns>)
@@ -22947,6 +22964,7 @@
     (doc M:System.String.TrimStart\(System.String,System.Char\) <summary>Removes\sall\sleading\soccurrences\sof\sthe\sspecified\scharacter.</summary>\n<param\sname="c">The\scharacter\sto\sremove.</param>\n<returns>The\strimmed\sstring.</returns>)
     (doc M:System.Syscall.ClockSyscall.LocalNowTicks <summary>本地当前时间，表示为自\s0001-01-01\s00:00:00\s起的\s100ns\stick\s数（与\s.NET\sDateTime.Ticks\s同基准）。</summary>)
     (doc M:System.Syscall.ClockSyscall.UtcNowTicks <summary>UTC\s当前时间，表示为自\s0001-01-01\s00:00:00\s起的\s100ns\stick\s数（与\s.NET\sDateTime.Ticks\s同基准）。</summary>)
+    (doc M:System.Syscall.FileSyscall.GetLastWriteTimeUtcTicks\(System.String\) <summary>文件上次写入时间（UTC，自\s0001-01-01\s起的\s100ns\stick\s数，与\s.NET\sDateTime.Ticks\s同基准）。</summary>)
     (doc P:System.Collections.Generic.Dictionary.Keys <summary>键快照（按插入序，长度=Count）。</summary>)
     (doc P:System.Collections.Generic.Dictionary.Values <summary>值快照（按插入序，长度=Count）。</summary>)
     (doc P:System.Collections.Generic.DictionaryEnumerator.Current <summary>当前键值对（只读，每次构造新对）。</summary>)
@@ -22972,4 +22990,4 @@
     (doc T:System.String <summary>Represents\sa\ssequence\sof\scharacters.\sProvides\sstring\smanipulation\smethods.</summary>)
   )
 )
-(checksum sha256:80c6858e78ea34f85989f9a50567cba9603db9a16111829b08266952c192176e)
+(checksum sha256:56dd03c0e0d31fcfc2ea6f4cdbffd43934e1eebfb8a6e7d38dc325a0578a202c)

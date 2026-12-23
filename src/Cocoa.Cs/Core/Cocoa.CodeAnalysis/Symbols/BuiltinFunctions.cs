@@ -33,6 +33,7 @@ namespace Cocoa.CodeAnalysis.Symbols
             new BuiltinSpec(BuiltinKind.FileWriteAllText, "WriteAllText", TypeSymbol.Void, new[] { ("path", TypeSymbol.String), ("text", TypeSymbol.String) }),
             new BuiltinSpec(BuiltinKind.FileReadAllBytes, "ReadAllBytes", TypeSymbol.ArrayOf(TypeSymbol.UInt8), new[] { ("path", TypeSymbol.String) }),
             new BuiltinSpec(BuiltinKind.FileWriteAllBytes, "WriteAllBytes", TypeSymbol.Void, new[] { ("path", TypeSymbol.String), ("data", TypeSymbol.ArrayOf(TypeSymbol.UInt8)) }),
+            new BuiltinSpec(BuiltinKind.FileGetLastWriteTimeUtcTicks, "GetLastWriteTimeUtcTicks", TypeSymbol.Int64, new[] { ("path", TypeSymbol.String) }),
             new BuiltinSpec(BuiltinKind.FileOpen, "FileOpen", TypeSymbol.Int64, new[] { ("path", TypeSymbol.String), ("mode", TypeSymbol.Int32) }),
             new BuiltinSpec(BuiltinKind.FileSize, "FileSize", TypeSymbol.Int64, new[] { ("h", TypeSymbol.Int64) }),
             new BuiltinSpec(BuiltinKind.FileSeek, "FileSeek", TypeSymbol.Void, new[] { ("h", TypeSymbol.Int64), ("offset", TypeSymbol.Int64), ("origin", TypeSymbol.Int32) }),
@@ -142,6 +143,11 @@ namespace Cocoa.CodeAnalysis.Symbols
         public static readonly FunctionSymbol FileWriteAllText = Create(BuiltinKind.FileWriteAllText);
         public static readonly FunctionSymbol FileReadAllBytes = Create(BuiltinKind.FileReadAllBytes);
         public static readonly FunctionSymbol FileWriteAllBytes = Create(BuiltinKind.FileWriteAllBytes);
+        /// <summary>
+        /// 文件上次写入时间（UTC tick 数，i64）：`i64 GetLastWriteTimeUtcTicks(path)` → `File.GetLastWriteTimeUtc(path).Ticks`。
+        /// 增量构建新鲜度判定（IncrementalCheck 时间戳模型）用。
+        /// </summary>
+        public static readonly FunctionSymbol FileGetLastWriteTimeUtcTicks = Create(BuiltinKind.FileGetLastWriteTimeUtcTicks);
         public static readonly FunctionSymbol FileOpenFn = Create(BuiltinKind.FileOpen);
         public static readonly FunctionSymbol FileSizeFn = Create(BuiltinKind.FileSize);
         public static readonly FunctionSymbol FileSeekFn = Create(BuiltinKind.FileSeek);
@@ -202,6 +208,7 @@ namespace Cocoa.CodeAnalysis.Symbols
                 BuiltinKind.FileWriteAllText => FileWriteAllText,
                 BuiltinKind.FileReadAllBytes => FileReadAllBytes,
                 BuiltinKind.FileWriteAllBytes => FileWriteAllBytes,
+                BuiltinKind.FileGetLastWriteTimeUtcTicks => FileGetLastWriteTimeUtcTicks,
                 BuiltinKind.FileOpen => FileOpenFn,
                 BuiltinKind.FileSize => FileSizeFn,
                 BuiltinKind.FileSeek => FileSeekFn,

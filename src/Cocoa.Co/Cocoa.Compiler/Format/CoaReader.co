@@ -22,20 +22,17 @@ namespace Cocoa.CoaFormat
                 {
                     if sb.Length > 0
                     {
-                        _tokens[_pos] = sb
-                        _pos = _pos + 1
+                        PushToken(sb)
                         sb = ""
                     }
 
-                    _tokens[_pos] = string(c)
-                    _pos = _pos + 1
+                    PushToken(string(c))
                 }
                 else if c == ' ' || c == '\n' || c == '\r' || c == '\t'
                 {
                     if sb.Length > 0
                     {
-                        _tokens[_pos] = sb
-                        _pos = _pos + 1
+                        PushToken(sb)
                         sb = ""
                     }
                 }
@@ -60,9 +57,30 @@ namespace Cocoa.CoaFormat
 
             if sb.Length > 0
             {
-                _tokens[_pos] = sb
-                _pos = _pos + 1
+                PushToken(sb)
             }
+        }
+
+        /// <summary>压入一个 token，必要时扩容 token 数组。
+        /// 初始 1024 上限对大 `.coa`（如 System.Core 逾万 token）不够，
+        /// 满后直接越界抛 IndexOutOfRangeException（`inspect`/`dump` 崩溃）。</summary>
+        private function PushToken(t: string): void
+        {
+            if _pos >= _tokens.Length
+            {
+                let bigger = new string[_tokens.Length * 2]
+                var k = 0
+                while k < _pos
+                {
+                    bigger[k] = _tokens[k]
+                    k = k + 1
+                }
+
+                _tokens = bigger
+            }
+
+            _tokens[_pos] = t
+            _pos = _pos + 1
         }
 
         public static function CanonicalDump(text: string): string

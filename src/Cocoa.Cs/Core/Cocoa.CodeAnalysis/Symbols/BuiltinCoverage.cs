@@ -44,6 +44,7 @@ namespace Cocoa.CodeAnalysis.Symbols
             new(BuiltinKind.FileWrite, BuiltinBackend.All, null),
             new(BuiltinKind.FileClose, BuiltinBackend.All, null),
             new(BuiltinKind.FileWriteAllBytes, BuiltinBackend.All, null),
+            new(BuiltinKind.FileGetLastWriteTimeUtcTicks, BuiltinBackend.Il, "native 无 GetLastWriteTimeUtc 时钟原语；Evaluator 未接文件时间戳（仅自举 CLI 增量构建用）"),
             new(BuiltinKind.FileExists, BuiltinBackend.All, null),
             new(BuiltinKind.FileDelete, BuiltinBackend.All, null),
             new(BuiltinKind.FileCopy, BuiltinBackend.All, null),

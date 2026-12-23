@@ -604,6 +604,158 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var notCoaRes = RunCli(cliDll, work, "inspect", notCoa);
             Assert.Equal(1, notCoaRes.ExitCode);
             Assert.Contains("is not a .coa assembly", notCoaRes.StdOut);
+
+            // P1 slice-6: timestamp incremental cache (build up-to-date / rebuild / --no-incremental / touch / delete).
+            var incDir = Path.Combine(work, "incproj");
+            Directory.CreateDirectory(incDir);
+            File.WriteAllText(Path.Combine(incDir, "main.co"),
+                "using System\nfunction Main(): i32\n{\n    let a = 1 + 1\n    Console.WriteLine(\"inc=\" + a.ToString())\n    return 0\n}\n");
+            var incProj = Path.Combine(incDir, "incproj.coproj");
+            File.WriteAllText(incProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>incproj</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n</Project>\n");
+            var incExe = Path.Combine(incDir, "bin", "Debug", "managed", "net9.0", "incproj.exe");
+            // 首次构建 → 产物出现。
+            var incFirst = RunCli(cliDll, work, "build", incProj);
+            Assert.True(incFirst.ExitCode == 0, "inc first build failed: " + incFirst.StdOut + incFirst.StdErr);
+            Assert.True(File.Exists(incExe), "inc first build missing output: " + incFirst.StdOut);
+            var incMtime0 = File.GetLastWriteTimeUtc(incExe);
+            // 无改动再构建 → "is up to date" 且产物时间戳不变。
+            var incNoop = RunCli(cliDll, work, "build", incProj);
+            Assert.Equal(0, incNoop.ExitCode);
+            Assert.Contains("is up to date", incNoop.StdOut);
+            Assert.Equal(incMtime0, File.GetLastWriteTimeUtc(incExe));
+            // 触摸源文件 → 重编（时间戳前进）。
+            File.WriteAllText(Path.Combine(incDir, "main.co"),
+                "using System\nfunction Main(): i32\n{\n    let a = 2 + 2\n    Console.WriteLine(\"inc=\" + a.ToString())\n    return 0\n}\n");
+            var incRebuild = RunCli(cliDll, work, "build", incProj);
+            Assert.Equal(0, incRebuild.ExitCode);
+            Assert.DoesNotContain("is up to date", incRebuild.StdOut);
+            Assert.Contains(incExe, incRebuild.StdOut.Trim());
+            Assert.True(File.GetLastWriteTimeUtc(incExe) > incMtime0, "inc rebuild did not advance output mtime");
+            // --no-incremental 强制重编（即使产物最新）。
+            var incNoInc = RunCli(cliDll, work, "build", incProj, "--no-incremental");
+            Assert.Equal(0, incNoInc.ExitCode);
+            Assert.DoesNotContain("is up to date", incNoInc.StdOut);
+            // 删除产物 → 重编。
+            File.Delete(incExe);
+            var incDeleted = RunCli(cliDll, work, "build", incProj);
+            Assert.Equal(0, incDeleted.ExitCode);
+            Assert.True(File.Exists(incExe), "inc delete did not rebuild output");
+            Assert.DoesNotContain("is up to date", incDeleted.StdOut);
+            // 缺失输入（源被删）→ 不短路（重编路径；无源文件则报错而非 up-to-date）。
+            var incSrc = Path.Combine(incDir, "main.co");
+            var incSrcBak = Path.Combine(work, "inc-main-bak.co");
+            File.Move(incSrc, incSrcBak);
+            var incMissingInput = RunCli(cliDll, work, "build", incProj);
+            Assert.Equal(1, incMissingInput.ExitCode);
+            Assert.DoesNotContain("is up to date", incMissingInput.StdOut);
+            File.Move(incSrcBak, incSrc);
+            // 无改动再构建 → 回到 up to date。
+            Assert.Contains("is up to date", RunCli(cliDll, work, "build", incProj).StdOut);
+            // 运行产物（net9 runtimeconfig 保证 dotnet 启动）。
+            var incRun = RunDotnet(work, incExe);
+            Assert.Equal(0, incRun.ExitCode);
+            Assert.Contains("inc=4", incRun.StdOut);
+
+            // P1 slice-6: dump（.coa 可读大纲）happy + error branches。
+            var dumpBuild = RunCli(cliDll, work, "build", inspectProj);
+            Assert.True(dumpBuild.ExitCode == 0, "dump build failed: " + dumpBuild.StdOut + dumpBuild.StdErr);
+            var dumpRes = RunCli(cliDll, work, "dump", inspectCoa);
+            Assert.Equal(0, dumpRes.ExitCode);
+            Assert.Contains("// cocoa dump", dumpRes.StdOut);
+            Assert.Contains("requires  : any", dumpRes.StdOut);
+            Assert.Contains("namespaces: ", dumpRes.StdOut);
+            Assert.Contains("== functions ==", dumpRes.StdOut);
+            Assert.Contains("== bodies ==", dumpRes.StdOut);
+            Assert.Contains("body block(s)", dumpRes.StdOut);
+            var dumpHelp = RunCli(cliDll, work, "dump", "--help");
+            Assert.Equal(0, dumpHelp.ExitCode);
+            Assert.Contains("usage: cocoa dump <file.coa>", dumpHelp.StdOut);
+            var dumpNoArg = RunCli(cliDll, work, "dump");
+            Assert.Equal(1, dumpNoArg.ExitCode);
+            Assert.Contains("need a .coa file", dumpNoArg.StdOut);
+            var dumpMissing = RunCli(cliDll, work, "dump", "NoSuch.coa");
+            Assert.Equal(1, dumpMissing.ExitCode);
+            Assert.Contains("doesn't exist", dumpMissing.StdOut);
+            var dumpNotCoa = RunCli(cliDll, work, "dump", notCoa);
+            Assert.Equal(1, dumpNotCoa.ExitCode);
+            Assert.Contains("is not a .coa assembly", dumpNotCoa.StdOut);
+            var dumpUnknown = RunCli(cliDll, work, "dump", "--bogus");
+            Assert.Equal(1, dumpUnknown.ExitCode);
+            Assert.Contains("unknown option", dumpUnknown.StdOut);
+            var dumpMulti = RunCli(cliDll, work, "dump", inspectCoa, notCoa);
+            Assert.Equal(1, dumpMulti.ExitCode);
+            Assert.Contains("need exactly one .coa file", dumpMulti.StdOut);
+            // 大 `.coa`（System.Core 逾万 token）不再越界：历史 `CoaReader.Tokenize` 固定 1024 上限
+            // 对 `System.Core.coa` 抛 IndexOutOfRangeException。此回归用仓库 fixture 实跑 dump。
+            var bigCoa = Path.Combine(root!, "src", "Cocoa.Cs", "libs", "System.Core.coa");
+            var dumpBig = RunCli(cliDll, work, "dump", bigCoa);
+            Assert.Equal(0, dumpBig.ExitCode);
+            Assert.Contains("// cocoa dump", dumpBig.StdOut);
+            Assert.Contains("requires  : any", dumpBig.StdOut);
+            Assert.Contains("== classes ==", dumpBig.StdOut);
+            Assert.Contains("== functions ==", dumpBig.StdOut);
+            Assert.True(dumpBig.StdOut.Length > 2000, "big dump too short: " + dumpBig.StdOut.Length);
+
+            // P1 slice-6: run 项目模式（build-then-launch）+ 脚本模式 + 错误分支。
+            var runHelp = RunCli(cliDll, work, "run", "--help");
+            Assert.Equal(0, runHelp.ExitCode);
+            Assert.Contains("usage: cocoa run", runHelp.StdOut);
+            Assert.Contains("run <file.co>", runHelp.StdOut);
+
+            var runProjDir = Path.Combine(work, "runproj");
+            Directory.CreateDirectory(runProjDir);
+            File.WriteAllText(Path.Combine(runProjDir, "main.co"),
+                "using System\nfunction Main(args: string[]): i32\n{\n" +
+                "    Console.WriteLine(\"args0=\" + args[0])\n" +
+                "    if args.Length > 1 { Console.WriteLine(\"args1=\" + args[1]) }\n" +
+                "    Console.WriteLine(\"runproj-ok\")\n" +
+                "    return 7\n}\n");
+            var runProj = Path.Combine(runProjDir, "runproj.coproj");
+            File.WriteAllText(runProj,
+                "<Project Version=\"1\">\n  <PropertyGroup Label=\"Assembly\">\n    <AssemblyName>runproj</AssemblyName>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Target\">\n    <TargetFramework>net9.0</TargetFramework>\n  </PropertyGroup>\n" +
+                "  <PropertyGroup Label=\"Output\">\n    <OutputType>Executable</OutputType>\n  </PropertyGroup>\n" +
+                "  <ItemGroup>\n    <Source Include=\"*.co\" />\n  </ItemGroup>\n</Project>\n");
+            // 项目模式：-p + 参数（`--` 之后），子进程退出码透传。
+            var runProjRes = RunCli(cliDll, runProjDir, "run", "-p", runProj, "--", "alpha", "beta");
+            Assert.Equal(7, runProjRes.ExitCode);
+            Assert.Contains("args0=alpha", runProjRes.StdOut);
+            Assert.Contains("args1=beta", runProjRes.StdOut);
+            Assert.Contains("runproj-ok", runProjRes.StdOut);
+
+            // 默认目录解析：在项目目录直接 `run`（单 .coproj）。
+            var runDefault = RunCli(cliDll, runProjDir, "run", "--", "only");
+            Assert.Equal(7, runDefault.ExitCode);
+            Assert.Contains("args0=only", runDefault.StdOut);
+
+            // 脚本模式：run <file.co>（进程内解释器）。
+            var scriptCo = Path.Combine(work, "script.co");
+            File.WriteAllText(scriptCo, "using System\nfunction Main(): i32\n{\n    Console.WriteLine(\"script-ok\")\n    return 0\n}\n");
+            var runScript = RunCli(cliDll, work, "run", scriptCo);
+            Assert.Equal(0, runScript.ExitCode);
+            Assert.Contains("script-ok", runScript.StdOut);
+
+            // 错误分支：未知选项 / 缺失项目 / 非 .coproj|.cosln / 缺失项目文件。
+            var runUnknown = RunCli(cliDll, runProjDir, "run", "-z");
+            Assert.Equal(1, runUnknown.ExitCode);
+            Assert.Contains("unknown option", runUnknown.StdOut);
+            var runNoProj = RunCli(cliDll, work, "run");
+            Assert.Equal(1, runNoProj.ExitCode);
+            Assert.Contains("no project or solution file", runNoProj.StdOut);
+            var runBadExt = RunCli(cliDll, work, "run", "-p", Path.Combine(runProjDir, "main.co"));
+            Assert.Equal(1, runBadExt.ExitCode);
+            Assert.Contains("is not a .coproj or .cosln file", runBadExt.StdOut);
+            var runMissingProj = RunCli(cliDll, work, "run", "-p", "NoSuch.coproj");
+            Assert.Equal(1, runMissingProj.ExitCode);
+            Assert.Contains("doesn't exist", runMissingProj.StdOut);
+            // 幂等重跑：增量 up-to-date + 再次启动，退出码仍透传。
+            var runAgain = RunCli(cliDll, work, "run", "-p", Path.Combine(runProjDir, "runproj.coproj"), "--", "x");
+            Assert.Equal(7, runAgain.ExitCode);
+            Assert.Contains("args0=x", runAgain.StdOut);
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

@@ -8,5 +8,7 @@ namespace System.Syscall
         syscall function Delete(path: string): void
         syscall function ReadAllBytes(path: string): u8[]
         syscall function WriteAllBytes(path: string, data: u8[]): void
+        /// <summary>文件上次写入时间（UTC，自 0001-01-01 起的 100ns tick 数，与 .NET DateTime.Ticks 同基准）。</summary>
+        syscall function GetLastWriteTimeUtcTicks(path: string): i64
     }
 }

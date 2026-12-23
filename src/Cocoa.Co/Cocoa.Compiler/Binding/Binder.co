@@ -6186,6 +6186,7 @@ _localCount = 0
                 if tgtName == "File"
                 {
                     if m == "Exists" { return "bool" }
+                    if m == "GetLastWriteTimeUtcTicks" { return "i64" }
                 }
                 if tgtName == "Directory"
                 {
@@ -6197,6 +6198,10 @@ _localCount = 0
                 if tgtName == "Environment"
                 {
                     if m == "GetEnvironmentVariable" { return "string" }
+                }
+                if tgtName == "ProcessSyscall"
+                {
+                    if m == "LaunchProcess" { return "i32" }
                 }
                 if tgtName == "Path"
                 {

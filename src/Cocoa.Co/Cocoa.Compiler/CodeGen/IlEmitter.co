@@ -4495,6 +4495,110 @@ private field _pendingCount: i32
                         return
                     }
 
+                    // 文件时间戳原语（SDK File.GetLastWriteTimeUtcTicks）→ File.GetLastWriteTimeUtc() → 临时局部
+                    // → ldloca → get_Ticks()。值类型 DateTime 需托管指针，故经临时局部（对齐 UtcNowTicks 发射）。
+                    // 必须早于 facade 直链分支：facade 目标 System.IO.File 上并无同名 BCL 方法。
+                    if fullName == "File.GetLastWriteTimeUtcTicks"
+                    {
+                        let ftTok = BclToken("File.GetLastWriteTimeUtc")
+                        let ftTicksTok = BclToken("DateTime.get_Ticks0")
+                        if ftTok < 0 || ftTicksTok < 0
+                        {
+                            _error = "Unresolved bcl member: File.GetLastWriteTimeUtc/get_Ticks"
+                            return
+                        }
+
+                        var ftArgc = 0
+                        var fta = 4
+                        while fta < expr.ChildCount() - 1
+                        {
+                            if !expr.Child(fta).IsToken()
+                            {
+                                EmitExpression(expr.Child(fta))
+                                ftArgc = ftArgc + 1
+                            }
+
+                            fta = fta + 1
+                        }
+
+                        let ftSlot = AllocLocalTyped("$ft" + string(_vtTmpSeq), _dateTimeTypeDesc)
+                        _vtTmpSeq = _vtTmpSeq + 1
+                        let ftCallIdx = _assembler.EmitOperand("Call", 7, ftTok, -1)
+                        _assembler.SetCallDelta(ftCallIdx, 1 - ftArgc)
+                        _assembler.EmitOperand("Stloc", 12, ftSlot, -1)
+                        _assembler.EmitOperand("Ldloca", 12, ftSlot, -1)
+                        let ftTicksIdx = _assembler.EmitOperand("Call", 7, ftTicksTok, -1)
+                        _assembler.SetCallDelta(ftTicksIdx, 0)
+                        return
+                    }
+
+                    // 进程启动原语（SDK ProcessSyscall.LaunchProcess）→ ProcessStartInfo 构造 + 三 setter →
+                    // Process.Start → WaitForExit → get_ExitCode → Dispose，返回子进程退出码。
+                    // 实参须按本序列就地压栈（path 先入 PSI ctor），不可一次压满三实参（否则 ctor 会取到 workdir）。
+                    if fullName == "ProcessSyscall.LaunchProcess"
+                    {
+                        let psiCtor = BclToken("ProcessStartInfo..ctor")
+                        let psiArgs = BclToken("ProcessStartInfo.set_Arguments")
+                        let psiWorkdir = BclToken("ProcessStartInfo.set_WorkingDirectory")
+                        let psiShell = BclToken("ProcessStartInfo.set_UseShellExecute")
+                        let procStart = BclToken("Process.Start")
+                        let procWait = BclToken("Process.WaitForExit")
+                        let procExit = BclToken("Process.get_ExitCode")
+                        if psiCtor < 0 || psiArgs < 0 || psiWorkdir < 0 || psiShell < 0 ||
+                            procStart < 0 || procWait < 0 || procExit < 0
+                        {
+                            _error = "Unresolved bcl member: ProcessSyscall.LaunchProcess"
+                            return
+                        }
+
+                        // 收集实参 children（第 4 个起，非 token 者），逐个压栈供后续 dup+setter 消费。
+                        var la0 = expr.Child(4)
+                        var la1 = expr.Child(4)
+                        var la2 = expr.Child(4)
+                        var li = 4
+                        var ln = 0
+                        while li < expr.ChildCount() - 1
+                        {
+                            if !expr.Child(li).IsToken()
+                            {
+                                if ln == 0 { la0 = expr.Child(li) }
+                                else if ln == 1 { la1 = expr.Child(li) }
+                                else if ln == 2 { la2 = expr.Child(li) }
+                                ln = ln + 1
+                            }
+
+                            li = li + 1
+                        }
+
+                        EmitExpression(la0)
+                        let lc1 = _assembler.EmitOperand("Newobj", 7, psiCtor, -1)
+                        _assembler.SetCallDelta(lc1, 0)
+                        _assembler.EmitOperand("Dup", 0, 0, -1)
+                        EmitExpression(la1)
+                        let lc2 = _assembler.EmitOperand("Call", 7, psiArgs, -1)
+                        _assembler.SetCallDelta(lc2, -2)
+                        _assembler.EmitOperand("Dup", 0, 0, -1)
+                        EmitExpression(la2)
+                        let lc3 = _assembler.EmitOperand("Call", 7, psiWorkdir, -1)
+                        _assembler.SetCallDelta(lc3, -2)
+                        _assembler.EmitOperand("Dup", 0, 0, -1)
+                        _assembler.EmitOperand("Ldc_I4_0", 0, 0, -1)
+                        let lc4 = _assembler.EmitOperand("Call", 7, psiShell, -1)
+                        _assembler.SetCallDelta(lc4, -2)
+                        let lc5 = _assembler.EmitOperand("Call", 7, procStart, -1)
+                        _assembler.SetCallDelta(lc5, 0)
+                        _assembler.EmitOperand("Dup", 0, 0, -1)
+                        let lc6 = _assembler.EmitOperand("Call", 7, procWait, -1)
+                        _assembler.SetCallDelta(lc6, -1)
+                        // 子进程退出码为返回值：栈 = [Process] → get_ExitCode → [i32]。
+                        // 不再调用 Dispose：退出码必须保留到函数返回，Dispose 要么在 get_ExitCode 后收到
+                        // 错误的接收者（栈顶 i32）→ 访问违例，要么在 get_ExitCode 前调用 → ObjectDisposedException。
+                        // Process 是托管对象，由 GC 终结释放句柄（与 C# RunCommand 的 using 语义差异，文档注明）。
+                        let lc7 = _assembler.EmitOperand("Call", 7, procExit, -1)
+                        _assembler.SetCallDelta(lc7, 0)
+                        return
+                    }
+
                     // B3：facade 静态成员 → BCL 直链（收集端已按同一 key 登记）。
                     let facadeTarget = FacadeTargetOf(targetName)
                     if facadeTarget.Length > 0
