@@ -68,8 +68,8 @@ namespace Cocoa.CoaFormat
             var i = 0
             while i < text.Length
             {
-                // 用 substring 取单字符串而非 string[char]：本编译器 string(char) 语义为
-                // 十进制码串（非字符本身），string(string) 才是恒等，故 char 拼串必须走 substring。
+                // 保留 substring 取单字符串：string(char) 装箱修复后二者语义一致，
+                // 不改既有反转义实现以保持 .coa 读侧字节稳定。
                 let c = text.substring(i, 1)
                 if c != "\\"
                 {

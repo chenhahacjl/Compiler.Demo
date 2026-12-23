@@ -72,6 +72,29 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             _o.WriteLine("cli compile exit=" + pr2.ExitCode + " out=" + so2.Substring(0, Math.Min(120, so2.Length)).Replace("\n", "\\n") + " err=" + se2.Substring(0, Math.Min(200, se2.Length)).Replace("\n", "\\n"));
             Assert.True(File.Exists(outDll) && new FileInfo(outDll).Length > 100, "cli compile 未产出有效 out.dll");
 
+            // P1 slice-5: string(char(...))/string(bool expr)/string(s[i]) 装箱类型回归。
+            var convSrc = Path.Combine(work, "strconv.co");
+            File.WriteAllText(convSrc,
+                "using System\n" +
+                "function Main(): i32\n{\n" +
+                "    let s = \"xyz\"\n" +
+                "    Console.WriteLine(\"A=\" + string(char(65)))\n" +
+                "    Console.WriteLine(\"B=\" + string('B'))\n" +
+                "    Console.WriteLine(\"C=\" + string(s[0]))\n" +
+                "    Console.WriteLine(\"D=\" + string(1 == 1))\n" +
+                "    return 0\n}\n");
+            var convDll = Path.Combine(work, "strconv.dll");
+            var convRes = RunCli(cliDll, work, "compile", convSrc, convDll);
+            Assert.True(convRes.ExitCode == 0, "strconv compile failed: " + convRes.StdOut + convRes.StdErr);
+            File.WriteAllText(Path.Combine(work, "strconv.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var convRun = RunDotnet(work, convDll);
+            Assert.Equal(0, convRun.ExitCode);
+            Assert.Contains("A=A", convRun.StdOut);
+            Assert.Contains("B=B", convRun.StdOut);
+            Assert.Contains("C=x", convRun.StdOut);
+            Assert.Contains("D=True", convRun.StdOut);
+
             // 3) 彻底脱离 Cs 前端的 fixpoint：cli.dll（self-host 编译器）compile 全量语料 master.co
             //    → cli2.dll，验证 cli2 字节 == cli（自举闭环，无需任何 Cs 前端参与）
             var cli2Dll = Path.Combine(work, "cli2.dll");
@@ -336,6 +359,14 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             var cocoaOutText = File.ReadAllText(cocoaOutCoa);
             Assert.Contains("(source function\\sMain", cocoaOutText);
             Assert.Contains("(checksum sha256:", cocoaOutText);
+            var checksumMarker = "(checksum sha256:";
+            var checksumIdx = cocoaOutText.LastIndexOf(checksumMarker, StringComparison.Ordinal);
+            Assert.True(checksumIdx > 0, "checksum marker missing");
+            var checksumPayload = cocoaOutText.Substring(0, checksumIdx);
+            var expectedChecksum = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(checksumPayload))).ToLowerInvariant();
+            Assert.Equal(64, expectedChecksum.Length);
+            Assert.Contains("(checksum sha256:" + expectedChecksum + ")", cocoaOutText);
 
             // A4: cross-library body linking — a Cocoa library .coa (payload) consumed by an executable
             // via <Reference>; the .co body source is injected into the consumer's library box.
@@ -550,8 +581,14 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("bodies    : yes", inspectRes.StdOut);
             Assert.Contains("manifest  : yes", inspectRes.StdOut);
             Assert.Contains("branding  : yes", inspectRes.StdOut);
+            var inspectText = File.ReadAllText(inspectCoa);
+            var inspectChecksumIdx = inspectText.LastIndexOf(checksumMarker, StringComparison.Ordinal);
+            Assert.True(inspectChecksumIdx > 0, "inspect checksum marker missing");
+            var inspectChecksum = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(inspectText.Substring(0, inspectChecksumIdx)))).ToLowerInvariant();
+            Assert.Contains("(checksum sha256:" + inspectChecksum + ")", inspectText);
             Assert.Contains("source    : ", inspectRes.StdOut);
-            Assert.Contains("checksum  : sha256:", inspectRes.StdOut);
+            Assert.Contains("checksum  : sha256:" + inspectChecksum, inspectRes.StdOut);
             Assert.Contains("== symbol signatures ==", inspectRes.StdOut);
             Assert.Contains("fn:cocoalib!Twice", inspectRes.StdOut);
 

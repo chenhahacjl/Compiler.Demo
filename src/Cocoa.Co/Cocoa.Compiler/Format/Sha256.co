@@ -110,7 +110,9 @@ namespace Cocoa.CoaFormat
             }
 
             data[n] = 128
-            let bitLen = i64(n) * 8
+            // 显式 i64：自举 Binder 对二元表达式 `let` 推断保守返回 i32，
+            // 否则 bitLen 按 i32 参与 `>> 32`（IL 掩码成 >> 0）写出错误位长，SHA256 失真。
+            let bitLen: i64 = i64(n) * 8
             data[total - 8] = (bitLen >> 56) & 255
             data[total - 7] = (bitLen >> 48) & 255
             data[total - 6] = (bitLen >> 40) & 255

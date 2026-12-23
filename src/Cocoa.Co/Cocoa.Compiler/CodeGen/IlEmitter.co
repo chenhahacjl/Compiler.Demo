@@ -809,24 +809,36 @@ private field _pendingCount: i32
             return ""
         }
 
-        /// <summary>string(x) 实参类型：变量 → 类型表；字面量 → bool/i32；其余 i32。</summary>
+        /// <summary>string(x) 实参类型：走表达式类型推断（覆盖 char(x)、比较表达式、字符串下标等），
+        /// 并映射到实际可装箱的基元/引用类型。此前只认变量与字面量，其余一律按 i32 装箱，
+        /// 导致 string(char(48 + nib)) 得到十进制码串、.coa checksum 非 hex。</summary>
         private function StringArgTypeOf(arg: Node): string
         {
-            let k = arg.Kind()
-            if k == "VariableExpression"
+            let t = ExprTypeOf(arg)
+            if t.Length == 0
             {
-                return VarTypeOf(arg.Child(0).Text())
+                return "i32"
             }
 
-            if k == "LiteralExpression"
+            // f32 无独立装箱 TypeRef，升到 f64 后装箱（EmitExpressionAs 会补 conv.r8）。
+            if t == "f32"
             {
-                let tk = arg.Child(0).Kind()
-                if tk == "TrueKeyword" || tk == "FalseKeyword"
-                {
-                    return "bool"
-                }
+                return "f64"
+            }
 
-                return "i32"
+            if t == "string" || t == "char" || t == "bool" || t == "f64" || t == "i32"
+            {
+                return t
+            }
+
+            // 用户枚举/结构体有对应装箱 token；窄整数与 i64/u64/nint/nuint 无装箱行，
+            // 回退 i32（调用处用 EmitExpressionAs 保证栈上值先收窄到 i32，再 box Int32）。
+            if IsBoxedValueType(t)
+            {
+                if BoxValueTypeToken(t) >= 0
+                {
+                    return t
+                }
             }
 
             return "i32"
@@ -1658,6 +1670,12 @@ private field _pendingCount: i32
                 // 后续 arr[i].m() 会因 ClassMethodToken(".m") 解析失败
                 // （Unresolved bcl member: .Name tk=ElementAccessExpression）。
                 let arrType = expr.ChildCount() > 0 ? ExprTypeOf(expr.Child(0)) : ""
+                if arrType == "string"
+                {
+                    // 字符串下标返回 char（Binder 同口径；string(s[i]) 的装箱依赖此类型）。
+                    return "char"
+                }
+
                 let arrElemT = ArrayElemTypeOf(arrType)
                 if arrElemT.Length > 0
                 {
@@ -1699,8 +1717,10 @@ private field _pendingCount: i32
                     if bclM == "Split" || bclM == "GetFiles" || bclM == "GetDirectories" { return "string[]" }
                     if bclM == "LastIndexOf" || bclM == "IndexOf" || bclM == "get_Length" { return "i32" }
                     if bclM == "FromHexString" || bclM == "ReadAllBytes" { return "u8[]" }
+                    if bclM == "ToCharArray" { return "char[]" }
                     if bclM == "Trim" || bclM == "TrimStart" || bclM == "TrimEnd" ||
-                       bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "Replace" ||
+                       bclM == "ToUpper" || bclM == "ToLower" || bclM == "Substring" || bclM == "substring" ||
+                       bclM == "ToString" || bclM == "Replace" ||
                        bclM == "GetCurrentDirectory" || bclM == "Combine" || bclM == "GetFullPath" ||
                        bclM == "GetFileName" || bclM == "GetDirectoryName" ||
                        bclM == "GetFileNameWithoutExtension" || bclM == "GetExtension" ||
@@ -3957,11 +3977,19 @@ private field _pendingCount: i32
                 {
                     if expr.ChildCount() > 1
                     {
-                        EmitExpression(expr.Child(1))
                         let at = StringArgTypeOf(expr.Child(1))
+                        EmitExpressionAs(expr.Child(1), at)
                         if at != "string"
                         {
-                            _assembler.EmitOperand("Box", 8, BoxTokenFor(at), -1)
+                            if IsBoxedValueType(at)
+                            {
+                                let boxTok = BoxValueTypeToken(at)
+                                if boxTok >= 0
+                                {
+                                    _assembler.EmitOperand("Box", 8, boxTok, -1)
+                                }
+                            }
+
                             let cidx = _assembler.EmitOperand("Call", 7, _convertToken, -1)
                             _assembler.SetCallDelta(cidx, 0)
                         }
