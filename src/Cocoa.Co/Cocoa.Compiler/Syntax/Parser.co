@@ -904,7 +904,47 @@ namespace Cocoa.CodeAnalysis.Syntax
         private function ParseTypeClause(): Node
         {
             let colon = Match("ColonToken")
+            // 函数类型 (A,B)->R：类型位置以 `(` 开头。现有类型语法没有其它以 `(` 起始的类型，
+            // 故遇到 `(` 无条件按函数类型解析（对齐 C# ParseTypeClause 的 FunctionType 分支）。
+            if KindName() == "OpenParenthesisToken"
+            {
+                return ParseFunctionTypeClause()
+            }
+
             return ParseTypeReference(colon)
+        }
+
+        /// <summary>函数类型 `(A, B) -> R`：`(` + 参数类型（逗号分隔，可嵌套函数类型）+ `)` + `->` + 返回类型。
+        /// 对齐 C# ParseFunctionTypeClause；节点 kind 为 `FunctionType`（SyntaxKind.co FunctionType=219）。</summary>
+        private function ParseFunctionTypeClause(): Node
+        {
+            let ft = Node.MakeCompound("FunctionType")
+            ft.Add(Match("OpenParenthesisToken"))
+            if KindName() != "CloseParenthesisToken"
+            {
+                ft.Add(ParseFunctionTypeParam())
+                while KindName() == "CommaToken"
+                {
+                    ft.Add(Match("CommaToken"))
+                    ft.Add(ParseFunctionTypeParam())
+                }
+            }
+
+            ft.Add(Match("CloseParenthesisToken"))
+            ft.Add(Match("ArrowToken"))
+            ft.Add(ParseFunctionTypeParam())
+            return ft
+        }
+
+        /// <summary>函数类型的参数/返回类型：嵌套函数类型（`(`）或简单类型引用（标识符 + 泛型 + `[]`）。</summary>
+        private function ParseFunctionTypeParam(): Node
+        {
+            if KindName() == "OpenParenthesisToken"
+            {
+                return ParseFunctionTypeClause()
+            }
+
+            return ParseTypeReference(null)
         }
 
         /// <summary>解析类型引用：标识符 + 可选泛型实参（多参数/嵌套）+ 可选 `[]` 后缀。</summary>

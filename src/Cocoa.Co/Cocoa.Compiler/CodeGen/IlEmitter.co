@@ -136,9 +136,14 @@ private field _pendingCount: i32
         private field _monitorExitToken: i32
         private field _stringTypeToken: i32   // is/as string 目标：System.String TypeRef token
         private field _int32TypeToken: i32    // is/as i32 目标：System.Int32 TypeRef token
-        private field _funcCtorToken: i32
-        private field _funcInvokeToken: i32
-        private field _funcTypeDefRow: i32
+        private field _funcDescs: string[]
+        private field _funcCtorTokens: i32[]
+        private field _funcInvokeTokens: i32[]
+        private field _funcTypeDefRows: i32[]
+        private field _funcCount: i32
+        // 方法组/闭包赋值的目标函数类型（fn:...）：由变量声明或调用实参上下文注入，
+        // 供「ldftn + newobj Func`N::.ctor」选取正确的 ctor/Invoke token。
+        private field _currentFuncValueDesc: string
         /// <summary>System.DateTime 的 localSig 类型描述（B2 延迟表解析；"" = 未使用）。</summary>
         private field _dateTimeTypeDesc: string
         private field _curReturnType: string
@@ -174,6 +179,12 @@ private field _pendingCount: i32
             _classMethodTypeKeys = new string[0]
             _classMethodTypeVals = new string[0]
             _classMethodTypeCount = 0
+            _funcDescs = new string[0]
+            _funcCtorTokens = new i32[0]
+            _funcInvokeTokens = new i32[0]
+            _funcTypeDefRows = new i32[0]
+            _funcCount = 0
+            _currentFuncValueDesc = ""
             _classStaticKeys = new string[0]
             _classStaticTokens = new i32[0]
             _classStaticCount = 0
@@ -592,16 +603,83 @@ private field _pendingCount: i32
             _int32TypeToken = int32Tok
         }
 
-        /// <summary>函数值：Func`2&lt;int,int&gt; 的 .ctor / Invoke MemberRef token。</summary>
-        public function SetFunctionValueTokens(ctor: i32, invoke: i32): void
+        /// <summary>函数值：每个 fn: 描述符的 .ctor / Invoke MemberRef token（按描述符去重表）。</summary>
+        public function SetFunctionValueTokens(descs: string[], ctorTokens: i32[], invokeTokens: i32[], count: i32): void
         {
-            _funcCtorToken = ctor
-            _funcInvokeToken = invoke
+            _funcDescs = descs
+            _funcCtorTokens = ctorTokens
+            _funcInvokeTokens = invokeTokens
+            _funcCount = count
         }
 
-        public function SetFuncTypeDefRow(row: i32): void
+        /// <summary>每个 fn: 描述符对应的 Action`N/Func`N 定义 TypeRef 行（localSig 的 genericinst 用）。</summary>
+        public function SetFuncTypeDefRows(descs: string[], rows: i32[], count: i32): void
         {
-            _funcTypeDefRow = row
+            _funcTypeDefRows = rows
+            if descs.Length >= count
+            {
+                _funcDescs = descs
+                _funcCount = count
+            }
+        }
+
+        /// <summary>取 fn: 描述符在函数值表中的下标（未登记 → -1）。</summary>
+        private function FuncIndexForDesc(desc: string): i32
+        {
+            var i = 0
+            while i < _funcCount
+            {
+                if _funcDescs[i] == desc
+                {
+                    return i
+                }
+
+                i = i + 1
+            }
+
+            return -1
+        }
+
+        /// <summary>取 fn: 描述符对应的 Func`N/Action`N::.ctor token（方法组/闭包构造委托用）。</summary>
+        public function FuncCtorForDesc(desc: string): i32
+        {
+            let idx = FuncIndexForDesc(desc)
+            if idx < 0
+            {
+                return 0
+            }
+
+            return _funcCtorTokens[idx]
+        }
+
+        /// <summary>取 fn: 描述符对应的 Invoke token（函数值间接调用用）。</summary>
+        public function FuncInvokeForDesc(desc: string): i32
+        {
+            let idx = FuncIndexForDesc(desc)
+            if idx < 0
+            {
+                return 0
+            }
+
+            return _funcInvokeTokens[idx]
+        }
+
+        /// <summary>取 fn: 描述符对应的 Action`N/Func`N 定义 TypeRef 行。</summary>
+        public function FuncTypeDefRowForDesc(desc: string): i32
+        {
+            let idx = FuncIndexForDesc(desc)
+            if idx < 0
+            {
+                return 0
+            }
+
+            return _funcTypeDefRows[idx]
+        }
+
+        /// <summary>设置方法组/闭包赋值的目标函数类型（fn:...；由声明/实参上下文注入）。</summary>
+        public function SetCurrentFuncValueDesc(desc: string): void
+        {
+            _currentFuncValueDesc = desc
         }
 
         public function SetDateTimeTypeDesc(desc: string): void
@@ -612,17 +690,96 @@ private field _pendingCount: i32
         /// <summary>把 fn:Ret:Param... 类型标记转成 localSig 用的 genericinst 描述。</summary>
         public function FnTypeToGenericinst(desc: string): string
         {
-            // fn:Ret:P1:P2... → genericinst:<row>|P1|P2|...|Ret（Func`2 实参序=参数+返回）
+            // fn:Ret:P1:P2... → genericinst:<row>|P1|P2|...|Ret（Func`N 实参序=参数+返回；
+            // void 返回 → Action`N 实参序=参数）。自举路径把 `:` 保留在 pList 中，需显式转 `|`。
             let body = desc.substring(3, desc.Length - 3)
             let bar = body.IndexOf(":")
             if bar < 0
             {
-                return "genericinst:" + string(_funcTypeDefRow) + "|" + body
+                return "genericinst:" + string(FuncTypeDefRowForDesc(desc)) + "|" + body
             }
 
             let ret = body.substring(0, bar)
             let pList = body.substring(bar + 1, body.Length - bar - 1)
-            return "genericinst:" + string(_funcTypeDefRow) + "|" + pList + "|" + ret
+            var args = ""
+            var ps = new string[16]
+            let pc = SplitFnParams(pList, ps)
+            var pi = 0
+            while pi < pc
+            {
+                if pi > 0 { args = args + "|" }
+                args = args + ps[pi]
+                pi = pi + 1
+            }
+
+            if ret != "void"
+            {
+                if args.Length > 0 { args = args + "|" }
+                args = args + ret
+            }
+
+            return "genericinst:" + string(FuncTypeDefRowForDesc(desc)) + "|" + args
+        }
+
+        /// <summary>按 `:` 拆分函数类型参数列表（自举路径不支持 string.Split）。</summary>
+        private function SplitFnParams(text: string, result: string[]): i32
+        {
+            var count = 0
+            var start = 0
+            var i = 0
+            while i <= text.Length
+            {
+                var atEnd = false
+                if i == text.Length
+                {
+                    atEnd = true
+                }
+
+                var isColon = false
+                if !atEnd
+                {
+                    if text[i] == ':'
+                    {
+                        isColon = true
+                    }
+                }
+
+                if atEnd || isColon
+                {
+                    if i > start
+                    {
+                        if count < result.Length
+                        {
+                            result[count] = text.substring(start, i - start)
+                            count = count + 1
+                        }
+                    }
+
+                    start = i + 1
+                }
+
+                i = i + 1
+            }
+
+            return count
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 的返回类型段（首个 `:` 前）。</summary>
+        private function FnReturnTypeOf(desc: string): string
+        {
+            if desc.Length <= 3
+            {
+                return ""
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return body
+            }
+
+            return body.substring(0, bar)
         }
 
         public function SetBoxTokens(boxInt32Token: i32, boxDoubleToken: i32, boxCharToken: i32, boxBoolToken: i32): void
@@ -1749,6 +1906,19 @@ private field _pendingCount: i32
                     if fullT.Length > 0
                     {
                         return fullT
+                    }
+                }
+
+                // 函数值间接调用 f(...)：callee 是局部/参数的 `fn:` 类型 → 取返回类型段。
+                // 缺此分支时 `Console.WriteLine(f(21))` 把实参类型推断为空 → 误选 WriteLine(string)，
+                // ilverify 报 [Main] found Int32 expected ref 'string'。
+                let fvT = VarTypeOf(fn)
+                if fvT.Length > 3 && fvT.StartsWith("fn:")
+                {
+                    let fvRet = FnReturnTypeOf(fvT)
+                    if fvRet.Length > 0
+                    {
+                        return fvRet
                     }
                 }
 
@@ -3401,7 +3571,15 @@ private field _pendingCount: i32
                 {
                     // 按声明类型整形：`let a: i64 = 5` 走 ldc.i4 + conv.i8（与 C# 轨一致），
                     // `let d: f64 = 2.5` 走 R8 位模式。
-                    EmitExpressionAs(stmt.Child(initIdx), VarTypeOf(name))
+                    // 函数类型目标注入：方法组/闭包初始化器用正确的 Func`N/Action`N ctor token。
+                    let vdeclType = VarTypeOf(name)
+                    if vdeclType.Length > 3 && vdeclType.StartsWith("fn:")
+                    {
+                        SetCurrentFuncValueDesc(vdeclType)
+                    }
+
+                    EmitExpressionAs(stmt.Child(initIdx), vdeclType)
+                    SetCurrentFuncValueDesc("")
                     _assembler.EmitOperand("Stloc", 12, slot, -1)
                 }
                 else if IsValueTypeName(VarTypeOf(name))
@@ -3645,10 +3823,19 @@ private field _pendingCount: i32
                 let envName = expr.ChildCount() > 0 ? expr.Child(0).Text() : ""
                 let mname = expr.ChildCount() > 1 ? expr.Child(1).Text() : ""
                 // 压入捕获值（实参），newobj 环境类 ctor → 栈上留下 env 实例（作 Func target）。
+                // "fn" 类型 token 子不参与捕获计数。
                 var capIdx = 2
+                var capEmitted = 0
                 while capIdx < expr.ChildCount()
                 {
+                    if expr.Child(capIdx).Kind() == "fn"
+                    {
+                        capIdx = capIdx + 1
+                        continue
+                    }
+
                     EmitExpression(expr.Child(capIdx))
+                    capEmitted = capEmitted + 1
                     capIdx = capIdx + 1
                 }
 
@@ -3656,7 +3843,7 @@ private field _pendingCount: i32
                 if envCtor >= 0
                 {
                     let eNew = _assembler.EmitOperand("Newobj", 7, envCtor, -1)
-                    _assembler.SetCallDelta(eNew, 1 - (expr.ChildCount() - 2))
+                    _assembler.SetCallDelta(eNew, 1 - capEmitted)
                 }
 
                 // ldftn 环境类实例方法（Func target = env 实例已入栈）。
@@ -3668,7 +3855,26 @@ private field _pendingCount: i32
                     _assembler.SetCallDelta(ftn, 1)
                 }
 
-                let no = _assembler.EmitOperand("Newobj", 7, _funcCtorToken, -1)
+                // 闭包自己的函数类型（fn: 描述符，PrepareLambdas 时嵌入）优先，
+                // 否则回退到声明/实参上下文注入的目标类型。
+                var fdesc = ""
+                var fdi3 = 0
+                while fdi3 < expr.ChildCount()
+                {
+                    if expr.Child(fdi3) != null ? expr.Child(fdi3).Kind() == "fn" : false
+                    {
+                        fdesc = expr.Child(fdi3).Text()
+                    }
+
+                    fdi3 = fdi3 + 1
+                }
+
+                if fdesc.Length == 0
+                {
+                    fdesc = _currentFuncValueDesc
+                }
+
+                let no = _assembler.EmitOperand("Newobj", 7, FuncCtorForDesc(fdesc), -1)
                 _assembler.SetCallDelta(no, -1)
                 return
             }
@@ -3794,11 +4000,25 @@ private field _pendingCount: i32
                             let mi = MethodIndex(name)
                             if mi >= 0
                             {
-                                // Func`2::.ctor(object target, native int method)：静态方法的 target 为 null。
+                                // Func`N::.ctor(object target, native int method)：静态方法的 target 为 null。
                                 _assembler.EmitOperand("Ldnull", 0, 0, -1)
                                 let ftn = _assembler.EmitOperand("Ldftn", 7, _methodTokens[mi], -1)
                                 _assembler.SetCallDelta(ftn, 1)
-                                let no = _assembler.EmitOperand("Newobj", 7, _funcCtorToken, -1)
+                                // 目标类型上下文优先；否则由被引方法签名推导 fn: 描述符。
+                                var fdesc = _currentFuncValueDesc
+                                if fdesc.Length == 0
+                                {
+                                    fdesc = "fn:" + _topReturnTypes[mi]
+                                    var pn = _methodParamCounts[mi]
+                                    var pid = 0
+                                    while pid < pn
+                                    {
+                                        fdesc = fdesc + ":" + MethodParamTypeAt(mi, pid)
+                                        pid = pid + 1
+                                    }
+                                }
+
+                                let no = _assembler.EmitOperand("Newobj", 7, FuncCtorForDesc(fdesc), -1)
                                 _assembler.SetCallDelta(no, -1)
                             }
                             else
@@ -3822,7 +4042,21 @@ private field _pendingCount: i32
 
                                     let ftn2 = _assembler.EmitOperand("Ldftn", 7, _curClassTokens[cmi], -1)
                                     _assembler.SetCallDelta(ftn2, 1)
-                                    let no2 = _assembler.EmitOperand("Newobj", 7, _funcCtorToken, -1)
+                                    // 目标类型上下文优先；否则由当前类方法签名推导 fn: 描述符。
+                                    var fdesc2 = _currentFuncValueDesc
+                                    if fdesc2.Length == 0
+                                    {
+                                        fdesc2 = "fn:" + _curClassReturnTypes[cmi]
+                                        var pn2 = _curClassParamCounts[cmi]
+                                        var pidx2 = 0
+                                        while pidx2 < pn2
+                                        {
+                                            fdesc2 = fdesc2 + ":" + CurClassParamTypeAt(cmi, pidx2)
+                                            pidx2 = pidx2 + 1
+                                        }
+                                    }
+
+                                    let no2 = _assembler.EmitOperand("Newobj", 7, FuncCtorForDesc(fdesc2), -1)
                                     _assembler.SetCallDelta(no2, -1)
                                 }
                             }
@@ -4199,10 +4433,20 @@ private field _pendingCount: i32
                     // 函数值间接调用：callvirt Invoke 需要 receiver（delegate 对象）在参数之前入栈。
                     if index < 0 && curIdx < 0 && VarTypeOf(expr.Child(0).Text()).StartsWith("fn:")
                     {
-                        let fli = LocalIndex(expr.Child(0).Text())
+                        let fnName = expr.Child(0).Text()
+                        let fli = LocalIndex(fnName)
                         if fli >= 0
                         {
                             _assembler.EmitOperand("Ldloc", 12, fli, -1)
+                        }
+                        else
+                        {
+                            let fpi = ParamIndex(fnName)
+                            if fpi >= 0
+                            {
+                                // 形参 receiver（如 Apply(f, v) 内的 f(v)）：直接 ldarg 形参槽。
+                                _assembler.EmitOperand("Ldarg", 12, fpi, -1)
+                            }
                         }
                     }
 
@@ -4221,7 +4465,14 @@ private field _pendingCount: i32
                             }
                             else
                             {
+                                // 函数值形参：方法组/闭包实参据此取正确的 Func`N/Action`N ctor token。
+                                if ptype.Length > 3 && ptype.StartsWith("fn:")
+                                {
+                                    SetCurrentFuncValueDesc(ptype)
+                                }
+
                                 EmitExpression(expr.Child(i))
+                                SetCurrentFuncValueDesc("")
                                 let at = ExprTypeOf(expr.Child(i))
                                 CoerceOnStack(at, ptype)
                             }
@@ -4257,10 +4508,13 @@ private field _pendingCount: i32
                     else if VarTypeOf(expr.Child(0).Text()).StartsWith("fn:")
                     {
                         // 函数值间接调用：栈顶已有 delegate 对象（let f = Add 时构造），
-                        // 参数已在上方循环发射；直接 callvirt Func`2::Invoke。
-                        let invIdx = _assembler.EmitOperand("Callvirt", 7, _funcInvokeToken, -1)
-                        let argN = expr.ChildCount() - 1
-                        _assembler.SetCallDelta(invIdx, 1 - (argN + 1))
+                        // 参数已在上方循环发射；直接 callvirt Func`N/Action`N::Invoke。
+                        // delta 按「真实实参数 argIdx」计（不含 token 子），receiver 另 +1。
+                        let fvDesc = VarTypeOf(expr.Child(0).Text())
+                        let invIdx = _assembler.EmitOperand("Callvirt", 7, FuncInvokeForDesc(fvDesc), -1)
+                        let fvRet = FnReturnTypeOf(fvDesc)
+                        let fvReturns = fvRet != "void" ? 1 : 0
+                        _assembler.SetCallDelta(invIdx, fvReturns - (argIdx + 1))
                     }
                     else
                     {

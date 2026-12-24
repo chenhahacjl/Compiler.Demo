@@ -135,6 +135,8 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _hasLock: bool
         // ����ֵ�������Ƿ�ʹ�÷����鸳ֵ�������Ƿ�ע�� Func`/Action` DelegateShape token��
         private field _hasFunctionValue: bool
+        private field _functionTypeDescs: string[]
+        private field _functionTypeDescCount: i32
         private field _topLevelIndexes: i32[]
         private field _topLevelCount: i32
         // ���͵�̬����ģ���� + ÿģ������Ͳ�����?/ ÿʵ��������ʵ�Σ��� _functions ƽ�У�
@@ -259,6 +261,8 @@ namespace Cocoa.CodeAnalysis.Binding
             b._hasCatch = false
             b._hasLock = false
             b._hasFunctionValue = false
+            b._functionTypeDescs = new string[16]
+            b._functionTypeDescCount = 0
             b._lambdaCounter = 0
             b._closureCounter = 0
             b._currentClass = ""
@@ -661,7 +665,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
-            if node.Kind() == "TypeClause" || node.Kind() == "ArrayTypeClause" || node.Kind() == "GenericTypeClause"
+            if node.Kind() == "TypeClause" || node.Kind() == "ArrayTypeClause" || node.Kind() == "GenericTypeClause" || node.Kind() == "FunctionType"
             {
                 var i = 0
                 while i < node.ChildCount()
@@ -1000,7 +1004,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         if targNode != null && !targNode.IsToken()
                         {
                             let tk2 = targNode.Kind()
-                            if tk2 == "TypeClause" || tk2 == "ArrayTypeClause" || tk2 == "GenericTypeClause"
+                            if tk2 == "TypeClause" || tk2 == "ArrayTypeClause" || tk2 == "GenericTypeClause" || tk2 == "FunctionType"
                             {
                                 if argSpec.Length > 0 { argSpec = argSpec + "|" }
                                 argSpec = argSpec + TypeOfClause(targNode)
@@ -1050,7 +1054,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             if gtn != null && !gtn.IsToken()
                             {
                                 let gtk = gtn.Kind()
-                                if gtk == "TypeClause" || gtk == "ArrayTypeClause" || gtk == "GenericTypeClause"
+                                if gtk == "TypeClause" || gtk == "ArrayTypeClause" || gtk == "GenericTypeClause" || gtk == "FunctionType"
                                 {
                                     if gargSpec.Length > 0 { gargSpec = gargSpec + "|" }
                                     gargSpec = gargSpec + TypeOfClause(gtn)
@@ -1205,7 +1209,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     let c = node.Child(i)
                     if c != null ? c.Kind() == "BlockStatement" : false { bodyIdx = i }
-                    if c != null ? (c.Kind() == "TypeClause" || c.Kind() == "ArrayTypeClause") : false
+                    if c != null ? (c.Kind() == "TypeClause" || c.Kind() == "ArrayTypeClause" || c.Kind() == "FunctionType") : false
                     {
                         retType = TypeOfClause(c)
                     }
@@ -1295,7 +1299,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _closureCounter: i32
 
         /// <summary>�ռ����������� VariableDeclaration �ı����������ڱհ������⣩��</summary>
-        private function CollectLocalNames(node: Node, names: string[], count: i32[]): void
+        private function CollectLocalNames(node: Node, names: string[], types: string[], count: i32[]): void
         {
             if !(node != null) || node.IsToken()
             {
@@ -1318,6 +1322,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     if !dup && count[0] < names.Length
                     {
                         names[count[0]] = vdName
+                        types[count[0]] = LocalDeclTypeOf(node)
                         count[0] = count[0] + 1
                     }
                 }
@@ -1326,9 +1331,111 @@ namespace Cocoa.CodeAnalysis.Binding
             var i = 0
             while i < node.ChildCount()
             {
-                CollectLocalNames(node.Child(i), names, count)
+                CollectLocalNames(node.Child(i), names, types, count)
                 i = i + 1
             }
+        }
+
+        /// <summary>局部声明的类型：显式类型子句优先；否则由初始化表达式推断（闭包捕获字段用）。</summary>
+        private function LocalDeclTypeOf(node: Node): string
+        {
+            if !(node != null)
+            {
+                return "?"
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? (c.Kind() == "TypeClause" || c.Kind() == "ArrayTypeClause" ||
+                    c.Kind() == "GenericTypeClause" || c.Kind() == "FunctionType") : false
+                {
+                    return TypeOfClause(c)
+                }
+
+                i = i + 1
+            }
+
+            // 无显式类型：由初始化表达式推断（let x = 41 → i32）。
+            let initExpr = FieldInitExprOf(node)
+            if initExpr != null
+            {
+                let t = InferAstExprType(initExpr)
+                if t.Length > 0 && t != "?"
+                {
+                    return t
+                }
+            }
+
+            return "?"
+        }
+
+        /// <summary>由类型描述串构造类型子句节点（闭包捕获字段/ctor 形参用）。
+        /// 覆盖标识符类型（i32/string/bool/类名）、数组类型（`T[]`）与函数类型（`fn:`）；
+        /// 泛型 mangled 名等非可回构形式回退为 i32（保持既有行为）。</summary>
+        private function MakeTypeClauseFromDesc(desc: string): Node
+        {
+            if desc.Length == 0 || desc == "?"
+            {
+                let tc0 = Node.MakeCompound("TypeClause")
+                tc0.Add(Node.MakeToken("ColonToken", ":"))
+                tc0.Add(Node.MakeToken("IdentifierToken", "i32"))
+                return tc0
+            }
+
+            if desc.StartsWith("fn:")
+            {
+                return MakeFunctionTypeNode(desc)
+            }
+
+            if desc.EndsWith("[]")
+            {
+                let atc = Node.MakeCompound("ArrayTypeClause")
+                atc.Add(Node.MakeToken("ColonToken", ":"))
+                atc.Add(MakeTypeClauseFromDesc(desc.substring(0, desc.Length - 2)))
+                atc.Add(Node.MakeToken("OpenBracketToken", "["))
+                atc.Add(Node.MakeToken("CloseBracketToken", "]"))
+                return atc
+            }
+
+            if desc.IndexOf("<") >= 0 || desc.EndsWith("__")
+            {
+                // 泛型 mangled 名（ImmutableArrayi32__ 等）无法由描述串无歧义回构。
+                let tc1 = Node.MakeCompound("TypeClause")
+                tc1.Add(Node.MakeToken("ColonToken", ":"))
+                tc1.Add(Node.MakeToken("IdentifierToken", "i32"))
+                return tc1
+            }
+
+            let tc = Node.MakeCompound("TypeClause")
+            tc.Add(Node.MakeToken("ColonToken", ":"))
+            tc.Add(Node.MakeToken("IdentifierToken", desc))
+            return tc
+        }
+
+        /// <summary>由 `fn:Ret:P1:P2...` 构造 `FunctionType` 节点：
+        /// `(` 参数类型（逗号分隔）`)` `->` 返回类型（与 Parser.ParseFunctionTypeClause 同形）。</summary>
+        private function MakeFunctionTypeNode(fdesc: string): Node
+        {
+            let ft = Node.MakeCompound("FunctionType")
+            ft.Add(Node.MakeToken("OpenParenthesisToken", "("))
+            var pi = 0
+            while pi < FnParamCountOf(fdesc)
+            {
+                if pi > 0
+                {
+                    ft.Add(Node.MakeToken("CommaToken", ","))
+                }
+
+                ft.Add(MakeTypeClauseFromDesc(FnParamTypeAt(fdesc, pi)))
+                pi = pi + 1
+            }
+
+            ft.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+            ft.Add(Node.MakeToken("ArrowToken", "->"))
+            ft.Add(MakeTypeClauseFromDesc(FnReturnTypeOf(fdesc)))
+            return ft
         }
 
         /// <summary>ɨ�������� NameExpression �����֣������Ƿ��ڸ������ֱ��С�</summary>
@@ -1358,7 +1465,7 @@ namespace Cocoa.CodeAnalysis.Binding
         /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
         /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
         /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
-        private function PrepareLambdas(node: Node, outerLocals: string[], outerLocalCount: i32): void
+        private function PrepareLambdas(node: Node, outerLocals: string[], outerTypes: string[], outerLocalCount: i32): void
         {
             if !(node != null)
             {
@@ -1372,6 +1479,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 var retTy = "i32"
                 var bodyNode: Node = null
                 var paramNames = new string[32]
+                var paramTypes = new string[32]
                 var paramCount = 0
                 var ci = 0
                 while ci < node.ChildCount()
@@ -1382,6 +1490,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         if paramCount < paramNames.Length
                         {
                             paramNames[paramCount] = ParameterName(c)
+                            paramTypes[paramCount] = ParameterType(c)
                             paramCount = paramCount + 1
                         }
                     }
@@ -1400,6 +1509,7 @@ namespace Cocoa.CodeAnalysis.Binding
 
                 // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
                 var captured = new string[outerLocalCount]
+                var capTypes = new string[outerLocalCount]
                 var capCount = 0
                 ci = 0
                 while ci < outerLocalCount
@@ -1416,6 +1526,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     if !isParam && bodyNode != null && SubtreeUsesName(bodyNode, ln)
                     {
                         captured[capCount] = ln
+                        capTypes[capCount] = outerTypes[ci]
                         capCount = capCount + 1
                     }
 
@@ -1424,6 +1535,28 @@ namespace Cocoa.CodeAnalysis.Binding
 
                 node.Add(Node.MakeToken("name", lname))
                 node.Add(Node.MakeToken("ret", retTy))
+                // lambda 自身的函数类型描述符（fn:Ret:P1:P2...）：发射端据此选 Func`N/Action`N
+                // 的 .ctor/Invoke token。形参类型未写全（未标注 lambda）时留空 → 回退到
+                // 赋值/实参上下文注入的目标类型。
+                var fdesc = "fn:" + retTy
+                var fdescOk = retTy != "?"
+                ci = 0
+                while ci < paramCount
+                {
+                    if paramTypes[ci] == "?" || paramTypes[ci] == ""
+                    {
+                        fdescOk = false
+                    }
+
+                    fdesc = fdesc + ":" + paramTypes[ci]
+                    ci = ci + 1
+                }
+
+                if fdescOk
+                {
+                    node.Add(Node.MakeToken("fn", fdesc))
+                    NoteFunctionType(fdesc)
+                }
 
                 if capCount == 0
                 {
@@ -1451,7 +1584,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 {
                     let envName = "__Env_" + string(_closureCounter)
                     _closureCounter = _closureCounter + 1
-                    AddEnvClass(envName, captured, capCount, lname, retTy, node)
+                    AddEnvClass(envName, captured, capTypes, capCount, lname, retTy, node)
                     node.Add(Node.MakeToken("env", envName))
                     var capStr = ""
                     ci = 0
@@ -1469,13 +1602,14 @@ namespace Cocoa.CodeAnalysis.Binding
             if !node.IsToken() && node.Kind() == "FunctionDeclaration"
             {
                 var innerLocals = new string[256]
+                var innerTypes = new string[256]
                 var innerCount = new i32[1]
                 innerCount[0] = 0
-                CollectLocalNames(node, innerLocals, innerCount)
+                CollectLocalNames(node, innerLocals, innerTypes, innerCount)
                 var j2 = 0
                 while j2 < node.ChildCount()
                 {
-                    PrepareLambdas(node.Child(j2), innerLocals, innerCount[0])
+                    PrepareLambdas(node.Child(j2), innerLocals, innerTypes, innerCount[0])
                     j2 = j2 + 1
                 }
 
@@ -1485,7 +1619,7 @@ namespace Cocoa.CodeAnalysis.Binding
             var j = 0
             while j < node.ChildCount()
             {
-                PrepareLambdas(node.Child(j), outerLocals, outerLocalCount)
+                PrepareLambdas(node.Child(j), outerLocals, outerTypes, outerLocalCount)
                 j = j + 1
             }
         }
@@ -1512,7 +1646,7 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>�ϳɻ������������ֶ�=��������ctor ��ʼ���ֶΣ�ʵ������ lname(lambda �β�)��body��</summary>
-        private function AddEnvClass(envName: string, captured: string[], capCount: i32,
+        private function AddEnvClass(envName: string, captured: string[], capTypes: string[], capCount: i32,
             lname: string, retTy: string, lambdaNode: Node): void
         {
             let cls = Node.MakeCompound("ClassDeclaration")
@@ -1525,10 +1659,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 let fld = Node.MakeCompound("ClassFieldDeclaration")
                 fld.Add(Node.MakeToken("PublicKeyword", "public"))
                 fld.Add(Node.MakeToken("IdentifierToken", captured[i]))
-                let ftc = Node.MakeCompound("TypeClause")
-                ftc.Add(Node.MakeToken("ColonToken", ":"))
-                ftc.Add(Node.MakeToken("IdentifierToken", "i32"))
-                fld.Add(ftc)
+                fld.Add(MakeTypeClauseFromDesc(capTypes[i]))
                 cls.Add(fld)
                 i = i + 1
             }
@@ -1544,10 +1675,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 if i > 0 { ctor.Add(Node.MakeToken("CommaToken", ",")) }
                 let p = Node.MakeCompound("Parameter")
                 p.Add(Node.MakeToken("IdentifierToken", "p" + string(i)))
-                let ptc = Node.MakeCompound("TypeClause")
-                ptc.Add(Node.MakeToken("ColonToken", ":"))
-                ptc.Add(Node.MakeToken("IdentifierToken", "i32"))
-                p.Add(ptc)
+                p.Add(MakeTypeClauseFromDesc(capTypes[i]))
                 ctor.Add(p)
                 i = i + 1
             }
@@ -1755,7 +1883,7 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
-            PrepareLambdas(_root, new string[0], 0)
+            PrepareLambdas(_root, new string[0], new string[0], 0)
             WalkClassNames(_root)
             NormalizeQualifiedTypeNames(_root)
 
@@ -3121,7 +3249,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 if !tc0.IsToken()
                 {
                     let tk0 = tc0.Kind()
-                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause"
+                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause" || tk0 == "FunctionType"
                     {
                         propType = TypeOfClause(tc0)
                     }
@@ -3467,7 +3595,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 if c != null ? !c.IsToken() : false
                 {
                     let k = c.Kind()
-                    if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                    if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause" || k == "FunctionType"
                     {
                         if s.Length > 0
                         {
@@ -3894,7 +4022,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 if !tc0.IsToken()
                 {
                     let tk0 = tc0.Kind()
-                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause"
+                    if tk0 == "TypeClause" || tk0 == "ArrayTypeClause" || tk0 == "GenericTypeClause" || tk0 == "FunctionType"
                     {
                         propType = TypeOfClause(tc0)
                     }
@@ -4221,7 +4349,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         paramCount = paramCount + 1
                     }
                 }
-                else if k == "TypeClause" || k == "ArrayTypeClause"
+                else if k == "TypeClause" || k == "ArrayTypeClause" || k == "FunctionType"
                 {
                     returnType = TypeOfClause(child)
                 }
@@ -4235,7 +4363,7 @@ namespace Cocoa.CodeAnalysis.Binding
             {
                 let child = node.Child(i)
                 let k = child.Kind()
-                if k == "TypeClause" || k == "ArrayTypeClause"
+                if k == "TypeClause" || k == "ArrayTypeClause" || k == "FunctionType"
                 {
                     if tplName.Length == 0 || !IsTypeParamName(tplName, CanonicalType(TypeOfIdentifier(child)))
                     {
@@ -4248,7 +4376,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     while j < child.ChildCount()
                     {
                         let pc = child.Child(j)
-                        if pc.Kind() == "TypeClause" || pc.Kind() == "ArrayTypeClause"
+                        if pc.Kind() == "TypeClause" || pc.Kind() == "ArrayTypeClause" || pc.Kind() == "FunctionType"
                         {
                             if tplName.Length == 0 || !IsTypeParamName(tplName, CanonicalType(TypeOfIdentifier(pc)))
                             {
@@ -4569,7 +4697,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         name = child.Text()
                     }
                 }
-                else if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                else if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause" || k == "FunctionType"
                 {
                     type = TypeOfClause(child)
                 }
@@ -4722,7 +4850,7 @@ _localCount = 0
             {
                 let gch = node.Child(gi)
                 let gck = gch != null ? gch.Kind() : ""
-                if gck == "TypeClause" || gck == "ArrayTypeClause" || gck == "GenericTypeClause"
+                if gck == "TypeClause" || gck == "ArrayTypeClause" || gck == "GenericTypeClause" || gck == "FunctionType"
                 {
                     gDeclTy = TypeOfClause(gch)
                 }
@@ -4744,11 +4872,11 @@ _localCount = 0
             {
                 let child = node.Child(i)
                 let k = child.Kind()
-                if k == "TypeClause" || k == "ArrayTypeClause"
+                if k == "TypeClause" || k == "ArrayTypeClause" || k == "FunctionType"
                 {
                     CheckTypeClause(child)
                 }
-                else if !child.IsToken() && k != "TypeClause" && k != "ArrayTypeClause" && k != "GenericTypeClause"
+                else if !child.IsToken() && k != "TypeClause" && k != "ArrayTypeClause" && k != "GenericTypeClause" && k != "FunctionType"
                 {
                     CheckNode(child)
                 }
@@ -4761,6 +4889,44 @@ _localCount = 0
         private function TypeOfClause(node: Node): string
         {
             let k = node.Kind()
+            if k == "FunctionType"
+            {
+                // 函数类型 (A,B)->R → fn:<ret>:<p1>:<p2>...（最后一个非 token 子为返回类型）。
+                var last = -1
+                var li = 0
+                while li < node.ChildCount()
+                {
+                    if !node.Child(li).IsToken()
+                    {
+                        last = li
+                    }
+
+                    li = li + 1
+                }
+
+                if last < 0
+                {
+                    return "fn:void"
+                }
+
+                var ft = "fn:" + TypeOfClause(node.Child(last))
+                var pi = 0
+                while pi < last
+                {
+                    if !node.Child(pi).IsToken()
+                    {
+                        ft = ft + ":" + TypeOfClause(node.Child(pi))
+                    }
+
+                    pi = pi + 1
+                }
+
+                // 任何函数类型出现在程序中都要求 Func`N/Action`N 元数据（TypeRef/MemberRef/TypeSpec）。
+                _hasFunctionValue = true
+                NoteFunctionType(ft)
+                return ft
+            }
+
             if k == "ArrayTypeClause"
             {
                 // (ArrayTypeClause colon name (TypeClause Ԫ��) [ ])
@@ -4768,7 +4934,7 @@ _localCount = 0
                 while i < node.ChildCount()
                 {
                     let child = node.Child(i)
-                    if child.Kind() == "TypeClause" || child.Kind() == "GenericTypeClause" || child.Kind() == "ArrayTypeClause"
+                    if child.Kind() == "TypeClause" || child.Kind() == "GenericTypeClause" || child.Kind() == "ArrayTypeClause" || child.Kind() == "FunctionType"
                     {
                         return TypeOfClause(child) + "[]"
                     }
@@ -4870,7 +5036,7 @@ _localCount = 0
             {
                 let child = node.Child(i)
                 let k = child.Kind()
-                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause" || k == "FunctionType"
                 {
                     return TypeOfClause(child)
                 }
@@ -4882,7 +5048,7 @@ _localCount = 0
             while i < node.ChildCount()
             {
                 let child = node.Child(i)
-                if !child.IsToken() && child.Kind() != "TypeClause" && child.Kind() != "ArrayTypeClause" && child.Kind() != "GenericTypeClause"
+                if !child.IsToken() && child.Kind() != "TypeClause" && child.Kind() != "ArrayTypeClause" && child.Kind() != "GenericTypeClause" && child.Kind() != "FunctionType"
                 {
                     let inferred = InferTypeOfExpression(child)
                     if inferred == "?"
@@ -4985,6 +5151,106 @@ _localCount = 0
             if gi >= 0
             {
                 return _functions[gi].ReturnType
+            }
+
+            return ""
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 的返回类型段（首个 `:` 前）。</summary>
+        private function FnReturnTypeOf(desc: string): string
+        {
+            if desc.Length <= 3
+            {
+                return ""
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return body
+            }
+
+            return body.substring(0, bar)
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 的形参数（`:` 分段数 - 1）。</summary>
+        private function FnParamCountOf(desc: string): i32
+        {
+            if desc.Length <= 3
+            {
+                return 0
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return 0
+            }
+
+            var count = 1
+            var i = bar + 1
+            while i < body.Length
+            {
+                if body[i] == ':'
+                {
+                    count = count + 1
+                }
+
+                i = i + 1
+            }
+
+            return count
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 第 idx 个形参类型段。</summary>
+        private function FnParamTypeAt(desc: string, idx: i32): string
+        {
+            if desc.Length <= 3
+            {
+                return ""
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return ""
+            }
+
+            var start = bar + 1
+            var cur = 0
+            var i = bar + 1
+            while i <= body.Length
+            {
+                var atEnd = false
+                if i == body.Length
+                {
+                    atEnd = true
+                }
+
+                var isColon = false
+                if !atEnd
+                {
+                    if body[i] == ':'
+                    {
+                        isColon = true
+                    }
+                }
+
+                if atEnd || isColon
+                {
+                    if cur == idx
+                    {
+                        return body.substring(start, i - start)
+                    }
+
+                    cur = cur + 1
+                    start = i + 1
+                }
+
+                i = i + 1
             }
 
             return ""
@@ -5632,6 +5898,8 @@ _localCount = 0
                         pi2 = pi2 + 1
                     }
 
+                    _hasFunctionValue = true
+                    NoteFunctionType(ft)
                     return ft
                 }
 
@@ -5938,6 +6206,7 @@ _localCount = 0
                                         cpi = cpi + 1
                                     }
 
+                                    NoteFunctionType(cft)
                                     return cft
                                 }
                             }
@@ -5967,6 +6236,7 @@ _localCount = 0
                         pi = pi + 1
                     }
 
+                    NoteFunctionType(ft)
                     return ft
                 }
 
@@ -6140,6 +6410,15 @@ _localCount = 0
                     }
 
                     return r
+                }
+
+                // 函数值间接调用 f(...)：callee 是局部/参数的 `fn:` 类型 → 返回类型段。
+                // 缺此分支时 `let v = f(21)` 推断为 "?" → 局部签名 object，
+                // 且 Console.WriteLine(f(21)) 的实参类型为空 → 误选 WriteLine(string)。
+                let fvT = LocalTypeOrParamOf(fn)
+                if fvT.Length > 3 && fvT.StartsWith("fn:")
+                {
+                    return FnReturnTypeOf(fvT)
                 }
 
                 return "?"
@@ -7108,7 +7387,7 @@ _localCount = 0
             while i < node.ChildCount()
             {
                 let k = node.Child(i).Kind()
-                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause" || k == "FunctionType"
                 {
                     return TypeOfClause(node.Child(i))
                 }
@@ -7210,7 +7489,7 @@ _localCount = 0
             while i < node.ChildCount()
             {
                 let k = node.Child(i).Kind()
-                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause"
+                if k == "TypeClause" || k == "ArrayTypeClause" || k == "GenericTypeClause" || k == "FunctionType"
                 {
                     return TypeOfClause(node.Child(i))
                 }
@@ -7227,7 +7506,7 @@ _localCount = 0
             while i < node.ChildCount()
             {
                 let child = node.Child(i)
-                if child.Kind() == "TypeClause" || child.Kind() == "ArrayTypeClause" || child.Kind() == "GenericTypeClause"
+                if child.Kind() == "TypeClause" || child.Kind() == "ArrayTypeClause" || child.Kind() == "GenericTypeClause" || child.Kind() == "FunctionType"
                 {
                     return TypeOfClause(child)
                 }
@@ -7717,6 +7996,62 @@ _localCount = 0
         public function HasFunctionValue(): bool
         {
             return _hasFunctionValue
+        }
+
+        public function GetFunctionTypeDescCount(): i32
+        {
+            return _functionTypeDescCount
+        }
+
+        public function GetFunctionTypeDescAt(index: i32): string
+        {
+            if index >= 0 && index < _functionTypeDescCount
+            {
+                return _functionTypeDescs[index]
+            }
+
+            return ""
+        }
+
+        /// <summary>登记一个函数类型描述符（`fn:Ret:P1:P2...`），去重保留首次出现。</summary>
+        private function NoteFunctionType(desc: string): void
+        {
+            if desc.Length <= 3
+            {
+                return
+            }
+
+            if !desc.StartsWith("fn:")
+            {
+                return
+            }
+
+            var i = 0
+            while i < _functionTypeDescCount
+            {
+                if _functionTypeDescs[i] == desc
+                {
+                    return
+                }
+
+                i = i + 1
+            }
+
+            if _functionTypeDescCount >= _functionTypeDescs.Length
+            {
+                var bigger = new string[_functionTypeDescs.Length * 2]
+                var j = 0
+                while j < _functionTypeDescCount
+                {
+                    bigger[j] = _functionTypeDescs[j]
+                    j = j + 1
+                }
+
+                _functionTypeDescs = bigger
+            }
+
+            _functionTypeDescs[_functionTypeDescCount] = desc
+            _functionTypeDescCount = _functionTypeDescCount + 1
         }
 
         public function GetClassCount(): i32
@@ -8962,7 +9297,7 @@ _localCount = 0
                     {
                         d.Add(Node.MakeToken("name", child.Text()))
                     }
-                    else if !child.IsToken() && ck != "TypeClause" && ck != "ArrayTypeClause" && ck != "GenericTypeClause"
+                    else if !child.IsToken() && ck != "TypeClause" && ck != "ArrayTypeClause" && ck != "GenericTypeClause" && ck != "FunctionType"
                     {
                         let built = BuildBound(child)
                         if built != null
@@ -9512,6 +9847,7 @@ _localCount = 0
                 var lname = ""
                 var lenv = ""
                 var lcap = ""
+                var lfn = ""
                 var li3 = 0
                 while li3 < node.ChildCount()
                 {
@@ -9519,15 +9855,21 @@ _localCount = 0
                     if lc != null ? lc.Kind() == "name" : false { lname = lc.Text() }
                     if lc != null ? lc.Kind() == "env" : false { lenv = lc.Text() }
                     if lc != null ? lc.Kind() == "captured" : false { lcap = lc.Text() }
+                    if lc != null ? lc.Kind() == "fn" : false { lfn = lc.Text() }
                     li3 = li3 + 1
                 }
 
                 if lenv.Length > 0
                 {
-                    // ���� lambda �� ClosureExpression�����컷����ʵ�� + ldftn ʵ������ + Func��
-                    let ce = new BoundClosureExpression(lenv, lname, "") ce.InitCompound("ClosureExpression")
+                    // 捕获 lambda → ClosureExpression（环境类实例 + ldftn 实例方法 + Func`N::.ctor）。
+                    let ce = new BoundClosureExpression(lenv, lname, lfn) ce.InitCompound("ClosureExpression")
                     ce.Add(Node.MakeToken("env", lenv))
                     ce.Add(Node.MakeToken("method", lname))
+                    if lfn.Length > 0
+                    {
+                        ce.Add(Node.MakeToken("fn", lfn))
+                    }
+
                     var caps = new string[64]
                     let ccnt = SplitPipe(lcap, caps)
                     var ci4 = 0
@@ -10768,7 +11110,7 @@ let k = node.Kind()
                 while ci2 < node.ChildCount()
                 {
                     let ck2 = node.Child(ci2) != null ? node.Child(ci2).Kind() : ""
-                    if ck2 == "TypeClause" || ck2 == "ArrayTypeClause" || ck2 == "GenericTypeClause"
+                    if ck2 == "TypeClause" || ck2 == "ArrayTypeClause" || ck2 == "GenericTypeClause" || ck2 == "FunctionType"
                     {
                         typeClauseFound = true
                     }
@@ -10845,7 +11187,7 @@ i = 0
                 {
                     let child = node.Child(i)
                     let ck = child != null ? child.Kind() : ""
-if ck == "TypeClause" || ck == "ArrayTypeClause"
+if ck == "TypeClause" || ck == "ArrayTypeClause" || ck == "FunctionType"
                     {
                         CheckTypeClause(child)
                     }
@@ -11117,7 +11459,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 {
                     // token ������
                 }
-                else if ck == "TypeClause" || ck == "ArrayTypeClause"
+                else if ck == "TypeClause" || ck == "ArrayTypeClause" || ck == "FunctionType"
                 {
                     CheckTypeClause(child)
                 }
@@ -11144,6 +11486,24 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 return
             }
 
+            if k == "FunctionType"
+            {
+                // 函数类型：递归校验参数与返回类型。
+                var i2 = 0
+                while i2 < node.ChildCount()
+                {
+                    let tc = node.Child(i2)
+                    if tc != null ? !tc.IsToken() : false
+                    {
+                        CheckTypeClause(tc)
+                    }
+
+                    i2 = i2 + 1
+                }
+
+                return
+            }
+
             if k == "ArrayTypeClause"
             {
                 var i = 0
@@ -11151,7 +11511,7 @@ if ck == "TypeClause" || ck == "ArrayTypeClause"
                 {
                     let child = node.Child(i)
                     let ck = child.Kind()
-                    if ck == "TypeClause" || ck == "ArrayTypeClause" || ck == "GenericTypeClause"
+                    if ck == "TypeClause" || ck == "ArrayTypeClause" || ck == "GenericTypeClause" || ck == "FunctionType"
                     {
                         CheckTypeClause(child)
                     }

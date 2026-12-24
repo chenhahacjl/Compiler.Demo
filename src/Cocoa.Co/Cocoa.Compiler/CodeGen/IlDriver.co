@@ -27,6 +27,11 @@ namespace Cocoa.CodeGen
         // B3b：binder 类下标 → TypeDef 行（facade = 0，不发射）。签名里非 facade 类型用它，
         // 不能再假设 TypeDef 行 = ci + 3（facade 跳过会使行号前移）。
         private static field _typeDefRowOf: i32[]
+        // 函数值类型（fn:Ret:P1...）→ Func`N/Action`N 定义 TypeRef 行（0 = 本次编译无函数值）。
+        // LocalTypeForSig 用它把 fn: 描述编成 genericinst 委托类型（方法/字段/属性签名）。
+        private static field _funcDefRowKeys: string[]
+        private static field _funcDefRowVals: i32[]
+        private static field _funcDefRowCount: i32
 
         /// <summary>编译程序为托管 .dll（入口 = 顶层 `Main`）；返回 PE 字节 hex（小端），失败返回 "ERR:…"。</summary>
         public static function BuildDllHex(source: string): string
@@ -368,10 +373,78 @@ namespace Cocoa.CodeGen
             let usesException = binder.HasExceptionCatch()
             if usesException { typeRefCount = typeRefCount + 1 }
             let exceptionTypeRow = typeRefCount
-            // 函数值：Func`2<int,int> 定义 TypeRef（i32(i32) 最小形态），追加在 Exception 之后。
+            // 函数值：每个不同 Action`N/Func`N 定义各占一个 TypeRef 行（追加在 Exception 之后）。
             let usesFuncValue = binder.HasFunctionValue()
-            if usesFuncValue { typeRefCount = typeRefCount + 1 }
-            let funcTypeRow = typeRefCount
+            // 函数类型描述符去重表（IlDriver 侧重算，供 TypeRef/MemberRef/TypeSpec 布局与发射器 token）。
+            let funcDescCount = binder.GetFunctionTypeDescCount()
+            var funcDescs = new string[funcDescCount]
+            var fdi = 0
+            while fdi < funcDescCount
+            {
+                funcDescs[fdi] = binder.GetFunctionTypeDescAt(fdi)
+                fdi = fdi + 1
+            }
+
+            // 定义键 = Action`N/Func`N 的 (kind,arity)：去重后每键一个 TypeRef 行。
+            var funcDefKeys = new string[funcDescCount]
+            var funcDefCount = 0
+            fdi = 0
+            while fdi < funcDescCount
+            {
+                let dkey = FuncDefKeyOf(funcDescs[fdi])
+                var dup = false
+                var di2 = 0
+                while di2 < funcDefCount
+                {
+                    if funcDefKeys[di2] == dkey { dup = true }
+                    di2 = di2 + 1
+                }
+
+                if !dup
+                {
+                    funcDefKeys[funcDefCount] = dkey
+                    funcDefCount = funcDefCount + 1
+                }
+
+                fdi = fdi + 1
+            }
+
+            if usesFuncValue { typeRefCount = typeRefCount + funcDefCount }
+            // 1-based 元数据行号（TypeRef 表行 = 数组下标 + 1）：首个 func 定义行。
+            let funcTypeRow = typeRefCount - funcDefCount + 1
+            // 登记 fn: 描述符 → 其 Action`N/Func`N 定义 TypeRef 行（LocalTypeForSig / 发射器 token 用）。
+            _funcDefRowCount = funcDescCount
+            if _funcDefRowKeys == null
+            {
+                _funcDefRowKeys = new string[32]
+                _funcDefRowVals = new i32[32]
+            }
+            else
+            {
+                if _funcDefRowKeys.Length < funcDescCount
+                {
+                    var fbSize = funcDescCount > 16 ? funcDescCount * 2 : 32
+                    _funcDefRowKeys = new string[fbSize]
+                    _funcDefRowVals = new i32[fbSize]
+                }
+            }
+
+            fdi = 0
+            while fdi < funcDescCount
+            {
+                let dkey = FuncDefKeyOf(funcDescs[fdi])
+                var drow = funcTypeRow
+                var dk = 0
+                while dk < funcDefCount
+                {
+                    if funcDefKeys[dk] == dkey { drow = funcTypeRow + dk }
+                    dk = dk + 1
+                }
+
+                _funcDefRowKeys[fdi] = funcDescs[fdi]
+                _funcDefRowVals[fdi] = drow
+                fdi = fdi + 1
+            }
             // lock：System.Threading.Monitor TypeRef，追加在末尾（不挤占既有家长行号）。
             let usesLock = binder.HasLock()
             if usesLock { typeRefCount = typeRefCount + 1 }
@@ -1426,8 +1499,8 @@ namespace Cocoa.CodeGen
             }
             if binder.HasLock()
             {
-                // Monitor MemberRef 行 = 基础 MemberRef 数 + Func 占位（如有）。
-                let lockBaseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0) + (usesFuncValue ? 2 : 0)
+                // Monitor MemberRef 行 = 基础 MemberRef 数 + Func 占位（每个 fn: 描述符一对）。
+                let lockBaseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0) + (usesFuncValue ? 2 * funcDescCount : 0)
                 emitter.SetMonitorTokens(0x0A000000 + lockBaseMr + 1, 0x0A000000 + lockBaseMr + 2)
             }
             // is/as 基元目标 TypeRef token
@@ -1436,11 +1509,27 @@ namespace Cocoa.CodeGen
                 usesInt32 ? 0x01000000 + int32TypeRow : -1)
             if usesFuncValue
             {
-                // 函数值 token：Func`2 .ctor/Invoke MemberRef 行 = 基础 MemberRef 数（func 之前）+ 0/1。
-                // 必须与下方 memberRefCount 计算（1 + bclCount + class?1 + convert?1）一致。
-                var baseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0)
-                emitter.SetFunctionValueTokens(0x0A000000 + baseMr + 1, 0x0A000000 + baseMr + 2)
-                emitter.SetFuncTypeDefRow(funcTypeRow)
+                // 函数值 token：每个 fn: 描述符各一对 .ctor/Invoke MemberRef（TypeSpec row = fdj+1）。
+                // Func 行基 = 基础 MemberRef 数（func 之前），与下方 memberRefCount 布局一致。
+                let baseMr = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0)
+                var fDescs = new string[funcDescCount]
+                var fCtorToks = new i32[funcDescCount]
+                var fInvokeToks = new i32[funcDescCount]
+                var fdi2 = 0
+                while fdi2 < funcDescCount
+                {
+                    fDescs[fdi2] = funcDescs[fdi2]
+                    fCtorToks[fdi2] = 0x0A000000 + baseMr + 2 * fdi2 + 1
+                    fInvokeToks[fdi2] = 0x0A000000 + baseMr + 2 * fdi2 + 2
+                    fdi2 = fdi2 + 1
+                }
+
+                emitter.SetFunctionValueTokens(fDescs, fCtorToks, fInvokeToks, funcDescCount)
+                emitter.SetFuncTypeDefRows(_funcDefRowKeys, _funcDefRowVals, funcDescCount)
+            }
+            else
+            {
+                _funcDefRowCount = 0
             }
 
             // 时钟原语：DateTime 的 localSig 描述（B2 延迟表解析；未使用为空串）。
@@ -2003,11 +2092,18 @@ namespace Cocoa.CodeGen
 
             if usesFuncValue
             {
-                // System.Func`2：函数值的委托定义 TypeRef（最小形态 i32(i32)）。
-                typeRefScope[typeRow] = 1
-                typeRefNs[typeRow] = "System"
-                typeRefName[typeRow] = "Func`2"
-                typeRow = typeRow + 1
+                // Action`N/Func`N：每个不同 (kind,arity) 定义各占一个 TypeRef 行（追加在 Exception 之后）。
+                var fdr = 0
+                while fdr < funcDefCount
+                {
+                    let dkey = funcDefKeys[fdr]
+                    let dname = dkey.StartsWith("A") ? ("Action`" + dkey.substring(1, dkey.Length - 1)) : ("Func`" + dkey.substring(1, dkey.Length - 1))
+                    typeRefScope[typeRow] = 1
+                    typeRefNs[typeRow] = "System"
+                    typeRefName[typeRow] = dname
+                    typeRow = typeRow + 1
+                    fdr = fdr + 1
+                }
             }
 
             if usesLock
@@ -2088,8 +2184,8 @@ namespace Cocoa.CodeGen
             var memberRefCount = 1 + bclCount[0]
             if classCount > 0 { memberRefCount = memberRefCount + 1 }
             if usesConvert[0] { memberRefCount = memberRefCount + 1 }
-            // 函数值：Func`2<int,int> 的 .ctor(object,nint) + Invoke(i32):i32（Parent=TypeSpec tag=4）
-            if usesFuncValue { memberRefCount = memberRefCount + 2 }
+            // 函数值：每个 fn: 描述符各一对 .ctor(object,nint)+Invoke（Parent=TypeSpec tag=4）
+            if usesFuncValue { memberRefCount = memberRefCount + 2 * funcDescCount }
             // lock：Monitor.Enter(object) + Monitor.Exit(object) 两个 MemberRef。
             if usesLock { memberRefCount = memberRefCount + 2 }
             // B3w: one MemberRef per facade-interface explicit implementation (MethodImpl declaration).
@@ -2171,36 +2267,48 @@ namespace Cocoa.CodeGen
             }
 
             // 函数值 token 供 emitter 发射（ldftn + newobj .ctor / callvirt Invoke）
-            var funcCtorToken = 0
-            var funcInvokeToken = 0
-            var funcSpecHex = ""
+            var funcSpecHexes = new string[funcDescCount]
             var monitorEnterToken = 0
             var monitorExitToken = 0
-            // 末尾追加顺序：Func(.ctor/Invoke) → Monitor(Enter/Exit)。Func 行号须前移 lock 预留的 2 行。
-            let lockExtra = usesLock ? 2 : 0
+            // 末尾追加顺序：Func(.ctor/Invoke) → Monitor(Enter/Exit)。Func 行基 = 基础 MemberRef 数。
             if usesFuncValue
             {
-                let fCtorRow = memberRefCount - 2 - lockExtra
-                let fInvokeRow = memberRefCount - 1 - lockExtra
-                // TypeSpec: GENERICINST CLASS Func`2<Int32,Int32>
-                funcSpecHex = "1512" + MetadataEncode.CompressedHex(funcTypeRow * 4 + 1) + "020808"
-                // .ctor(object, native int) / Invoke(i32):i32，Parent = TypeSpec row 1（tag=4）
+                // 每个 fn: 描述符各一对：.ctor(object,nint) + Invoke（Parent=TypeSpec row=fdj+1，tag=4）。
+                let funcRowBase = 1 + bclCount[0] + (classCount > 0 ? 1 : 0) + (usesConvert[0] ? 1 : 0)
                 var ctorP = new string[2]
                 ctorP[0] = "object"
                 ctorP[1] = "nint"
-                memberRefParent[fCtorRow] = 1
-                memberRefParentTag[fCtorRow] = 4
-                memberRefName[fCtorRow] = ".ctor"
-                memberRefSig[fCtorRow] = MetadataEncode.EncodeMethodSignatureHex("void", ctorP, 2, false)
-                // Invoke 用开放泛型签名（对齐 csc）：Func`2<T,R> 的 Invoke(T):R → Invoke(!0):!1。
-                var invokeP = new string[1]
-                invokeP[0] = "var:0"
-                memberRefParent[fInvokeRow] = 1
-                memberRefParentTag[fInvokeRow] = 4
-                memberRefName[fInvokeRow] = "Invoke"
-                memberRefSig[fInvokeRow] = MetadataEncode.EncodeMethodSignatureHex("var:1", invokeP, 1, false)
-                funcCtorToken = 0x0A000000 + fCtorRow + 1
-                funcInvokeToken = 0x0A000000 + fInvokeRow + 1
+                var fdj = 0
+                while fdj < funcDescCount
+                {
+                    let desc = funcDescs[fdj]
+                    let defRow = FuncDefRowForSig(desc)
+                    let fCtorRow = funcRowBase + 2 * fdj
+                    let fInvokeRow = funcRowBase + 2 * fdj + 1
+                    // TypeSpec: GENERICINST CLASS <Action`N/Func`N> <实参...>
+                    funcSpecHexes[fdj] = MetadataEncode.EncodeTypeHex(FnTypeToSigDesc(binder, desc, defRow))
+                    memberRefParent[fCtorRow] = fdj + 1
+                    memberRefParentTag[fCtorRow] = 4
+                    memberRefName[fCtorRow] = ".ctor"
+                    memberRefSig[fCtorRow] = MetadataEncode.EncodeMethodSignatureHex("void", ctorP, 2, false)
+                    // Invoke 开放泛型签名（对齐 csc）：Func`N<T0..R> Invoke(!0..!N-2):!N-1；
+                    // Action`N<T0..> Invoke(!0..!N-1):void。
+                    let kp = FnParamCountOf(desc)
+                    let isVoidRet = FnRetOf(desc) == "void"
+                    var invokeP = new string[kp]
+                    var ipi = 0
+                    while ipi < kp
+                    {
+                        invokeP[ipi] = "var:" + string(ipi)
+                        ipi = ipi + 1
+                    }
+
+                    memberRefParent[fInvokeRow] = fdj + 1
+                    memberRefParentTag[fInvokeRow] = 4
+                    memberRefName[fInvokeRow] = "Invoke"
+                    memberRefSig[fInvokeRow] = MetadataEncode.EncodeMethodSignatureHex(isVoidRet ? "void" : "var:" + string(kp), invokeP, kp, false)
+                    fdj = fdj + 1
+                }
             }
 
             if usesLock
@@ -2539,7 +2647,7 @@ namespace Cocoa.CodeGen
                 fieldNames, fieldSigs, fieldFlags,
                 bTypeNames, bFieldLists, bMethodLists,
                 bIsPublic, bIsInterface, bIsAbstract, bIsValueType, ifaceImplClass, ifaceImplInterface,
-                usesFuncValue ? new string[] { funcSpecHex } : new string[0],
+                usesFuncValue ? funcSpecHexes : new string[0],
                 propNames, propSigs, propOwnerRows, propGetterRows, propSetterRows,
                 methodImplClass, methodImplBody, methodImplDecl, methodImplDeclRef,
                 bNestedOuter, bVisibility)
@@ -2926,6 +3034,12 @@ namespace Cocoa.CodeGen
         /// <summary>签名用类型描述：用户类名 → `class:<TypeDef行>:0`；`T[]` → `szarray:T`（递归）；其余原样。</summary>
         private static function LocalTypeForSig(binder: Binder, typeName: string): string
         {
+            if typeName.Length > 3 && typeName.StartsWith("fn:")
+            {
+                // 函数类型 → Func`N/Action`N 的 genericinst（方法/字段/属性签名用）。
+                return FnTypeToSigDesc(binder, typeName, FuncDefRowForSig(typeName))
+            }
+
             if typeName.IndexOf("[]") >= 0 && typeName.IndexOf("[]") == typeName.Length - 2
             {
                 return "szarray:" + LocalTypeForSig(binder, typeName.substring(0, typeName.Length - 2))
@@ -2988,6 +3102,155 @@ namespace Cocoa.CodeGen
             }
 
             return typeName
+        }
+
+        /// <summary>取 `fn:` 描述对应的 Action`N/Func`N 定义 TypeRef 行（未登记 → 0）。</summary>
+        private static function FuncDefRowForSig(desc: string): i32
+        {
+            var i = 0
+            while i < _funcDefRowCount
+            {
+                if _funcDefRowKeys[i] == desc
+                {
+                    return _funcDefRowVals[i]
+                }
+
+                i = i + 1
+            }
+
+            return 0
+        }
+
+        /// <summary>把 `fn:Ret:P1:P2...` 编成 `genericinst:<defRow>|<P1>|...|<Ret>`。
+        /// void 返回 → Action`N（去掉末尾 Ret）；每个实参/返回递归经 LocalTypeForSig
+        /// 映射用户类/数组到其签名描述。自举路径把 `:` 保留在 pList 中，需显式转 `|`。</summary>
+        private static function FnTypeToSigDesc(binder: Binder, desc: string, defRow: i32): string
+        {
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return "genericinst:" + string(defRow)
+            }
+
+            let ret = body.substring(0, bar)
+            let pList = body.substring(bar + 1, body.Length - bar - 1)
+            var segs = new string[16]
+            let sc = SplitSigSegments(pList, segs)
+            var args = ""
+            var si = 0
+            while si < sc
+            {
+                if si > 0 { args = args + "|" }
+                args = args + LocalTypeForSig(binder, segs[si])
+                si = si + 1
+            }
+
+            if ret != "void"
+            {
+                if args.Length > 0 { args = args + "|" }
+                args = args + LocalTypeForSig(binder, ret)
+            }
+
+            return "genericinst:" + string(defRow) + "|" + args
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 的返回类型段（首个 `:` 前）。</summary>
+        private static function FnRetOf(desc: string): string
+        {
+            if desc.Length <= 3
+            {
+                return "void"
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return body
+            }
+
+            return body.substring(0, bar)
+        }
+
+        /// <summary>取 `fn:Ret:P1:P2...` 的形参数（`:` 分段数 - 1）。</summary>
+        private static function FnParamCountOf(desc: string): i32
+        {
+            if desc.Length <= 3
+            {
+                return 0
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return 0
+            }
+
+            var count = 1
+            var i = bar + 1
+            while i < body.Length
+            {
+                if body[i] == ':'
+                {
+                    count = count + 1
+                }
+
+                i = i + 1
+            }
+
+            return count
+        }
+
+        /// <summary>定义键：`void` 返回 → `A<arity>`（Action`N），否则 `F<arity>`（Func`N）。</summary>
+        private static function FuncDefKeyOf(desc: string): string
+        {
+            let isVoid = FnRetOf(desc) == "void"
+            let arity = FnParamCountOf(desc) + (isVoid ? 0 : 1)
+            return (isVoid ? "A" : "F") + string(arity)
+        }
+
+        /// <summary>按 `:` 拆分函数类型参数列表（自举路径不支持 string.Split）。</summary>
+        private static function SplitSigSegments(text: string, result: string[]): i32
+        {            var count = 0
+            var start = 0
+            var i = 0
+            while i <= text.Length
+            {
+                var atEnd = false
+                if i == text.Length
+                {
+                    atEnd = true
+                }
+
+                var isColon = false
+                if !atEnd
+                {
+                    if text[i] == ':'
+                    {
+                        isColon = true
+                    }
+                }
+
+                if atEnd || isColon
+                {
+                    if i > start
+                    {
+                        if count < result.Length
+                        {
+                            result[count] = text.substring(start, i - start)
+                            count = count + 1
+                        }
+                    }
+
+                    start = i + 1
+                }
+
+                i = i + 1
+            }
+
+            return count
         }
 
         /// <summary>方法签名：isStatic → 静态 cconv；skipThis>0 → 去掉 param 0（`this`）转实例 HAS_THIS。</summary>

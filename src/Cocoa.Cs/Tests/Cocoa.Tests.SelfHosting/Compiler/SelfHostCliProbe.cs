@@ -860,6 +860,51 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("Value1=7", staticPropRun.StdOut);  // 跨类静态属性写 + 读
             Assert.Contains("Bump=9", staticPropRun.StdOut);   // 静态方法调用 + 静态属性读写
             Assert.Contains("Twice=22", staticPropRun.StdOut); // 静态方法返回类型 i32 参与算术
+
+            // P2 函数类型 / 方法组 / lambda 闭包回归（一次编译同时覆盖 Func`2 / Func`3 / Action`1 /
+            // 捕获闭包，验证「每种 Action`N/Func`N 各占一组 TypeRef+MemberRef(.ctor/Invoke)+TypeSpec」
+            // 的元数据泛化：此前只有 Func`2<i32,i32> 一种形状，多参/void 形状会挂错委托定义
+            // （ilverify 报 Int32<Int32,Int32>.Invoke 等 MissingMethod）。
+            var fntDir = Path.Combine(work, "fntype");
+            Directory.CreateDirectory(fntDir);
+            File.WriteAllText(Path.Combine(fntDir, "main.co"),
+                "using System\n" +
+                "function Add(a: i32, b: i32): i32 { return a + b }\n" +
+                "function Double(x: i32): i32 { return x * 2 }\n" +
+                "function LogIt(x: i32): void { Console.WriteLine(\"log=\" + x.ToString()) }\n" +
+                "function Apply(f: (i32) -> i32, v: i32): i32 { return f(v) }\n" +
+                "function Apply2(g: (i32, i32) -> i32, v: i32, w: i32): i32 { return g(v, w) }\n" +
+                "function Main(): i32\n" +
+                "{\n" +
+                "    let f1 = (y: i32) => y * 2\n" +
+                "    Console.WriteLine(\"lambda=\" + f1(21).ToString())\n" +
+                "    let f2: (i32) -> i32 = Double\n" +
+                "    Console.WriteLine(\"mg=\" + f2(20).ToString())\n" +
+                "    let a1: (i32) -> void = LogIt\n" +
+                "    a1(11)\n" +
+                "    let g1: (i32, i32) -> i32 = Add\n" +
+                "    Console.WriteLine(\"mg2=\" + g1(20, 22).ToString())\n" +
+                "    let x = 41\n" +
+                "    let f3: (i32) -> i32 = (y: i32) => x + y\n" +
+                "    Console.WriteLine(\"cap=\" + f3(1).ToString())\n" +
+                "    Console.WriteLine(\"fn1=\" + Apply((y: i32) => y + 1, 41).ToString())\n" +
+                "    Console.WriteLine(\"fn2=\" + Apply2((a: i32, b: i32) => a + b, 20, 22).ToString())\n" +
+                "    return 0\n}\n");
+            var fntDll = Path.Combine(fntDir, "fntype.dll");
+            var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
+            Assert.Equal(0, fntCompile.ExitCode);
+            Assert.True(File.Exists(fntDll), "fntype compile failed: " + fntCompile.StdOut + fntCompile.StdErr);
+            File.WriteAllText(Path.Combine(fntDir, "fntype.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var fntRun = RunDotnet(fntDir, fntDll);
+            Assert.True(fntRun.ExitCode == 0, "fntype run: " + fntRun.StdOut + fntRun.StdErr);
+            Assert.Contains("lambda=42", fntRun.StdOut);   // 非捕获 lambda → 顶层函数 + Func`2
+            Assert.Contains("mg=40", fntRun.StdOut);         // 方法组（静态方法 target=null）
+            Assert.Contains("log=11", fntRun.StdOut);       // Action`1（void 返回）
+            Assert.Contains("mg2=42", fntRun.StdOut);       // Func`3 方法组（两参）
+            Assert.Contains("cap=42", fntRun.StdOut);       // 捕获闭包（环境类 + 字段读）
+            Assert.Contains("fn1=42", fntRun.StdOut);       // 函数类型参数 + 单参 lambda 实参
+            Assert.Contains("fn2=42", fntRun.StdOut);       // 函数类型参数 + 多参 lambda 实参
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
