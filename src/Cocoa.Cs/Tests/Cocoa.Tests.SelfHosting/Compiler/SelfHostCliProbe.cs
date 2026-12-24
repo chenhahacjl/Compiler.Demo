@@ -872,6 +872,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "function Add(a: i32, b: i32): i32 { return a + b }\n" +
                 "function Double(x: i32): i32 { return x * 2 }\n" +
                 "function LogIt(x: i32): void { Console.WriteLine(\"log=\" + x.ToString()) }\n" +
+                "function Note(x: i32, tag: string): void { Console.WriteLine(tag + \"=\" + x.ToString()) }\n" +
                 "function Apply(f: (i32) -> i32, v: i32): i32 { return f(v) }\n" +
                 "function Apply2(g: (i32, i32) -> i32, v: i32, w: i32): i32 { return g(v, w) }\n" +
                 "function Main(): i32\n" +
@@ -889,6 +890,11 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"cap=\" + f3(1).ToString())\n" +
                 "    Console.WriteLine(\"fn1=\" + Apply((y: i32) => y + 1, 41).ToString())\n" +
                 "    Console.WriteLine(\"fn2=\" + Apply2((a: i32, b: i32) => a + b, 20, 22).ToString())\n" +
+                "    let vlam: (i32) -> void = (k: i32) => Note(k, \"vlam\")\n" +
+                "    vlam(42)\n" +
+                "    let vtag = \"vcap\"\n" +
+                "    let vcap: (i32) -> void = (k: i32) => Note(k, vtag)\n" +
+                "    vcap(42)\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -905,6 +911,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("cap=42", fntRun.StdOut);       // 捕获闭包（环境类 + 字段读）
             Assert.Contains("fn1=42", fntRun.StdOut);       // 函数类型参数 + 单参 lambda 实参
             Assert.Contains("fn2=42", fntRun.StdOut);       // 函数类型参数 + 多参 lambda 实参
+            Assert.Contains("vlam=42", fntRun.StdOut);      // void 返回 lambda（Action`1：目标 fn: 子句注入返回类型）
+            Assert.Contains("vcap=42", fntRun.StdOut);      // void 返回捕获 lambda（环境类 + Action`1）
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

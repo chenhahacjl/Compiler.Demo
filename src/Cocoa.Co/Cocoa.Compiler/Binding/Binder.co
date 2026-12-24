@@ -1465,7 +1465,8 @@ namespace Cocoa.CodeAnalysis.Binding
         /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
         /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
         /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
-        private function PrepareLambdas(node: Node, outerLocals: string[], outerTypes: string[], outerLocalCount: i32): void
+        private function PrepareLambdas(node: Node, outerLocals: string[], outerTypes: string[],
+            outerLocalCount: i32, targetFnDesc: string): void
         {
             if !(node != null)
             {
@@ -1507,6 +1508,16 @@ namespace Cocoa.CodeAnalysis.Binding
                     retTy = InferAstExprType(bodyNode)
                 }
 
+                // 目标函数类型上下文（let a: (i32)->void = <lambda> 的声明处 fn: 描述符）：
+                // lambda 的返回类型以目标类型为准，覆盖对体表达式的推断。InferAstExprType 对
+                // 方法调用保守返回 i32（函数符号在 WalkTopMembers 之后才注册，PrepareLambdas
+                // 阶段不可用），void 返回的方法调用无法从 AST 推得 —— 故 void lambda 必须依赖
+                // 目标上下文（Action`N 形）才能得到 ret=void 与 fdesc=fn:void:P1...。
+                if targetFnDesc.Length > 0
+                {
+                    retTy = FnReturnTypeOf(targetFnDesc)
+                }
+
                 // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
                 var captured = new string[outerLocalCount]
                 var capTypes = new string[outerLocalCount]
@@ -1540,16 +1551,25 @@ namespace Cocoa.CodeAnalysis.Binding
                 // 赋值/实参上下文注入的目标类型。
                 var fdesc = "fn:" + retTy
                 var fdescOk = retTy != "?"
-                ci = 0
-                while ci < paramCount
+                if targetFnDesc.Length > 0
                 {
-                    if paramTypes[ci] == "?" || paramTypes[ci] == ""
+                    // 目标类型上下文优先：描述符整体取自声明处的 fn: 子句（返回类型与形参）。
+                    fdesc = targetFnDesc
+                    fdescOk = true
+                }
+                else
+                {
+                    ci = 0
+                    while ci < paramCount
                     {
-                        fdescOk = false
-                    }
+                        if paramTypes[ci] == "?" || paramTypes[ci] == ""
+                        {
+                            fdescOk = false
+                        }
 
-                    fdesc = fdesc + ":" + paramTypes[ci]
-                    ci = ci + 1
+                        fdesc = fdesc + ":" + paramTypes[ci]
+                        ci = ci + 1
+                    }
                 }
 
                 if fdescOk
@@ -1609,8 +1629,41 @@ namespace Cocoa.CodeAnalysis.Binding
                 var j2 = 0
                 while j2 < node.ChildCount()
                 {
-                    PrepareLambdas(node.Child(j2), innerLocals, innerTypes, innerCount[0])
+                    // 进入新的函数体：作用域内的 lambda 不再继承外层的目标函数类型上下文。
+                    PrepareLambdas(node.Child(j2), innerLocals, innerTypes, innerCount[0], "")
                     j2 = j2 + 1
+                }
+
+                return
+            }
+
+            // 局部声明目标函数类型上下文：`let a: (i32)->void = (x:i32)=>Log(x)` ——
+            // 声明处的 fn: 类型子句作为 lambda 的目标描述符（决定返回类型，见 Lambda 分支）。
+            if !node.IsToken() && node.Kind() == "VariableDeclaration"
+            {
+                var vdFnDesc = ""
+                var vi = 0
+                while vi < node.ChildCount()
+                {
+                    let vc = node.Child(vi)
+                    if vc != null ? !vc.IsToken() : false
+                    {
+                        if vc.Kind() == "TypeClause" || vc.Kind() == "ArrayTypeClause" ||
+                            vc.Kind() == "GenericTypeClause" || vc.Kind() == "FunctionType"
+                        {
+                            let vt = TypeOfClause(vc)
+                            if vt.StartsWith("fn:") { vdFnDesc = vt }
+                        }
+                    }
+
+                    vi = vi + 1
+                }
+
+                var vj = 0
+                while vj < node.ChildCount()
+                {
+                    PrepareLambdas(node.Child(vj), outerLocals, outerTypes, outerLocalCount, vdFnDesc)
+                    vj = vj + 1
                 }
 
                 return
@@ -1619,7 +1672,7 @@ namespace Cocoa.CodeAnalysis.Binding
             var j = 0
             while j < node.ChildCount()
             {
-                PrepareLambdas(node.Child(j), outerLocals, outerTypes, outerLocalCount)
+                PrepareLambdas(node.Child(j), outerLocals, outerTypes, outerLocalCount, targetFnDesc)
                 j = j + 1
             }
         }
@@ -1883,7 +1936,7 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
-            PrepareLambdas(_root, new string[0], new string[0], 0)
+            PrepareLambdas(_root, new string[0], new string[0], 0, "")
             WalkClassNames(_root)
             NormalizeQualifiedTypeNames(_root)
 
