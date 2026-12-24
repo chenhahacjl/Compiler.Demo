@@ -790,8 +790,8 @@ namespace Cocoa.CodeGen
                 var mi = 0
                 while !isRedirectFacade[ci] && mi < binder.GetClassMethodCount(ci)
                 {
-                    // .ctor 不进方法查找表（只能经 newobj 调用）
-                    if binder.GetClassMethodName(ci, mi) != ".ctor"
+                    // .ctor/.cctor 不进方法查找表（.ctor 只能经 newobj 调用，.cctor 由 CLR 自动调用）
+                    if !IsSpecialMethodName(binder.GetClassMethodName(ci, mi))
                     {
                         let fidx = binder.GetClassMethodIndex(ci, mi)
                         let mIsStatic = binder.GetClassMethodIsStatic(ci, mi)
@@ -1049,7 +1049,7 @@ namespace Cocoa.CodeGen
                         while bmi < binder.GetClassMethodCount(bi)
                         {
                             let mn = binder.GetClassMethodName(bi, bmi)
-                            if mn != ".ctor"
+                            if !IsSpecialMethodName(mn)
                             {
                                 methodKeysX[cmx] = derivedName + "." + mn
                                 methodTokensX[cmx] = 0x06000000 + classStartRow[bi] + ClassMethodRowOffset(binder, bi, bmi) + 1
@@ -1175,7 +1175,7 @@ namespace Cocoa.CodeGen
                         while pmi < binder.GetClassMethodCount(pi)
                         {
                             let pmn = binder.GetClassMethodName(pi, pmi)
-                            if pmn != ".ctor"
+                            if !IsSpecialMethodName(pmn)
                             {
                                 if cmx < methodKeysX.Length
                                 {
@@ -1662,7 +1662,14 @@ namespace Cocoa.CodeGen
                     let isStat = binder.GetClassMethodIsStatic(ci, mi2)
                     let mname = binder.GetClassMethodName(ci, mi2)
                     mNames[r] = mname
-                    if isStat
+                    if mname == ".cctor"
+                    {
+                        // CLR type initializer: private static hidebysig specialname rtspecialname.
+                        mFlags[r] = 0x1891
+                        mParamCounts[r] = 0
+                        mSigs[r] = MethodSig(binder, fidx, true, 0)
+                    }
+                    else if isStat
                     {
                         mFlags[r] = 0x90 | VisibilityBits(binder.GetClassMethodVisibility(ci, mi2))
                         let impDll = binder.GetClassMethodDllName(ci, mi2)
@@ -2650,12 +2657,12 @@ namespace Cocoa.CodeGen
 
                 // 当前类方法表 + 基类继承方法（无 `this.` 的裸调用可解析继承方法）。
                 // 先数总方法数（当前类 + 基类链各自跳过 .ctor）。
-                var mcntTotal = binder.GetClassMethodCount(cfn) - (ClassCtorMethodIndex(binder, cfn) >= 0 ? 1 : 0)
+                var mcntTotal = binder.GetClassMethodCount(cfn) - ClassHiddenMethodCount(binder, cfn)
                 var bci = ClassIndexByName(binder, binder.GetBaseClassName(cfn), binder.GetClassCount())
                 var chainGuard = 0
                 while bci >= 0 && chainGuard < 64
                 {
-                    mcntTotal = mcntTotal + binder.GetClassMethodCount(bci) - (ClassCtorMethodIndex(binder, bci) >= 0 ? 1 : 0)
+                    mcntTotal = mcntTotal + binder.GetClassMethodCount(bci) - ClassHiddenMethodCount(binder, bci)
                     bci = ClassIndexByName(binder, binder.GetBaseClassName(bci), binder.GetClassCount())
                     chainGuard = chainGuard + 1
                 }
@@ -2675,7 +2682,7 @@ namespace Cocoa.CodeGen
                     var cpreMi = 0
                     while cpreMi < binder.GetClassMethodCount(chain2)
                     {
-                        if binder.GetClassMethodName(chain2, cpreMi) != ".ctor"
+                        if !IsSpecialMethodName(binder.GetClassMethodName(chain2, cpreMi))
                         {
                             let fPre = binder.GetClassMethodIndex(chain2, cpreMi)
                             let skipPre = binder.GetClassMethodIsStatic(chain2, cpreMi) ? 0 : 1
@@ -2703,7 +2710,7 @@ namespace Cocoa.CodeGen
                     var srcMi = 0
                     while srcMi < binder.GetClassMethodCount(chainCi)
                     {
-                        if binder.GetClassMethodName(chainCi, srcMi) != ".ctor"
+                        if !IsSpecialMethodName(binder.GetClassMethodName(chainCi, srcMi))
                         {
                             let fidx = binder.GetClassMethodIndex(chainCi, srcMi)
                             ck[cm4] = binder.GetClassMethodName(chainCi, srcMi)
@@ -3974,6 +3981,30 @@ namespace Cocoa.CodeGen
             }
 
             return -1
+        }
+
+        /// <summary>.ctor/.cctor are runtime-invoked special methods, never members in lookup tables.</summary>
+        private static function IsSpecialMethodName(name: string): bool
+        {
+            return name == ".ctor" || name == ".cctor"
+        }
+
+        /// <summary>Number of runtime-only special methods (.ctor/.cctor) in this class's method list.</summary>
+        private static function ClassHiddenMethodCount(binder: Binder, classIndex: i32): i32
+        {
+            var n = 0
+            var mi = 0
+            while mi < binder.GetClassMethodCount(classIndex)
+            {
+                if IsSpecialMethodName(binder.GetClassMethodName(classIndex, mi))
+                {
+                    n = n + 1
+                }
+
+                mi = mi + 1
+            }
+
+            return n
         }
 
         /// <summary>按简单类名找可重定向的 facade 类（nint/nuint 载体除外，对齐 Cs IsNativeIntCarrier）。</summary>

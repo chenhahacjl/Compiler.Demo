@@ -90,6 +90,7 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _fieldInitClasses: string[]
         private field _fieldInitNames: string[]
         private field _fieldInitExprs: Node[]
+        private field _fieldInitIsStatic: bool[]
         private field _fieldInitCount: i32
         private field _classMethodNames: string[]
         private field _classMethodIndexes: i32[]
@@ -232,6 +233,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._fieldInitClasses = new string[8]
             b._fieldInitNames = new string[8]
             b._fieldInitExprs = new Node[8]
+            b._fieldInitIsStatic = new bool[8]
             b._fieldInitCount = 0
             b._classMethodNames = new string[8]
             b._classMethodIndexes = new i32[8]
@@ -2926,30 +2928,34 @@ namespace Cocoa.CodeAnalysis.Binding
         }
 
         /// <summary>��¼һ���ֶγ�ʼ�������������򣩡�</summary>
-        private function AddFieldInit(className: string, fieldName: string, expr: Node): void
+        private function AddFieldInit(className: string, fieldName: string, expr: Node, isStatic: bool): void
         {
             if _fieldInitCount >= _fieldInitClasses.Length
             {
                 var cg = new string[_fieldInitClasses.Length * 2]
                 var ng = new string[_fieldInitNames.Length * 2]
                 var eg = new Node[_fieldInitExprs.Length * 2]
+                var sg = new bool[_fieldInitIsStatic.Length * 2]
                 var i = 0
                 while i < _fieldInitCount
                 {
                     cg[i] = _fieldInitClasses[i]
                     ng[i] = _fieldInitNames[i]
                     eg[i] = _fieldInitExprs[i]
+                    sg[i] = _fieldInitIsStatic[i]
                     i = i + 1
                 }
 
                 _fieldInitClasses = cg
                 _fieldInitNames = ng
                 _fieldInitExprs = eg
+                _fieldInitIsStatic = sg
             }
 
             _fieldInitClasses[_fieldInitCount] = className
             _fieldInitNames[_fieldInitCount] = fieldName
             _fieldInitExprs[_fieldInitCount] = expr
+            _fieldInitIsStatic[_fieldInitCount] = isStatic
             _fieldInitCount = _fieldInitCount + 1
         }
 
@@ -3667,7 +3673,7 @@ namespace Cocoa.CodeAnalysis.Binding
                         let initExpr = FieldInitExprOf(child)
                         if initExpr != null
                         {
-                            AddFieldInit(className, fieldName, initExpr)
+                            AddFieldInit(className, fieldName, initExpr, fldStatic)
                         }
                     }
                 }
@@ -3829,7 +3835,7 @@ namespace Cocoa.CodeAnalysis.Binding
                             let propInit = FieldInitExprOf(child)
                             if propInit != null
                             {
-                                AddFieldInit(className, backing, propInit)
+                                AddFieldInit(className, backing, propInit, propStatic)
                             }
                         }
 
@@ -3845,6 +3851,10 @@ namespace Cocoa.CodeAnalysis.Binding
 
                 i = i + 1
             }
+
+            // Static field/property initializers belong to a synthetic .cctor (CLR type initializer),
+            // not to every instance .ctor. Instance initializers stay merged into source .ctor bodies.
+            SynthesizeStaticConstructor(className, classIndex)
 
             // B9: bind nested type declarations after the outer class is fully registered
             // (methods/fields/ctors are already indexed by classIndex).
@@ -4630,6 +4640,7 @@ _localCount = 0
                 {
                     hasBody = true
                     // ��������ǰ׺ע���ֶγ�ʼ���������� C# �� WrapFunctionBody����
+                    // Keep instance init in .ctor; static init is emitted once in synthetic .cctor below.
                     var bodyNode = child
                     if fn.Name == ".ctor" && _fieldInitCount > 0
                     {
@@ -4639,7 +4650,10 @@ _localCount = 0
                         {
                             if _fieldInitClasses[fi] == _currentClass
                             {
-                                merged.Add(MakeFieldInitStatement(_fieldInitNames[fi], _fieldInitExprs[fi]))
+                                if !_fieldInitIsStatic[fi]
+                                {
+                                    merged.Add(MakeFieldInitStatement(_fieldInitNames[fi], _fieldInitExprs[fi], false))
+                                }
                             }
 
                             fi = fi + 1
@@ -6578,16 +6592,77 @@ _localCount = 0
             return block
         }
 
-        /// <summary>�ϳ� `this.field = <init>` ���ڵ㣨�ֶγ�ʼ��������</summary>
-        private function MakeFieldInitStatement(fieldName: string, initExpr: Node): Node
+        /// <summary>True when `className` has at least one static field/property initializer.</summary>
+        private function HasStaticFieldInit(className: string): bool
+        {
+            var i = 0
+            while i < _fieldInitCount
+            {
+                if _fieldInitClasses[i] == className
+                {
+                    if _fieldInitIsStatic[i]
+                    {
+                        return true
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>Append a synthetic `.cctor` (static type initializer) containing all static
+        /// field/property initializers of `className`, in declaration order.</summary>
+        private function SynthesizeStaticConstructor(className: string, classIndex: i32): void
+        {
+            if !HasStaticFieldInit(className)
+            {
+                return
+            }
+
+            let fn = Node.MakeCompound("FunctionDeclaration")
+            fn.Add(Node.MakeToken("StaticKeyword", "static"))
+            fn.Add(Node.MakeToken("IdentifierToken", ".cctor"))
+            let body = Node.MakeCompound("BlockStatement")
+            var i = 0
+            while i < _fieldInitCount
+            {
+                if _fieldInitClasses[i] == className
+                {
+                    if _fieldInitIsStatic[i]
+                    {
+                        body.Add(MakeFieldInitStatement(_fieldInitNames[i], _fieldInitExprs[i], true))
+                    }
+                }
+
+                i = i + 1
+            }
+
+            fn.Add(body)
+            BindClassMethod(fn, classIndex)
+        }
+
+        /// <summary>Synthesize `this.field = <init>` (instance) or `field = <init>` (static) statement.</summary>
+        private function MakeFieldInitStatement(fieldName: string, initExpr: Node, isStatic: bool): Node
         {
             let es = Node.MakeCompound("ExpressionStatement")
             let assign = Node.MakeCompound("AssignmentExpression")
-            let ma = Node.MakeCompound("MemberAccessExpression")
-            ma.Add(Node.MakeCompound("ThisExpression"))
-            ma.Add(Node.MakeToken("DotToken", "."))
-            ma.Add(Node.MakeToken("IdentifierToken", fieldName))
-            assign.Add(ma)
+            if isStatic
+            {
+                let id = Node.MakeCompound("NameExpression")
+                id.Add(Node.MakeToken("IdentifierToken", fieldName))
+                assign.Add(id)
+            }
+            else
+            {
+                let ma = Node.MakeCompound("MemberAccessExpression")
+                ma.Add(Node.MakeCompound("ThisExpression"))
+                ma.Add(Node.MakeToken("DotToken", "."))
+                ma.Add(Node.MakeToken("IdentifierToken", fieldName))
+                assign.Add(ma)
+            }
+
             assign.Add(Node.MakeToken("EqualsToken", "="))
             assign.Add(initExpr)
             es.Add(assign)

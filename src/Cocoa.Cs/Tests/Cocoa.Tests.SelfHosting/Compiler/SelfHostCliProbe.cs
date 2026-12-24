@@ -771,7 +771,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "        Age = Age + 2\n        return Age\n    }\n}\n" +
                 "public class Person\n{\n" +
                 "    private field _name: string\n" +
-                "    public static field Count: i32 = 0\n" +
+                "    public static field Count: i32 = 10\n" +
                 "    public constructor(name: string, age: i32)\n    {\n" +
                 "        _name = name\n        Count = Count + 1\n    }\n" +
                 "    public property Name: string { get set }\n" +
@@ -805,10 +805,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("AgePlus=11", propRun.StdOut);  // 属性访问 + 算术（WriteLine(i32) 重载）
             Assert.Contains("Name=Bob", propRun.StdOut);    // 跨类属性写 + 读（set_Name/get_Name）
             Assert.Contains("Greet=Hello, Alice", propRun.StdOut); // 字符串拼接 + 方法返回 string
-            // 静态字段 Count：初始化器在 .ctor（已知限制：未合成 .cctor，每次构造重置为 0，
-            // 故两个 Count 打印均为 1；正确的 1/2 待 .cctor 支持后断言收紧）。
-            Assert.Contains("Count1=1", propRun.StdOut);    // 跨类静态字段读（ldsfld）
-            Assert.Contains("Count2=1", propRun.StdOut);
+            // 静态字段 Count：初始化器在合成 .cctor 中只执行一次（类型初始化），
+            // 构造器各加 1，故两次读数为 11/12（若初始化器仍在 .ctor 每实例重置则会是 1/2）。
+            Assert.Contains("Count1=11", propRun.StdOut);    // 跨类静态字段读（ldsfld）
+            Assert.Contains("Count2=12", propRun.StdOut);
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
