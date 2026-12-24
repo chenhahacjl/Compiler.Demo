@@ -1954,14 +1954,14 @@ namespace Cocoa.CodeAnalysis.Syntax
             {
                 let lit = Node.MakeCompound("LiteralExpression")
                 lit.Add(Match(k))
-                return lit
+                return ParsePostfixChain(lit)
             }
 
             if IsKeywordText("true") || IsKeywordText("false") || IsKeywordText("null")
             {
                 let lit = Node.MakeCompound("LiteralExpression")
                 lit.Add(Match(KindName()))
-                return lit
+                return ParsePostfixChain(lit)
             }
 
             if KindName() == "OpenBracketToken"
@@ -2008,7 +2008,7 @@ namespace Cocoa.CodeAnalysis.Syntax
                     q = q + 1
                 }
 
-                return coll
+                return ParsePostfixChain(coll)
             }
 
             if KindName() == "IdentifierToken"
@@ -2018,7 +2018,8 @@ namespace Cocoa.CodeAnalysis.Syntax
 
             if KindName() == "OpenParenthesisToken"
             {
-                return ParseParenthesizedOrLambda()
+                // 括号/元组/lambda 结果同样进入后缀链：`(expr).ToString()`、`(a, b).x`。
+                return ParsePostfixChain(ParseParenthesizedOrLambda())
             }
 
             if IsKeywordText("new")

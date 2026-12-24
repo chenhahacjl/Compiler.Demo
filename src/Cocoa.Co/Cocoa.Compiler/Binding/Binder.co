@@ -9188,7 +9188,15 @@ _localCount = 0
                         {
                             // 必须用 BuildBound（完整绑定子树）；BoundNodeFactory.Build 只造 typed 壳，
                             // 内部 target 仍是 raw NameExpression → emit 时 ExprTypeOf 失败。
-                            lenNode = BuildBound(node.Child(lj)) as BoundExpression
+                            // BuildBound 对 MemberCallExpression 等返回 legacy plain Node，
+                            // `as BoundExpression` 会得 null → 长度误退化为字面量 0
+                            // （`new i32[c.Get()]` 实际分配空数组）；此时用 Build 包装为 typed 节点。
+                            let builtLen = BuildBound(node.Child(lj))
+                            lenNode = builtLen as BoundExpression
+                            if lenNode == null
+                            {
+                                lenNode = BoundNodeFactory.Build(builtLen)
+                            }
                         }
 
                         lj = lj + 1

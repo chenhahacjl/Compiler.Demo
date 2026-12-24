@@ -1472,12 +1472,15 @@ namespace Cocoa.CodeGen
             {
                 emitter.SetClassMethods(methodKeysX, methodTokensX, methodReturnsX, cmx)
                 emitter.SetClassMethodTypes(typeKeysX, typeValsX, cmx)
-                emitter.SetClassStaticMethodTypes(staticKeys, staticTypeVals, sc)
             }
 
             if sc > 0
             {
                 emitter.SetClassStaticMethods(staticKeys, staticTokens, sc)
+                // 静态方法返回类型表必须独立于实例方法表：仅含静态成员的类（cmx == 0）
+                // 也要登记，否则 `Counter.Value`/`Util.HexByte()` 类型推断为空 →
+                // Console.WriteLine 选错重载 / 字符串拼接退化为数值 add。
+                emitter.SetClassStaticMethodTypes(staticKeys, staticTypeVals, sc)
             }
 
             if fx > 0

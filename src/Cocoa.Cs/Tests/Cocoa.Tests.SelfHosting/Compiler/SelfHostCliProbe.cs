@@ -765,6 +765,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Directory.CreateDirectory(propDir);
             File.WriteAllText(Path.Combine(propDir, "main.co"),
                 "using System\n" +
+                "public class SizeSource { public function Get(): i32 { return 3 } }\n" +
                 "public class P\n{\n" +
                 "    public property Age: i32 { get set }\n" +
                 "    public function Bump(): i32\n    {\n" +
@@ -784,6 +785,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"Age=\" + p.Age.ToString())\n" +
                 "    var agePlus = p.Age + 1\n" +
                 "    Console.WriteLine(\"AgePlus=\" + agePlus.ToString())\n" +
+                "    Console.WriteLine(\"Paren=\" + (p.Age).ToString())\n" +
+                "    Console.WriteLine(\"ParenSum=\" + (p.Age + 5).ToString())\n" +
                 "    var person = new Person(\"Alice\", 30)\n" +
                 "    person.Name = \"Bob\"\n" +
                 "    Console.WriteLine(\"Name=\" + person.Name)\n" +
@@ -791,6 +794,11 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"Count1=\" + Person.Count.ToString())\n" +
                 "    var q = new Person(\"Carol\", 40)\n" +
                 "    Console.WriteLine(\"Count2=\" + Person.Count.ToString())\n" +
+                "    var src = new SizeSource()\n" +
+                "    var arr = new i32[src.Get()]\n" +
+                "    Console.WriteLine(\"ArrLen=\" + arr.Length.ToString())\n" +
+                "    Console.WriteLine(\"LitLen=\" + \"abc\".Length.ToString())\n" +
+                "    Console.WriteLine(\"ParenCall=\" + (src.Get()).ToString())\n" +
                 "    return 0\n}\n");
             var propDll = Path.Combine(propDir, "propreg.dll");
             var propCompile = RunCli(cliDll, work, "compile", Path.Combine(propDir, "main.co"), propDll);
@@ -803,12 +811,55 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("Bump=2", propRun.StdOut);      // 方法体内裸读+裸写属性
             Assert.Contains("Age=10", propRun.StdOut);      // 跨类属性访问 p.Age（getter）
             Assert.Contains("AgePlus=11", propRun.StdOut);  // 属性访问 + 算术（WriteLine(i32) 重载）
+            Assert.Contains("Paren=10", propRun.StdOut);    // 括号成员访问 (p.Age).ToString()
+            Assert.Contains("ParenSum=15", propRun.StdOut); // 括号表达式成员访问 (p.Age + 5).ToString()
             Assert.Contains("Name=Bob", propRun.StdOut);    // 跨类属性写 + 读（set_Name/get_Name）
             Assert.Contains("Greet=Hello, Alice", propRun.StdOut); // 字符串拼接 + 方法返回 string
             // 静态字段 Count：初始化器在合成 .cctor 中只执行一次（类型初始化），
             // 构造器各加 1，故两次读数为 11/12（若初始化器仍在 .ctor 每实例重置则会是 1/2）。
             Assert.Contains("Count1=11", propRun.StdOut);    // 跨类静态字段读（ldsfld）
             Assert.Contains("Count2=12", propRun.StdOut);
+            Assert.Contains("ArrLen=3", propRun.StdOut);     // new i32[expr] 显式长度表达式（非字面量 0）
+            Assert.Contains("LitLen=3", propRun.StdOut);     // 字符串字面量后缀 .Length
+            Assert.Contains("ParenCall=3", propRun.StdOut);  // 括号调用结果后缀 .ToString()
+
+            // P2 静态成员类型表回归：整个编译单元只有静态成员（无实例方法，cmx == 0）。
+            // 此前 SetClassStaticMethodTypes 被 cmx > 0 门控跳过 → Counter.Value 类型推为空 →
+            // Console.WriteLine 选 void WriteLine(string) 而栈上是 i32 → InvalidProgramException；
+            // 静态方法 Counter.Bump() 返回类型同样丢失。独立编译以真正覆盖 cmx == 0 分支。
+            var staticPropDir = Path.Combine(work, "staticprop");
+            Directory.CreateDirectory(staticPropDir);
+            File.WriteAllText(Path.Combine(staticPropDir, "main.co"),
+                "using System\n" +
+                "public class Counter\n{\n" +
+                "    public static property Value: i32 { get set } = 5\n" +
+                "    public static function Bump(): i32\n    {\n" +
+                "        Value = Value + 2\n        return Value\n    }\n}\n" +
+                "function Main(): i32\n{\n" +
+                "    Console.WriteLine(\"DirectBefore\")\n" +
+                "    Console.WriteLine(Counter.Value)\n" +
+                "    Console.WriteLine(\"DirectAfter\")\n" +
+                "    Console.WriteLine(\"ParenStatic=\" + (Counter.Value).ToString())\n" +
+                "    Counter.Value = 7\n" +
+                "    Console.WriteLine(\"Value1=\" + Counter.Value.ToString())\n" +
+                "    Console.WriteLine(\"Bump=\" + Counter.Bump().ToString())\n" +
+                "    var twice = Counter.Bump() * 2\n" +
+                "    Console.WriteLine(\"Twice=\" + twice.ToString())\n" +
+                "    return 0\n}\n");
+            var staticPropDll = Path.Combine(staticPropDir, "staticprop.dll");
+            var staticPropCompile = RunCli(cliDll, work, "compile", Path.Combine(staticPropDir, "main.co"), staticPropDll);
+            Assert.Equal(0, staticPropCompile.ExitCode);
+            Assert.True(File.Exists(staticPropDll), "staticprop compile failed: " + staticPropCompile.StdOut + staticPropCompile.StdErr);
+            File.WriteAllText(Path.Combine(staticPropDir, "staticprop.runtimeconfig.json"),
+                "{\"runtimeOptions\":{\"tfm\":\"net9.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"9.0.0\"}}}");
+            var staticPropRun = RunDotnet(staticPropDir, staticPropDll);
+            Assert.Equal(0, staticPropRun.ExitCode);
+            var staticPropOut = staticPropRun.StdOut.Replace("\r\n", "\n");
+            Assert.Contains("DirectBefore\n5\nDirectAfter", staticPropOut); // Counter.Value 直接走 WriteLine(i32)
+            Assert.Contains("ParenStatic=5", staticPropRun.StdOut); // 括号包装静态属性访问
+            Assert.Contains("Value1=7", staticPropRun.StdOut);  // 跨类静态属性写 + 读
+            Assert.Contains("Bump=9", staticPropRun.StdOut);   // 静态方法调用 + 静态属性读写
+            Assert.Contains("Twice=22", staticPropRun.StdOut); // 静态方法返回类型 i32 参与算术
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

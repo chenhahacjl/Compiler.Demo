@@ -10,6 +10,14 @@
 
 ## 未发布（2026-12-24）
 
+### P2 第九片：静态成员类型表门控 + 括号/字面量后缀链 + 显式数组长度表达式 ✅
+- **静态类型表门控（关闭第八片登记缺口）**：`IlDriver.co` 中 `emitter.SetClassStaticMethodTypes(staticKeys, staticTypeVals, sc)` 原先位于 `if cmx > 0`（实例方法数）块内；纯静态成员类（`cmx == 0`）的静态属性/静态方法返回类型表从未登记 → `Counter.Value` 类型推断为空、`Console.WriteLine` 选 `WriteLine(string)` 而栈上为 i32 → `InvalidProgramException`，`Counter.Bump()` 返回类型同样丢失。修复：移到 `if sc > 0` 块内与 `SetClassStaticMethods` 一起按静态方法数独立登记。
+- **括号/字面量后缀链（关闭第七/八片登记缺口）**：自举 `Parser.co` `ParsePrimary` 对整数字面量、`true/false/null`、集合表达式及 `ParseParenthesizedOrLambda()` 直接返回，未进入 `ParsePostfixChain`，导致 `"abc".Length`、`(expr).ToString()` 在括号后报 `expected CloseParenthesisToken, found DotToken "."`。四处改为 `ParsePostfixChain(...)`，与 C# `Parser.cs` `ParsePostfixExpressions` 行为对齐；`(expr).member/call/index[...]`、字面量成员调用与集合表达式后缀链统一。
+- **显式数组长度表达式（关闭 P1 第三片/第五片登记缺口）**：自举 `Binder.co` `ArrayCreationExpression` 用 `BuildBound(node.Child(lj)) as BoundExpression` 取长度，`MemberCallExpression` 等返回 legacy plain `Node` 时 `as` 得 null → 长度发射退化为字面量 `0`（`new i32[src.Get()]` 分配空数组、`arr.Length == 0`）。修复：为 null 时改用 `BoundNodeFactory.Build(builtLen)` 包装成 typed bound 节点。
+- **回归**：`SelfHostCliProbe` 属性回归段新增 `(p.Age).ToString()`=`Paren=10`、`(p.Age + 5).ToString()`=`ParenSum=15`、`(src.Get()).ToString()`=`ParenCall=3`、`new i32[src.Get()]` 后 `arr.Length`=`ArrLen=3`、`"abc".Length.ToString()`=`LitLen=3`；独立 `staticprop` 用例（仅静态成员、实例方法数 0）保留 `DirectBefore\n5\nDirectAfter` 并新增 `(Counter.Value).ToString()`=`ParenStatic=5`。
+- **验证**：`tools\build-selfhost.ps1` 刷新 fixpoint：128 个 `.co`/1,597,579 B，bootstrap=out=**616,960 B**（SHA256 `72A66E31C5F03714068542F2D8597F9BBF4A882CF953ABC982915F84DA93929F`）、`sha256_equal=True`；`SelfHostCliProbe` 通过（1 passed，1m11s）；`SelfHostSelfTestProbe`/`RebuildB1Probe`/`FixpointProbe` 通过（3 passed，23s），`RebuildB1Probe` 产 B1=B2=**548,352 B**（SHA256 `CC12CDE5186D920F…`）；本轮未改 C# 参考编译器，CodeAnalysis 未重跑（沿用基线 2140 通过/1 预存失败）；全量 SelfHosting 未重跑（沿用第八片 294 通过/9 跳过/2 预存失败），本轮以 fixpoint + 上述探针为门禁。未触碰运行时/IDE/`Z:\Cocoa.Demos`。
+- **已知限制更新**：静态成员类型表 `cmx==0` 门控、括号成员访问、字符串字面量 `.Length`、`new i32[c.Get()]` 裸调用长度退化四项关闭；仍登记：完整函数类型参数（`(A,B)->R`、lambda/闭包回调）、`[Test]` 框架 `.co` 化、BCL 缺 `Path.GetRelativePath`/`string.Replace`/`string.Split`、Binder 二元整数提升保守、namespace 类内 `static Main` 入口 `no functions`。
+
 ### P2 第八片：静态字段/属性初始化器合成 `.cctor` ✅
 - **缺口**：第七片登记的静态字段初始化器仍并入每个实例的 `.ctor`，每次构造都会重置静态字段（真实样例 `CSharpClass` 的 `Person.Count` 两次打印 `1`/`1`，正确应 `1`/`2`）。
 - **绑定**：`Binder` 字段初始化表新增 `_fieldInitIsStatic` 与 `AddFieldInit(..., isStatic)`（static 自动属性后备字段同样标记）；`BindClassDeclaration` 末尾调用 `SynthesizeStaticConstructor`，为含 static 初始化器的类在方法表末尾合成 `static .cctor`（按声明序只收集 static 项），实例初始化语句继续并入源 `.ctor`；`MakeFieldInitStatement` 对 static 项生成裸 `NameExpression` 赋值（不再生成 `this.field`）。
