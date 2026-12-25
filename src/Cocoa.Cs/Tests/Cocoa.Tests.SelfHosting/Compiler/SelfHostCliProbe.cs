@@ -890,6 +890,15 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    public function Plus(start: i32, k: i32): i32 { let g = (x: i32) => start + x; return g(k) }\n" +
                 "    public static function Cube(x: i32): i32 { return x * x * x }\n" +
                 "}\n" +
+                "class ThisCap\n" +
+                "{\n" +
+                "    public field v: i32\n" +
+                "    public function GetV(): i32 { return this.v }\n" +
+                "    public function Run(k: i32): i32 { let f = (x: i32) => this.v + x; return f(k) }\n" +
+                "    public function RunBare(k: i32): i32 { let f = (x: i32) => v + x; return f(k) }\n" +
+                "    public function RunCall(k: i32): i32 { let f = (x: i32) => this.GetV() + x; return f(k) }\n" +
+                "    public function RunNest(k: i32): i32 { let f = (x: i32) => { let g = (y: i32) => this.v + x + y; return g(k) }; return f(1) }\n" +
+                "}\n" +
                 "function Main(): i32\n" +
                 "{\n" +
                 "    let f1 = (y: i32) => y * 2\n" +
@@ -941,6 +950,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let mk = MakeAdder(40)\n" +
                 "    Console.WriteLine(\"mk=\" + mk(2).ToString())\n" +
                 "    Console.WriteLine(\"mparam=\" + calc.Plus(40, 2).ToString())\n" +
+                "    let th = new ThisCap()\n" +
+                "    th.v = 40\n" +
+                "    Console.WriteLine(\"thisf=\" + th.Run(2).ToString())\n" +
+                "    Console.WriteLine(\"baref=\" + th.RunBare(2).ToString())\n" +
+                "    Console.WriteLine(\"thiscall=\" + th.RunCall(2).ToString())\n" +
+                "    Console.WriteLine(\"thisnest=\" + th.RunNest(1).ToString())\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -973,6 +988,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("nest=42", fntRun.StdOut);      // 嵌套 lambda 捕获外层参数与局部
             Assert.Contains("mk=42", fntRun.StdOut);        // 返回闭包（捕获外层函数形参）
             Assert.Contains("mparam=42", fntRun.StdOut);    // 类方法内 lambda 捕获方法形参
+            Assert.Contains("thisf=42", fntRun.StdOut);     // lambda 内 this.字段（捕获 __this）
+            Assert.Contains("baref=42", fntRun.StdOut);      // lambda 内裸外层字段（值快照捕获）
+            Assert.Contains("thiscall=42", fntRun.StdOut);   // lambda 内 this.方法调用
+            Assert.Contains("thisnest=42", fntRun.StdOut);   // 嵌套 lambda 传播 __this 捕获
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
@@ -1000,7 +1019,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             using var pr = Process.Start(psi)!;
             var ot = pr.StandardOutput.ReadToEndAsync();
             var et = pr.StandardError.ReadToEndAsync();
-            if (!pr.WaitForExit(60000))
+            // dump 大 `.coa`（System.Core 303K 字符）实测 ~52-57s，60s 余量不足
+            // （曾出现 Kill 后 ExitCode=-1 的假失败）。放宽到 120s。
+            if (!pr.WaitForExit(120000))
             {
                 try { pr.Kill(true); } catch { }
                 pr.WaitForExit(5000);

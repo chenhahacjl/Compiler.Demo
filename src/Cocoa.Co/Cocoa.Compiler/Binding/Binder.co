@@ -109,6 +109,10 @@ namespace Cocoa.CodeAnalysis.Binding
         private field _classMethodTotal: i32
         private field _classCount: i32
         private field _currentClass: string
+        // PrepareLambdas 遍历上下文：当前类名/类声明节点/是否静态方法（lambda 捕获 __this 用）。
+        private field _lambdaClass: string
+        private field _lambdaClassNode: Node
+        private field _lambdaInStatic: bool
         // �ӿڷ��ɣ��� _classNames ƽ�еı�ǣ��ӿ�Ҳ�Ǽ�Ϊ���ͣ���ͬ�?TypeDef ��ʩ��
         private field _classIsInterface: bool[]
         private field _classIsAbstract: bool[]
@@ -269,6 +273,9 @@ namespace Cocoa.CodeAnalysis.Binding
             b._lambdaCounter = 0
             b._closureCounter = 0
             b._currentClass = ""
+            b._lambdaClass = ""
+            b._lambdaClassNode = null
+            b._lambdaInStatic = false
             b._topLevelIndexes = new i32[8]
             b._topLevelCount = 0
             b._mainName = "<none>"
@@ -1682,6 +1689,101 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
+        /// <summary>扫描子树是否包含 ThisExpression（lambda 需要捕获外层实例 this 用）。</summary>
+        private function SubtreeUsesThis(node: Node): bool
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return false
+            }
+
+            if node.Kind() == "ThisExpression"
+            {
+                return true
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if SubtreeUsesThis(node.Child(i)) { return true }
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>把子树中的 ThisExpression 节点改写为指定名称的 NameExpression（捕获 __this 用）。</summary>
+        private function RewriteThisToVar(node: Node, varName: string): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? !c.IsToken() : false
+                {
+                    if c.Kind() == "ThisExpression"
+                    {
+                        let ne = Node.MakeCompound("NameExpression")
+                        ne.Add(Node.MakeToken("IdentifierToken", varName))
+                        node.SetChild(i, ne)
+                    }
+                    else
+                    {
+                        RewriteThisToVar(c, varName)
+                    }
+                }
+
+                i = i + 1
+            }
+        }
+
+        /// <summary>字段声明是否 static（裸字段捕获只处理实例字段）。</summary>
+        private function FieldIsStatic(node: Node): bool
+        {
+            var i = 0
+            while i < node.ChildCount()
+            {
+                if node.Child(i) != null ? node.Child(i).Kind() == "StaticKeyword" : false
+                {
+                    return true
+                }
+
+                i = i + 1
+            }
+
+            return false
+        }
+
+        /// <summary>扫描类声明的实例字段名与类型（PrepareLambdas 阶段 _classField* 表尚未填充，直接读 AST）。</summary>
+        private function ScanClassInstanceFields(cls: Node, names: string[], types: string[], count: i32[]): void
+        {
+            count[0] = 0
+            var i = 0
+            while i < cls.ChildCount()
+            {
+                let c = cls.Child(i)
+                if c != null ? c.Kind() == "ClassFieldDeclaration" : false
+                {
+                    if !FieldIsStatic(c)
+                    {
+                        if count[0] < names.Length
+                        {
+                            names[count[0]] = FieldNameOf(c)
+                            types[count[0]] = FieldTypeOf(c)
+                            count[0] = count[0] + 1
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+        }
+
         /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
         /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
         /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
@@ -1752,8 +1854,8 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
 
                 // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
-                var captured = new string[outerLocalCount]
-                var capTypes = new string[outerLocalCount]
+                var captured = new string[outerLocalCount + 16]
+                var capTypes = new string[outerLocalCount + 16]
                 var capCount = 0
                 ci = 0
                 while ci < outerLocalCount
@@ -1775,6 +1877,26 @@ namespace Cocoa.CodeAnalysis.Binding
                     }
 
                     ci = ci + 1
+                }
+
+                // 实例方法内的 lambda 若使用 this（或裸外层字段，见 FunctionDeclaration 分支的
+                // 字段注入），需捕获外层类实例 __this（类型=外层类名），并把 lambda 体内的 this 改写
+                // 为 __this（否则移入 env 类后 this 指向 env 实例，外层类字段解析失败）。
+                var needThis = false
+                if _lambdaClass.Length > 0 && !_lambdaInStatic && bodyNode != null
+                {
+                    if SubtreeUsesThis(bodyNode) { needThis = true }
+                }
+
+                if needThis
+                {
+                    if capCount < captured.Length
+                    {
+                        captured[capCount] = "__this"
+                        capTypes[capCount] = _lambdaClass
+                        capCount = capCount + 1
+                        RewriteThisToVar(bodyNode, "__this")
+                    }
                 }
 
                 node.Add(Node.MakeToken("name", lname))
@@ -1898,6 +2020,14 @@ namespace Cocoa.CodeAnalysis.Binding
                     CollectLocalNames(bodyNode, innerLocals, innerTypes, innerNames)
                 }
 
+                // 捕获 __this 后，嵌套 lambda 的作用域需要看到 __this（作为外层捕获名传播）。
+                if needThis && innerNames[0] < innerLocals.Length
+                {
+                    innerLocals[innerNames[0]] = "__this"
+                    innerTypes[innerNames[0]] = _lambdaClass
+                    innerNames[0] = innerNames[0] + 1
+                }
+
                 var lbj = 0
                 while lbj < node.ChildCount()
                 {
@@ -1907,8 +2037,28 @@ namespace Cocoa.CodeAnalysis.Binding
                 return
             }
 
+            if !node.IsToken() && node.Kind() == "ClassDeclaration"
+            {
+                let savedClass = _lambdaClass
+                let savedNode = _lambdaClassNode
+                _lambdaClass = ClassNameOf(node)
+                _lambdaClassNode = node
+                var cj = 0
+                while cj < node.ChildCount()
+                {
+                    PrepareLambdas(node.Child(cj), outerLocals, outerTypes, outerLocalCount, targetFnDesc)
+                    cj = cj + 1
+                }
+
+                _lambdaClass = savedClass
+                _lambdaClassNode = savedNode
+                return
+            }
+
             if !node.IsToken() && node.Kind() == "FunctionDeclaration"
             {
+                let savedStatic = _lambdaInStatic
+                _lambdaInStatic = MethodIsStatic(node)
                 var innerLocals = new string[256]
                 var innerTypes = new string[256]
                 var innerCount = new i32[1]
@@ -1940,6 +2090,39 @@ namespace Cocoa.CodeAnalysis.Binding
                     fpi2 = fpi2 + 1
                 }
                 CollectLocalNames(node, innerLocals, innerTypes, innerCount)
+
+                // 实例方法内的 lambda 可捕获外层类的裸实例字段（p_barefield 的 v）：
+                // 把外层类实例字段名/类型作为可捕获名加入 lambda 作用域（值快照捕获）。
+                if _lambdaClass.Length > 0 && !_lambdaInStatic && _lambdaClassNode != null
+                {
+                    var clsFields = new string[128]
+                    var clsFieldTypes = new string[128]
+                    var clsCount = new i32[1]
+                    clsCount[0] = 0
+                    ScanClassInstanceFields(_lambdaClassNode, clsFields, clsFieldTypes, clsCount)
+                    var cfi = 0
+                    while cfi < clsCount[0]
+                    {
+                        let fname = clsFields[cfi]
+                        var fdup = false
+                        var fdi2 = 0
+                        while fdi2 < innerCount[0]
+                        {
+                            if innerLocals[fdi2] == fname { fdup = true }
+                            fdi2 = fdi2 + 1
+                        }
+
+                        if fname.Length > 0 && !fdup && innerCount[0] < innerLocals.Length
+                        {
+                            innerLocals[innerCount[0]] = fname
+                            innerTypes[innerCount[0]] = clsFieldTypes[cfi]
+                            innerCount[0] = innerCount[0] + 1
+                        }
+
+                        cfi = cfi + 1
+                    }
+                }
+
                 var j2 = 0
                 while j2 < node.ChildCount()
                 {
@@ -1948,6 +2131,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     j2 = j2 + 1
                 }
 
+                _lambdaInStatic = savedStatic
                 return
             }
 

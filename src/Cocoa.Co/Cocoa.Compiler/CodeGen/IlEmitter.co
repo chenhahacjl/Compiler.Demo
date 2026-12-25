@@ -3834,6 +3834,26 @@ private field _pendingCount: i32
                         continue
                     }
 
+                    // 捕获 __this：优先按普通名发射（外层 lambda 已捕获 → env 类字段）；
+                    // 仅当当前作用域无 __this 局部/字段时发射 ldarg.0（lambda 直接在外层类
+                    // 实例方法内创建，this 指针）。
+                    if expr.Child(capIdx).Kind() == "VariableExpression" && expr.Child(capIdx).ChildCount() > 0
+                    {
+                        let capName = expr.Child(capIdx).Child(0).Text()
+                        if capName == "__this"
+                        {
+                            let hasLocal = VarTypeOf("__this")
+                            let hasField = CurFieldTypeOf("__this")
+                            if hasLocal.Length == 0 && hasField.Length == 0
+                            {
+                                _assembler.EmitOperand("Ldarg", 12, 0, -1)
+                                capEmitted = capEmitted + 1
+                                capIdx = capIdx + 1
+                                continue
+                            }
+                        }
+                    }
+
                     EmitExpression(expr.Child(capIdx))
                     capEmitted = capEmitted + 1
                     capIdx = capIdx + 1
