@@ -876,11 +876,18 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "function InvokeV(f: (i32) -> void, v: i32): void { f(v) }\n" +
                 "function Apply(f: (i32) -> i32, v: i32): i32 { return f(v) }\n" +
                 "function Apply2(g: (i32, i32) -> i32, v: i32, w: i32): i32 { return g(v, w) }\n" +
+                "function MakeAdder(a: i32): (i32) -> i32 { let g = (k: i32) => a + k; return g }\n" +
+                "class Holder\n" +
+                "{\n" +
+                "    public field n: i32\n" +
+                "}\n" +
+                "function GetN(h: Holder): i32 { return h.n }\n" +
                 "class Calc\n" +
                 "{\n" +
                 "    public function Square(x: i32): i32 { return x * x }\n" +
                 "    public function Add2(a: i32, b: i32): i32 { return a + b }\n" +
                 "    public function Show(x: i32): void { Console.WriteLine(\"show=\" + x.ToString()) }\n" +
+                "    public function Plus(start: i32, k: i32): i32 { let g = (x: i32) => start + x; return g(k) }\n" +
                 "    public static function Cube(x: i32): i32 { return x * x * x }\n" +
                 "}\n" +
                 "function Main(): i32\n" +
@@ -918,6 +925,22 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    imgv(42)\n" +
                 "    let smg: (i32) -> i32 = Calc.Cube\n" +
                 "    Console.WriteLine(\"smg=\" + smg(3).ToString())\n" +
+                "    let holder = new Holder()\n" +
+                "    holder.n = 7\n" +
+                "    let hc: (i32) -> i32 = (k: i32) => GetN(holder) + k\n" +
+                "    Console.WriteLine(\"objcap=\" + hc(1).ToString())\n" +
+                "    let arr = new i32[3]\n" +
+                "    arr[0] = 5\n" +
+                "    let ac: (i32) -> i32 = (k: i32) => arr[0] + k\n" +
+                "    Console.WriteLine(\"arrcap=\" + ac(2).ToString())\n" +
+                "    let fg: (i32) -> i32 = (x: i32) => x * 2\n" +
+                "    let fc: (i32) -> i32 = (k: i32) => fg(k) + 1\n" +
+                "    Console.WriteLine(\"fncap=\" + fc(20).ToString())\n" +
+                "    let nf = (a: i32) => { let ng = (j: i32) => a + j; return ng(1) }\n" +
+                "    Console.WriteLine(\"nest=\" + nf(41).ToString())\n" +
+                "    let mk = MakeAdder(40)\n" +
+                "    Console.WriteLine(\"mk=\" + mk(2).ToString())\n" +
+                "    Console.WriteLine(\"mparam=\" + calc.Plus(40, 2).ToString())\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -944,6 +967,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("img3=42", fntRun.StdOut);      // 实例方法组两参（Func`3）
             Assert.Contains("show=42", fntRun.StdOut);      // 实例方法组 void（Action`1）
             Assert.Contains("smg=27", fntRun.StdOut);       // 跨类静态方法组（类名限定）
+            Assert.Contains("objcap=8", fntRun.StdOut);     // 对象捕获（环境字段类型 = 类名）
+            Assert.Contains("arrcap=7", fntRun.StdOut);     // 数组捕获（环境字段类型 = T[]）
+            Assert.Contains("fncap=41", fntRun.StdOut);     // 捕获函数值并经环境字段间接调用
+            Assert.Contains("nest=42", fntRun.StdOut);      // 嵌套 lambda 捕获外层参数与局部
+            Assert.Contains("mk=42", fntRun.StdOut);        // 返回闭包（捕获外层函数形参）
+            Assert.Contains("mparam=42", fntRun.StdOut);    // 类方法内 lambda 捕获方法形参
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

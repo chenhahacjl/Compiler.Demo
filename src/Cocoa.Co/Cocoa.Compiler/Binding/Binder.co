@@ -1307,6 +1307,85 @@ namespace Cocoa.CodeAnalysis.Binding
                 return "i32"
             }
 
+            if k == "ObjectCreationExpression"
+            {
+                var oname = expr.ChildCount() > 1 ? expr.Child(1).Text() : "?"
+                if oname.IndexOf("__") >= 0
+                {
+                    return oname
+                }
+                if expr.ChildCount() > 2 && expr.Child(2).Kind() == "TypeArgumentList"
+                {
+                    let tal = expr.Child(2)
+                    var argSpec = ""
+                    var ti = 0
+                    while ti < tal.ChildCount()
+                    {
+                        let tc = tal.Child(ti)
+                        if tc != null ? tc.Kind() == "TypeClause" : false
+                        {
+                            if argSpec.Length > 0 { argSpec = argSpec + "|" }
+                            argSpec = argSpec + TypeOfClause(tc)
+                        }
+                        ti = ti + 1
+                    }
+                    return MakeMangled(oname, argSpec)
+                }
+                return oname
+            }
+
+            if k == "ArrayCreationExpression"
+            {
+                return expr.ChildCount() > 1 ? expr.Child(1).Text() + "[]" : "?"
+            }
+
+            if k == "LambdaExpression"
+            {
+                var lret = "i32"
+                var lb = -1
+                var lp = 0
+                while lp < expr.ChildCount()
+                {
+                    let lc = expr.Child(lp)
+                    if lc != null ? !lc.IsToken() : false
+                    {
+                        if lc.Kind() == "Parameter"
+                        {
+                        }
+                        else if lc.Kind() != "name" && lc.Kind() != "ret" && lc.Kind() != "env" && lc.Kind() != "captured" && lc.Kind() != "fn"
+                        {
+                            lb = lp
+                        }
+                    }
+                    lp = lp + 1
+                }
+                if lb >= 0
+                {
+                    lret = InferAstExprType(expr.Child(lb))
+                }
+                if lret.Length == 0 || lret == "?"
+                {
+                    return "?"
+                }
+                var ld = "fn:" + lret
+                var lpi = 0
+                while lpi < expr.ChildCount()
+                {
+                    let pc = expr.Child(lpi)
+                    if pc != null ? pc.Kind() == "Parameter" : false
+                    {
+                        let pt = ParameterType(pc)
+                        if pt.Length == 0 || pt == "?"
+                        {
+                            return "?"
+                        }
+                        ld = ld + ":" + pt
+                    }
+                    lpi = lpi + 1
+                }
+                return ld
+            }
+
             return "i32"
         }
 
@@ -1426,6 +1505,11 @@ namespace Cocoa.CodeAnalysis.Binding
         private function CollectLocalNames(node: Node, names: string[], types: string[], count: i32[]): void
         {
             if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            if node.Kind() == "LambdaExpression"
             {
                 return
             }
@@ -1576,6 +1660,18 @@ namespace Cocoa.CodeAnalysis.Binding
                 if nm == name { return true }
             }
 
+            if node.Kind() == "CallExpression"
+            {
+                if node.ChildCount() > 0
+                {
+                    let cal = node.Child(0)
+                    if cal != null ? cal.IsToken() : false
+                    {
+                        if cal.Text() == name { return true }
+                    }
+                }
+            }
+
             var i = 0
             while i < node.ChildCount()
             {
@@ -1599,6 +1695,19 @@ namespace Cocoa.CodeAnalysis.Binding
 
             if !node.IsToken() && node.Kind() == "LambdaExpression"
             {
+                var lambdaPrepared = false
+                var lqi = 0
+                while lqi < node.ChildCount()
+                {
+                    let lqc = node.Child(lqi)
+                    if lqc != null ? lqc.Kind() == "name" : false { lambdaPrepared = true }
+                    lqi = lqi + 1
+                }
+                if lambdaPrepared
+                {
+                    return
+                }
+
                 let lname = "__lambda_" + string(_lambdaCounter)
                 _lambdaCounter = _lambdaCounter + 1
                 var retTy = "i32"
@@ -1707,10 +1816,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     let fn2 = Node.MakeCompound("FunctionDeclaration")
                     fn2.Add(Node.MakeToken("FunctionKeyword", "function"))
                     fn2.Add(Node.MakeToken("IdentifierToken", lname))
-                    let tc = Node.MakeCompound("TypeClause")
-                    tc.Add(Node.MakeToken("ColonToken", ":"))
-                    tc.Add(Node.MakeToken("IdentifierToken", retTy))
-                    fn2.Add(tc)
+                    fn2.Add(MakeTypeClauseFromDesc(retTy))
                     fn2.Add(Node.MakeToken("OpenParenthesisToken", "("))
                     ci = 0
                     while ci < node.ChildCount()
@@ -1741,6 +1847,64 @@ namespace Cocoa.CodeAnalysis.Binding
 
                     node.Add(Node.MakeToken("captured", capStr))
                 }
+
+                // Nested lambda scope: enclosing locals + lambda parameters + own body locals
+                // (without descending into nested lambdas). Captures of the enclosing lambda
+                // are fields of its env class, but remain names in scope for inner lambdas.
+                var innerLocals = new string[256]
+                var innerTypes = new string[256]
+                var innerNames = new i32[1]
+                innerNames[0] = 0
+                var oi2 = 0
+                while oi2 < outerLocalCount
+                {
+                    if innerNames[0] < innerLocals.Length
+                    {
+                        innerLocals[innerNames[0]] = outerLocals[oi2]
+                        innerTypes[innerNames[0]] = outerTypes[oi2]
+                        innerNames[0] = innerNames[0] + 1
+                    }
+                    oi2 = oi2 + 1
+                }
+
+                var lpi2 = 0
+                while lpi2 < paramCount
+                {
+                    var pdup = false
+                    var pdi = 0
+                    while pdi < innerNames[0]
+                    {
+                        if innerLocals[pdi] == paramNames[lpi2]
+                        {
+                            innerTypes[pdi] = paramTypes[lpi2]
+                            pdup = true
+                        }
+                        pdi = pdi + 1
+                    }
+                    if !pdup
+                    {
+                        if innerNames[0] < innerLocals.Length
+                        {
+                            innerLocals[innerNames[0]] = paramNames[lpi2]
+                            innerTypes[innerNames[0]] = paramTypes[lpi2]
+                            innerNames[0] = innerNames[0] + 1
+                        }
+                    }
+                    lpi2 = lpi2 + 1
+                }
+
+                if bodyNode != null
+                {
+                    CollectLocalNames(bodyNode, innerLocals, innerTypes, innerNames)
+                }
+
+                var lbj = 0
+                while lbj < node.ChildCount()
+                {
+                    PrepareLambdas(node.Child(lbj), innerLocals, innerTypes, innerNames[0], "")
+                    lbj = lbj + 1
+                }
+                return
             }
 
             if !node.IsToken() && node.Kind() == "FunctionDeclaration"
@@ -1749,6 +1913,32 @@ namespace Cocoa.CodeAnalysis.Binding
                 var innerTypes = new string[256]
                 var innerCount = new i32[1]
                 innerCount[0] = 0
+                var fpi2 = 0
+                while fpi2 < node.ChildCount()
+                {
+                    let fpc = node.Child(fpi2)
+                    if fpc != null ? fpc.Kind() == "Parameter" : false
+                    {
+                        let fpn = ParameterName(fpc)
+                        if fpn.Length > 0 && fpn != "?"
+                        {
+                            var fpdup = false
+                            var fpr = 0
+                            while fpr < innerCount[0]
+                            {
+                                if innerLocals[fpr] == fpn { fpdup = true }
+                                fpr = fpr + 1
+                            }
+                            if !fpdup && innerCount[0] < innerLocals.Length
+                            {
+                                innerLocals[innerCount[0]] = fpn
+                                innerTypes[innerCount[0]] = ParameterType(fpc)
+                                innerCount[0] = innerCount[0] + 1
+                            }
+                        }
+                    }
+                    fpi2 = fpi2 + 1
+                }
                 CollectLocalNames(node, innerLocals, innerTypes, innerCount)
                 var j2 = 0
                 while j2 < node.ChildCount()
@@ -1884,10 +2074,7 @@ namespace Cocoa.CodeAnalysis.Binding
             meth.Add(Node.MakeToken("PublicKeyword", "public"))
             meth.Add(Node.MakeToken("FunctionKeyword", "function"))
             meth.Add(Node.MakeToken("IdentifierToken", lname))
-            let mtc = Node.MakeCompound("TypeClause")
-            mtc.Add(Node.MakeToken("ColonToken", ":"))
-            mtc.Add(Node.MakeToken("IdentifierToken", retTy))
-            meth.Add(mtc)
+            meth.Add(MakeTypeClauseFromDesc(retTy))
             meth.Add(Node.MakeToken("OpenParenthesisToken", "("))
             i = 0
             while i < lambdaNode.ChildCount()
