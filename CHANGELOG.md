@@ -8,6 +8,14 @@
 
 ---
 
+## 未发布（2026-12-25）
+
+### P2 第十二片：实例方法组与跨类静态方法组（c.Square / MathX.Square → 委托 target）✅
+- **缺口**：`let f: (i32)->i32 = c.Square` 报 `Unresolved field: Calc.Square`，`MathX.Square` 同样报错。根因：Binder 的成员访问只识别字段/属性，不识别方法组；`InferTypeOfExpression` 对 `c.Square` 返回 `?`（无类型声明 `let f = c.Square` 无法推断 `fn:` 类型），且 `_hasFunctionValue` 未置位；IlEmitter `MemberAccessExpression` 找不到字段即失败。
+- **修复**：`Binder.co` 新增 `FnDescOfFunction(index)`（由 `_functions` 签名构造函数描述符 `fn:Ret:P1...`，跳过首参 `this`）；`InferTypeOfExpression` 的 `MemberAccessExpression` 分支（`MemberOwnerTypeOf` 得 owner）与 `ThisExpression` 分支在字段/属性之后用 `FindClassMethodFnIndex` 识别方法组，返回描述符并置 `_hasFunctionValue = true`、`NoteFunctionType(mgDesc)`（无类型声明经 `LocalTypeOfDeclaration` 得 `fn:` 类型）。`IlEmitter.co` `MemberAccessExpression` 在字段/属性 getter 均未命中时：`ClassMethodToken(owner + "." + name)` 命中实例方法 → 非值类型接收者 `EmitExpression(Child(0))` + `ldftn` + `newobj FuncCtorForDesc(fdesc)`（委托 target = 接收者，捕获 `this`/`c`/`new Calc()`）；`ClassStaticToken(owner + "." + name)` 命中跨类静态方法 → `ldnull` + `ldftn` + `newobj`。`fdesc` 优先 `_currentFuncValueDesc`（声明/实参上下文注入），否则由 `ClassMethodType`/`ClassStaticMethodType` + `CallParamTypeAt`/`CallParamCountAt` 从方法签名推导（void → `Action`N`，非 void → `Func`N`）。
+- **验证**：独立探针（bootstrap CLI 编译运行 + `ilverify` 零错误）：`instmg1`=`instmg=36`；`instmg2`=`ung=36 arg=25 two=42 show=42 self=49 new=16`（显式类型声明/无类型推断/调用实参/两参 `Func`3`/void `Action`1`/类内 `this.Square`/`new Calc().Square` 接收者）；`staticmg1`=`smg=36 smg2=42 say=42`（跨类静态方法组，分别显式声明、无类型声明、void）；既有 17 探针全部复跑通过（共 20）。`tools\build-selfhost.ps1` 刷新 fixpoint：bootstrap=out=**630,784 B**、`sha256_equal=True`；`SelfHostCliProbe`+`ComputedPropertyProbe` 通过（6 passed），`SelfHostCliProbe` 新增 `img=36`/`img2=49`/`imarg=25`/`img3=42`/`show=42`/`smg=27` 断言。全量 SelfHosting（`COCOA_FAST=1`）**294 通过/9 跳过/2 预存失败**（`BootstrapperSmokeTests.B0_BuildsAndPrintsTokensAndTree` 与 `BootstrapperInterpreterTests.B0_Run_Matches_CShaEvaluator` 的 native 版，均报 `src\Cocoa.Co\Cli\Main.co` 中 `'Path' is not a variable`，与既有基线一致，非本片引入；52m59s）。未触碰运行时/IDE/`Z:\Cocoa.Demos`、未改 C# 参考编译器（CodeAnalysis 未重跑，沿用基线 2140 通过/1 预存失败）。
+- **已知限制更新**：实例方法组（引用类接收者）与跨类静态方法组关闭；仍登记：`fn:` 转换规则（`TypeRules.co`）未补、值类型（struct）接收者的实例方法组需装箱暂未支持（仍报 `Unresolved field`）、重载方法组取首个同名方法（未按目标函数类型决议重载）、基类继承的实例方法组经派生类接收者未支持。
+
 ## 未发布（2026-12-24）
 
 ### P2 第十一片：void 返回 lambda（Action 委托目标上下文注入）✅

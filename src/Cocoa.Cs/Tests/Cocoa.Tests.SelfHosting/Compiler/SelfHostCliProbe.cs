@@ -876,6 +876,13 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "function InvokeV(f: (i32) -> void, v: i32): void { f(v) }\n" +
                 "function Apply(f: (i32) -> i32, v: i32): i32 { return f(v) }\n" +
                 "function Apply2(g: (i32, i32) -> i32, v: i32, w: i32): i32 { return g(v, w) }\n" +
+                "class Calc\n" +
+                "{\n" +
+                "    public function Square(x: i32): i32 { return x * x }\n" +
+                "    public function Add2(a: i32, b: i32): i32 { return a + b }\n" +
+                "    public function Show(x: i32): void { Console.WriteLine(\"show=\" + x.ToString()) }\n" +
+                "    public static function Cube(x: i32): i32 { return x * x * x }\n" +
+                "}\n" +
                 "function Main(): i32\n" +
                 "{\n" +
                 "    let f1 = (y: i32) => y * 2\n" +
@@ -899,6 +906,18 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let uvl = (k: i32) => Note(k, \"uvl\")\n" +
                 "    uvl(42)\n" +
                 "    InvokeV((k: i32) => Note(k, \"cal\"), 42)\n" +
+                "    let calc = new Calc()\n" +
+                "    let if1: (i32) -> i32 = calc.Square\n" +
+                "    Console.WriteLine(\"img=\" + if1(6).ToString())\n" +
+                "    let if2 = calc.Square\n" +
+                "    Console.WriteLine(\"img2=\" + if2(7).ToString())\n" +
+                "    Console.WriteLine(\"imarg=\" + Apply(calc.Square, 5).ToString())\n" +
+                "    let img3: (i32, i32) -> i32 = calc.Add2\n" +
+                "    Console.WriteLine(\"img3=\" + img3(20, 22).ToString())\n" +
+                "    let imgv: (i32) -> void = calc.Show\n" +
+                "    imgv(42)\n" +
+                "    let smg: (i32) -> i32 = Calc.Cube\n" +
+                "    Console.WriteLine(\"smg=\" + smg(3).ToString())\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -919,6 +938,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("vcap=42", fntRun.StdOut);      // void 返回捕获 lambda（环境类 + Action`1）
             Assert.Contains("uvl=42", fntRun.StdOut);       // 无类型声明的 void lambda（调用返回类型预扫描 → void）
             Assert.Contains("cal=42", fntRun.StdOut);       // 调用实参处的 void lambda（Action`1 形参）
+            Assert.Contains("img=36", fntRun.StdOut);       // 实例方法组（显式函数类型声明）
+            Assert.Contains("img2=49", fntRun.StdOut);      // 实例方法组（无类型声明，类型推断）
+            Assert.Contains("imarg=25", fntRun.StdOut);     // 实例方法组作为调用实参
+            Assert.Contains("img3=42", fntRun.StdOut);      // 实例方法组两参（Func`3）
+            Assert.Contains("show=42", fntRun.StdOut);      // 实例方法组 void（Action`1）
+            Assert.Contains("smg=27", fntRun.StdOut);       // 跨类静态方法组（类名限定）
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

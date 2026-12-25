@@ -5453,6 +5453,59 @@ private field _pendingCount: i32
                             return
                         }
 
+                        // 实例方法组：let f: (i32)->i32 = c.Square → 接收者 + ldftn 实例方法 + newobj Func`N::.ctor
+                        let mgTok = ClassMethodToken(owner + "." + name)
+                        if mgTok >= 0
+                        {
+                            if !IsValueTypeName(owner)
+                            {
+                                EmitExpression(expr.Child(0))
+                                let mftn = _assembler.EmitOperand("Ldftn", 7, mgTok, -1)
+                                _assembler.SetCallDelta(mftn, 1)
+                                var mfdesc = _currentFuncValueDesc
+                                if mfdesc.Length == 0
+                                {
+                                    mfdesc = "fn:" + ClassMethodType(owner + "." + name)
+                                    let mgPc = CallParamCountAt(owner + "." + name)
+                                    var mgPi = 0
+                                    while mgPi < mgPc
+                                    {
+                                        mfdesc = mfdesc + ":" + CallParamTypeAt(owner + "." + name, mgPi)
+                                        mgPi = mgPi + 1
+                                    }
+                                }
+
+                                let mgNo = _assembler.EmitOperand("Newobj", 7, FuncCtorForDesc(mfdesc), -1)
+                                _assembler.SetCallDelta(mgNo, -1)
+                                return
+                            }
+                        }
+
+                        // 跨类静态方法组：let f: (i32)->i32 = MathX.Square → ldnull + ldftn + newobj
+                        let msTok = ClassStaticToken(owner + "." + name)
+                        if msTok >= 0
+                        {
+                            _assembler.EmitOperand("Ldnull", 0, 0, -1)
+                            let msFtn = _assembler.EmitOperand("Ldftn", 7, msTok, -1)
+                            _assembler.SetCallDelta(msFtn, 1)
+                            var msDesc = _currentFuncValueDesc
+                            if msDesc.Length == 0
+                            {
+                                msDesc = "fn:" + ClassStaticMethodType(owner + "." + name)
+                                let msPc = CallParamCountAt(owner + "." + name)
+                                var msPi = 0
+                                while msPi < msPc
+                                {
+                                    msDesc = msDesc + ":" + CallParamTypeAt(owner + "." + name, msPi)
+                                    msPi = msPi + 1
+                                }
+                            }
+
+                            let msNo = _assembler.EmitOperand("Newobj", 7, FuncCtorForDesc(msDesc), -1)
+                            _assembler.SetCallDelta(msNo, -1)
+                            return
+                        }
+
                         _error = "Unresolved field: " + owner + "." + name
                         return
                     }

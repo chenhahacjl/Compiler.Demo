@@ -6461,6 +6461,19 @@ _localCount = 0
                                 return pSelf
                             }
 
+                            // 本类实例方法组：this.Method → fn:Ret:P1...
+                            let selfMgFi = FindClassMethodFnIndex(_currentClass, fname)
+                            if selfMgFi >= 0
+                            {
+                                let selfMgDesc = FnDescOfFunction(selfMgFi)
+                                if selfMgDesc.Length > 0
+                                {
+                                    _hasFunctionValue = true
+                                    NoteFunctionType(selfMgDesc)
+                                    return selfMgDesc
+                                }
+                            }
+
                             if fname == "Length"
                             {
                                 return "i32"
@@ -6482,6 +6495,19 @@ _localCount = 0
                                 if pOther.Length > 0
                                 {
                                     return pOther
+                                }
+
+                                // 实例方法组：obj.Method → 函数类型描述符 fn:Ret:P1...（委托 target 为接收者）。
+                                let mgFi = FindClassMethodFnIndex(ownerType, fname)
+                                if mgFi >= 0
+                                {
+                                    let mgDesc = FnDescOfFunction(mgFi)
+                                    if mgDesc.Length > 0
+                                    {
+                                        _hasFunctionValue = true
+                                        NoteFunctionType(mgDesc)
+                                        return mgDesc
+                                    }
                                 }
 
                                 // B3o: T[] / string .Length infers as i32 (Cs: int32).
@@ -8040,6 +8066,36 @@ _localCount = 0
         public function GetFunctionReturnType(index: i32): string
         {
             return _functions[index].ReturnType
+        }
+
+        /// <summary>由 `_functions` 下标构造函数值类型描述符 fn:Ret:P1:P2...（跳过首参 this）。</summary>
+        private function FnDescOfFunction(index: i32): string
+        {
+            if index < 0
+            {
+                return ""
+            }
+
+            if index >= _functionCount
+            {
+                return ""
+            }
+
+            var ft = "fn:" + GetFunctionReturnType(index)
+            var pi = 0
+            while pi < GetFunctionParamCount(index)
+            {
+                if GetFunctionParamName(index, pi) == "this"
+                {
+                    pi = pi + 1
+                    continue
+                }
+
+                ft = ft + ":" + GetFunctionParamType(index, pi)
+                pi = pi + 1
+            }
+
+            return ft
         }
 
         public function GetFunctionLocalCount(index: i32): i32
