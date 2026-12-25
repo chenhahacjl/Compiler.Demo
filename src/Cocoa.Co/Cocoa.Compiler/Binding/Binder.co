@@ -187,6 +187,9 @@ namespace Cocoa.CodeAnalysis.Binding
             b._boundRoots = new Node[8]
             b._isGenericTemplate = new bool[8]
             b._templateTypeParam = new string[8]
+            b._preFnNames = new string[256]
+            b._preFnRets = new string[256]
+            b._preFnCount = 0
             b._templateConstraint = new string[8]
             b._instanceArgType = new string[8]
             b._instanceKeys = new string[16]
@@ -1291,12 +1294,133 @@ namespace Cocoa.CodeAnalysis.Binding
                 if expr.ChildCount() > 1 { return InferAstExprType(expr.Child(1)) }
             }
 
+            // 顶层函数调用：按预扫描返回类型（`Log(x)` void 调用据此得 void，非 void 调用得真实
+            // 返回类型；此前一律默认 i32，导致无类型声明的 void lambda 被推断为返回 i32）。
+            if k == "CallExpression"
+            {
+                if expr.ChildCount() > 0 && expr.Child(0).IsToken()
+                {
+                    let pr = PreFnReturnOf(expr.Child(0).Text())
+                    if pr.Length > 0 { return pr }
+                }
+
+                return "i32"
+            }
+
             return "i32"
         }
 
         /// lambda �ڵ㡣����ֲ������ߺϳɻ�����?+ ʵ��������display class����</summary>
         private field _lambdaCounter: i32
         private field _closureCounter: i32
+
+        // 顶层函数返回类型预扫描：`PrepareLambdas` 在 WalkTopMembers（函数符号注册）之前运行，
+        // 该阶段无法从绑定表解析调用返回类型。此表在 BindCompilationUnit 开头扫描顶层
+        // FunctionDeclaration 的 name→返回类型，供 InferAstExprType 识别 void 调用（无类型
+        // 声明的 void lambda `let a=(x)=>Log(x)`）与更准确的局部/闭包字段类型推断。
+        private field _preFnNames: string[]
+        private field _preFnRets: string[]
+        private field _preFnCount: i32
+
+        /// <summary>预扫描顶层函数返回类型（跳过类内方法，避免跨类同名歧义）。</summary>
+        private function PrescanTopFunctions(node: Node, inClass: bool): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            let k = node.Kind()
+            if k == "ClassDeclaration"
+            {
+                var i = 0
+                while i < node.ChildCount()
+                {
+                    PrescanTopFunctions(node.Child(i), true)
+                    i = i + 1
+                }
+
+                return
+            }
+
+            if !inClass && k == "FunctionDeclaration"
+            {
+                RecordPreFn(node)
+            }
+
+            var j = 0
+            while j < node.ChildCount()
+            {
+                PrescanTopFunctions(node.Child(j), inClass)
+                j = j + 1
+            }
+        }
+
+        /// <summary>登记一个顶层函数的 name→返回类型（首 IdentifierToken 为名，首类型子句为返回类型）。</summary>
+        private function RecordPreFn(node: Node): void
+        {
+            var name = ""
+            var ret = "i32"
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null
+                {
+                    if name.Length == 0 && c.IsToken() && c.Kind() == "IdentifierToken"
+                    {
+                        name = c.Text()
+                    }
+                    else if c.Kind() == "TypeClause" || c.Kind() == "ArrayTypeClause" ||
+                        c.Kind() == "GenericTypeClause" || c.Kind() == "FunctionType"
+                    {
+                        ret = TypeOfClause(c)
+                    }
+                }
+
+                i = i + 1
+            }
+
+            if name.Length > 0
+            {
+                if _preFnCount >= _preFnNames.Length
+                {
+                    var ng = new string[_preFnNames.Length * 2]
+                    var rg = new string[_preFnRets.Length * 2]
+                    var qi = 0
+                    while qi < _preFnCount
+                    {
+                        ng[qi] = _preFnNames[qi]
+                        rg[qi] = _preFnRets[qi]
+                        qi = qi + 1
+                    }
+
+                    _preFnNames = ng
+                    _preFnRets = rg
+                }
+
+                _preFnNames[_preFnCount] = name
+                _preFnRets[_preFnCount] = ret
+                _preFnCount = _preFnCount + 1
+            }
+        }
+
+        /// <summary>按名查预扫描返回类型（未命中返回 ""）。</summary>
+        private function PreFnReturnOf(name: string): string
+        {
+            var i = 0
+            while i < _preFnCount
+            {
+                if _preFnNames[i] == name
+                {
+                    return _preFnRets[i]
+                }
+
+                i = i + 1
+            }
+
+            return ""
+        }
 
         /// <summary>�ռ����������� VariableDeclaration �ı����������ڱհ������⣩��</summary>
         private function CollectLocalNames(node: Node, names: string[], types: string[], count: i32[]): void
@@ -1936,6 +2060,9 @@ namespace Cocoa.CodeAnalysis.Binding
             PrepareGenericClasses(_root)
             PrepareYields(_root)
             PrepareTuples(_root)
+            // 顶层函数返回类型预扫描必须在 PrepareLambdas 之前：lambda 体中的 void 调用
+            // （let a=(x)=>Log(x)）需要据此推断返回类型（函数符号此时尚未注册）。
+            PrescanTopFunctions(_root, false)
             PrepareLambdas(_root, new string[0], new string[0], 0, "")
             WalkClassNames(_root)
             NormalizeQualifiedTypeNames(_root)

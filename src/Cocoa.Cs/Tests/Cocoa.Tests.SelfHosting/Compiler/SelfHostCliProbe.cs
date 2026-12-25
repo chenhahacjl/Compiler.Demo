@@ -873,6 +873,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "function Double(x: i32): i32 { return x * 2 }\n" +
                 "function LogIt(x: i32): void { Console.WriteLine(\"log=\" + x.ToString()) }\n" +
                 "function Note(x: i32, tag: string): void { Console.WriteLine(tag + \"=\" + x.ToString()) }\n" +
+                "function InvokeV(f: (i32) -> void, v: i32): void { f(v) }\n" +
                 "function Apply(f: (i32) -> i32, v: i32): i32 { return f(v) }\n" +
                 "function Apply2(g: (i32, i32) -> i32, v: i32, w: i32): i32 { return g(v, w) }\n" +
                 "function Main(): i32\n" +
@@ -895,6 +896,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let vtag = \"vcap\"\n" +
                 "    let vcap: (i32) -> void = (k: i32) => Note(k, vtag)\n" +
                 "    vcap(42)\n" +
+                "    let uvl = (k: i32) => Note(k, \"uvl\")\n" +
+                "    uvl(42)\n" +
+                "    InvokeV((k: i32) => Note(k, \"cal\"), 42)\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -913,6 +917,8 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("fn2=42", fntRun.StdOut);       // 函数类型参数 + 多参 lambda 实参
             Assert.Contains("vlam=42", fntRun.StdOut);      // void 返回 lambda（Action`1：目标 fn: 子句注入返回类型）
             Assert.Contains("vcap=42", fntRun.StdOut);      // void 返回捕获 lambda（环境类 + Action`1）
+            Assert.Contains("uvl=42", fntRun.StdOut);       // 无类型声明的 void lambda（调用返回类型预扫描 → void）
+            Assert.Contains("cal=42", fntRun.StdOut);       // 调用实参处的 void lambda（Action`1 形参）
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
