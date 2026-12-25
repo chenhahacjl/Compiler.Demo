@@ -1969,6 +1969,18 @@ private field _pendingCount: i32
                     }
                 }
 
+                // 函数值字段调用：b.g(1) / this.g(k) → 取 receiver 类型的字段 fn: 描述符返回类型。
+                // 缺此分支时 `.ToString()` 走 BoxIfValueTypeOnStack("") 不发 box → call Convert.ToString(object)
+                // 收到 i32 → ilverify StackUnexpected（found Int32, expected ref object）。
+                if innerT.Length > 0
+                {
+                    let fdescM = GlobalFieldTypeOf(innerT + "." + expr.Child(2).Text())
+                    if fdescM.Length > 3 && fdescM.StartsWith("fn:")
+                    {
+                        return FnReturnTypeOf(fdescM)
+                    }
+                }
+
                 // BCL 字符串/Convert 方法的返回类型（CLI 工具链用）；ClassMethodType 不含 BCL facade，
                 // 缺此特判时 Split/FromHexString 的返回类型为空 → 链式 parts[i].Trim() / bytes.Length
                 // 类型推断失败 → 走错 BCL 路径（报 `.Trim` / `.Length` Unresolved）。
@@ -4805,6 +4817,56 @@ private field _pendingCount: i32
                 else
                 {
                     // 字段实例方法调用回退：_root.ChildCount()（target 为当前类字段，取其类型按实例成员解析）
+                    // 函数值字段调用：this.g(k) / b.g(1) —— receiver + 字段读 + callvirt Invoke。
+                    // 与裸名 g(k) 的 CallExpression 函数值路径对称（第十三片关闭裸名，本片关闭成员式）。
+                    var fvFieldDesc = ""
+                    if owner.Length > 0
+                    {
+                        fvFieldDesc = GlobalFieldTypeOf(owner + "." + mcallName)
+                    }
+
+                    if fvFieldDesc.Length == 0
+                    {
+                        fvFieldDesc = CurFieldTypeOf(mcallName)
+                    }
+
+                    if fvFieldDesc.Length > 3 && fvFieldDesc.StartsWith("fn:")
+                    {
+                        let fvKey = owner + "." + mcallName
+                        let fvTok = FieldToken(fvKey)
+                        if fvTok >= 0
+                        {
+                            if !ClassFieldIsStatic(fvKey)
+                            {
+                                EmitExpression(target)
+                                _assembler.EmitOperand("Ldfld", 9, fvTok, -1)
+                            }
+                            else
+                            {
+                                _assembler.EmitOperand("Ldsfld", 9, fvTok, -1)
+                            }
+
+                            var fvArgCount = 0
+                            var fva = 4
+                            while fva < expr.ChildCount() - 1
+                            {
+                                if !expr.Child(fva).IsToken()
+                                {
+                                    EmitExpression(expr.Child(fva))
+                                    fvArgCount = fvArgCount + 1
+                                }
+
+                                fva = fva + 1
+                            }
+
+                            let fvRet = FnReturnTypeOf(fvFieldDesc)
+                            let fvRetCount = fvRet != "void" ? 1 : 0
+                            let fvIdx = _assembler.EmitOperand("Callvirt", 7, FuncInvokeForDesc(fvFieldDesc), -1)
+                            _assembler.SetCallDelta(fvIdx, fvRetCount - (fvArgCount + 1))
+                            return
+                        }
+                    }
+
                     let tgtName = target.Kind() == "VariableExpression" ? VarNameOf(target) : ""
                     let ftype = tgtName.Length > 0 ? CurFieldTypeOf(tgtName) : ""
                     if ftype.Length > 0

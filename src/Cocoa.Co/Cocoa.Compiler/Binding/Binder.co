@@ -1784,6 +1784,43 @@ namespace Cocoa.CodeAnalysis.Binding
             }
         }
 
+        /// <summary>PrepareLambdas 阶段由 AST 查类实例字段类型（_classField* 表在 WalkTopMembers 之后
+        /// 才填充；此处遍历 _root 找 ClassDeclaration 直读字段子句）。</summary>
+        private function ClassFieldTypeFromAst(className: string, fieldName: string): string
+        {
+            if className == "" || fieldName == ""
+            {
+                return ""
+            }
+
+            var i = 0
+            while i < _root.ChildCount()
+            {
+                let c = _root.Child(i)
+                if c != null ? c.Kind() == "ClassDeclaration" : false
+                {
+                    if ClassNameOf(c) == className
+                    {
+                        var names = new string[128]
+                        var types = new string[128]
+                        var cnt = new i32[1]
+                        cnt[0] = 0
+                        ScanClassInstanceFields(c, names, types, cnt)
+                        var j = 0
+                        while j < cnt[0]
+                        {
+                            if names[j] == fieldName { return types[j] }
+                            j = j + 1
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return ""
+        }
+
         /// <summary>ɨ�� AST ������ LambdaExpression������������ϳɣ�?
         /// �ǲ��� �� ���㺯�� __lambda_N������ �� ������ __Env_N���ֶ�=����ֲ���? ʵ������
         /// __lambda_N�������������ü����ֶΣ�+ �� lambda �ڵ��?"env"/"method"/"captured" tokens��</summary>
@@ -2132,6 +2169,51 @@ namespace Cocoa.CodeAnalysis.Binding
                 }
 
                 _lambdaInStatic = savedStatic
+                return
+            }
+
+            // 字段赋值目标函数类型上下文：`b.g = (x:i32)=>Log(x)` —— 左侧 MemberAccessExpression
+            // 的字段类型若是 fn:，作为右侧 lambda 的目标描述符（void 字段赋 Action`1 lambda）。
+            if !node.IsToken() && node.Kind() == "AssignmentExpression"
+            {
+                var asnFnDesc = ""
+                if node.ChildCount() > 0
+                {
+                    let left0 = node.Child(0)
+                    if left0 != null ? left0.Kind() == "MemberAccessExpression" && left0.ChildCount() > 2 : false
+                    {
+                        let fname = left0.Child(2).Text()
+                        var ownerT = ""
+                        if left0.Child(0).Kind() == "ThisExpression"
+                        {
+                            ownerT = _lambdaClass
+                        }
+                        else
+                        {
+                            let ownerName = left0.Child(0).ChildCount() > 0 ? left0.Child(0).Child(0).Text() : ""
+                            var oi = 0
+                            while oi < outerLocalCount
+                            {
+                                if outerLocals[oi] == ownerName { ownerT = outerTypes[oi] }
+                                oi = oi + 1
+                            }
+                        }
+
+                        if ownerT.Length > 0
+                        {
+                            let ft = ClassFieldTypeFromAst(ownerT, fname)
+                            if ft.Length > 3 && ft.StartsWith("fn:") { asnFnDesc = ft }
+                        }
+                    }
+                }
+
+                var aj = 0
+                while aj < node.ChildCount()
+                {
+                    PrepareLambdas(node.Child(aj), outerLocals, outerTypes, outerLocalCount, asnFnDesc)
+                    aj = aj + 1
+                }
+
                 return
             }
 

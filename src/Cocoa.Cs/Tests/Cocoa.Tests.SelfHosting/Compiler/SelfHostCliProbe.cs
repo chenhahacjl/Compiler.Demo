@@ -899,6 +899,14 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    public function RunCall(k: i32): i32 { let f = (x: i32) => this.GetV() + x; return f(k) }\n" +
                 "    public function RunNest(k: i32): i32 { let f = (x: i32) => { let g = (y: i32) => this.v + x + y; return g(k) }; return f(1) }\n" +
                 "}\n" +
+                "class FnBox\n" +
+                "{\n" +
+                "    public field g: (i32) -> i32\n" +
+                "    public field hv: (i32) -> void\n" +
+                "    public function RunSelf(k: i32): i32 { return this.g(k) }\n" +
+                "    public function RunParam(b: FnBox, k: i32): i32 { return b.g(k) }\n" +
+                "    public function RunVoid(k: i32): void { this.hv(k) }\n" +
+                "}\n" +
                 "function Main(): i32\n" +
                 "{\n" +
                 "    let f1 = (y: i32) => y * 2\n" +
@@ -956,6 +964,13 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"baref=\" + th.RunBare(2).ToString())\n" +
                 "    Console.WriteLine(\"thiscall=\" + th.RunCall(2).ToString())\n" +
                 "    Console.WriteLine(\"thisnest=\" + th.RunNest(1).ToString())\n" +
+                "    let fb = new FnBox()\n" +
+                "    fb.g = (x: i32) => x * 2\n" +
+                "    Console.WriteLine(\"membox=\" + fb.RunSelf(21).ToString())\n" +
+                "    Console.WriteLine(\"membox2=\" + fb.RunParam(fb, 21).ToString())\n" +
+                "    Console.WriteLine(\"membox3=\" + fb.g(21).ToString())\n" +
+                "    fb.hv = (x: i32) => Console.WriteLine(\"memboxv=\" + (x * 2).ToString())\n" +
+                "    fb.RunVoid(21)\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -992,6 +1007,10 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("baref=42", fntRun.StdOut);      // lambda 内裸外层字段（值快照捕获）
             Assert.Contains("thiscall=42", fntRun.StdOut);   // lambda 内 this.方法调用
             Assert.Contains("thisnest=42", fntRun.StdOut);   // 嵌套 lambda 传播 __this 捕获
+            Assert.Contains("membox=42", fntRun.StdOut);     // this.g(k) 成员式函数值字段调用
+            Assert.Contains("membox2=42", fntRun.StdOut);    // b.g(k) 跨对象类内调用
+            Assert.Contains("membox3=42", fntRun.StdOut);    // b.g(k) 顶层跨对象调用
+            Assert.Contains("memboxv=42", fntRun.StdOut);    // void 字段赋值 lambda + this.hv(k)
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
