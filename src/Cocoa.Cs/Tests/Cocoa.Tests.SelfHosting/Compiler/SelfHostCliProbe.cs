@@ -907,6 +907,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    public function RunParam(b: FnBox, k: i32): i32 { return b.g(k) }\n" +
                 "    public function RunVoid(k: i32): void { this.hv(k) }\n" +
                 "}\n" +
+                "class Ov\n" +
+                "{\n" +
+                "    public function F(x: i32): i32 { return x + 1 }\n" +
+                "    public function F(x: i32, y: i32): i32 { return x + y }\n" +
+                "    public function RunBare(): i32 { let f: (i32) -> i32 = F; let g: (i32, i32) -> i32 = F; return f(1) + g(20, 22) }\n" +
+                "}\n" +
+                "class OvS\n" +
+                "{\n" +
+                "    public static function F(x: i32): i32 { return x + 1 }\n" +
+                "    public static function F(x: i32, y: i32): i32 { return x + y }\n" +
+                "}\n" +
+                "function On(x: i32): i32 { return x + 1 }\n" +
+                "function On(x: i32, y: i32): i32 { return x + y }\n" +
                 "function Main(): i32\n" +
                 "{\n" +
                 "    let f1 = (y: i32) => y * 2\n" +
@@ -971,6 +984,21 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"membox3=\" + fb.g(21).ToString())\n" +
                 "    fb.hv = (x: i32) => Console.WriteLine(\"memboxv=\" + (x * 2).ToString())\n" +
                 "    fb.RunVoid(21)\n" +
+                "    let ov = new Ov()\n" +
+                "    let ovf: (i32) -> i32 = ov.F\n" +
+                "    let ovg: (i32, i32) -> i32 = ov.F\n" +
+                "    Console.WriteLine(\"ov=\" + ovf(1).ToString() + \",\" + ovg(20, 22).ToString())\n" +
+                "    let ovsf: (i32) -> i32 = OvS.F\n" +
+                "    let ovsg: (i32, i32) -> i32 = OvS.F\n" +
+                "    Console.WriteLine(\"ovs=\" + ovsf(1).ToString() + \",\" + ovsg(20, 22).ToString())\n" +
+                "    Console.WriteLine(\"ovbare=\" + ov.RunBare().ToString())\n" +
+                "    let onf: (i32) -> i32 = On\n" +
+                "    let ong: (i32, i32) -> i32 = On\n" +
+                "    Console.WriteLine(\"ontop=\" + onf(1).ToString() + \",\" + ong(20, 22).ToString())\n" +
+                "    Console.WriteLine(\"ovarg=\" + Apply(ov.F, 41).ToString())\n" +
+                "    let ob = new FnBox()\n" +
+                "    ob.g = ov.F\n" +
+                "    Console.WriteLine(\"ovfld=\" + ob.g(41).ToString())\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -1011,6 +1039,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("membox2=42", fntRun.StdOut);    // b.g(k) 跨对象类内调用
             Assert.Contains("membox3=42", fntRun.StdOut);    // b.g(k) 顶层跨对象调用
             Assert.Contains("memboxv=42", fntRun.StdOut);    // void 字段赋值 lambda + this.hv(k)
+            Assert.Contains("ov=2,42", fntRun.StdOut);       // 重载方法组按目标 fn: 类型选重载（实例）
+            Assert.Contains("ovs=2,42", fntRun.StdOut);      // 重载方法组（跨类静态）
+            Assert.Contains("ovbare=44", fntRun.StdOut);     // 类内裸重载方法组
+            Assert.Contains("ontop=2,42", fntRun.StdOut);    // 顶层重载函数方法组
+            Assert.Contains("ovarg=42", fntRun.StdOut);      // 重载方法组作为调用实参
+            Assert.Contains("ovfld=42", fntRun.StdOut);      // 重载方法组赋函数值字段 + 调用
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

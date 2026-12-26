@@ -1450,6 +1450,47 @@ private field _pendingCount: i32
             return ""
         }
 
+        /// <summary>取 `fn:Ret:P1:P2...` 的参数类型数组（首段为返回类型，余段按 `:` 拆分）。</summary>
+        private function FnParamTypesOf(desc: string): string[]
+        {
+            if desc.Length <= 3 || !desc.StartsWith("fn:")
+            {
+                return new string[0]
+            }
+
+            let body = desc.substring(3, desc.Length - 3)
+            let bar = body.IndexOf(":")
+            if bar < 0
+            {
+                return new string[0]
+            }
+
+            let pList = body.substring(bar + 1, body.Length - bar - 1)
+            var tmp = new string[16]
+            let pn = SplitFnParams(pList, tmp)
+            var outArr = new string[pn]
+            var i = 0
+            while i < pn
+            {
+                outArr[i] = tmp[i]
+                i = i + 1
+            }
+
+            return outArr
+        }
+
+        /// <summary>目标 fn: 描述符参数类型对应的重载签名键 `owner.name(p1,p2)`（无目标返回 ""）。</summary>
+        private function MethodGroupSigKey(owner: string, name: string, desc: string): string
+        {
+            if desc.Length <= 3 || !desc.StartsWith("fn:")
+            {
+                return ""
+            }
+
+            let ptypes = FnParamTypesOf(desc)
+            return MethodSigKeyOf(owner + "." + name, ptypes)
+        }
+
         /// <summary>B3p: signature-qualified key `base(t1,t2)` used to resolve method overloads.</summary>
         private function MethodSigKeyOf(baseKey: string, argTypes: string[]): string
         {
@@ -3072,8 +3113,22 @@ private field _pendingCount: i32
                 return
             }
 
+            // 目标 fn: 类型上下文：方法组/闭包按声明/返回/字段/属性目标类型选重载与 Func/Action ctor。
+            var fnCtx = false
+            var savedFnDesc = ""
+            if targetType.Length > 3 && targetType.StartsWith("fn:")
+            {
+                savedFnDesc = _currentFuncValueDesc
+                SetCurrentFuncValueDesc(targetType)
+                fnCtx = true
+            }
+
             EmitExpression(expr)
             CoerceOnStack(ExprTypeOf(expr), targetType)
+            if fnCtx
+            {
+                SetCurrentFuncValueDesc(savedFnDesc)
+            }
         }
 
         /// <summary>栈顶值从 from 类型补转换到 to 类型（同型/未知类型不动作）。</summary>
@@ -4029,7 +4084,19 @@ private field _pendingCount: i32
                         else
                         {
                             // 方法组赋值：let f = Add → ldftn Add; newobj Func`2::.ctor
-                            let mi = MethodIndex(name)
+                            // 目标 fn: 描述符存在时按参数签名选择函数重载。
+                            var mi = -1
+                            if _currentFuncValueDesc.Length > 3 && _currentFuncValueDesc.StartsWith("fn:")
+                            {
+                                let tpt = FnParamTypesOf(_currentFuncValueDesc)
+                                mi = MethodIndexBySignature(name, tpt.Length, tpt)
+                            }
+
+                            if mi < 0
+                            {
+                                mi = MethodIndex(name)
+                            }
+
                             if mi >= 0
                             {
                                 // Func`N::.ctor(object target, native int method)：静态方法的 target 为 null。
@@ -4060,7 +4127,19 @@ private field _pendingCount: i32
                                 //
                                 // 此前只查顶层 _methodTokens，同类方法返回 -1 → 不发射任何指令，
                                 // 后面的 stloc 变成栈下溢 → 运行期 InvalidProgram。
-                                let cmi = CurClassMethodIndex(name)
+                                // 目标 fn: 描述符存在时按参数签名选择当前类方法重载。
+                                var cmi = -1
+                                if _currentFuncValueDesc.Length > 3 && _currentFuncValueDesc.StartsWith("fn:")
+                                {
+                                    let cpt = FnParamTypesOf(_currentFuncValueDesc)
+                                    cmi = CurClassMethodIndexBySignature(name, cpt.Length, cpt)
+                                }
+
+                                if cmi < 0
+                                {
+                                    cmi = CurClassMethodIndex(name)
+                                }
+
                                 if cmi >= 0
                                 {
                                     if _curClassInstance[cmi]
@@ -5559,7 +5638,15 @@ private field _pendingCount: i32
                         }
 
                         // 实例方法组：let f: (i32)->i32 = c.Square → 接收者 + ldftn 实例方法 + newobj Func`N::.ctor
-                        let mgTok = ClassMethodToken(owner + "." + name)
+                        // 重载决议：目标 fn: 描述符参数签名命中 owner.name(t1,t2) 时选对应重载。
+                        var mgKey = owner + "." + name
+                        let mgSig = MethodGroupSigKey(owner, name, _currentFuncValueDesc)
+                        if mgSig.Length > 0 && ClassMethodToken(mgSig) >= 0
+                        {
+                            mgKey = mgSig
+                        }
+
+                        let mgTok = ClassMethodToken(mgKey)
                         if mgTok >= 0
                         {
                             if !IsValueTypeName(owner)
@@ -5570,12 +5657,12 @@ private field _pendingCount: i32
                                 var mfdesc = _currentFuncValueDesc
                                 if mfdesc.Length == 0
                                 {
-                                    mfdesc = "fn:" + ClassMethodType(owner + "." + name)
-                                    let mgPc = CallParamCountAt(owner + "." + name)
+                                    mfdesc = "fn:" + ClassMethodType(mgKey)
+                                    let mgPc = CallParamCountAt(mgKey)
                                     var mgPi = 0
                                     while mgPi < mgPc
                                     {
-                                        mfdesc = mfdesc + ":" + CallParamTypeAt(owner + "." + name, mgPi)
+                                        mfdesc = mfdesc + ":" + CallParamTypeAt(mgKey, mgPi)
                                         mgPi = mgPi + 1
                                     }
                                 }
@@ -5587,7 +5674,14 @@ private field _pendingCount: i32
                         }
 
                         // 跨类静态方法组：let f: (i32)->i32 = MathX.Square → ldnull + ldftn + newobj
-                        let msTok = ClassStaticToken(owner + "." + name)
+                        var msKey = owner + "." + name
+                        let msSig = MethodGroupSigKey(owner, name, _currentFuncValueDesc)
+                        if msSig.Length > 0 && ClassStaticToken(msSig) >= 0
+                        {
+                            msKey = msSig
+                        }
+
+                        let msTok = ClassStaticToken(msKey)
                         if msTok >= 0
                         {
                             _assembler.EmitOperand("Ldnull", 0, 0, -1)
@@ -5596,12 +5690,12 @@ private field _pendingCount: i32
                             var msDesc = _currentFuncValueDesc
                             if msDesc.Length == 0
                             {
-                                msDesc = "fn:" + ClassStaticMethodType(owner + "." + name)
-                                let msPc = CallParamCountAt(owner + "." + name)
+                                msDesc = "fn:" + ClassStaticMethodType(msKey)
+                                let msPc = CallParamCountAt(msKey)
                                 var msPi = 0
                                 while msPi < msPc
                                 {
-                                    msDesc = msDesc + ":" + CallParamTypeAt(owner + "." + name, msPi)
+                                    msDesc = msDesc + ":" + CallParamTypeAt(msKey, msPi)
                                     msPi = msPi + 1
                                 }
                             }
