@@ -272,6 +272,7 @@ namespace Cocoa.CodeAnalysis.Binding
             b._functionTypeDescCount = 0
             b._lambdaCounter = 0
             b._closureCounter = 0
+            b._lambdaTempCounter = 0
             b._currentClass = ""
             b._lambdaClass = ""
             b._lambdaClassNode = null
@@ -1399,6 +1400,7 @@ namespace Cocoa.CodeAnalysis.Binding
         /// lambda �ڵ㡣����ֲ������ߺϳɻ�����?+ ʵ��������display class����</summary>
         private field _lambdaCounter: i32
         private field _closureCounter: i32
+        private field _lambdaTempCounter: i32
 
         // 顶层函数返回类型预扫描：`PrepareLambdas` 在 WalkTopMembers（函数符号注册）之前运行，
         // 该阶段无法从绑定表解析调用返回类型。此表在 BindCompilationUnit 开头扫描顶层
@@ -2039,6 +2041,19 @@ namespace Cocoa.CodeAnalysis.Binding
                     }
                 }
 
+                // 立即调用形嵌套 lambda `((x)=>expr)(args)`：把内层 lambda 提为临时局部
+                // `let __tmpN: fn... = <lambda>`，调用改为 `__tmpN(args)`，体改为块体
+                // （仅顶层整体调用；更深嵌套的立即调用暂不支持，保留原状由后续绑定诊断）。
+                if bodyNode != null
+                {
+                    let lowered = LowerImmediateLambdaCall(bodyNode)
+                    if lowered != null && bodyIdx >= 0
+                    {
+                        node.SetChild(bodyIdx, lowered)
+                        bodyNode = lowered
+                    }
+                }
+
                 // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
                 var captured = new string[outerLocalCount + 16]
                 var capTypes = new string[outerLocalCount + 16]
@@ -2419,6 +2434,116 @@ namespace Cocoa.CodeAnalysis.Binding
                 PrepareLambdas(node.Child(j), outerLocals, outerTypes, outerLocalCount, targetFnDesc)
                 j = j + 1
             }
+        }
+
+        /// <summary>降低「立即调用形嵌套 lambda」`((x)=>expr)(args)`：把内层 lambda 提为临时局部
+        /// `let __tmpN: fn... = <lambda>`，调用改为 `__tmpN(args)`，体改为块体（未命中返回 null）。
+        /// 仅覆盖形态①：lambda 体顶层即整体调用；其余形态（块体/嵌套在更大表达式中的立即调用）
+        /// 暂不支持，返回 null 保持原状交由后续绑定诊断。
+        /// 内层 lambda 形参须已显式标注类型（无类型形参返回 null，交由后续绑定诊断）。</summary>
+        private function LowerImmediateLambdaCall(bodyNode: Node): Node
+        {
+            if bodyNode == null || bodyNode.Kind() != "CallExpression" || bodyNode.ChildCount() <= 0
+            {
+                return null
+            }
+
+            let recv = bodyNode.Child(0)
+            if recv == null || recv.Kind() != "ParenthesizedExpression" || recv.ChildCount() <= 0
+            {
+                return null
+            }
+
+            let inner = recv.Child(0)
+            if inner == null || inner.Kind() != "LambdaExpression"
+            {
+                return null
+            }
+
+            // 返回类型：从内层 lambda 体推断（最后一个非 token 非 Parameter 子；推断失败回落 i32）。
+            var innerBody: Node = null
+            var ib = 0
+            while ib < inner.ChildCount()
+            {
+                let c = inner.Child(ib)
+                if c != null && !c.IsToken() && c.Kind() != "Parameter"
+                {
+                    innerBody = c
+                }
+                ib = ib + 1
+            }
+
+            var retTy = "i32"
+            if innerBody != null
+            {
+                let it = InferAstExprType(innerBody)
+                if it.Length > 0 && it != "?"
+                {
+                    retTy = it
+                }
+            }
+
+            // fn: 描述符（形参须已标注类型，无类型形参返回 null）
+            var fdesc = "fn:" + retTy
+            var pi2 = 0
+            while pi2 < inner.ChildCount()
+            {
+                let pc = inner.Child(pi2)
+                if pc != null && pc.Kind() == "Parameter"
+                {
+                    let pt = ParameterType(pc)
+                    if pt == "?" || pt == ""
+                    {
+                        return null
+                    }
+                    fdesc = fdesc + ":" + pt
+                }
+                pi2 = pi2 + 1
+            }
+
+            let tmpName = "__tmp_" + string(_lambdaTempCounter)
+            _lambdaTempCounter = _lambdaTempCounter + 1
+
+            // let __tmpN: fn... = <inner>
+            let vd = Node.MakeCompound("VariableDeclaration")
+            vd.Add(Node.MakeToken("LetKeyword", "let"))
+            vd.Add(Node.MakeToken("IdentifierToken", tmpName))
+            vd.Add(MakeTypeClauseFromDesc(fdesc))
+            vd.Add(Node.MakeToken("EqualsToken", "="))
+            vd.Add(inner)
+
+            // __tmpN(args)
+            let newCall = Node.MakeCompound("CallExpression")
+            newCall.Add(Node.MakeToken("IdentifierToken", tmpName))
+            newCall.Add(Node.MakeToken("OpenParenthesisToken", "("))
+            var ai = 1
+            var argCount = 0
+            while ai < bodyNode.ChildCount()
+            {
+                let ac = bodyNode.Child(ai)
+                if ac != null && !ac.IsToken()
+                {
+                    if argCount > 0
+                    {
+                        newCall.Add(Node.MakeToken("CommaToken", ","))
+                    }
+                    newCall.Add(ac)
+                    argCount = argCount + 1
+                }
+                ai = ai + 1
+            }
+            newCall.Add(Node.MakeToken("CloseParenthesisToken", ")"))
+
+            // { let __tmpN: fn... = <inner>; return __tmpN(args) }
+            let blk = Node.MakeCompound("BlockStatement")
+            blk.Add(Node.MakeToken("OpenBraceToken", "{"))
+            blk.Add(vd)
+            let ret = Node.MakeCompound("ReturnStatement")
+            ret.Add(Node.MakeToken("ReturnKeyword", "return"))
+            ret.Add(newCall)
+            blk.Add(ret)
+            blk.Add(Node.MakeToken("CloseBraceToken", "}"))
+            return blk
         }
 
         /// <summary>�� lambda ��ڵ���ɺ����� BlockStatement������ʽ�� �� return expr����</summary>
@@ -11622,6 +11747,27 @@ let k = node.Kind()
                 // (CallExpression IdentifierToken ( args... ))��ʵ�� = �� token ��
                 let cnode = node.Child(0)
                 let callee = cnode != null ? cnode.Text() : ""
+                // 复合接收者调用 `(expr)(args)`（如括号包裹的立即调用 lambda `(x=>x)(1)`）：
+                // 接收者是委托值而非按名解析的函数，绑定接收者 + 实参后返回，避免空名报
+                // "Function '' doesn't exist."（按名解析路径假定 child0 为 IdentifierToken）。
+                if cnode != null ? !cnode.IsToken() : false
+                {
+                    CheckNode(cnode)
+                    var cci = 1
+                    while cci < node.ChildCount()
+                    {
+                        let ccn = node.Child(cci)
+                        if ccn != null ? !ccn.IsToken() : false
+                        {
+                            CheckNode(ccn)
+                        }
+
+                        cci = cci + 1
+                    }
+
+                    return
+                }
+
                 var args = 0
                 var i = 1
                 while i < node.ChildCount()

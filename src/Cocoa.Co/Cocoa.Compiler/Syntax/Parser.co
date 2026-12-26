@@ -2303,6 +2303,27 @@ namespace Cocoa.CodeAnalysis.Syntax
                     ea.Add(Match("CloseBracketToken"))
                     result = ea
                 }
+                else if KindName() == "OpenParenthesisToken"
+                {
+                    // 复合接收者调用 `(expr)(args)`（如立即调用括号包裹的 lambda `(x=>x)(1)`）：
+                    // 标识符/成员调用已在 ParseIdentifierPostfix/DotToken 分支消费；此处接收者
+                    // 是括号/this/new/字面量等复合表达式，构建 CallExpression（接收者为 child0）。
+                    let call = Node.MakeCompound("CallExpression")
+                    call.Add(result)
+                    call.Add(Match("OpenParenthesisToken"))
+                    if KindName() != "CloseParenthesisToken"
+                    {
+                        call.Add(ParseArgument())
+                        while KindName() == "CommaToken"
+                        {
+                            call.Add(Match("CommaToken"))
+                            call.Add(ParseArgument())
+                        }
+                    }
+
+                    call.Add(Match("CloseParenthesisToken"))
+                    result = call
+                }
                 else
                 {
                     break
