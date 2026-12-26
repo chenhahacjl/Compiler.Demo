@@ -1759,6 +1759,130 @@ namespace Cocoa.CodeAnalysis.Binding
             return false
         }
 
+        /// <summary>查找外层类同名方法声明（PrepareLambdas 阶段 _classMethod* 表未填充，遍历 _root 直读）。
+        /// 返回 FunctionDeclaration 节点；未找到返回 null。</summary>
+        private function ClassMethodFromAst(className: string, methodName: string): Node
+        {
+            if className.Length == 0 || methodName.Length == 0
+            {
+                return null
+            }
+
+            var i = 0
+            while i < _root.ChildCount()
+            {
+                let c = _root.Child(i)
+                if c != null ? c.Kind() == "ClassDeclaration" : false
+                {
+                    if ClassNameOf(c) == className
+                    {
+                        var j = 0
+                        while j < c.ChildCount()
+                        {
+                            let m = c.Child(j)
+                            if m != null ? m.Kind() == "FunctionDeclaration" : false
+                            {
+                                if MethodNameOf(m) == methodName
+                                {
+                                    return m
+                                }
+                            }
+                            j = j + 1
+                        }
+                    }
+                }
+
+                i = i + 1
+            }
+
+            return null
+        }
+
+        /// <summary>构造裸类方法调用 → 显式成员调用的替换节点；不可替换时返回 null。
+        /// 实例方法 → `this.GetV()`；静态方法 → `ClassName.GetV()`（静态无需捕获 this）。
+        /// 静态方法内裸调用实例方法非法（留给绑定诊断）。仅当裸调用首子为 IdentifierToken
+        /// 且名字命中外层类方法时改写。</summary>
+        private function MakeMemberCallFromBare(call: Node, className: string): Node
+        {
+            if !(call != null) || call.Kind() != "CallExpression" || call.ChildCount() <= 0
+            {
+                return null
+            }
+
+            let n0 = call.Child(0)
+            if !(n0 != null) || !n0.IsToken() || n0.Kind() != "IdentifierToken"
+            {
+                return null
+            }
+
+            let m = ClassMethodFromAst(className, n0.Text())
+            if m == null
+            {
+                return null
+            }
+
+            if !MethodIsStatic(m) && _lambdaInStatic
+            {
+                return null
+            }
+
+            let mcall = Node.MakeCompound("MemberCallExpression")
+            if MethodIsStatic(m)
+            {
+                let cn = Node.MakeCompound("NameExpression")
+                cn.Add(Node.MakeToken("IdentifierToken", className))
+                mcall.Add(cn)
+            }
+            else
+            {
+                let th = Node.MakeCompound("ThisExpression")
+                th.Add(Node.MakeToken("ThisKeyword", "this"))
+                mcall.Add(th)
+            }
+
+            mcall.Add(Node.MakeToken("DotToken", "."))
+            mcall.Add(Node.MakeToken("IdentifierToken", n0.Text()))
+            var ai = 1
+            while ai < call.ChildCount()
+            {
+                mcall.Add(call.Child(ai))
+                ai = ai + 1
+            }
+
+            return mcall
+        }
+
+        /// <summary>递归改写 lambda 体内对外层类方法的裸调用（仅子节点；根节点由调用方先行替换）。
+        /// 递归进入嵌套 lambda（同一外层类上下文）。</summary>
+        private function RewriteBareCalls(node: Node, className: string): void
+        {
+            if !(node != null) || node.IsToken()
+            {
+                return
+            }
+
+            var i = 0
+            while i < node.ChildCount()
+            {
+                let c = node.Child(i)
+                if c != null ? !c.IsToken() : false
+                {
+                    let mcall = MakeMemberCallFromBare(c, className)
+                    if mcall != null
+                    {
+                        node.SetChild(i, mcall)
+                        RewriteBareCalls(mcall, className)
+                    }
+                    else
+                    {
+                        RewriteBareCalls(c, className)
+                    }
+                }
+
+                i = i + 1
+            }
+        }
+
         /// <summary>扫描类声明的实例字段名与类型（PrepareLambdas 阶段 _classField* 表尚未填充，直接读 AST）。</summary>
         private function ScanClassInstanceFields(cls: Node, names: string[], types: string[], count: i32[]): void
         {
@@ -1851,6 +1975,7 @@ namespace Cocoa.CodeAnalysis.Binding
                 _lambdaCounter = _lambdaCounter + 1
                 var retTy = "i32"
                 var bodyNode: Node = null
+                var bodyIdx = -1
                 var paramNames = new string[32]
                 var paramTypes = new string[32]
                 var paramCount = 0
@@ -1870,6 +1995,7 @@ namespace Cocoa.CodeAnalysis.Binding
                     else if c != null ? !c.IsToken() : false
                     {
                         bodyNode = c
+                        bodyIdx = ci
                     }
 
                     ci = ci + 1
@@ -1937,6 +2063,21 @@ namespace Cocoa.CodeAnalysis.Binding
                     }
 
                     ci = ci + 1
+                }
+
+                // 裸外层方法调用（lambda 内 `Foo(x)` 非 `this.` 限定）：方法体移入 env/合成类后
+                // 失去外层类上下文，需在移动前改写为显式 this./类名. 成员调用（实例引入 this →
+                // 下方 needThis 捕获 __this；静态用类名接收者，无需捕获）。
+                if _lambdaClass.Length > 0 && bodyNode != null
+                {
+                    let rootMcall = MakeMemberCallFromBare(bodyNode, _lambdaClass)
+                    if rootMcall != null && bodyIdx >= 0
+                    {
+                        node.SetChild(bodyIdx, rootMcall)
+                        bodyNode = rootMcall
+                    }
+
+                    RewriteBareCalls(bodyNode, _lambdaClass)
                 }
 
                 // 实例方法内的 lambda 若使用 this（或裸外层字段，见 FunctionDeclaration 分支的

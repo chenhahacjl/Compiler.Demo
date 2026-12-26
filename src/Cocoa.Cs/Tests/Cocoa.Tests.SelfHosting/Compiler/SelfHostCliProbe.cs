@@ -918,6 +918,18 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    public static function F(x: i32): i32 { return x + 1 }\n" +
                 "    public static function F(x: i32, y: i32): i32 { return x + y }\n" +
                 "}\n" +
+                "class BareC\n" +
+                "{\n" +
+                "    public field v: i32\n" +
+                "    public function GV(x: i32): i32 { return this.v + x }\n" +
+                "    public static function SV(x: i32): i32 { return x + 1 }\n" +
+                "    public function RunBare(k: i32): i32\n" +
+                "    {\n" +
+                "        // lambda 内裸调用：实例 GV → this.GV，静态 SV → BareC.SV\n" +
+                "        let f: (i32) -> i32 = (x) => GV(x) + SV(x)\n" +
+                "        return f(k)\n" +
+                "    }\n" +
+                "}\n" +
                 "function On(x: i32): i32 { return x + 1 }\n" +
                 "function On(x: i32, y: i32): i32 { return x + y }\n" +
                 "function Main(): i32\n" +
@@ -1005,6 +1017,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    Console.WriteLine(\"untyped2=\" + uf2(20, 22).ToString())\n" +
                 "    let uv: (i32) -> void = (k) => Note(k, \"untypedv\")\n" +
                 "    uv(42)\n" +
+                "    let bc = new BareC()\n" +
+                "    bc.v = 40\n" +
+                "    Console.WriteLine(\"bare=\" + bc.RunBare(1).ToString())\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -1054,6 +1069,7 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("untyped=42", fntRun.StdOut);    // 无类型 lambda 形参按目标 fn: 回填（单参）
             Assert.Contains("untyped2=42", fntRun.StdOut);   // 无类型 lambda 形参（多参）
             Assert.Contains("untypedv=42", fntRun.StdOut);   // 无类型 lambda 形参（void 目标 Action`1）
+            Assert.Contains("bare=43", fntRun.StdOut);       // lambda 内裸调用：实例 this.GV + 静态 BareC.SV
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)
