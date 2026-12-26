@@ -102,11 +102,11 @@ function Main(): i32
         }
 
         [Fact]
-        public void Binder_Lambda_ImplicitParametersWithoutTarget_Diagnosed()
+        public void Binder_Lambda_MixedImplicitExplicit_Diagnosed()
         {
-            // .co 方言：隐式参数在解析层即拒绝（C# 方言允许，绑定层目标推导见 C4 后续）
+            // .co 方言：隐式/显式混用仍拒绝（全部隐式须由绑定层按目标函数类型推导）
             var tree = SyntaxTree.Parse("let f = (x: i64, y) => x");
-            Assert.Contains(tree.Diagnostics, d => d.IsError && d.Message.Contains("须显式标注类型"));
+            Assert.Contains(tree.Diagnostics, d => d.IsError && d.Message.Contains("全部显式标注或全部隐式"));
         }
 
         [Fact]

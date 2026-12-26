@@ -2341,33 +2341,90 @@ namespace Cocoa.CodeAnalysis.Syntax
                 return ParseCastExpression()
             }
 
-            Match("OpenParenthesisToken")
+            let openTok = Match("OpenParenthesisToken")
             let first = ParseExpression()
-            if KindName() == "CommaToken"
+            var parts = new Node[16]
+            var seps = new Node[16]
+            var partCount = 0
+            parts[partCount] = first
+            partCount = partCount + 1
+            while KindName() == "CommaToken"
             {
-                // tuple 表达式 `(a, b, ...)`：首个表达式 + 逗号分隔的后续元素。
-                let tup = Node.MakeCompound("TupleExpression")
-                tup.Add(first)
-                while KindName() == "CommaToken"
-                {
-                    Match("CommaToken")
-                    if KindName() == "CloseParenthesisToken"
-                    {
-                        break
-                    }
-
-                    tup.Add(ParseExpression())
-                }
-
-                Match("CloseParenthesisToken")
-                // 用 TupleExpression 承载元素，直接返回（外层括号已被消费）。
-                return tup
+                seps[partCount - 1] = Match("CommaToken")
+                parts[partCount] = ParseExpression()
+                partCount = partCount + 1
             }
 
-            let paren = Node.MakeCompound("ParenthesizedExpression")
-            paren.Add(first)
-            paren.Add(Match("CloseParenthesisToken"))
-            return paren
+            let closeTok = Match("CloseParenthesisToken")
+            // 无类型 lambda `(x) =>` / `(x, y) =>`：`Match(")")` 后 `_cur` 即为 `=>` 且括号内全为
+            // 标识符 → 重释为 LambdaExpression（形参无类型子句，由 PrepareLambdas 按目标 fn: 描述符回填）。
+            if KindName() == "FatArrowToken"
+            {
+                var lambdaOk = true
+                var li = 0
+                while li < partCount && lambdaOk
+                {
+                    let pt = parts[li]
+                    if !(pt.Kind() == "NameExpression" && pt.ChildCount() > 0 && pt.Child(0).IsToken() && pt.Child(0).Kind() == "IdentifierToken")
+                    {
+                        lambdaOk = false
+                    }
+                    li = li + 1
+                }
+
+                if lambdaOk
+                {
+                    let lambda = Node.MakeCompound("LambdaExpression")
+                    lambda.Add(openTok)
+                    li = 0
+                    while li < partCount
+                    {
+                        let p = Node.MakeCompound("Parameter")
+                        p.Add(parts[li].Child(0))
+                        lambda.Add(p)
+                        if li < partCount - 1
+                        {
+                            lambda.Add(seps[li])
+                        }
+                        li = li + 1
+                    }
+
+                    lambda.Add(closeTok)
+                    lambda.Add(Match("FatArrowToken"))
+                    if KindName() == "OpenBraceToken"
+                    {
+                        lambda.Add(ParseBlockStatement())
+                    }
+                    else
+                    {
+                        lambda.Add(ParseExpression())
+                    }
+
+                    return lambda
+                }
+            }
+
+            if partCount == 1
+            {
+                let paren = Node.MakeCompound("ParenthesizedExpression")
+                paren.Add(parts[0])
+                paren.Add(closeTok)
+                return paren
+            }
+
+            let tup = Node.MakeCompound("TupleExpression")
+            var tli = 0
+            while tli < partCount
+            {
+                tup.Add(parts[tli])
+                if tli < partCount - 1
+                {
+                    tup.Add(seps[tli])
+                }
+                tli = tli + 1
+            }
+
+            return tup
         }
 
         private function IsCastStart(): bool

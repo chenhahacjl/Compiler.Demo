@@ -658,8 +658,6 @@ namespace Cocoa.CodeAnalysis.Syntax
                             (Peek(1).Kind == SyntaxKind.CommaToken ||
                              Peek(1).Kind == SyntaxKind.CloseParenthesisToken))
                         {
-                            ReportError(Current.Location, "lambda 参数须显式标注类型，如 '(x: int) => …'。");
-
                             sawImplicit = true;
                             var identifier = MatchToken(SyntaxKind.IdentifierToken);
                             var missingType = new TypeClauseSyntax(

@@ -999,6 +999,12 @@ namespace Cocoa.Tests.SelfHosting.Compiler
                 "    let ob = new FnBox()\n" +
                 "    ob.g = ov.F\n" +
                 "    Console.WriteLine(\"ovfld=\" + ob.g(41).ToString())\n" +
+                "    let uf: (i32) -> i32 = (x) => x + 41\n" +
+                "    Console.WriteLine(\"untyped=\" + uf(1).ToString())\n" +
+                "    let uf2: (i32, i32) -> i32 = (a, b) => a + b\n" +
+                "    Console.WriteLine(\"untyped2=\" + uf2(20, 22).ToString())\n" +
+                "    let uv: (i32) -> void = (k) => Note(k, \"untypedv\")\n" +
+                "    uv(42)\n" +
                 "    return 0\n}\n");
             var fntDll = Path.Combine(fntDir, "fntype.dll");
             var fntCompile = RunCli(cliDll, work, "compile", Path.Combine(fntDir, "main.co"), fntDll);
@@ -1045,6 +1051,9 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Contains("ontop=2,42", fntRun.StdOut);    // 顶层重载函数方法组
             Assert.Contains("ovarg=42", fntRun.StdOut);      // 重载方法组作为调用实参
             Assert.Contains("ovfld=42", fntRun.StdOut);      // 重载方法组赋函数值字段 + 调用
+            Assert.Contains("untyped=42", fntRun.StdOut);    // 无类型 lambda 形参按目标 fn: 回填（单参）
+            Assert.Contains("untyped2=42", fntRun.StdOut);   // 无类型 lambda 形参（多参）
+            Assert.Contains("untypedv=42", fntRun.StdOut);   // 无类型 lambda 形参（void 目标 Action`1）
         }
 
         private static (int ExitCode, string StdOut, string StdErr) RunCli(string cliDll, string workDir, params string[] args)

@@ -92,10 +92,14 @@ namespace Cocoa.Tests.CodeAnalysis.Syntax
         }
 
         [Fact]
-        public void Co_Lambda_ImplicitParameter_Diagnosed()
+        public void Co_Lambda_ImplicitParameter_Parses()
         {
             var tree = SyntaxTree.Parse("let f = (x) => x");
-            Assert.Contains(tree.Diagnostics, d => d.IsError && d.Message.Contains("显式标注类型"));
+            Assert.Empty(tree.Diagnostics.Where(d => d.IsError));
+
+            var lambda = FindLambda<LambdaExpressionSyntax>(tree.Root)!;
+            Assert.Single(lambda.Parameters);
+            Assert.False(lambda.HasExplicitParameterTypes);
         }
 
         [Fact]

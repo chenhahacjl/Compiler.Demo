@@ -1888,6 +1888,29 @@ namespace Cocoa.CodeAnalysis.Binding
                 if targetFnDesc.Length > 0
                 {
                     retTy = FnReturnTypeOf(targetFnDesc)
+                    // 无类型 lambda 形参 `(x) =>`：按目标 fn: 描述符回填形参类型并给 Parameter 补
+                    // TypeClause，使合成的 __lambda_N / __Env_N 方法签名有真实形参类型（否则
+                    // ParameterType 返回 "?"，后续绑定/发射失败）。
+                    var backIdx = 0
+                    var bci = 0
+                    while bci < node.ChildCount()
+                    {
+                        let bc = node.Child(bci)
+                        if bc != null ? bc.Kind() == "Parameter" : false
+                        {
+                            if backIdx < paramCount && (paramTypes[backIdx] == "?" || paramTypes[backIdx] == "")
+                            {
+                                let bt = FnParamTypeAt(targetFnDesc, backIdx)
+                                if bt.Length > 0 && bt != "?"
+                                {
+                                    paramTypes[backIdx] = bt
+                                    bc.Add(MakeTypeClauseFromDesc(bt))
+                                }
+                            }
+                            backIdx = backIdx + 1
+                        }
+                        bci = bci + 1
+                    }
                 }
 
                 // ��Ⲷ�����ֲ��У���?lambda body ʹ���ҷ� lambda �β��ߡ�
