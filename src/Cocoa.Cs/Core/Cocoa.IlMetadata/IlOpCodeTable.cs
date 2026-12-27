@@ -137,6 +137,11 @@ namespace Cocoa.IlMetadata
             Define("Unbox_Any", 0xA5, IlOperandType.InlineType);
             Define("Initobj", 0xFE15, IlOperandType.InlineType);
             Define("Constrained", 0xFE16, IlOperandType.InlineType);
+            // 结构体值语义：ldobj/stobj 读取/写入结构（类型 token）；cpobj 复制结构值。
+            // 字节取自 CLR System.Reflection.Emit.OpCodes，由 IlOpCodeTableTests 逐条锁定。
+            Define("Ldobj", 0x71, IlOperandType.InlineType);
+            Define("Stobj", 0x81, IlOperandType.InlineType);
+            Define("Cpobj", 0x70, IlOperandType.InlineType);
 
             // 字段/数组
             Define("Ldsfld", 0x7E, IlOperandType.InlineField);
@@ -190,6 +195,19 @@ namespace Cocoa.IlMetadata
             Define("Ldtoken", 0xD0, IlOperandType.InlineType);
             // sizeof(T)：非托管类型大小（C# 对基元类型编译期求值，故本指令仅用于用户值类型）
             Define("Sizeof", 0xFE1C, IlOperandType.InlineType);
+            // 块初始化/复制与栈上分配：initblk（弹 dest/value/size）、cpblk（弹 dest/src/size）、
+            // localloc（弹 size 压指针）。
+            Define("Initblk", 0xFE18, IlOperandType.InlineNone);
+            Define("Cpblk", 0xFE17, IlOperandType.InlineNone);
+            Define("Localloc", 0xFE0F, IlOperandType.InlineNone);
+            // ckfinite：浮点溢出检查（弹 1 压 1，净 0）。
+            Define("Ckfinite", 0xC3, IlOperandType.InlineNone);
+            // 前缀：volatile./unaligned./tail./readonly.（constrained. 已在上方定义）。
+            Define("Volatile", 0xFE13, IlOperandType.InlineNone);
+            Define("Unaligned", 0xFE12, IlOperandType.ShortInlineI);
+            Define("Tailcall", 0xFE14, IlOperandType.InlineNone);
+            Define("Tail", 0xFE14, IlOperandType.InlineNone); // 用户简写（同 CLR OpCodes.Tailcall）
+            Define("Readonly", 0xFE1E, IlOperandType.InlineNone);
 
             // 字符串
             Define("Ldstr", 0x72, IlOperandType.InlineString);

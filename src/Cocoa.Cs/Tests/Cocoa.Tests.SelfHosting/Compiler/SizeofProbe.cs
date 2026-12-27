@@ -26,6 +26,19 @@ namespace Cocoa.Tests.SelfHosting.Compiler
             Assert.Equal(42, exit);
         }
 
+        [Fact]
+        public void Sizeof_UserStruct_EmitsSizeofIl()
+        {
+            // 用户 struct：绑定期不再折叠为默认 4，而由发射层发真实 sizeof <Point>（运行时值类型大小）。
+            var exit = BuildAndRun(
+                "struct Point\n{\n    public field X: i32\n    public field Y: i32\n}\n" +
+                "function Main(): i32\n{\n" +
+                "    if sizeof(Point) == 8 { return 42 }\n" +
+                "    return 0\n" +
+                "}\n");
+            Assert.Equal(42, exit);
+        }
+
         private int BuildAndRun(string srcText)
         {
             var root = FindRoot();

@@ -105,6 +105,23 @@ namespace Cocoa.CodeGen
             if name == "Unbox_Any" { return 0xA5 }
             if name == "Initobj" { return 0xFE15 }
             if name == "Constrained" { return 0xFE16 }
+            // struct 值语义（ldobj/stobj/cpobj）+ typeof/sizeof 类型 token 指令。
+            if name == "Ldobj" { return 0x71 }
+            if name == "Stobj" { return 0x81 }
+            if name == "Cpobj" { return 0x70 }
+            if name == "Ldtoken" { return 0xD0 }
+            if name == "Sizeof" { return 0xFE1C }
+            // 块初始化/复制/栈分配 + ckfinite。
+            if name == "Initblk" { return 0xFE18 }
+            if name == "Cpblk" { return 0xFE17 }
+            if name == "Localloc" { return 0xFE0F }
+            if name == "Ckfinite" { return 0xC3 }
+            // 前缀：volatile./unaligned./tail./readonly.（constrained. 已在上方定义）。
+            if name == "Volatile" { return 0xFE13 }
+            if name == "Unaligned" { return 0xFE12 }
+            if name == "Tailcall" { return 0xFE14 }
+            if name == "Tail" { return 0xFE14 }
+            if name == "Readonly" { return 0xFE1E }
             if name == "Ldsfld" { return 0x7E }
             if name == "Ldfld" { return 0x7B }
             if name == "Stsfld" { return 0x80 }
@@ -189,7 +206,9 @@ namespace Cocoa.CodeGen
                name == "Ldind_I4" || name == "Ldind_U4" || name == "Ldind_I8" || name == "Ldind_I" ||
                name == "Ldind_R4" || name == "Ldind_R8" || name == "Ldind_Ref" || name == "Stind_Ref" ||
                name == "Stind_I1" || name == "Stind_I2" || name == "Stind_I4" || name == "Stind_I8" ||
-               name == "Stind_I" || name == "Stind_R4" || name == "Stind_R8"
+               name == "Stind_I" || name == "Stind_R4" || name == "Stind_R8" ||
+               name == "Initblk" || name == "Cpblk" || name == "Localloc" || name == "Ckfinite" ||
+               name == "Volatile" || name == "Tailcall" || name == "Tail" || name == "Readonly"
             {
                 return 0
             }
@@ -198,11 +217,12 @@ namespace Cocoa.CodeGen
             if name == "Ldc_I8" { return 2 }
             if name == "Ldc_R8" { return 3 }
             if name == "Ldc_R4" { return 4 }
-            if name == "Ldc_I4_S" { return 5 }
+            if name == "Ldc_I4_S" || name == "Unaligned" { return 5 }
             if name == "Ldstr" { return 6 }
             if name == "Call" || name == "Callvirt" || name == "Newobj" || name == "Ldftn" { return 7 }
             if name == "Box" || name == "Newarr" || name == "Castclass" || name == "Isinst" ||
-               name == "Unbox_Any" || name == "Initobj" || name == "Constrained" || name == "Ldelema" || name == "Ldelem" || name == "Stelem" { return 8 }
+               name == "Unbox_Any" || name == "Initobj" || name == "Constrained" || name == "Ldelema" || name == "Ldelem" || name == "Stelem" ||
+               name == "Ldobj" || name == "Stobj" || name == "Cpobj" || name == "Ldtoken" || name == "Sizeof" { return 8 }
             if name == "Ldsfld" || name == "Ldfld" || name == "Stsfld" || name == "Stfld" ||
                name == "Ldsflda" || name == "Ldflda" { return 9 }
             if name == "Ldarg" || name == "Ldarga" || name == "Ldloc" || name == "Ldloca" || name == "Stloc" || name == "Starg" { return 12 }

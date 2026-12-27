@@ -6867,6 +6867,11 @@ _localCount = 0
                 return "i32"
             }
 
+            if k == "TypeOperatorExpression"
+            {
+                return "i32"
+            }
+
             if k == "TypeofExpression"
             {
                 return "string"
@@ -10915,6 +10920,13 @@ _localCount = 0
             {
                 // sizeof(��Ԫ) �������۵�Ϊ�ֽ������������� C# ������۵����壩��?
                 let tname = node.ChildCount() > 0 ? node.Child(0).Text() : ""
+                let ti = FindTypeRow(tname)
+                if ti >= 0 && IsValueTypeClass(ti)
+                {
+                    // sizeof(用户 struct) 交发射层发 sizeof T（运行时值类型大小），基元仍折叠。
+                    let top = new BoundTypeOperatorExpression(false, tname)
+                    return top
+                }
                 let sz = SizeOfPrimitive(tname)
                 let l = new BoundLiteralExpression(null, string(sz), "NumberToken", "i32")
                 l.InitCompound("LiteralExpression")

@@ -82,9 +82,28 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             },
             new[]
             {
-                ("Switch", 16, 2, 1),
-                ("Nop", 0, 0, -1),
-                ("Nop", 0, 0, -1),
+                ("Ldtoken", 8, 0, -1),
+                ("Sizeof", 8, 0, -1),
+                ("Ldobj", 8, 0, -1),
+                ("Stobj", 8, 0, -1),
+                ("Cpobj", 8, 0, -1),
+                ("Ret", 0, 0, -1),
+            },
+            new[]
+            {
+                ("Unaligned", 5, 1, -1),
+                ("Volatile", 0, 0, -1),
+                ("Readonly", 0, 0, -1),
+                ("Tail", 0, 0, -1),
+                ("Ret", 0, 0, -1),
+            },
+            new[]
+            {
+                ("Initblk", 0, 0, -1),
+                ("Cpblk", 0, 0, -1),
+                ("Localloc", 0, 0, -1),
+                ("Ckfinite", 0, 0, -1),
+                ("Starg", 12, 0, -1),
                 ("Ret", 0, 0, -1),
             },
         };
@@ -135,6 +154,82 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                 ("Ldc_R8", 3, BitConverter.DoubleToInt64Bits(2.5), -1),
                 ("Pop", 0, 0L, -1),
                 ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                // ldtoken +1 / sizeof +1：净 +1 曾漏算 → MaxStack=1
+                ("Ldtoken", 8, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Sizeof", 8, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                // stobj/cpobj 净 -2（弹地址+值 / 目标+源）
+                ("Ldc_I4", 1, 1L, -1),
+                ("Ldc_I4", 1, 2L, -1),
+                ("Stobj", 8, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I4", 1, 1L, -1),
+                ("Ldc_I4", 1, 2L, -1),
+                ("Cpobj", 8, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                // initblk/cpblk 净 -3
+                ("Ldc_I4", 1, 1L, -1),
+                ("Ldc_I4", 1, 2L, -1),
+                ("Ldc_I4", 1, 3L, -1),
+                ("Initblk", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I4", 1, 1L, -1),
+                ("Ldc_I4", 1, 2L, -1),
+                ("Ldc_I4", 1, 3L, -1),
+                ("Cpblk", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                // ldobj/localloc/ckfinite/前缀均净 0
+                ("Ldc_I4", 1, 1L, -1),
+                ("Ldobj", 8, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_I4", 1, 1L, -1),
+                ("Localloc", 0, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Ldc_R8", 3, BitConverter.DoubleToInt64Bits(1.0), -1),
+                ("Ckfinite", 0, 0L, -1),
+                ("Pop", 0, 0L, -1),
+                ("Ret", 0, 0L, -1),
+            },
+            new[]
+            {
+                ("Unaligned", 5, 1L, -1),
+                ("Volatile", 0, 0L, -1),
+                ("Tail", 0, 0L, -1),
+                ("Readonly", 0, 0L, -1),
+                ("Nop", 0, 0L, -1),
                 ("Ret", 0, 0L, -1),
             },
         };
@@ -269,6 +364,7 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
                     IlOperandType.InlineI8 => bits,
                     IlOperandType.InlineR => BitConverter.Int64BitsToDouble(bits),
                     IlOperandType.ShortInlineR => BitConverter.Int32BitsToSingle((int)bits),
+                    IlOperandType.ShortInlineI => (sbyte)(int)bits, // unaligned. 前缀（1 字节对齐）
                     _ => null,
                 };
                 instructions[i] = new IlInstruction(op, operandValue);

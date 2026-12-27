@@ -198,6 +198,7 @@ namespace Cocoa.CodeGen
                 name == "Ldnull" || name == "Newarr" || name == "Ldarga" || name == "Ldloca" ||
                 name == "Ldarga_S" || name == "Ldloca_S" || name == "Ldarg_S" || name == "Ldloc_S" ||
                 name == "Ldftn" ||
+                name == "Ldtoken" || name == "Sizeof" ||
                 // static 字段读：ldsfld 无 this 接收者，纯压 1（实例 ldfld 是弹 this 压值=净 0，故不在上表）
                 name == "Ldsfld" || name == "Ldsflda"
             {
@@ -209,6 +210,11 @@ namespace Cocoa.CodeGen
                name == "Stsfld"  // static 字段写：弹 1 个值
             {
                 return -1
+            }
+
+            if name == "Stobj" || name == "Cpobj"
+            {
+                return -2
             }
 
             if name == "Add" || name == "Sub" || name == "Mul" || name == "Div" || name == "Rem" ||
@@ -228,7 +234,8 @@ namespace Cocoa.CodeGen
             }
 
             if name == "Stelem" || name == "Stelem_I4" || name == "Stelem_Ref" || name == "Stelem_I1" || name == "Stelem_I2" ||
-               name == "Stelem_I8" || name == "Stelem_R4" || name == "Stelem_R8"
+               name == "Stelem_I8" || name == "Stelem_R4" || name == "Stelem_R8" ||
+               name == "Initblk" || name == "Cpblk"
             {
                 return -3
             }

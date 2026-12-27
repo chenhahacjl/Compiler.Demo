@@ -1,17 +1,20 @@
 namespace Cocoa.CodeAnalysis.Binding
 {
-    /// <summary>ÕÕ°á Cs BoundTypeOperatorExpression£¨1:1 Êý¾Ý³ÖÓÐÀà£©¡£</summary>
+    /// <summary>ï¿½Õ°ï¿½ Cs BoundTypeOperatorExpressionï¿½ï¿½1:1 ï¿½ï¿½ï¿½Ý³ï¿½ï¿½ï¿½ï¿½à£©ï¿½ï¿½</summary>
     class BoundTypeOperatorExpression extends BoundExpression
     {
         private field _isTypeOf: bool
-        public constructor(isTypeOf: bool)
+        private field _typeName: string
+        public constructor(isTypeOf: bool, typeName: string)
         {
             InitCompound("TypeOperatorExpression")
             _isTypeOf = isTypeOf
+            _typeName = typeName
         }
         public override property Kind: i32 { get { return BoundNodeKind.TypeOperatorExpression() } }
-        public override property Type: string { get { return "" } }
+        public override property Type: string { get { return _isTypeOf ? "string" : "i32" } }
         public property IsTypeOf: bool { get { return _isTypeOf } }
+        public property TypeName: string { get { return _typeName } }
     }
 }
 

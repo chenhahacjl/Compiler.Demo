@@ -45,6 +45,9 @@ namespace Cocoa.Tests.SelfHosting.CodeAnalysis
             "Ldind_I", "Ldind_R4", "Ldind_R8", "Ldind_Ref",
             "Stind_Ref", "Stind_I1", "Stind_I2", "Stind_I4", "Stind_I8", "Stind_I", "Stind_R4", "Stind_R8",
             "Ldelema", "Ldstr", "Ldarg", "Ldarga", "Ldloc", "Ldloca", "Stloc",
+            "Starg", "Ldtoken", "Sizeof", "Ldobj", "Stobj", "Cpobj",
+            "Initblk", "Cpblk", "Localloc", "Ckfinite",
+            "Volatile", "Unaligned", "Tailcall", "Tail", "Readonly",
         };
 
         [Fact]

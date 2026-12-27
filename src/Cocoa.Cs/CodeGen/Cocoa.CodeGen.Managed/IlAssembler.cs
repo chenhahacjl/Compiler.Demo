@@ -194,9 +194,11 @@ namespace Cocoa.CodeGen.Managed
                 case IlOperandType.InlineI8:
                 case IlOperandType.InlineR:
                 case IlOperandType.ShortInlineR:
-                case IlOperandType.ShortInlineI:
                 case IlOperandType.InlineString:
                     return 1; // Ldstr 入栈 1
+                case IlOperandType.ShortInlineI:
+                    // Unaligned 是前缀指令（操作数=对齐字节），不动栈；Ldc_I4_S 入栈 1。
+                    return instruction.OpCode.Value == 0xFE12 ? 0 : 1;
                 case IlOperandType.InlineVar:
                 case IlOperandType.ShortInlineVar:
                     return IsLoadInstruction(instruction) ? 1 : -1; // Ldarg/Ldloc 入栈；Stloc/Starg 出栈
@@ -216,8 +218,10 @@ namespace Cocoa.CodeGen.Managed
                     //   Ldelema  弹「数组+索引」压「元素地址」   净 -1
                     //   Ldtoken  压一个 RuntimeTypeHandle          净 +1
                     //   Sizeof   压一个原生尺寸常量                净 +1
-                    //   其余（Box/Castclass/Isinst/Unbox_Any/Initobj/Constrained）净 0
-                    // 这两条 +1 曾各自漏算一次，症状都是「MaxStack 声明偏小 → CLR 判 InvalidProgram」，
+                    //   Stobj    弹「地址+值」写结构               净 -2
+                    //   Cpobj    弹「目标+源」复制结构值           净 -2
+                    //   其余（Box/Castclass/Isinst/Unbox_Any/Initobj/Constrained/Ldobj）净 0
+                    // 这几条 ±1/±2 曾各自漏算一次，症状都是「MaxStack 声明偏小 → CLR 判 InvalidProgram」，
                     // 故按名字判定（而非再堆 opcode 魔数）并由 IlOpCodeTableTests 锁住编码。
                     if (instruction.OpCode.IsTwoByte)
                     {
@@ -237,6 +241,16 @@ namespace Cocoa.CodeGen.Managed
                     if (instruction.OpCode.Value == 0xA4)
                     {
                         return -3; // Stelem
+                    }
+
+                    if (instruction.OpCode.Value == 0x81)
+                    {
+                        return -2; // Stobj
+                    }
+
+                    if (instruction.OpCode.Value == 0x70)
+                    {
+                        return -2; // Cpobj
                     }
 
                     if (instruction.OpCode.Value == 0xD0)
@@ -347,6 +361,9 @@ namespace Cocoa.CodeGen.Managed
                 case 0x9F: // Stelem_I8
                 case 0xA1: // Stelem_R8
                 case 0xA2: // Stelem_Ref
+                    return -3;
+                case 0xFE18: // Initblk（弹 dest/value/size）
+                case 0xFE17: // Cpblk（弹 dest/src/size）
                     return -3;
                 case 0x65: // Neg
                 case 0x66: // Not

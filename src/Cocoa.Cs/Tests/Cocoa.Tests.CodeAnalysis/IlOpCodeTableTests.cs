@@ -110,6 +110,9 @@ namespace Cocoa.Tests.CodeAnalysis
         [InlineData("Box", "box")]
         [InlineData("Isinst", "isinst")]
         [InlineData("Unbox_Any", "unbox.any")]
+        [InlineData("Ldobj", "ldobj")]
+        [InlineData("Stobj", "stobj")]
+        [InlineData("Cpobj", "cpobj")]
         public void TypeTokenOpcodes_MatchClrEncodings(string ours, string clrName)
         {
             // 类型 token 类指令：操作数是 4 字节元数据 token，编码同样以 CLR 为准
@@ -134,6 +137,43 @@ namespace Cocoa.Tests.CodeAnalysis
             // ldtoken 的操作数语义是「类型 token」，与 isinst/box 同类——
             // 曾误声明为 InlineTok（IL 未定义该操作数类型），也在 StackDelta 中漏了 +1
             Assert.Equal(IlOperandType.InlineType, IlOpCodeTable.Get("Ldtoken").OperandType);
+        }
+
+        /// <summary>
+        /// 块操作与前缀指令：字节、操作数类型、指令尺寸三条以 CLR 为准锁定。
+        /// <c>Unaligned</c> 是 ShortInlineI（操作数=对齐字节），其余为 InlineNone。
+        /// </summary>
+        [Theory]
+        [InlineData("Initblk", "initblk", IlOperandType.InlineNone, 2)]
+        [InlineData("Cpblk", "cpblk", IlOperandType.InlineNone, 2)]
+        [InlineData("Localloc", "localloc", IlOperandType.InlineNone, 2)]
+        [InlineData("Ckfinite", "ckfinite", IlOperandType.InlineNone, 1)]
+        [InlineData("Volatile", "volatile.", IlOperandType.InlineNone, 2)]
+        [InlineData("Unaligned", "unaligned.", IlOperandType.ShortInlineI, 2)]
+        [InlineData("Tailcall", "tail.", IlOperandType.InlineNone, 2)]
+        [InlineData("Tail", "tail.", IlOperandType.InlineNone, 2)]
+        [InlineData("Readonly", "readonly.", IlOperandType.InlineNone, 2)]
+        [InlineData("Constrained", "constrained.", IlOperandType.InlineType, 2)]
+        public void BlockAndPrefixOpcodes_MatchClrEncodings(string ours, string clrName, IlOperandType operandType, int size)
+        {
+            var clr = ClrValues();
+            Assert.True(clr.ContainsKey(clrName), $"CLR 无 {clrName}");
+
+            int actual = IlOpCodeTable.Get(ours).Value;
+            int expected = clr[clrName];
+            if (expected < 0)
+            {
+                expected = 0xFE00 | (expected & 0xFF);
+            }
+
+            _out.WriteLine($"{clrName,-12} 本仓={ours} 0x{actual:X4} CLR=0x{expected:X4}");
+
+            Assert.True(expected == actual,
+                $"{clrName} 编码不一致：本仓 0x{actual:X4}，CLR 0x{expected:X4}");
+            Assert.True(IlOpCodeTable.Get(ours).OperandType == operandType,
+                $"{ours} 操作数类型应为 {operandType}，实际 {IlOpCodeTable.Get(ours).OperandType}");
+            Assert.True(IlOpCodeTable.Get(ours).Size == size,
+                $"{ours} 指令尺寸应为 {size} 字节，实际 {IlOpCodeTable.Get(ours).Size}");
         }
 
         [Fact]
